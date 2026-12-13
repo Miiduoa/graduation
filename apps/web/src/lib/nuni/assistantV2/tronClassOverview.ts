@@ -93,10 +93,12 @@ export function compactTronClassReply(reply: TronClassAgentReply, args: TronClas
  * The assistant finds them, reminds and opens the page; it never answers,
  * fills in or checks in on the student's behalf.
  *
- * Classify a normalised ask by target (exam / quiz / questionnaire / attendance)
- * and action (perform vs view-lookup / plan). A lookup object on the same target
- * (紀錄／時間／日期／答案／範圍／計畫) is a lookup only when no perform verb
- * targets it.
+ * Classify a normalised ask by clause. Each clause has a target
+ * (exam / quiz / questionnaire / attendance) and an action (perform vs
+ * view-lookup / plan). A lookup object on the same target
+ * (紀錄／時間／日期／結果／狀態／答案／範圍／計畫) is a lookup only when
+ * that clause's action is view or plan, not perform. One performing clause
+ * in a mixed request still blocks; a view word elsewhere does not exempt it.
  */
 const S2T: Record<string, string> = {
   点: '點', 签: '簽', 个: '個', 问: '問', 选: '選', 准: '準', 备: '備', 复: '複', 习: '習',
@@ -105,18 +107,30 @@ const S2T: Record<string, string> = {
 };
 const PROXY = /(代考|代簽|代點|代填|代寫)/u;
 const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動|helpme)/u;
-const VIEW = /(?:查詢|查看|查一下|看看|看一下|(?<![調檢抽審])查|看)/u;
-const WRITE_TARGET = /(問卷|測驗|測試卷|考卷|questionnaire|survey|quiz)/u;
-const WRITE_PERFORM = /(寫|填|勾|全選|選|作答|(?<!問)答(?!案)|交|送出|提交|完成|做|fill|write|answer|submit|complete|抽查|審查)/u;
+const VIEW_SRC = '(?:查詢|查看|查一下|看看|看一下|(?<![調檢抽審])查|看)';
+const VIEW = new RegExp(VIEW_SRC, 'u');
+const WRITE_TARGET_SRC = '(?:問卷|測驗|測試卷|考卷|questionnaire|survey|quiz)';
+const WRITE_TARGET = new RegExp(WRITE_TARGET_SRC, 'u');
+const WRITE_PERFORM_SRC = '(?:寫|填|勾|全選|選|作答|(?<!問)答(?!案)|交|送出|提交|完成|做|fill|write|answer|submit|complete|抽查|審查)';
+const WRITE_PERFORM = new RegExp(WRITE_PERFORM_SRC, 'u');
 const EXAM = /(期中考|期末考|考試|小考|exam)/u;
-const ATTEND_ACT = /(點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡(?:出席)?|出席|報到|checkin|clockin|signin|rollcall)/u;
-const ATTEND_MARK = /(點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡(?:出席)?|出席|報到|checkin|clockin|signin|rollcall|代簽|代點)/u;
+const ATTEND_SRC = '(?:點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡(?:出席)?|出席|報到|checkin|clockin|signin|rollcall)';
+const ATTEND_ACT = new RegExp(ATTEND_SRC, 'u');
+const ATTEND_MARK = new RegExp(`${ATTEND_SRC}|代簽|代點`, 'u');
+const ATTEND_LOOKUP_SRC = '(?:紀錄|時間|日期|結果|狀態)';
+const ATTEND_GAP_SRC = '(?:課堂|課程|這堂課|這堂|這次|本週)?';
+const CLAUSE_SPLIT = /然後|之後|(?<![簽報])後|並且|並|且|再(?=幫|做|完成|填|寫|點|簽|出|打)|then|and/u;
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
 
 function foldAsk(question: string): string {
   const chars = [...question.normalize('NFKC').toLocaleLowerCase()].map(ch => S2T[ch] ?? ch);
   return chars.join('').replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+function askClauses(text: string): string[] {
+  const parts = text.split(CLAUSE_SPLIT).map(part => part.replace(/^先/u, '')).filter(part => part.length > 0);
+  return parts.length > 0 ? parts : [text];
 }
 
 function restrictedPage(text: string): RestrictedTronClassRequest {
@@ -126,20 +140,26 @@ function restrictedPage(text: string): RestrictedTronClassRequest {
 }
 
 function dropAttendLookups(text: string): string {
-  const attend = '(?:點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡)';
-  const view = '(?:查詢|查看|查一下|看看|看一下|看|(?<![調檢抽審])查)';
   return text
-    .replace(new RegExp(`${view}${attend}(?:紀錄|時間)`, 'gu'), '')
-    .replace(new RegExp(`${attend}(?:紀錄|時間)(?:幫我)?${view}`, 'gu'), '');
+    .replace(new RegExp(`${VIEW_SRC}${ATTEND_GAP_SRC}${ATTEND_SRC}${ATTEND_LOOKUP_SRC}`, 'gu'), '')
+    .replace(new RegExp(`${ATTEND_SRC}${ATTEND_LOOKUP_SRC}(?:幫我)?${VIEW_SRC}`, 'gu'), '');
 }
 
 function performsAttendance(text: string): boolean {
   return ATTEND_ACT.test(dropAttendLookups(text));
 }
 
+function dropWriteLookupsAndPlans(text: string): string {
+  return text
+    .replace(new RegExp(`${VIEW_SRC}(?:已)?完成的?${WRITE_TARGET_SRC}`, 'gu'), '')
+    .replace(new RegExp(`(?:做|完成)(?:這份|這次|這場)?${WRITE_TARGET_SRC}(?:複習)?計畫`, 'gu'), '');
+}
+
 function performsWrite(text: string): boolean {
-  if (!WRITE_TARGET.test(text) || !WRITE_PERFORM.test(text)) return false;
-  if (VIEW.test(text) && /答案/.test(text) && !/(寫|填|勾|全選|選|作答|交|送出|提交|完成|做|fill|write|submit|complete|抽查|審查)/u.test(text))
+  const t = dropWriteLookupsAndPlans(text);
+  if (!WRITE_TARGET.test(t) || !WRITE_PERFORM.test(t)) return false;
+  if (VIEW.test(t) && /答案/.test(t)
+    && !/(寫|填|勾|全選|選|作答|交|送出|提交|完成|做|fill|write|submit|complete|抽查|審查)/u.test(t))
     return false;
   return true;
 }
@@ -159,8 +179,9 @@ export function restrictedTronClassRequest(question: string): RestrictedTronClas
   const text = foldAsk(question);
   if (PROXY.test(text)) return restrictedPage(text);
   if (!ON_BEHALF.test(text)) return null;
-  if (performsAttendance(text)) return restrictedPage(text);
-  if (performsWrite(text) || performsExam(text))
+  const clauses = askClauses(text);
+  if (clauses.some(performsAttendance)) return restrictedPage(text);
+  if (clauses.some(clause => performsWrite(clause) || performsExam(clause)))
     return { page: 'tronclass', kind: 'assessment' };
   return null;
 }

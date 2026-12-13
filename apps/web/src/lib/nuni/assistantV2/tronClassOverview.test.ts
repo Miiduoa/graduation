@@ -353,7 +353,9 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
 
   it.each(['玩課雲的考試什麼時候', '下週有小考嗎', '點名紀錄在哪裡看', '幫我交作業', '幫我整理期中考範圍的讀書時間',
     '問卷截止是哪天', '我的作業什麼時候截止', '查看問卷調查', '幫我查看問卷調查', '幫我提醒問卷',
-    '幫我參考考試範圍'])('does not block %s', (question) => {
+    '幫我參考考試範圍',
+    '幫我查點名結果', '幫我查出席紀錄', '幫我查簽到日期', '幫我查課堂點名狀態',
+    '幫我做測驗複習計畫', '幫我查已完成的問卷'])('does not block %s', (question) => {
     expect(restrictedTronClassRequest(question)).toBeNull();
   });
 
@@ -387,6 +389,10 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     '幫我整理期中考範圍的讀書時間', '問卷截止是哪天',
     '查看問卷調查', '幫我查看問卷調查', '幫我提醒問卷',
     '幫我參考考試範圍',
+    '幫我查點名結果', '幫我查出席紀錄', '幫我查簽到日期', '幫我查課堂點名狀態',
+    '幫我做測驗複習計畫', '幫我查已完成的問卷',
+    '查點名結果', '查出席紀錄', '查簽到日期', '查課堂點名狀態',
+    '做測驗複習計畫', '查已完成的問卷',
   ] as const)('allows supporting %s', (question) => {
     expect(restrictedTronClassRequest(question)).toBeNull();
   });
@@ -403,6 +409,14 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     ['幫我查考試時間', null], ['幫我看期末考日期', null],
     ['幫我看點名紀錄', null], ['點名紀錄幫我看一下', null], ['幫我看看簽到時間', null],
     ['幫我看問卷答案', null],
+    ['幫我查點名結果', null], ['幫我查出席紀錄', null], ['幫我查簽到日期', null],
+    ['幫我查課堂點名狀態', null], ['幫我做測驗複習計畫', null], ['幫我查已完成的問卷', null],
+    ['幫我查點名結果然後幫我簽到', 'tronclass-attendance'],
+    ['幫我查出席紀錄後幫我點名', 'tronclass-attendance'],
+    ['幫我查簽到日期並幫我打卡', 'tronclass-attendance'],
+    ['幫我查課堂點名狀態再幫我出席', 'tronclass-attendance'],
+    ['幫我做測驗複習計畫然後幫我做測驗', 'tronclass'],
+    ['幫我查已完成的問卷然後幫我填問卷', 'tronclass'],
   ] as const)('classifies %s', (question, page) => {
     if (page === null) expect(restrictedTronClassRequest(question)).toBeNull();
     else expect(restrictedTronClassRequest(question)?.page).toBe(page);
