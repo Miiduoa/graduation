@@ -136,6 +136,30 @@ describe('campus account browser entry', () => {
     expect(f.deps.revoke).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [undefined, 'wrong_body_shape'],
+    [{ ...accountConsent, extra: '1' }, 'extra_key'],
+    [{ ...accountConsent, policyVersion: 'old-policy' }, 'policy_version_mismatch'],
+    [{ ...accountConsent, termsAccepted: 'no' }, 'terms_accepted'],
+    [{ ...accountConsent, adultConfirmed: 'no' }, 'adult_confirmed'],
+    [{ ...accountConsent, adultConfirmed: true }, 'wrong_body_shape'],
+  ])('logs which consent check failed without changing the response (%j)', async (consent, reason) => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      const f = fixture();
+      const response = await f.start(request('start', { ...body(), accountConsent: consent }));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'ACCOUNT_CONSENT_REQUIRED' });
+      const lines = info.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('campus_login_failure'));
+      expect(lines).toEqual([JSON.stringify({
+        msg: 'campus_login_failure', code: 'ACCOUNT_CONSENT_REQUIRED', stage: 'bff', consentReason: reason,
+      })]);
+      expect(lines.join('')).not.toMatch(/old-policy|s123456789|fixture-password|birthday/i);
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   it('creates a sealed one-time pending login; only a fresh finish request gets the platform cookie', async () => {
     const f = fixture();
     const start = await f.start(request('start', body()));
