@@ -384,23 +384,6 @@ async function readPreferences(key: string): Promise<StoredPreferences | null> {
   }
 }
 
-/**
- * The account's notification switches as this phone last knew them (an unsynced draft first),
- * without the network; null when this phone has never loaded them.
- */
-export async function cachedNotificationPreferences(
-  uid: string,
-  schoolId: string,
-): Promise<NotificationPreferences | null> {
-  const [pending, cached] = await Promise.all([
-    readPreferences(pendingKey(uid, { schoolId })),
-    readPreferences(preferencesKey(uid)),
-  ]);
-  const stored = pending ?? cached;
-  if (!stored) return null;
-  return normalizePreferences(stored);
-}
-
 export async function syncPushTokenForUser(uid: string): Promise<string | null> {
   const result = await enablePushNotificationsForUser(uid);
   return result.status === 'enabled' ? result.token : null;
