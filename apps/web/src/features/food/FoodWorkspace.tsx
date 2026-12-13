@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { createNuniFoodClient } from '@campus/shared/src/nuniFood';
+import { parseMerchantWorkspaces } from '@campus/shared/src/nuniMerchant';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
@@ -35,6 +36,31 @@ function tenantSchoolId(campusSearch: string, browseSchoolId: string | null): st
   return browseSchoolId || '';
 }
 
+/**
+ * 店家工作台 switches to the merchant role, so it is offered only once the
+ * server confirms this account runs at least one store (same list the
+ * merchant workspace reads). Students never see it; a failed read hides it.
+ */
+function useConfirmedMerchant(accountId: string | null, context: string | null): boolean {
+  const key = accountId && context ? `${accountId}:${context}` : null;
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!key || !context) return;
+    let active = true;
+    Promise.resolve()
+      .then(() => browserRequest('merchant-workspaces', context))
+      .then((value) => {
+        if (active && parseMerchantWorkspaces(value, { preserveMissingReadiness: true }).length)
+          setConfirmed(key);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [key, context]);
+  return key !== null && confirmed === key;
+}
+
 export type FoodClient = ReturnType<typeof createNuniFoodClient>;
 export type PreparedFoodItem = {
   menuItemId: string;
@@ -61,6 +87,10 @@ export function FoodWorkspace({
   // Delayed Suspense on /food must hydrate against the server's account-checking markup.
   const hydrated = useSyncExternalStore(subscribeToHydration, clientHydrated, serverHydrated);
   const [cleanupError, setCleanupError] = useState('');
+  const merchant = useConfirmedMerchant(
+    hydrated && !auth.pendingLogout ? (auth.session?.platformAccountId ?? null) : null,
+    hydrated && !auth.pendingLogout ? (auth.session?.context ?? null) : null,
+  );
   const [scope, setScope] = useState<{ account: string | null; drafts: FoodDraftCache }>(() => ({
     account: null,
     drafts: new Map(),
@@ -102,18 +132,20 @@ export function FoodWorkspace({
       <div className={styles.stack}>
         {cleanupError ? <p role="alert">{cleanupError}</p> : null}
         <nav className={styles.serviceNav} aria-label="餐飲服務">
-          <Link href="/cafeteria" className={styles.serviceLink}>
+          <Link href={campusServiceHref('/cafeteria', browseSearch)} className={styles.serviceLink}>
             餐廳資訊
           </Link>
-          <Link href="/orders" className={styles.serviceLink}>
+          <Link href={campusServiceHref('/orders', browseSearch)} className={styles.serviceLink}>
             App 餐廳訂單
           </Link>
-          <Link
-            href={campusServiceHref('/merchant/workspace', browseSearch)}
-            className={styles.serviceLink}
-          >
-            店家工作台
-          </Link>
+          {merchant ? (
+            <Link
+              href={campusServiceHref('/merchant/workspace', browseSearch)}
+              className={styles.serviceLink}
+            >
+              店家工作台
+            </Link>
+          ) : null}
         </nav>
         {checkingAccount ? (
           <p role="status">正在確認帳號…</p>

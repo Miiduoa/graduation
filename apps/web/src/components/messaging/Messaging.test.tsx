@@ -1271,7 +1271,7 @@ it('opens the current campus for community, new and existing conversations witho
     render(<DmsListPage />);
     await screen.findByText('真實目錄姓名');
     expect(screen.getByRole('link', { name: '建立對話' }).getAttribute('href')).toBe('/dms/new?campus=pu');
-    expect(screen.getByRole('link', { name: '返回交流' }).getAttribute('href')).toBe('/community?campus=pu');
+    expect(screen.getByRole('link', { name: '返回交流' }).getAttribute('href')).toBe('/connect?tab=campus&campus=pu');
     expect(screen.getByRole('link', { name: /真實目錄姓名/ }).getAttribute('href')).toBe(
       '/dms/opaque_conversation_id_with_underscores?campus=pu',
     );

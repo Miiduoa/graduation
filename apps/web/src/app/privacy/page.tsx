@@ -4,6 +4,7 @@ import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDoc
 import { SERVICE_OPERATOR, SUPPORT_EMAIL } from '@/lib/legal';
 import { ServiceLink, ServiceSection } from '@/components/services/ServiceWorkspace';
 import { publicPageMetadata } from '@/lib/publicPageMetadata';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export const metadata: Metadata = publicPageMetadata({
   title: '隱私權政策',
@@ -109,12 +110,43 @@ const sections: PolicySection[] = [
         </p>
         <p>
           雲端處理可能跨出台灣，依實際服務與供應商的處理地區運作，不能視為資料僅留在台灣。第三方的保存與處理條件可查閱{' '}
-          <a href="https://policies.google.com/privacy">Google</a>、
-          <a href="https://supabase.com/privacy">Supabase</a>、
-          <a href="https://groq.com/privacy-policy/">Groq</a>、
-          <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>、
-          <a href="https://huggingface.co/privacy">Hugging Face</a> 與{' '}
-          <a href="https://osmfoundation.org/wiki/Privacy_Policy">OpenStreetMap Foundation</a>{' '}
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+            Google
+            <ExternalMark />
+          </a>
+          、
+          <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">
+            Supabase
+            <ExternalMark />
+          </a>
+          、
+          <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">
+            Groq
+            <ExternalMark />
+          </a>
+          、
+          <a
+            href="https://www.cloudflare.com/privacypolicy/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Cloudflare
+            <ExternalMark />
+          </a>
+          、
+          <a href="https://huggingface.co/privacy" target="_blank" rel="noopener noreferrer">
+            Hugging Face
+            <ExternalMark />
+          </a>{' '}
+          與{' '}
+          <a
+            href="https://osmfoundation.org/wiki/Privacy_Policy"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            OpenStreetMap Foundation
+            <ExternalMark />
+          </a>{' '}
           的說明。你可透過隱私申請詢問自己所使用功能的接收對象及處理範圍。
         </p>
         <p>
@@ -198,7 +230,15 @@ const sections: PolicySection[] = [
     content: (
       <p>
         本頁標示內容更新日期。新的資料用途、第三方傳輸或可選功能，會在相關流程說明；需要另外同意時重新取得你的選擇。你的個資權利不因接受服務條款而被預先放棄。相關規定可查閱{' '}
-        <a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?PCode=I0050021">個人資料保護法</a>。
+        <a
+          href="https://law.moj.gov.tw/LawClass/LawAll.aspx?PCode=I0050021"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          個人資料保護法
+          <ExternalMark />
+        </a>
+        。
       </p>
     ),
   },

@@ -351,7 +351,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
         <Link className={styles.button} href={campusServiceHref('/groups', campusSearch)}>
           群組
         </Link>
-        <Link className={styles.button} href={campusServiceHref('/community', campusSearch)}>
+        <Link className={styles.button} href={campusServiceHref('/connect?tab=campus', campusSearch)}>
           返回交流
         </Link>
       </div>

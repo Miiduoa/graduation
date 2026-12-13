@@ -1107,3 +1107,50 @@ it('can return one page after an older order page fails and resets pagination on
   expect(screen.queryByRole('button', { name: '上一頁訂單' })).toBeNull();
   expect(mocks.request.mock.calls.at(-1)?.[4]).toMatchObject({ state: 'ready' });
 });
+
+it('keeps 店家工作台 off the student food navigation', async () => {
+  render(<FoodWorkspace campusSearch="?campus=pu" />);
+  await waitFor(() =>
+    expect(mocks.request.mock.calls.some(([path]) => path === 'merchant-workspaces')).toBe(true),
+  );
+  const nav = screen.getByRole('navigation', { name: '餐飲服務' });
+  expect(within(nav).queryByRole('link', { name: '店家工作台' })).toBeNull();
+  // The campus scope stays with the related food pages.
+  expect(within(nav).getByRole('link', { name: '餐廳資訊' }).getAttribute('href')).toBe('/cafeteria?campus=pu');
+  expect(within(nav).getByRole('link', { name: 'App 餐廳訂單' }).getAttribute('href')).toBe('/orders?campus=pu');
+});
+
+it('offers 店家工作台 only once the account is confirmed to run a store', async () => {
+  mocks.request.mockImplementation(async (path: string, context: string, input?: Record<string, unknown>) =>
+    path === 'merchant-workspaces'
+      ? {
+          workspaces: [
+            {
+              tenantId: 'campus-one',
+              tenantName: '第一校園',
+              merchantName: '米飯店',
+              locationId: 'rice',
+              locationName: '學餐一樓',
+              campusName: '第一校園',
+              merchantStatus: 'active',
+              locationStatus: 'active',
+              publicAccess: true,
+            },
+          ],
+        }
+      : respond(path, context, input),
+  );
+  render(<FoodWorkspace campusSearch="?campus=pu" />);
+  const nav = screen.getByRole('navigation', { name: '餐飲服務' });
+  expect(within(nav).queryByRole('link', { name: '店家工作台' })).toBeNull();
+  expect((await within(nav).findByRole('link', { name: '店家工作台' })).getAttribute('href')).toBe(
+    '/merchant/workspace?campus=pu',
+  );
+});
+
+it('does not check store access without a platform session', () => {
+  mocks.auth.session = null;
+  render(<FoodWorkspace />);
+  expect(screen.queryByRole('link', { name: '店家工作台' })).toBeNull();
+  expect(mocks.request).not.toHaveBeenCalled();
+});
