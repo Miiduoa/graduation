@@ -1,17 +1,26 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { estimateTokens, type Message } from './contracts';
 import {
+  GEMINI_CHAT_URL,
   GROQ_URL,
   PROVIDER_ATTEMPT_MS,
   claimQuota,
   createProviderModel,
   emptyQuotaBucket,
+  fallbackUrl,
+  parseCompletion,
+  providerReservation,
   refundQuota,
   resetProviderCircuits,
   settleQuota,
+  withProviderSession,
 } from './groq';
+import { run } from './runner';
+import { fixtureAdapter, fixtureBinding as binding, FIXTURE_NOW as now, FIXTURE_SECRET as secret } from './fixtures';
 
 const groqKey = 'synthetic-provider-key';
+const geminiKey = 'synthetic-gemini-key';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -152,5 +161,263 @@ describe('assistant v2 quota windows', () => {
       }),
     ).rejects.toMatchObject({ code: 'LOCAL_QUOTA_EXCEEDED', status: 429 });
     expect(hits).toEqual([GROQ_URL]);
+  });
+});
+
+function stubGemini() {
+  vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_API_KEY', geminiKey);
+  vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_MODEL', 'gemini-3.8-flash');
+}
+function choice(content: string) {
+  return { choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] };
+}
+function geminiAsk(
+  model: ReturnType<typeof createProviderModel>,
+  max_completion_tokens: number,
+) {
+  return model({
+    messages: [{ role: 'user', content: '下一堂在哪' }],
+    max_completion_tokens,
+    signal: new AbortController().signal,
+  });
+}
+function reservationFromPayload(payload: Record<string, unknown>): number {
+  return providerReservation({
+    messages: payload.messages as Message[],
+    tools: payload.tools as Parameters<typeof providerReservation>[0]['tools'],
+    max_completion_tokens: Number(payload.max_completion_tokens),
+    signal: new AbortController().signal,
+  });
+}
+
+describe('assistant v2 usage settlement', () => {
+  it('marks missing usage as reservation and does not treat the prompt estimate as measured', () => {
+    const parsed = parseCompletion(JSON.stringify(choice('OK')), 40);
+    expect(parsed.usageSource).toBe('reservation');
+    expect(parsed.usage).toEqual({
+      prompt_tokens: 40,
+      completion_tokens: 4,
+      total_tokens: 44,
+    });
+  });
+
+  it('marks incomplete usage as reservation when total does not equal prompt plus completion', () => {
+    const parsed = parseCompletion(
+      JSON.stringify({
+        ...choice('OK'),
+        usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 99 },
+      }),
+      40,
+    );
+    expect(parsed.usageSource).toBe('reservation');
+    expect(parsed.usage.prompt_tokens).toBe(40);
+  });
+
+  it('keeps complete provider usage and marks it as measured', () => {
+    const parsed = parseCompletion(
+      JSON.stringify({
+        ...choice('OK'),
+        usage: { prompt_tokens: 1400, completion_tokens: 1402, total_tokens: 2802 },
+      }),
+      40,
+    );
+    expect(parsed.usageSource).toBe('provider');
+    expect(parsed.usage).toEqual({
+      prompt_tokens: 1400,
+      completion_tokens: 1402,
+      total_tokens: 2802,
+    });
+  });
+
+  it('keeps the reservation when Gemini omits usage so a second 3000-token claim is rejected', async () => {
+    stubGemini();
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_TOKENS', '4000');
+    const input = {
+      messages: [{ role: 'user', content: '下一堂在哪' }],
+      max_completion_tokens: 2800,
+      signal: new AbortController().signal,
+    };
+    const reserved = providerReservation(input);
+    expect(reserved).toBeGreaterThan(2500);
+    expect(reserved * 2).toBeGreaterThan(4000);
+    const hits: string[] = [];
+    const model = createProviderModel(async (url) => {
+      hits.push(String(url));
+      return Response.json(choice('OK'));
+    });
+    const first = await model(input);
+    expect(first.usageSource).toBe('reservation');
+    expect(first.usage.prompt_tokens).toBe(
+      Math.max(1, estimateTokens({ messages: input.messages })),
+    );
+    await expect(model(input)).rejects.toMatchObject({ code: 'LOCAL_QUOTA_EXCEEDED', status: 429 });
+    expect(hits).toEqual([GEMINI_CHAT_URL]);
+  });
+
+  it('keeps the reservation when Gemini usage is incomplete so a second 3000-token claim is rejected', async () => {
+    stubGemini();
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_TOKENS', '4000');
+    const input = {
+      messages: [{ role: 'user', content: '下一堂在哪' }],
+      max_completion_tokens: 2800,
+      signal: new AbortController().signal,
+    };
+    const hits: string[] = [];
+    const model = createProviderModel(async (url) => {
+      hits.push(String(url));
+      return Response.json({
+        ...choice('OK'),
+        usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 99 },
+      });
+    });
+    const first = await model(input);
+    expect(first.usageSource).toBe('reservation');
+    await expect(model(input)).rejects.toMatchObject({ code: 'LOCAL_QUOTA_EXCEEDED', status: 429 });
+    expect(hits).toEqual([GEMINI_CHAT_URL]);
+  });
+
+  it('settles complete Gemini usage of 2802 and still rejects a second 3000-token claim', async () => {
+    stubGemini();
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_TOKENS', '4000');
+    const input = {
+      messages: [{ role: 'user', content: '下一堂在哪' }],
+      max_completion_tokens: 2800,
+      signal: new AbortController().signal,
+    };
+    const hits: string[] = [];
+    const model = createProviderModel(async (url) => {
+      hits.push(String(url));
+      return Response.json({
+        ...choice('OK'),
+        usage: { prompt_tokens: 1400, completion_tokens: 1402, total_tokens: 2802 },
+      });
+    });
+    const first = await model(input);
+    expect(first.usageSource).toBe('provider');
+    expect(first.usage.total_tokens).toBe(2802);
+    await expect(model(input)).rejects.toMatchObject({ code: 'LOCAL_QUOTA_EXCEEDED', status: 429 });
+    expect(hits).toEqual([GEMINI_CHAT_URL]);
+  });
+
+  it('credits complete Gemini usage of 500 so a later 3000-token claim still fits', async () => {
+    stubGemini();
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_TOKENS', '4000');
+    const small = {
+      messages: [{ role: 'user', content: '下一堂在哪' }],
+      max_completion_tokens: 2800,
+      signal: new AbortController().signal,
+    };
+    const later = {
+      messages: [{ role: 'user', content: '下一堂在哪' }],
+      max_completion_tokens: 2800,
+      signal: new AbortController().signal,
+    };
+    const hits: string[] = [];
+    const model = createProviderModel(async (url) => {
+      hits.push(String(url));
+      return Response.json({
+        ...choice('OK'),
+        usage: { prompt_tokens: 200, completion_tokens: 300, total_tokens: 500 },
+      });
+    });
+    const first = await geminiAsk(model, small.max_completion_tokens);
+    expect(first.usageSource).toBe('provider');
+    const second = await model(later);
+    expect(second.usageSource).toBe('provider');
+    expect(hits).toEqual([GEMINI_CHAT_URL, GEMINI_CHAT_URL]);
+  });
+
+  it('uses the same prompt estimate for Groq, Gemini and Workers AI when usage is missing', async () => {
+    const input = {
+      messages: [{ role: 'user', content: '下一堂在哪' }],
+      max_completion_tokens: 32,
+      signal: new AbortController().signal,
+    };
+    const expected = Math.max(1, estimateTokens({ messages: input.messages }));
+    vi.stubEnv('GROQ_API_KEY', groqKey);
+    const groq = createProviderModel(async () => Response.json(choice('OK')));
+    const groqResult = await groq(input);
+    expect(groqResult.usageSource).toBe('reservation');
+    expect(groqResult.usage.prompt_tokens).toBe(expected);
+    vi.unstubAllEnvs();
+    stubGemini();
+    const gemini = createProviderModel(async () => Response.json(choice('OK')));
+    const geminiResult = await gemini(input);
+    expect(geminiResult.usage.prompt_tokens).toBe(expected);
+    vi.unstubAllEnvs();
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_FALLBACK_ACCOUNT_ID', 'acct_fallback_1');
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_FALLBACK_API_TOKEN', 'synthetic-fallback-token');
+    const fallback = createProviderModel(async (url) => {
+      expect(String(url)).toBe(fallbackUrl('acct_fallback_1'));
+      return Response.json(choice('OK'));
+    });
+    const fallbackResult = await fallback(input);
+    expect(fallbackResult.usage.prompt_tokens).toBe(expected);
+    expect(fallbackResult.usageSource).toBe('reservation');
+  });
+
+  it('keeps Gemini reservations through the real runner when usage is missing', async () => {
+    stubGemini();
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_TOKENS', '20000');
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_DAILY_TOKENS', '50000');
+    const bodies: Record<string, unknown>[] = [];
+    let geminiTurns = 0;
+    const model = createProviderModel(async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      geminiTurns++;
+      if (geminiTurns < 3)
+        return Response.json({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: null,
+                extra_content: { google: { thought_signature: `sig-message-${geminiTurns}` } },
+                thought_signature: `sig-top-${geminiTurns}`,
+                tool_calls: [
+                  {
+                    id: `call_${geminiTurns}`,
+                    type: 'function',
+                    extra_content: { google: { thought_signature: `sig-tool-${geminiTurns}` } },
+                    thought_signature: `sig-call-${geminiTurns}`,
+                    function: { name: 'get_transit', arguments: '{"action":"campus"}' },
+                  },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        });
+      return Response.json(choice('請至公車頁確認。'));
+    });
+    const result = await withProviderSession(
+      () =>
+        run({
+          question: '公車交通',
+          history: [],
+          binding,
+          adapter: fixtureAdapter().adapter,
+          secret,
+          now,
+          writes: true,
+          signal: new AbortController().signal,
+          log: () => {},
+          model,
+        }),
+      { deadlineAt: Date.now() + 55000, signal: new AbortController().signal },
+    );
+    expect(result.answer).toContain('公車');
+    expect(bodies.length).toBeGreaterThanOrEqual(3);
+    const spent = bodies.reduce((sum, payload) => sum + reservationFromPayload(payload), 0);
+    expect(spent).toBeGreaterThan(15 * bodies.length);
+    const leftover = 20000 - spent;
+    expect(leftover).toBeGreaterThan(0);
+    await expect(
+      model({
+        messages: [{ role: 'user', content: '下一堂在哪' }],
+        max_completion_tokens: leftover + 200,
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toMatchObject({ code: 'LOCAL_QUOTA_EXCEEDED', status: 429 });
   });
 });

@@ -237,9 +237,11 @@ export type ModelInput = {
   max_completion_tokens: number;
   signal: AbortSignal;
 };
+export type UsageSource = 'provider' | 'reservation';
 export type ModelResult = {
   message: Message;
   usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+  usageSource?: UsageSource;
   finishReason?: string;
 };
 export type Model = (input: ModelInput) => Promise<ModelResult>;

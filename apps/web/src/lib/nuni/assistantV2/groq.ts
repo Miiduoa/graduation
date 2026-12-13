@@ -13,6 +13,7 @@ import {
   type ModelResult,
   type ProviderKind,
   type ToolCall,
+  type UsageSource,
 } from './contracts';
 function jsonArguments(raw: string): string {
   try {
@@ -209,9 +210,14 @@ type ChatOptions = {
   model: string;
   groqFields: boolean;
   retainExtras: boolean;
-  estimate?: number;
 };
-function parseCompletion(raw: string, estimate = 0): ModelResult {
+function promptEstimate(input: Parameters<Model>[0]): number {
+  return estimateTokens({ messages: input.messages, tools: input.tools });
+}
+export function providerReservation(input: Parameters<Model>[0]): number {
+  return promptEstimate(input) + input.max_completion_tokens + 128;
+}
+export function parseCompletion(raw: string, estimate = 0): ModelResult {
   try {
     const data = object(JSON.parse(raw));
     if (!Array.isArray(data.choices) || data.choices.length !== 1) throw new Error();
@@ -248,6 +254,7 @@ function parseCompletion(raw: string, estimate = 0): ModelResult {
         (k) => Number.isSafeInteger(usage[k]) && Number(usage[k]) >= 0,
       ) && usage.total_tokens === Number(usage.prompt_tokens) + Number(usage.completion_tokens);
     const completion = bytes(message.content ?? '') + (calls ? bytes(calls) : 0);
+    const usageSource: UsageSource = complete ? 'provider' : 'reservation';
     const toolCalls: ToolCall[] | undefined = Array.isArray(calls)
       ? calls.map((c) => {
           const v = object(c);
@@ -274,6 +281,7 @@ function parseCompletion(raw: string, estimate = 0): ModelResult {
             completion_tokens: completion,
             total_tokens: Math.max(1, estimate) + completion,
           },
+      usageSource,
       finishReason: String(choice.finish_reason),
     };
   } catch {
@@ -324,7 +332,7 @@ async function completeChat(
     logProviderError(options.provider, response.status, error.code, error.providerCode);
     throw error;
   }
-  return parseCompletion(raw, options.estimate ?? 0);
+  return parseCompletion(raw, promptEstimate(input));
 }
 export function groqModel(key: string | undefined, fetcher: typeof fetch = fetch): Model {
   const circuit = { blockedUntil: 0 };
@@ -383,7 +391,6 @@ export function fallbackModel(fetcher: typeof fetch = fetch): Model | null {
         model: modelName,
         groqFields: false,
         retainExtras: false,
-        estimate: bytes({ messages: input.messages, tools: input.tools }),
       },
       input,
       fetcher,
@@ -438,8 +445,26 @@ export function claimQuota(
   bucket.dailyTokens += amount;
   return { minute, day, reserved: amount };
 }
-export function settleQuota(bucket: QuotaBucket, ticket: QuotaReservation, actual: number) {
-  const delta = actual - ticket.reserved;
+export function settleQuota(
+  bucket: QuotaBucket,
+  ticket: QuotaReservation,
+  actual: number,
+  source: UsageSource = 'provider',
+) {
+  let billed = actual;
+  switch (source) {
+    case 'provider':
+      billed = actual;
+      break;
+    case 'reservation':
+      billed = Math.max(ticket.reserved, actual);
+      break;
+    default: {
+      const _exhaustive: never = source;
+      return _exhaustive;
+    }
+  }
+  const delta = billed - ticket.reserved;
   if (bucket.minute === ticket.minute) bucket.tokens += delta;
   if (bucket.day === ticket.day) bucket.dailyTokens += delta;
 }
@@ -503,11 +528,7 @@ function configuredProviders(
   return list;
 }
 function reservation(input: Parameters<Model>[0]): number {
-  return (
-    estimateTokens({ messages: input.messages, tools: input.tools }) +
-    input.max_completion_tokens +
-    128
-  );
+  return providerReservation(input);
 }
 function isClientAbort(error: unknown, requestSignal?: AbortSignal): boolean {
   if (requestSignal?.aborted) return true;
@@ -590,7 +611,12 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
           requestSignal,
           timeoutMs,
         );
-        settleQuota(buckets[provider.kind], ticket, result.usage.total_tokens);
+        settleQuota(
+          buckets[provider.kind],
+          ticket,
+          result.usage.total_tokens,
+          result.usageSource ?? 'provider',
+        );
         if (pin) pin.id = provider.kind;
         logProviderAnswered(provider.kind);
         return result;
