@@ -405,6 +405,8 @@ it('falls back to the account’s own school when a link names one it does not w
     '/api/school-admin/workspace',
   ]);
   expect(screen.queryByText('目前讀不到學校資料')).toBeNull();
+  expect(screen.getByRole('heading', { name: '無法管理其他學校' })).toBeTruthy();
+  expect(screen.getByText('此帳號僅獲授權管理第一學校')).toBeTruthy();
 });
 
 it('ignores a school code in the link that could not be a real one', async () => {

@@ -216,7 +216,7 @@ export function MapStack() {
       <Stack.Screen
         name="PrintService"
         component={PrintServiceScreen}
-        options={{ title: '列印服務' }}
+        options={{ title: '文件與列印', headerShown: false }}
       />
       <Stack.Screen name="LostFound" component={LostFoundScreen} options={{ title: '失物招領' }} />
       <Stack.Screen

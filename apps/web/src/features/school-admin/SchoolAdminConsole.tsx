@@ -142,6 +142,8 @@ function Console({
     tenantId: string | null;
     value: Loaded;
   } | null>(null);
+  // R323D: the link named a school this account cannot manage. Remembered per session context.
+  const [lockedFrom, setLockedFrom] = useState<string | null>(null);
   const [peopleDirty, setPeopleDirty] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const unsaved = peopleDirty || settingsDirty;
@@ -174,6 +176,7 @@ function Console({
           result.body.error === 'SCHOOL_ADMIN_TENANT_LOCKED'
         ) {
           if (live) {
+            setLockedFrom(context);
             setTenantId(null);
             const url = new URL(window.location.href);
             url.searchParams.delete('tenantId');
@@ -309,7 +312,11 @@ function Console({
       loading={current.status === 'loading'}
       reload={reload}
       unsaved={unsaved}
-      setTenantId={setTenantId}
+      lockedOut={lockedFrom === context}
+      setTenantId={(next) => {
+        setLockedFrom(null);
+        setTenantId(next);
+      }}
       setPeopleDirty={setPeopleDirty}
       setSettingsDirty={setSettingsDirty}
     />
@@ -337,6 +344,7 @@ function SchoolWorkbench({
   loading,
   reload,
   unsaved,
+  lockedOut,
   setTenantId,
   setPeopleDirty,
   setSettingsDirty,
@@ -349,6 +357,7 @@ function SchoolWorkbench({
   loading: boolean;
   reload: () => void;
   unsaved: boolean;
+  lockedOut: boolean;
   setTenantId: (tenantId: string) => void;
   setPeopleDirty: (dirty: boolean) => void;
   setSettingsDirty: (dirty: boolean) => void;
@@ -773,6 +782,20 @@ function SchoolWorkbench({
       toolbar={toolbar}
       settingsHref={isAdmin ? href('settings') : undefined}
     >
+      {lockedOut && (
+        <WorkbenchCard labelledBy="school-admin-locked">
+          <SectionHeading id="school-admin-locked" title="無法管理其他學校" />
+          <SummaryList
+            items={[
+              {
+                label: '存取狀態',
+                value: `此帳號僅獲授權管理${workspace.schools.map((item) => item.schoolName).join('、')}`,
+                tone: 'danger',
+              },
+            ]}
+          />
+        </WorkbenchCard>
+      )}
       {content}
     </Workbench>
   );
