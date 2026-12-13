@@ -1422,8 +1422,18 @@ it('walks a new school from its first administrator to being open', async () => 
   expect((screen.getByLabelText('操作原因') as HTMLTextAreaElement).value).toBe(
     '已確認學校管理員與服務設定，開通學校。',
   );
-  fireEvent.click(screen.getByLabelText('我已核對內容'));
-  fireEvent.click(screen.getByRole('button', { name: '確定開通學校' }));
+  // One confirmation form with its risk cues; 「我已核對內容」 gates its single submit button.
+  expect(screen.getByRole('heading', { name: '確認開通學校' })).toBeTruthy();
+  expect(screen.getByText('待開通 → 已開通', { selector: 'dd' })).toBeTruthy();
+  expect(screen.getByText(/開通後，學生可以在選校目錄找到這所學校/)).toBeTruthy();
+  const confirmOpen = screen.getByRole('button', { name: '確定開通學校' });
+  expect(screen.getAllByRole('button', { name: '確定開通學校' })).toHaveLength(1);
+  expect(confirmOpen).toHaveProperty('disabled', true);
+  fireEvent.submit(screen.getByLabelText('操作原因').closest('form')!);
+  expect(posts()).toHaveLength(1);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  expect(confirmOpen).toHaveProperty('disabled', false);
+  fireEvent.click(confirmOpen);
   expect(await screen.findByRole('heading', { name: '學校已開通' })).toBeTruthy();
   expect(screen.getByText('待開通 → 已開通', { selector: 'dd' })).toBeTruthy();
   expect(posts().map(([url]) => url)).toEqual([

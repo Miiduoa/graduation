@@ -65,6 +65,8 @@ it('opens a school for store applications and says what stores can now do', asyn
     await screen.findByText('已開放店家申請。店家現在可以在進駐頁選擇第一學校。'),
   ).toBeTruthy();
   expect(screen.getByRole('heading', { name: '店家進駐設定已儲存' })).toBeTruthy();
+  // The section keeps one landmark name while its heading reports the outcome.
+  expect(screen.getByRole('region', { name: '店家進駐' })).toBeTruthy();
   expect(screen.getByText('開放申請中')).toBeTruthy();
   // The answer to the save is what the page now shows, campuses included.
   expect(screen.getByText('店家申請時可以選的校區：主校區。')).toBeTruthy();

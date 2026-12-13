@@ -96,7 +96,8 @@ export function AdminSchoolStoreOnboarding({
 
   const campuses = current?.campuses ?? [];
   return (
-    <section className={styles.hubSection} aria-labelledby="school-stores-heading">
+    // The landmark keeps one name while the heading follows the save outcome.
+    <section className={styles.hubSection} aria-label="店家進駐">
       <div className={styles.sectionIntro}>
         <h3 id="school-stores-heading" aria-describedby="school-stores-hint">
           {outcome === 'done'
