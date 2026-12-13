@@ -12,6 +12,7 @@ import { joinByCode, leaveMemberGroup, loadMyGroups, type MemberGroup } from './
 import { clubEnabled } from './clubService';
 import { ClubDirectory } from './ClubDirectory';
 import { GroupOwnershipTransfer } from './GroupOwnershipTransfer';
+import { readIsSchoolAdmin } from './courseVerificationService';
 import styles from './groups.module.css';
 
 type Mode = 'groups' | 'clubs';
@@ -352,6 +353,22 @@ function MemberDirectory({ uid, schoolId, mode }: { uid: string; schoolId: strin
   );
 }
 
+/** 只有本校管理員看得到課程認證入口；頁面本身仍由伺服器確認權限。 */
+function CourseVerificationLink({ uid, schoolId }: { uid: string; schoolId: string }) {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void readIsSchoolAdmin(uid, schoolId).then((value) => {
+      if (live) setAdmin(value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [uid, schoolId]);
+  if (!admin) return null;
+  return <Link href={`/groups/course-verification?schoolId=${encodeURIComponent(schoolId)}`}>課程認證</Link>;
+}
+
 export function GroupDirectory({
   mode,
   searchParams,
@@ -388,6 +405,7 @@ export function GroupDirectory({
         >
           我的社團
         </Link>
+        {user ? <CourseVerificationLink uid={user.uid} schoolId={school.id} /> : null}
       </nav>
       {loading ? (
         <p className={styles.status} role="status">

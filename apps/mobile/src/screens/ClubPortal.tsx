@@ -1,6 +1,7 @@
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { ClubExportSharePanel } from '../components/clubs/ClubExportSharePanel';
 import { ClubCheckIn } from './ClubCheckIn';
+import { ClubDuesEditor, type ClubDuesSaveResult } from './ClubDuesEditor';
 import React, { useEffect, useRef, useState } from 'react';
 import { CLUB_REVIEW_COPY } from '@campus/shared/src/clubMembershipReview';
 import { ClubMembershipReview } from '../components/ClubMembershipReview';
@@ -58,7 +59,8 @@ export function ClubPortal({
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
     [confirmLeave, setConfirmLeave] = useState(false),
     // R593: the server refused an officer action. Management closes until access is rechecked.
-    [officerDenied, setOfficerDenied] = useState(false);
+    [officerDenied, setOfficerDenied] = useState(false),
+    [duesMemberId, setDuesMemberId] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({}),
     [clock, setClock] = useState(Date.now());
   const generation = useRef(0),
@@ -272,6 +274,37 @@ export function ClubPortal({
       }
     } catch {
       // Still confirmed, still stale: keep the same state and the same next step.
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  /** 社費：dues 呼叫完成才算伺服器回覆；重讀後若值不同則視為未完成。 */
+  async function saveDues(targetUid: string, duesPaid: boolean): Promise<ClubDuesSaveResult> {
+    if (lock.current) return 'failed';
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const current = generation.current;
+    try {
+      await callClubPortal(uid, schoolId, { action: 'dues', groupId: selected, targetUid, duesPaid });
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current !== current) return 'failed';
+      setView(next);
+      const row = next.members?.find((m) => m.id === targetUid);
+      // 重讀後找不到這位社員，無法確認已寫入，不當成完成。
+      return row && row.duesPaid === duesPaid ? 'done' : 'failed';
+    } catch (err) {
+      if (generation.current === current && (err as { code?: unknown } | null)?.code === 'PERMISSION_DENIED') {
+        // R593: management closes until access is rechecked.
+        setDuesMemberId(null);
+        setManage(false);
+        setOfficerDenied(true);
+      }
+      return 'failed';
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -665,16 +698,34 @@ export function ClubPortal({
                 }}
               />
               <Text style={style}>社員</Text>
+              {(() => {
+                const editing = view.members?.find((m) => m.id === duesMemberId);
+                return editing ? (
+                  <ClubDuesEditor
+                    key={editing.id}
+                    clubName={club.name}
+                    member={editing}
+                    onSave={(value) => saveDues(editing.id, value)}
+                    onRefresh={() => {
+                      setDuesMemberId(null);
+                      void act({ action: 'read' });
+                    }}
+                    onClose={() => setDuesMemberId(null)}
+                  />
+                ) : null;
+              })()}
               {view.members?.map((m) => (
                 <View key={m.id} style={{ minHeight: 56 }}>
                   <Text style={style}>
                     {m.name} · {roleOfficeLabel(m.role)} · 電話 {m.phone || '未提供'}
                   </Text>
-                  {button(m.duesPaid ? '社費已繳' : '社費未繳', {
-                    action: 'dues',
-                    targetUid: m.id,
-                    duesPaid: !m.duesPaid,
-                  })}
+                  <Text style={style}>{m.duesPaid ? '社費已繳' : '社費未繳'}</Text>
+                  <Button
+                    text="更新社費紀錄"
+                    disabled={busy}
+                    accessibilityLabel={`更新社費紀錄：${m.name}`}
+                    onPress={() => setDuesMemberId(m.id)}
+                  />
                 </View>
               ))}
               <Text style={style}>編輯社團介紹</Text>

@@ -709,3 +709,48 @@ test('a confirmed write whose refresh fails says the write landed and offers a r
   fireEvent.press(screen.getByRole('button', { name: '更新社團資料' }));
   await waitFor(() => expect(screen.queryByText('社團操作已收到回覆')).toBeNull());
 });
+
+describe('更新社費紀錄（R539–R541）', () => {
+  const member = { id: 'm1', name: '林同學', role: 'member', phone: '', duesPaid: false };
+  const officerView = { ...profile, role: 'admin', status: 'active', members: [member] };
+  beforeEach(() => {
+    // resetAllMocks clears the jest-setup AccessibilityInfo stub the kit's reduced-motion hook reads.
+    const { AccessibilityInfo } = require('react-native');
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  });
+
+  test('伺服器回覆並重讀後才顯示已更新', async () => {
+    let saved = false;
+    jest.mocked(callClubPortal).mockImplementation(async (_u: string, _s: string, input: any) => {
+      if (input.action === 'dues') saved = true;
+      return saved ? { ...officerView, members: [{ ...member, duesPaid: true }] } : officerView;
+    });
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.press(await screen.findByText('管理'));
+    fireEvent.press(screen.getByText('更新社費紀錄'));
+    fireEvent.press(screen.getByTestId('club-dues-switch'));
+    await act(async () => fireEvent.press(screen.getByText('儲存社費狀態')));
+    expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
+      action: 'dues',
+      groupId: 'club',
+      targetUid: 'm1',
+      duesPaid: true,
+    });
+    expect(await screen.findByTestId('club-dues-done')).toBeTruthy();
+  });
+
+  test('寫入失敗時顯示未完成並保留填寫值', async () => {
+    jest.mocked(callClubPortal).mockImplementation(async (_u: string, _s: string, input: any) => {
+      if (input.action === 'dues') throw new Error('offline');
+      return officerView;
+    });
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.press(await screen.findByText('管理'));
+    fireEvent.press(screen.getByText('更新社費紀錄'));
+    fireEvent.press(screen.getByTestId('club-dues-switch'));
+    await act(async () => fireEvent.press(screen.getByText('儲存社費狀態')));
+    expect(await screen.findByText('更新社費紀錄未完成')).toBeTruthy();
+    expect(screen.getByTestId('club-dues-switch').props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.queryByText('社費紀錄已更新')).toBeNull();
+  });
+});

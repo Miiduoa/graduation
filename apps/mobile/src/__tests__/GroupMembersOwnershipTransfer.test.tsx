@@ -389,3 +389,57 @@ test.each(['functions/not-found', 'functions/unavailable', 'functions/permission
     expect(getDocs).toHaveBeenCalled();
   },
 );
+
+describe('member management steps (Figma R924–R933)', () => {
+  const { setDoc, deleteDoc } = jest.requireMock('firebase/firestore') as {
+    setDoc: jest.Mock;
+    deleteDoc: jest.Mock;
+  };
+
+  test('role change is confirmed before writing and shows the result after both writes', async () => {
+    setDoc.mockResolvedValue(undefined);
+    const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+    await openManageBob(view);
+    fireEvent.press(view.getByText('更改角色'));
+    fireEvent.press(view.getByTestId('group-members-role-moderator'));
+    fireEvent.press(view.getByText('核對角色變更'));
+    expect(view.getByText('確認更改群組角色')).toBeTruthy();
+    expect(setDoc).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(view.getByText('確認更改')));
+    expect(setDoc).toHaveBeenCalledTimes(2);
+    expect(view.getByText('群組角色已更新')).toBeTruthy();
+  });
+
+  test('a half-finished role change asks to re-read instead of claiming success', async () => {
+    setDoc.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+    const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+    await openManageBob(view);
+    fireEvent.press(view.getByText('更改角色'));
+    fireEvent.press(view.getByTestId('group-members-role-instructor'));
+    fireEvent.press(view.getByText('核對角色變更'));
+    await act(async () => fireEvent.press(view.getByText('確認更改')));
+    expect(view.getByText('群組角色需要重新確認')).toBeTruthy();
+    expect(view.queryByText('群組角色已更新')).toBeNull();
+  });
+
+  test('removal has its own confirmation and an unconfirmed state', async () => {
+    deleteDoc.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+    const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+    await openManageBob(view);
+    fireEvent.press(view.getByText('移除成員'));
+    expect(view.getByText('移除群組成員')).toBeTruthy();
+    expect(deleteDoc).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(view.getByText('確認移除')));
+    expect(view.getByText('移除結果尚未確認')).toBeTruthy();
+    expect(view.queryByText('成員已從群組移除')).toBeNull();
+  });
+
+  test('my own row offers no role change, DM or removal', async () => {
+    const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+    await waitFor(() => expect(view.getByText('我')).toBeTruthy());
+    fireEvent.press(view.getByText('我'));
+    expect(view.getByText('我的群組身分')).toBeTruthy();
+    expect(view.queryByText('更改角色')).toBeNull();
+    expect(view.queryByText('移除成員')).toBeNull();
+  });
+});

@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { AIEmptyState, AISection, aiTokens } from '../ui/aiFirst';
-import { Button } from '../ui/components';
-import { theme } from '../ui/theme';
-import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { StyleSheet, View } from 'react-native';
+import { ActionButton, ButtonPair, StatePanel, SummaryCard, TaskCard } from '../ui/kit';
 import { isFirebaseMockMode } from '../firebase';
 import { listBlockedUsers, type BlockedUser } from '../services/friends';
 import { fetchSchoolDirectoryProfileMap } from '../services/memberDirectory';
-import { confirmUnblock } from './confirmUnblock';
+import { removeBlock } from './confirmUnblock';
 import { formatDate } from '../utils/format';
 
 type BlockedRow = BlockedUser & {
@@ -17,6 +14,16 @@ type BlockedRow = BlockedUser & {
 };
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: BlockedRow[] };
+
+/**
+ * list → confirm（移除封鎖？）→ 伺服器回覆後才到 done（封鎖名單已更新）或 failed（移除封鎖失敗）。
+ * 沒有收到結果前不顯示成功。
+ */
+type Step =
+  | { kind: 'list' }
+  | { kind: 'confirm'; row: BlockedRow; running: boolean }
+  | { kind: 'done'; row: BlockedRow }
+  | { kind: 'failed'; row: BlockedRow };
 
 const UNNAMED = '無法顯示名稱的帳號';
 
@@ -49,29 +56,34 @@ async function loadBlockedRows(myUid: string): Promise<BlockedRow[]> {
   });
 }
 
-/** 轉圈加一句說明，給「還在讀」的狀態用。 */
+/** 讀取中的狀態（同一個 StatePanel，畫面不會跳）。 */
 export function BlockedUsersStatus({ text }: { text: string }) {
-  const styles = useThemeStyleSheet(createStyles);
-  return (
-    <View style={styles.center}>
-      <ActivityIndicator color={theme.colors.accent} />
-      <Text style={styles.help}>{text}</Text>
-    </View>
-  );
+  return <StatePanel kind="loading" title={text} variant="plain" />;
+}
+
+function rowLabel(row: BlockedRow): string {
+  return row.name ?? UNNAMED;
+}
+
+function rowMeta(row: BlockedRow): string {
+  return [row.detail, row.blockedAtMs ? `封鎖日期：${formatDate(row.blockedAtMs)}` : '']
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** 我封鎖的人，每一位都可以移除封鎖。換帳號時請用 key 重新掛載，上一個帳號的名單才不會留著。 */
 export function BlockedUsersList({ myUid }: { myUid: string }) {
   // 示範模式沒有連到真正的資料，不去讀也不假裝有名單。
-  if (isFirebaseMockMode()) return <AIEmptyState title="示範模式沒有封鎖名單" />;
+  if (isFirebaseMockMode()) {
+    return <StatePanel kind="unavailable" title="示範模式沒有封鎖名單" />;
+  }
   return <LoadedBlockedUsersList myUid={myUid} />;
 }
 
 function LoadedBlockedUsersList({ myUid }: { myUid: string }) {
-  const styles = useThemeStyleSheet(createStyles);
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>({ kind: 'list' });
 
   useEffect(() => {
     let active = true;
@@ -93,83 +105,124 @@ function LoadedBlockedUsersList({ myUid }: { myUid: string }) {
     setAttempt((value) => value + 1);
   };
 
-  const onUnblock = (row: BlockedRow) =>
-    confirmUnblock({
-      myUid,
-      otherUid: row.blockedUid,
-      onStart: () => setBusyUid(row.blockedUid),
-      onDone: (removed) => {
-        setBusyUid(null);
-        if (!removed) return;
-        setLoad((current) =>
-          current.status === 'ready'
-            ? {
-                status: 'ready',
-                rows: current.rows.filter((item) => item.blockedUid !== row.blockedUid),
-              }
-            : current,
-        );
-      },
-    });
+  const backToList = () => setStep({ kind: 'list' });
+
+  const runRemove = async (row: BlockedRow) => {
+    setStep({ kind: 'confirm', row, running: true });
+    const removed = await removeBlock(myUid, row.blockedUid);
+    if (!removed) {
+      setStep({ kind: 'failed', row });
+      return;
+    }
+    setLoad((current) =>
+      current.status === 'ready'
+        ? {
+            status: 'ready',
+            rows: current.rows.filter((item) => item.blockedUid !== row.blockedUid),
+          }
+        : current,
+    );
+    setStep({ kind: 'done', row });
+  };
+
+  if (step.kind === 'confirm') {
+    const label = rowLabel(step.row);
+    return (
+      <View style={styles.stack}>
+        <SummaryCard
+          title="移除封鎖？"
+          rows={[
+            { label: '對象', value: label },
+            { label: '移除後', value: '對方可以再送好友邀請給你' },
+          ]}
+          testID="blocked-users-confirm"
+        >
+          <ButtonPair>
+            <ActionButton
+              label="取消"
+              variant="secondary"
+              disabled={step.running}
+              onPress={backToList}
+            />
+            <ActionButton
+              label="移除封鎖"
+              variant="danger"
+              loading={step.running}
+              disabled={step.running}
+              accessibilityLabel={`確認移除對「${label}」的封鎖`}
+              onPress={() => void runRemove(step.row)}
+            />
+          </ButtonPair>
+        </SummaryCard>
+      </View>
+    );
+  }
+
+  if (step.kind === 'done') {
+    return (
+      <StatePanel
+        kind="done"
+        title="封鎖名單已更新"
+        rows={[
+          { label: '對象', value: rowLabel(step.row) },
+          { label: '封鎖狀態', value: '已移除' },
+        ]}
+        primaryAction={{ label: '返回封鎖名單', onPress: backToList }}
+        testID="blocked-users-done"
+      />
+    );
+  }
+
+  if (step.kind === 'failed') {
+    return (
+      <StatePanel
+        kind="error"
+        title="移除封鎖失敗"
+        message="這次沒有移除成功，請確認網路後再試一次。"
+        rows={[
+          { label: '對象', value: rowLabel(step.row) },
+          { label: '狀態', value: '仍在封鎖名單', tone: 'danger' },
+        ]}
+        primaryAction={{ label: '重新確認移除', onPress: () => void runRemove(step.row) }}
+        secondaryAction={{ label: '返回封鎖名單', onPress: backToList }}
+        testID="blocked-users-failed"
+      />
+    );
+  }
 
   if (load.status === 'loading') return <BlockedUsersStatus text="正在讀取封鎖名單…" />;
   if (load.status === 'error') {
     return (
-      <View style={styles.center}>
-        <Text accessibilityRole="alert" style={styles.help}>
-          無法讀取封鎖名單，請確認網路後再試一次。
-        </Text>
-        <Button text="重新載入" kind="outline" onPress={reload} style={styles.centered} />
-      </View>
+      <StatePanel
+        kind="error"
+        title="無法讀取封鎖名單"
+        message="請確認網路後再試一次。"
+        primaryAction={{ label: '重新載入', onPress: reload }}
+      />
     );
   }
   if (load.rows.length === 0) {
-    return <AIEmptyState title="你沒有封鎖任何人" subtitle="收到好友邀請時，可以選擇封鎖對方。" />;
+    return <StatePanel kind="empty" title="你沒有封鎖任何人" />;
   }
   return (
-    <AISection title="封鎖名單" subtitle="被你封鎖的人不能再送好友邀請給你。">
-      {load.rows.map((row, index) => {
-        const label = row.name ?? UNNAMED;
+    <View style={styles.stack}>
+      {load.rows.map((row) => {
+        const label = rowLabel(row);
         return (
-          <View key={row.blockedUid} style={[styles.row, index > 0 && styles.rowDivider]}>
-            <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>{label}</Text>
-              {row.detail ? <Text style={styles.rowSub}>{row.detail}</Text> : null}
-              {row.blockedAtMs ? (
-                <Text style={styles.rowSub}>{`封鎖日期：${formatDate(row.blockedAtMs)}`}</Text>
-              ) : null}
-            </View>
-            <Button
-              text="移除封鎖"
-              accessibilityLabel={`移除對「${label}」的封鎖`}
-              kind="outline"
-              size="small"
-              loading={busyUid === row.blockedUid}
-              disabled={busyUid !== null && busyUid !== row.blockedUid}
-              onPress={() => onUnblock(row)}
-            />
-          </View>
+          <TaskCard
+            key={row.blockedUid}
+            title={label}
+            meta={rowMeta(row) || undefined}
+            accessibilityLabel={`移除對「${label}」的封鎖`}
+            accessibilityHint={rowMeta(row) || undefined}
+            onPress={() => setStep({ kind: 'confirm', row, running: false })}
+          />
         );
       })}
-    </AISection>
+    </View>
   );
 }
 
-// 顏色跟著淺色／深色主題走，所以每次主題變更都重新產生。
-const createStyles = () =>
-  StyleSheet.create({
-    center: { alignItems: 'center', gap: 12, paddingVertical: 48, paddingHorizontal: 32 },
-    centered: { alignSelf: 'center' },
-    help: { color: aiTokens.muted, textAlign: 'center', fontSize: 14, lineHeight: 20 },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingHorizontal: 15,
-      paddingVertical: 12,
-    },
-    rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiTokens.border },
-    rowText: { flex: 1, minWidth: 0 },
-    rowTitle: { fontSize: 16, lineHeight: 22, fontWeight: '500', color: aiTokens.text },
-    rowSub: { fontSize: 13, lineHeight: 18, color: aiTokens.muted, marginTop: 1 },
-  });
+const styles = StyleSheet.create({
+  stack: { gap: 12 },
+});

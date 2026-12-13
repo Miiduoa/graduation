@@ -16,6 +16,7 @@ import { callClubPortal } from './clubPortalService';
 import { leaveMemberGroup } from './groupService';
 import { clubRoleLabel } from './clubService';
 import { ExternalMark } from '@/components/ExternalMark';
+import { ClubDuesEditor, type ClubDuesSaveResult } from './ClubDuesEditor';
 
 const MEETING_TIME_PLACEHOLDER = '社課時間未提供';
 const roleOfficeLabel = (role: string) =>
@@ -61,6 +62,7 @@ export function ClubPortal({
     [confirmLeave, setConfirmLeave] = useState(false),
     // R593: the server refused an officer action. Management is closed until access is rechecked.
     [officerDenied, setOfficerDenied] = useState(false),
+    [duesMemberId, setDuesMemberId] = useState<string | null>(null),
     [revision, setRevision] = useState(0);
   const generation = useRef(0),
     lock = useRef(false),
@@ -292,6 +294,38 @@ export function ClubPortal({
       }
     } catch {
       // Still confirmed, still stale: keep the same state and the same next step.
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  /** 社費：dues 呼叫完成才算伺服器回覆；重讀後若值不同則視為未完成。 */
+  async function saveDues(targetUid: string, duesPaid: boolean): Promise<ClubDuesSaveResult> {
+    if (lock.current) return 'failed';
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const current = generation.current;
+    try {
+      await callClubPortal(uid, schoolId, { action: 'dues', groupId: selected, targetUid, duesPaid });
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current !== current) return 'failed';
+      setView(next);
+      const row = next.members?.find((m) => m.id === targetUid);
+      // 重讀後找不到這位社員，無法確認已寫入，不當成完成。
+      return row && row.duesPaid === duesPaid ? 'done' : 'failed';
+    } catch (err) {
+      if (generation.current === current && err instanceof Error && err.name === 'ClubAccessDenied') {
+        setDuesMemberId(null);
+        setView(null);
+        setManage(false);
+        // R593: management closes until access is rechecked.
+        setOfficerDenied(true);
+      }
+      return 'failed';
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -781,16 +815,38 @@ export function ClubPortal({
                 }}
               />
               <h2>社員</h2>
+              {(() => {
+                const editing = view.members?.find((m) => m.id === duesMemberId);
+                return editing ? (
+                  <ClubDuesEditor
+                    key={editing.id}
+                    clubName={club.name}
+                    member={editing}
+                    onSave={(value) => saveDues(editing.id, value)}
+                    onRefresh={() => {
+                      setDuesMemberId(null);
+                      void act({ action: 'read' });
+                    }}
+                    onClose={() => setDuesMemberId(null)}
+                  />
+                ) : null;
+              })()}
               {view.members?.map((m) => (
                 <article key={m.id} style={{ minHeight: 56 }}>
                   <p>
                     {m.name} · {roleOfficeLabel(m.role)} · 電話 {m.phone || '未提供'}
                   </p>
-                  {button(m.duesPaid ? '社費已繳' : '社費未繳', {
-                    action: 'dues',
-                    targetUid: m.id,
-                    duesPaid: !m.duesPaid,
-                  })}
+                  <span>{m.duesPaid ? '社費已繳' : '社費未繳'}</span>
+                  <button
+                    className="btn"
+                    style={{ minHeight: 44 }}
+                    type="button"
+                    disabled={busy}
+                    aria-label={`更新社費紀錄：${m.name}`}
+                    onClick={() => setDuesMemberId(m.id)}
+                  >
+                    更新社費紀錄
+                  </button>
                 </article>
               ))}
               <form id="club-profile" tabIndex={-1} onSubmit={(e) => submit(e, 'profile')}>
