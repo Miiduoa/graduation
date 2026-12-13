@@ -74,7 +74,9 @@ it('keeps the original OCR when grid extraction would discard an unsafe personal
     recognizePersonalImportImage(file, new AbortController().signal, () => {}, 'timetable'),
   ).resolves.toBe(raw);
   expect(worker.recognize).toHaveBeenCalledWith(file, {}, { text: true, tsv: true });
-  expect(getContext).not.toHaveBeenCalled();
-  expect(bitmap.close).toHaveBeenCalledOnce();
+  // Only the layout preparation asked for pixels (jsdom has none); the grid check never ran.
+  expect(getContext).toHaveBeenCalledOnce();
+  // Every decoded bitmap is released.
+  expect(bitmap.close).toHaveBeenCalledTimes(vi.mocked(createImageBitmap).mock.calls.length);
   expect(worker.terminate).toHaveBeenCalledOnce();
 });

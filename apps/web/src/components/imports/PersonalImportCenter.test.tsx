@@ -1005,6 +1005,7 @@ it('previews only the encoded PNG, keeps the original file for OCR, and releases
     expect.any(AbortSignal),
     expect.any(Function),
     'grades',
+    'pu',
   );
   expect(screen.getByAltText('你選擇的資料截圖，僅供核對').getAttribute('src')).toBe(
     'blob:preview',
