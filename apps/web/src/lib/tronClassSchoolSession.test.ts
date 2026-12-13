@@ -708,8 +708,54 @@ describe('TronClass school session bridge', () => {
     f.controller.setScope(scope);
     await vi.advanceTimersByTimeAsync(1);
     expect(scope.exchange).toHaveBeenCalledTimes(1);
+    expect(readSchoolSessionPending()).toBe(false);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(scope.exchange).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears school-session pending after a same-key flicker, including after a 429', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => {
+      throw new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 60_000);
+    });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(readSchoolSessionPending()).toBe(false);
+    f.controller.setScope(undefined);
+    f.controller.setScope(scope);
+    f.controller.setScope(undefined);
+    f.controller.setScope(scope);
+    expect(readSchoolSessionPending()).toBe(false);
+    expect(f.current()).toBeNull();
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    expect(readSchoolSessionPending()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(readSchoolSessionPending()).toBe(false);
+  });
+
+  it('still auto-retries after a rate-limit timer fires while the platform scope is paused', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 10_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.controller.setScope(undefined);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.controller.setScope(scope);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+    expect(readSchoolSessionPending()).toBe(false);
   });
 
   it('reuses an in-flight exchange when connectionChanged reports the same binding revision', async () => {
@@ -755,6 +801,9 @@ describe('TronClass school session bridge', () => {
     f.controller.setScope(scope);
     await f.controller.refresh(true);
     expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.controller.setScope(undefined);
+    f.controller.setScope(scope);
+    expect(readSchoolSessionPending()).toBe(false);
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(scope.exchange).toHaveBeenCalledTimes(1);
     await f.controller.refresh(true);
