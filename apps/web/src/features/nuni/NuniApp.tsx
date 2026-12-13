@@ -779,7 +779,8 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
       </section>
     );
   return (
-    <SiteShell header={<NuniHeader />}>
+    // 課務首頁自帶「課程／待辦／課表」切換和其他課務清單，不再疊一條課務導覽。
+    <SiteShell header={<NuniHeader />} showAcademicNavigation={!(session && pathname === '/classroom')}>
       {error && (
         <div role="alert" className={styles.notice}>
           {error}

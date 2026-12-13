@@ -92,14 +92,17 @@ export function TronClassSchoolSessionBridge() {
     });
     return () => subscription.remove();
   }, []);
+  const syncing = state.status === 'syncing' && !!state.message;
   if (!hasUsableFirebaseConfig() || !enabled || paused || platform.pendingLogout || !accountId || !context ||
-    (state.status !== 'error' && state.status !== 'unverified')) return null;
+    (state.status !== 'error' && state.status !== 'unverified' && !syncing)) return null;
   return (
     <View accessibilityLiveRegion="polite" style={{ backgroundColor: theme.colors.bg, padding: 16, gap: 8 }}>
       <Text accessibilityRole="alert" style={{ color: theme.colors.text }}>{state.message}</Text>
-      <Pressable accessibilityRole="button" onPress={() => void controller.current?.refresh(true)}
+      <Pressable accessibilityRole="button" accessibilityLabel="重新確認校園身分"
+        accessibilityState={{ disabled: syncing, busy: syncing }} disabled={syncing}
+        onPress={() => void controller.current?.refresh(true)}
         style={{ minHeight: 44, justifyContent: 'center' }}>
-        <Text style={{ color: theme.colors.accent }}>重新確認校園身分</Text>
+        <Text style={{ color: theme.colors.accent }}>{syncing ? '同步中' : '重新確認校園身分'}</Text>
       </Pressable>
     </View>
   );

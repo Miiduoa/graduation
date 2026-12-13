@@ -131,6 +131,7 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
   const settingsHint = '開啟 nuni 的系統設定。輔助使用選項請從裝置設定主畫面進入「輔助使用」或「無障礙」。';
   return (
     <AIDetailScreen
+      testID="accessibility-settings"
       title="無障礙設定"
       bottomPadding={bottomPadding}
       onBack={() => navigation?.goBack?.()}

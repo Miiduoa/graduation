@@ -619,3 +619,28 @@
 .courseCardHighlight { border-radius: var(--radius-sm); }
 @media (min-width: 1061px) { .workspaceNavigation { max-width: 35rem; } }
 @media (max-width: 580px) { .courseGrid { padding-inline: 1rem; } .workspaceNavigation { margin-bottom: 1rem; } }
+
+/* ── 課務（Figma M05／M46）：標題、白色課程清單、登入過期提示卡 ── */
+.pageHeading { align-items: center; margin-bottom: 1.25rem; }
+.pageHeading h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.43; }
+.courseSection { display: grid; gap: 0.75rem; min-width: 0; }
+.courseSection:empty { display: none; }
+.courseSection .directoryToolbar,
+.courseSection > .segmented { padding: 0; }
+.courseSection .directoryStatus { margin: 0; }
+.courseSection > .empty { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.courseList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; overflow: clip; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.courseList li + li { border-top: 1px solid var(--border); }
+.courseRow { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 16px; color: var(--text); text-decoration: none; }
+.courseRow > svg { flex: none; }
+.courseRow > svg:first-child { color: var(--brand); }
+.courseRow > svg:last-child { width: 20px; height: 20px; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .courseRow:hover { background: var(--panel); } }
+.workspace .courseRow:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.courseRowHighlight { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--brand); }
+.courseText { display: grid; flex: 1; min-width: 0; }
+.courseName { font-size: 0.9375rem; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
+.courseMeta { color: var(--muted); font-size: 0.8125rem; line-height: 1.7; font-variant-numeric: tabular-nums; }
+.warningCard { display: grid; gap: 0.75rem; padding: 16px; border-radius: 16px; background: var(--warning-soft); }
+.warningTitle { margin: 0; color: var(--warning); font-size: 0.9375rem; font-weight: 600; line-height: 1.6; }
+.warningActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }

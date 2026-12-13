@@ -55,6 +55,10 @@ it('不接受網址指定工作身分，校方資格不足時仍能回個人空�
   window.history.replaceState({}, '', '/profile/work?role=admin');
   render(<WorkPage />);
   expect(screen.queryByRole('link', { name: /開啟平台管理/ })).toBeNull();
+  // 老師／店家／平台管理入口只留在登入頁，已登入的工作頁不列。
+  expect(screen.queryByRole('link', { name: '平台管理員登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '第一次申請店家進駐' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '學生與教師進入課程' })).toBeNull();
   expect(screen.queryByRole('link', { name: /課務申訴審核/ })).toBeNull();
   expect(screen.getByRole('link', { name: /個人空間/ }).getAttribute('href')).toBe(
     '/?campus=tw-pu',
