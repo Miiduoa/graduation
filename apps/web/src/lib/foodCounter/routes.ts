@@ -11,6 +11,7 @@ import {
   SESSION_COOKIE,
 } from '@/lib/nuni/server';
 import { loadPublicCatalog } from '@/lib/nuni/cafeteriaCatalog';
+import { isFoodCounterEnabled } from './enabled';
 import { foodCounterStore, type FoodCounterRepository } from './store';
 import { createOrderRateLimiter } from './orderRateLimit';
 import {
@@ -112,6 +113,7 @@ export function createFoodCounterHandler(overrides: Partial<Deps> = {}) {
   const deps = { ...defaults, ...overrides };
   return async (request: NextRequest, segments: string[]): Promise<NextResponse> => {
     try {
+      if (!isFoodCounterEnabled()) throw new NuniError(404, 'NOT_FOUND');
       const [, area, ...rest] = segments;
       const method = request.method;
       if (method !== 'GET' && method !== 'POST') throw new NuniError(405, 'METHOD_NOT_ALLOWED');
@@ -238,6 +240,7 @@ export const handleFoodCounter = createFoodCounterHandler();
 export function createFoodCounterAdminHandler(overrides: Partial<Deps> = {}) {
   const deps = { ...defaults, ...overrides };
   return async (request: NextRequest, path: string, operatorId: string): Promise<NextResponse> => {
+    if (!isFoodCounterEnabled()) throw new NuniError(404, 'NOT_FOUND');
     const store = deps.store();
     if (request.method === 'GET' && path === 'store-staff') {
       const keys = [...request.nextUrl.searchParams.keys()];

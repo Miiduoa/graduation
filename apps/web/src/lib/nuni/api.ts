@@ -64,6 +64,7 @@ import { isSchoolStudentIdLoginEnabled } from '@/lib/server/schoolStudentIdLogin
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isSchoolLoginOffered } from '@/lib/server/schoolLoginConfig';
 import { isTronClassIntegrationEnabled } from '@/lib/tronClassIntegrationEnabled';
+import { isFoodCounterEnabled } from '@/lib/foodCounter/enabled';
 import { handleFoodCounter } from '@/lib/foodCounter/routes';
 
 const SIGN_IN_OPTIONS_SCHOOL_ID = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
@@ -194,7 +195,10 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
       });
       return await gateway(request, segments[1]);
     }
-    if (segments[0] === 'food-counter') return await handleFoodCounter(request, segments);
+    if (segments[0] === 'food-counter') {
+      if (!isFoodCounterEnabled()) throw new NuniError(404, 'NOT_FOUND');
+      return await handleFoodCounter(request, segments);
+    }
     if (path === 'assistant-permissions') return await handlePlatformAssistantPermissions(request);
     if (path === 'assistant-permissions/v2') return await handlePlatformAssistantPermissions(request, 2);
     if (segments[0] === 'agent-awareness' && segments.length <= 2)

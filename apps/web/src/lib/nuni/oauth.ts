@@ -31,12 +31,14 @@ const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
  * Google 直接從 token endpoint（TLS、附 client secret）回傳的 id_token 不需再驗簽；
  * 仍核對 issuer、audience、nonce 與 email_verified，只用來綁定後台邀請的店員信箱。
  */
-export function verifiedGoogleEmail(idToken: string, clientId: string, nonce: string): string | undefined {
+export function verifiedGoogleEmail(idToken: string, clientId: string, nonce: string, now = Date.now()): string | undefined {
   try {
     const payload = idToken.split('.')[1];
     if (!payload) return undefined;
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>;
     if (claims.iss !== 'https://accounts.google.com' && claims.iss !== 'accounts.google.com') return undefined;
+    if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || Math.floor(now / 1000) >= claims.exp)
+      return undefined;
     if (claims.aud !== clientId || claims.nonce !== nonce || claims.email_verified !== true) return undefined;
     if (typeof claims.email !== 'string' || claims.email.length > 254) return undefined;
     const email = claims.email.trim().toLowerCase();

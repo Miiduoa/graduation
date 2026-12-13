@@ -148,6 +148,7 @@ async function writeSchoolIdentity(
   identity: TronClassSchoolIdentity,
   verifiedAt: number,
   signal: AbortSignal,
+  clock: () => number,
 ) {
   const account = schoolAccount(identity);
   // A Firebase account with another UID must use the explicit account-link flow.
@@ -161,6 +162,11 @@ async function writeSchoolIdentity(
   const sourceRef = db.doc(`_tronClassSchoolSubjects/${sourceKey}`);
   const issuanceId = randomUUID();
   let committedWindow = { verifiedAt, expiresAt: verifiedAt + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS };
+  // The connection must still be live when this attempt is about to commit, not only
+  // when the school reply was verified: a slow read, the profile writer or a retry can
+  // cross its expiry. The clock only narrows that window; the proof lifetime below
+  // still starts at verifiedAt and is never extended by it.
+  const lapsed = (expiresAt: number) => expiresAt <= Math.max(verifiedAt, clock());
 
   // Run the existing profile/membership writer inside the same transaction as
   // identity ownership and binding preconditions. No active grant can survive a
@@ -176,7 +182,8 @@ async function writeSchoolIdentity(
       if (!current || current.ownerKey !== actor.ownerKey || current.schoolId !== 'pu' ||
           current.state !== 'connected' || current.revision !== bound.revision ||
           current.userId !== bound.userId || typeof current.expiresAt !== 'number' ||
-          current.expiresAt <= verifiedAt || canonicalizePuCampusAccount(current.account) !== identity.account) changed();
+          lapsed(current.expiresAt) || canonicalizePuCampusAccount(current.account) !== identity.account) changed();
+      const connectionExpiresAt: number = current.expiresAt;
       const canonicalIdentity = identityRecord([
         previousIdentity.exists ? previousIdentity.data() : null,
         previousSource.exists ? previousSource.data() : null,
@@ -199,6 +206,7 @@ async function writeSchoolIdentity(
       cancelled(signal);
       const result = await work(tx);
       cancelled(signal);
+      if (lapsed(connectionExpiresAt)) changed();
       tx.set(identityRef, canonicalIdentity);
       tx.set(sourceRef, canonicalIdentity);
       // The grant has its own lifetime. Ordinary LMS cookie expiration does not
@@ -386,8 +394,9 @@ export async function handleTronClassSchoolSession(
     cancelled(request.signal);
     if (identity.updatedCookies) await bindings.refreshCookies(actor.ownerKey, bound, identity.updatedCookies);
     cancelled(request.signal);
-    const verifiedAt = (dependencies.now ?? Date.now)();
-    const school = await writeSchoolIdentity(db, actor, bound, identity, verifiedAt, request.signal);
+    const clock = dependencies.now ?? Date.now;
+    const verifiedAt = clock();
+    const school = await writeSchoolIdentity(db, actor, bound, identity, verifiedAt, request.signal, clock);
     try {
       cancelled(request.signal);
       const customToken = await mint(school.uid, {

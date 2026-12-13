@@ -75,6 +75,7 @@ export function runSqlAssertions(url) {
   sql(url, { file: `${here}/assert-defaults.sql` });
   sql(url, { file: `${here}/assertions.sql`, display: true });
   sql(url, { file: `${repo}/supabase/tests/profile_role_authority.sql`, display: true });
+  sql(url, { file: `${repo}/supabase/tests/food_counter_ordering.test.sql`, display: true });
   sql(url, { file: `${here}/storage.sql`, display: true });
 }
 
