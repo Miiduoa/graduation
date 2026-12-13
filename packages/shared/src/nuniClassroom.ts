@@ -139,5 +139,9 @@ export function createNuniClassroom(transport: NuniTransport) {
       // This endpoint has no shared receipt contract. Read sessions again to confirm state.
       await transport(path, trimmed ? { code: trimmed } : {});
     },
+    /** Asks the course teacher to approve a makeup for a closed classroom. Read sessions to confirm. */
+    async requestMakeup(id: string, classroomId: string): Promise<void> {
+      await transport(`${sessionPath(id, classroomId)}/makeup-requests`, {});
+    },
   };
 }

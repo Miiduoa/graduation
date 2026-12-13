@@ -90,6 +90,9 @@ it('allows a missed closed classroom to request makeup using a JSON POST bound t
     <ClassroomSessions workspaceId={workspaceId} context={context} isTeacher={false} units={[]} />,
   );
   fireEvent.click(await screen.findByRole('button', { name: '請老師補簽' }));
+  expect(screen.getByText('由這堂課的老師審核補簽')).toBeTruthy();
+  expect(requested).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '送出補簽請求' }));
   await waitFor(() => expect(requested).toBe(true));
   const posted = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!;
   expect(posted[0]).toBe(`${base}/${sessionId}/makeup-requests`);
@@ -100,6 +103,7 @@ it('allows a missed closed classroom to request makeup using a JSON POST bound t
     'X-Campus-Session': context,
   });
   await waitFor(() => expect(screen.queryByRole('button', { name: '請老師補簽' })).toBeNull());
+  expect(await screen.findByRole('heading', { name: '等待老師處理' })).toBeTruthy();
 });
 
 it('retains the closed roster and sends the teacher decision to that closed session', async () => {
@@ -334,7 +338,7 @@ it.each([true, false])('keeps archived attendance read-only for teacher=%s', asy
   expect(screen.queryByRole('button', { name: '結束課堂' })).toBeNull();
   expect(screen.queryByRole('button', { name: '簽到' })).toBeNull();
   expect(screen.queryByRole('button', { name: '請老師補簽' })).toBeNull();
-  expect(screen.queryByText('你已簽到。這不會寫進正式出席系統。')).toBeNull();
+  expect(screen.queryByText(/不會寫進/)).toBeNull();
 });
 
 it.each([400, 503])(
@@ -360,7 +364,8 @@ it.each([400, 503])(
     fireEvent.change(codeInput, { target: { value: 'ABCD12' } });
     fireEvent.click(screen.getByRole('button', { name: '簽到' }));
     expect((await screen.findByRole('alert')).textContent).toContain('簽到沒有成功');
-    expect(screen.queryByText('你已簽到。這不會寫進正式出席系統。')).toBeNull();
+    expect(screen.queryByRole('heading', { name: '你已簽到' })).toBeNull();
+    expect(screen.getByRole('heading', { name: '簽到沒有成功' })).toBeTruthy();
     expect((codeInput as HTMLInputElement).value).toBe('ABCD12');
     await waitFor(() =>
       expect((screen.getByRole('button', { name: '簽到' }) as HTMLButtonElement).disabled).toBe(
@@ -371,6 +376,72 @@ it.each([400, 503])(
     fireEvent.click(screen.getByRole('button', { name: '簽到' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: '簽到' })).toBeNull());
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getAllByText('你已簽到。這不會寫進正式出席系統。').length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { name: '你已簽到' })).toBeTruthy();
+    expect(screen.queryByText(/不會寫進/)).toBeNull();
   },
 );
+
+it('shows a failed makeup request as not sent and keeps a retry', async () => {
+  fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === base) return ok({ sessions: [session({ state: 'closed' })] });
+    if (path.endsWith('/makeup-requests') && init?.method === 'POST')
+      return ok({ error: 'FAILED' }, 503);
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher={false} units={[]} />);
+  fireEvent.click(await screen.findByRole('button', { name: '請老師補簽' }));
+  fireEvent.click(screen.getByRole('button', { name: '送出補簽請求' }));
+  expect(await screen.findByRole('heading', { name: '補簽沒有送出' })).toBeTruthy();
+  expect(screen.getByText('補簽請求未完成')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '等待老師處理' })).toBeNull();
+});
+
+it('keeps an accepted makeup POST awaiting confirmation when the read-back fails', async () => {
+  let posted = false;
+  fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === base)
+      return posted ? ok({ error: 'DOWN' }, 503) : ok({ sessions: [session({ state: 'closed' })] });
+    if (path.endsWith('/makeup-requests') && init?.method === 'POST') {
+      posted = true;
+      return ok(session({ state: 'closed', makeupRequestState: 'pending' }));
+    }
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher={false} units={[]} />);
+  fireEvent.click(await screen.findByRole('button', { name: '請老師補簽' }));
+  fireEvent.click(screen.getByRole('button', { name: '送出補簽請求' }));
+  expect(await screen.findByRole('heading', { name: '補簽結果待確認' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '補簽沒有送出' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新送出補簽請求' })).toBeNull();
+});
+
+it('separates a failed classroom read from an empty one', async () => {
+  let fail = true;
+  fetcher.mockImplementation(async (path: string) => {
+    if (path === base) return fail ? ok({ error: 'DOWN' }, 503) : ok({ sessions: [] });
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher={false} units={[]} />);
+  expect(await screen.findByRole('heading', { name: '目前無法讀取課堂簽到' })).toBeTruthy();
+  fail = false;
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
+  expect(await screen.findByRole('heading', { name: '目前沒有進行中的課堂' })).toBeTruthy();
+});
+
+it('lists archived classrooms read-only with each check-in result', async () => {
+  fetcher.mockImplementation(async (path: string) => {
+    if (path === base)
+      return ok({
+        sessions: [
+          session({ state: 'closed', checkedInByMe: true, title: '第 8 週課堂' }),
+          session({ id: otherSessionId, state: 'closed', title: '第 7 週課堂' }),
+        ],
+      });
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher={false} readOnly units={[]} />);
+  expect(await screen.findByRole('heading', { name: '封存課程簽到紀錄' })).toBeTruthy();
+  expect(screen.getByText('已簽到')).toBeTruthy();
+  expect(screen.getByText('未簽到')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '請老師補簽' })).toBeNull();
+});

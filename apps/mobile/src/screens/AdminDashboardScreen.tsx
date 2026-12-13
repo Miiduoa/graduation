@@ -62,7 +62,7 @@ import {
   registrationPolicyInput,
 } from '../components/EventRegistrationPolicyFields';
 import { AdminWorkbenchHeader } from './admin/AdminWorkbenchHeader';
-import { ActionButton, ButtonPair, EntryGroup, EntryRow, StatePanel } from '../ui/kit';
+import { ActionButton, ButtonPair, EntryGroup, EntryRow, StatePanel, SummaryCard } from '../ui/kit';
 import { ADMIN_TABS, AdminTabBar, type AdminTabKey } from './admin/AdminTabBar';
 import { AdminDataStatusRow, AdminListFeedback, AdminSurface } from './admin/AdminSurface';
 import {
@@ -73,6 +73,7 @@ import {
   type MemberRole,
 } from './admin/adminWorkbenchStyles';
 import { useAdminCollectionPage } from './admin/useAdminCollectionPage';
+import { classifyAdminWriteError } from './admin/adminWriteOutcome';
 import { cleanupAdminExportFile, type AdminExportScopeToken } from './admin/adminScopedExport';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { Paths, File } from 'expo-file-system';
@@ -82,6 +83,8 @@ type SortMode = 'latest' | 'oldest' | 'pinned';
 type LogFilterMode = 'all' | 'write' | 'delete' | 'batch' | 'export';
 type WorkbenchScope = AdminExportScopeToken & { schoolId: string };
 type AdminForm = 'announcement' | 'event' | 'cafeteria' | 'operator';
+type CafeteriaStage = 'edit' | 'confirmOff' | 'saved' | 'unknown';
+type OperatorStage = 'edit' | 'confirmDisable' | 'saved' | 'unknown' | 'blocked';
 
 type Announcement = {
   id: string;
@@ -299,6 +302,14 @@ export function AdminDashboardScreen(props: any) {
   const [saving, setSaving] = useState(false);
   const [savingCafeteria, setSavingCafeteria] = useState(false);
   const [savingOperator, setSavingOperator] = useState(false);
+  // R885–R888 / R892–R896: inline outcomes instead of system alerts.
+  const [cafeteriaStage, setCafeteriaStage] = useState<CafeteriaStage>('edit');
+  const [cafeteriaNameError, setCafeteriaNameError] = useState('');
+  const [cafeteriaWriteError, setCafeteriaWriteError] = useState('');
+  const [operatorStage, setOperatorStage] = useState<OperatorStage>('edit');
+  const [operatorUidError, setOperatorUidError] = useState('');
+  const [operatorWriteError, setOperatorWriteError] = useState('');
+  const [editingOperator, setEditingOperator] = useState<CafeteriaOperator | null>(null);
   const [roleOpGeneration, setRoleOpGeneration] = useState(workbenchGeneration);
   const [pendingRoleUpdateId, setPendingRoleUpdateId] = useState<string | null>(null);
   const [roleUpdateError, setRoleUpdateError] = useState<string | null>(null);
@@ -825,6 +836,9 @@ export function AdminDashboardScreen(props: any) {
     formContextsRef.current.cafeteria = { ...actionScope };
     formSavingRef.current.cafeteria = undefined;
     setSavingCafeteria(false);
+    setCafeteriaStage('edit');
+    setCafeteriaNameError('');
+    setCafeteriaWriteError('');
     if (cafeteria) {
       setEditingCafeteria(cafeteria);
       setCafeteriaName(cafeteria.name);
@@ -867,11 +881,21 @@ export function AdminDashboardScreen(props: any) {
     if (!context || !auth.isAdmin || !current() || formSavingRef.current.cafeteria === context)
       return;
     if (!cafeteriaName.trim()) {
-      Alert.alert('錯誤', '請輸入餐廳名稱');
+      setCafeteriaNameError('請填寫餐廳名稱');
+      return;
+    }
+    setCafeteriaNameError('');
+    if (
+      editingCafeteria?.orderingEnabled &&
+      !cafeteriaOrderingEnabled &&
+      cafeteriaStage !== 'confirmOff'
+    ) {
+      setCafeteriaStage('confirmOff');
       return;
     }
 
     formSavingRef.current.cafeteria = context;
+    setCafeteriaWriteError('');
     setSavingCafeteria(true);
     try {
       await upsertSchoolCafeteriaConfig({
@@ -887,10 +911,15 @@ export function AdminDashboardScreen(props: any) {
       if (!current()) return;
       reloadCafeterias();
       reloadLogs();
-      Alert.alert('成功', editingCafeteria ? '餐廳設定已更新' : '餐廳已建立');
-      closeCafeteriaModal();
+      setCafeteriaStage('saved');
     } catch (e: any) {
-      if (current()) Alert.alert('錯誤', e?.message ?? '儲存餐廳設定失敗');
+      if (!current()) return;
+      const outcome = classifyAdminWriteError(e);
+      if (outcome === 'unknown') setCafeteriaStage('unknown');
+      else {
+        setCafeteriaStage('edit');
+        setCafeteriaWriteError(e?.message ?? '儲存餐廳設定失敗');
+      }
     } finally {
       if (current()) {
         formSavingRef.current.cafeteria = undefined;
@@ -905,6 +934,10 @@ export function AdminDashboardScreen(props: any) {
     formSavingRef.current.operator = undefined;
     setSavingOperator(false);
     setSelectedOperatorCafeteria(cafeteria);
+    setEditingOperator(operator ?? null);
+    setOperatorStage('edit');
+    setOperatorUidError('');
+    setOperatorWriteError('');
     setOperatorUid(operator?.id ?? '');
     setOperatorDisplayName(operator?.displayName ?? '');
     setOperatorEmail(operator?.email ?? '');
@@ -930,11 +963,21 @@ export function AdminDashboardScreen(props: any) {
       return;
     }
     if (!operatorUid.trim()) {
-      Alert.alert('錯誤', '請輸入店員 UID');
+      setOperatorUidError('請填寫店員帳號');
+      return;
+    }
+    setOperatorUidError('');
+    if (
+      editingOperator?.status === 'active' &&
+      operatorStatus === 'inactive' &&
+      operatorStage !== 'confirmDisable'
+    ) {
+      setOperatorStage('confirmDisable');
       return;
     }
 
     formSavingRef.current.operator = context;
+    setOperatorWriteError('');
     setSavingOperator(true);
     try {
       await upsertCafeteriaOperatorAssignment({
@@ -950,9 +993,16 @@ export function AdminDashboardScreen(props: any) {
       reloadOperators();
       reloadCafeterias();
       reloadLogs();
-      Alert.alert('成功', '店員指派已更新');
+      setOperatorStage('saved');
     } catch (e: any) {
-      if (current()) Alert.alert('錯誤', e?.message ?? '店員指派失敗');
+      if (!current()) return;
+      const outcome = classifyAdminWriteError(e);
+      if (outcome === 'unknown') setOperatorStage('unknown');
+      else if (outcome === 'blocked') setOperatorStage('blocked');
+      else {
+        setOperatorStage('edit');
+        setOperatorWriteError(e?.message ?? '店員指派失敗');
+      }
     } finally {
       if (current()) {
         formSavingRef.current.operator = undefined;
@@ -2260,11 +2310,15 @@ export function AdminDashboardScreen(props: any) {
                       ) : null}
                       {cafeteriaDisplayError && cafeterias.length > 0 ? (
                         <View style={{ gap: 8 }}>
-                          <Text style={adminStyles.inlineError}>
-                            載入失敗，請重試。已載入的內容仍會保留。
+                          <Text
+                            style={adminStyles.inlineError}
+                            accessibilityRole="alert"
+                            accessibilityHint="下方為上次讀到的餐廳"
+                          >
+                            餐廳資料尚未更新
                           </Text>
                           <Button
-                            text="重試"
+                            text="重新讀取餐廳"
                             kind="outline"
                             onPress={() => void refreshCafeterias()}
                           />
@@ -2648,7 +2702,10 @@ export function AdminDashboardScreen(props: any) {
             <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}>
               {editingCafeteria ? '編輯餐廳' : '新增餐廳'}
             </Text>
-            <Pressable onPress={saveCafeteria} disabled={savingCafeteria}>
+            <Pressable
+              onPress={saveCafeteria}
+              disabled={savingCafeteria || cafeteriaStage !== 'edit'}
+            >
               <Text
                 style={{
                   color: savingCafeteria ? theme.colors.muted : theme.colors.accent,
@@ -2663,12 +2720,76 @@ export function AdminDashboardScreen(props: any) {
           <ScrollView
             contentContainerStyle={{ padding: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
           >
+            {cafeteriaStage === 'saved' ? (
+              <StatePanel
+                kind="done"
+                title="餐廳設定已儲存"
+                rows={[{ label: '餐廳', value: cafeteriaName.trim() }]}
+                primaryAction={{ label: '返回餐廳管理', onPress: closeCafeteriaModal }}
+              />
+            ) : cafeteriaStage === 'unknown' ? (
+              <StatePanel
+                kind="pending"
+                title="餐廳設定結果待確認"
+                rows={[{ label: '餐廳', value: cafeteriaName.trim() }]}
+                primaryAction={{
+                  label: '重新讀取餐廳設定',
+                  onPress: () => {
+                    reloadCafeterias();
+                    closeCafeteriaModal();
+                  },
+                }}
+                secondaryAction={{ label: '返回編輯', onPress: () => setCafeteriaStage('edit') }}
+              />
+            ) : cafeteriaStage === 'confirmOff' ? (
+              <SummaryCard
+                title="關閉這間餐廳接單"
+                rows={[
+                  { label: '餐廳', value: cafeteriaName.trim() },
+                  { label: '範圍', value: '停止接收新訂單' },
+                ]}
+              >
+                <ButtonPair>
+                  <ActionButton
+                    label="取消"
+                    variant="ghost"
+                    disabled={savingCafeteria}
+                    onPress={() => {
+                      setCafeteriaOrderingEnabled(true);
+                      setCafeteriaStage('edit');
+                    }}
+                  />
+                  <ActionButton
+                    label="確認關閉接單"
+                    variant="danger"
+                    loading={savingCafeteria}
+                    disabled={savingCafeteria}
+                    accessibilityHint="學生仍可看到店家；既有訂單不會被取消"
+                    onPress={() => void saveCafeteria()}
+                  />
+                </ButtonPair>
+              </SummaryCard>
+            ) : null}
+            <View style={{ display: cafeteriaStage === 'edit' ? 'flex' : 'none' }}>
+            {cafeteriaWriteError ? (
+              <Text accessibilityRole="alert" style={adminStyles.inlineError}>
+                {cafeteriaWriteError}
+              </Text>
+            ) : null}
             <FormInput
               label="餐廳名稱 *"
               value={cafeteriaName}
-              onChangeText={setCafeteriaName}
+              onChangeText={(value) => {
+                setCafeteriaName(value);
+                if (value.trim()) setCafeteriaNameError('');
+              }}
               placeholder="輸入餐廳名稱"
             />
+            {cafeteriaNameError ? (
+              <Text accessibilityRole="alert" style={[adminStyles.inlineError, { marginTop: -6, marginBottom: 10 }]}>
+                {cafeteriaNameError}
+              </Text>
+            ) : null}
             <FormInput
               label="位置"
               value={cafeteriaLocation}
@@ -2704,6 +2825,10 @@ export function AdminDashboardScreen(props: any) {
               />
             </View>
             <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: cafeteriaOrderingEnabled }}
+              accessibilityLabel="開啟接單"
+              accessibilityHint="關閉後學生仍可看到店家，但無法送出訂單"
               onPress={() => setCafeteriaOrderingEnabled((current) => !current)}
               style={{
                 flexDirection: 'row',
@@ -2728,11 +2853,9 @@ export function AdminDashboardScreen(props: any) {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: theme.colors.text, fontWeight: '600' }}>開啟接單</Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 2 }}>
-                  關閉後學生仍可看到店家，但無法送出訂單。
-                </Text>
               </View>
             </Pressable>
+            </View>
           </ScrollView>
         </View>
       </Modal>
@@ -2762,7 +2885,10 @@ export function AdminDashboardScreen(props: any) {
             <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}>
               {selectedOperatorCafeteria ? `${selectedOperatorCafeteria.name} 店員` : '店員管理'}
             </Text>
-            <Pressable onPress={saveOperatorAssignment} disabled={savingOperator}>
+            <Pressable
+              onPress={saveOperatorAssignment}
+              disabled={savingOperator || operatorStage !== 'edit'}
+            >
               <Text
                 style={{
                   color: savingOperator ? theme.colors.muted : theme.colors.accent,
@@ -2777,15 +2903,90 @@ export function AdminDashboardScreen(props: any) {
           <ScrollView
             contentContainerStyle={{ padding: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
           >
-            <Text style={{ color: theme.colors.muted, fontSize: 12, marginBottom: 12 }}>
-              請輸入 Firebase Auth UID 指派店員。只有 active 店員可處理該餐廳訂單。
-            </Text>
+            {operatorStage === 'saved' ? (
+              <StatePanel
+                kind="done"
+                title="店員指派已更新"
+                rows={[
+                  { label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' },
+                  { label: '店員', value: operatorDisplayName.trim() || operatorUid.trim() },
+                ]}
+                primaryAction={{ label: '返回店員管理', onPress: () => setOperatorStage('edit') }}
+              />
+            ) : operatorStage === 'unknown' ? (
+              <StatePanel
+                kind="pending"
+                title="店員指派結果待確認"
+                rows={[
+                  { label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' },
+                  { label: '店員 UID', value: operatorUid.trim() },
+                ]}
+                primaryAction={{
+                  label: '重新讀取店員名單',
+                  onPress: () => {
+                    reloadOperators();
+                    setOperatorStage('edit');
+                  },
+                }}
+              />
+            ) : operatorStage === 'blocked' ? (
+              <StatePanel
+                kind="error"
+                title="這個帳號無法啟用"
+                message="無法授權已停用或正在刪除的帳號。"
+                rows={[{ label: '店員 UID', value: operatorUid.trim() }]}
+                primaryAction={{ label: '返回指派表單', onPress: () => setOperatorStage('edit') }}
+              />
+            ) : operatorStage === 'confirmDisable' ? (
+              <SummaryCard
+                title="停用這間餐廳的店員"
+                rows={[
+                  { label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' },
+                  { label: '店員', value: operatorDisplayName.trim() || operatorUid.trim() },
+                  { label: '變更', value: '啟用 → 停用' },
+                ]}
+              >
+                <ButtonPair>
+                  <ActionButton
+                    label="取消"
+                    variant="ghost"
+                    disabled={savingOperator}
+                    onPress={() => {
+                      setOperatorStatus('active');
+                      setOperatorStage('edit');
+                    }}
+                  />
+                  <ActionButton
+                    label="確認停用"
+                    variant="danger"
+                    loading={savingOperator}
+                    disabled={savingOperator}
+                    accessibilityHint="這位店員將無法處理此餐廳的訂單；其他餐廳不受影響"
+                    onPress={() => void saveOperatorAssignment()}
+                  />
+                </ButtonPair>
+              </SummaryCard>
+            ) : null}
+            <View style={{ display: operatorStage === 'edit' ? 'flex' : 'none' }}>
+            {operatorWriteError ? (
+              <Text accessibilityRole="alert" style={adminStyles.inlineError}>
+                {operatorWriteError}
+              </Text>
+            ) : null}
             <FormInput
               label="店員 UID *"
               value={operatorUid}
-              onChangeText={setOperatorUid}
+              onChangeText={(value) => {
+                setOperatorUid(value);
+                if (value.trim()) setOperatorUidError('');
+              }}
               placeholder="輸入 Firebase Auth UID"
             />
+            {operatorUidError ? (
+              <Text accessibilityRole="alert" style={[adminStyles.inlineError, { marginTop: -6, marginBottom: 10 }]}>
+                {operatorUidError}
+              </Text>
+            ) : null}
             <FormInput
               label="顯示名稱"
               value={operatorDisplayName}
@@ -2825,6 +3026,7 @@ export function AdminDashboardScreen(props: any) {
                 onChange={(value) => setOperatorStatus(value as 'active' | 'inactive')}
               />
             </View>
+            </View>
 
             <View
               style={{
@@ -2836,13 +3038,25 @@ export function AdminDashboardScreen(props: any) {
             >
               <SectionTitle text="目前店員" />
               {operatorsError || operatorsLastRefreshError ? (
-                <Text style={adminStyles.inlineError}>載入失敗，請重試。</Text>
+                <StatePanel
+                  kind="error"
+                  title="店員名單尚未取得"
+                  rows={[{ label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' }]}
+                  primaryAction={{ label: '重新讀取店員', onPress: () => reloadOperators() }}
+                />
               ) : null}
               {operatorsLoading ? (
                 <Text style={{ color: theme.colors.muted }}>載入店員中...</Text>
               ) : cafeteriaOperators.length === 0 &&
                 !(operatorsError || operatorsLastRefreshError) ? (
-                <Text style={{ color: theme.colors.muted }}>此餐廳尚未指派店員</Text>
+                <StatePanel
+                  kind="empty"
+                  title="這間餐廳尚無店員"
+                  rows={[
+                    { label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' },
+                    { label: '啟用店員', value: '0 人' },
+                  ]}
+                />
               ) : (
                 cafeteriaOperators.map((operator) => (
                   <View
