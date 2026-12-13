@@ -235,7 +235,7 @@ test('includes visible service requirements in the accessible name before openin
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '查詢校園服務');
   await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
   const lostFound = view.getByRole('button', {
-    name: '前往失物招領，使用 Google 帳號查看、刊登與管理失物，需登入 Google 帳號',
+    name: '前往失物招領，查看學校失物招領，登入後刊登與管理',
   });
   expect(
     view.getByRole('button', { name: '前往教師工作台，需授課身分，查看授課與批改功能' }),

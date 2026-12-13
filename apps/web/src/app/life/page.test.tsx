@@ -273,8 +273,8 @@ it('失物招領只顯示名稱，帳號需求交給服務頁處理', () => {
   expect(link.getAttribute('href')).toBe('/lost-found');
   expect(link.querySelector('h3, h4')?.textContent).toBe('失物招領');
   const access = document.getElementById(link.getAttribute('aria-describedby')!);
-  expect(access?.textContent).toContain('nuni 帳號');
-  expect(access?.textContent).toContain('用 nuni 帳號查看、刊登與管理失物');
+  expect(access?.textContent).toContain('可直接瀏覽');
+  expect(access?.textContent).toContain('查看學校失物招領，登入後刊登與管理');
   expect(access?.className).toMatch(/srOnly/);
 });
 

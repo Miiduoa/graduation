@@ -162,13 +162,49 @@ describe('matchTronClassCourses', () => {
   });
 
   it('reports a list it cannot fully read as incomplete instead of guessing', () => {
-    expect(matchTronClassCourses([course(1), course(1)], STUDENT_ID)).toMatchObject({ complete: true });
+    expect(matchTronClassCourses([course(1), course(1)], STUDENT_ID)).toEqual({
+      matches: [expect.objectContaining({ courseId: 1, role: 'student' })],
+      complete: true,
+    });
     expect(matchTronClassCourses([course(1), { id: 2 }], STUDENT_ID)).toEqual({ matches: [], complete: false });
     expect(matchTronClassCourses([course(1), null], STUDENT_ID)).toEqual({ matches: [], complete: false });
     expect(matchTronClassCourses([course(1)], 0)).toEqual({ matches: [], complete: false });
     expect(matchTronClassCourses({ courses: [course(1)] }, STUDENT_ID)).toEqual({ matches: [], complete: false });
     expect(matchTronClassCourses(Array.from({ length: 1001 }, (_, index) => course(index + 1)), STUDENT_ID))
       .toEqual({ matches: [], complete: false });
+  });
+
+  it.each([
+    ['student', 'teacher'],
+    ['teacher', 'student'],
+    ['student', 'unknown'],
+    ['unknown', 'student'],
+  ] as const)('does not write membership when duplicate feeds disagree %s then %s', (first, second) => {
+    const row = (role: typeof first) => role === 'unknown'
+      ? course(1, { role: 'assistant', instructors: [{ id: 777, name: '李老師' }] })
+      : role === 'teacher'
+        ? course(1, { role: 'teacher', instructors: [{ id: TEACHER_ID, name: '王老師' }] })
+        : course(1, { role: 'student', instructors: [{ id: 777, name: '李老師' }] });
+    expect(matchTronClassCourses([row(first), row(second)], TEACHER_ID)).toEqual({ matches: [], complete: true });
+    expect(matchTronClassCourses([row(second), row(first)], TEACHER_ID)).toEqual({ matches: [], complete: true });
+  });
+
+  it('keeps one membership when duplicate feeds agree the bound user takes the course', () => {
+    const rows = [
+      course(1, { role: 'student', instructors: [{ id: 777, name: '李老師' }] }),
+      course(1, { role: 'student', instructors: [{ id: 888, name: '陳老師' }] }),
+    ];
+    expect(matchTronClassCourses(rows, STUDENT_ID)).toEqual({
+      matches: [expect.objectContaining({ courseId: 1, role: 'student' })],
+      complete: true,
+    });
+  });
+
+  it('treats a later unreadable instructor list as incomplete even when the first row matched', () => {
+    expect(matchTronClassCourses(
+      [course(1, { role: 'student', instructors: [{ id: 777 }] }), course(1, { teachers: 'unreadable' })],
+      STUDENT_ID,
+    )).toEqual({ matches: [], complete: false });
   });
 });
 
@@ -221,6 +257,48 @@ describe('recordTronClassCourseMatches', () => {
     const result = await recordTronClassCourseMatches(test.db, input([{ id: 1 }]));
     expect(result).toEqual({ status: 'incomplete', teaching: [], studying: [] });
     expect([...test.docs]).toEqual(before);
+  });
+
+  it('does not start a transaction when a later duplicate row is unreadable', async () => {
+    const test = fakeDb(signedIn());
+    await recordTronClassCourseMatches(test.db, input([course(1)]));
+    const before = structuredClone([...test.docs]);
+    const attempts = test.attempts();
+    const result = await recordTronClassCourseMatches(test.db, input([
+      course(1), course(1, { teachers: 'unreadable' }),
+    ]));
+    expect(result).toEqual({ status: 'incomplete', teaching: [], studying: [] });
+    expect(test.attempts()).toBe(attempts);
+    expect([...test.docs]).toEqual(before);
+  });
+
+  it('revokes an existing membership instead of keeping a conflicting first-row role', async () => {
+    const test = fakeDb(signedIn());
+    await recordTronClassCourseMatches(test.db, input([course(1)]));
+    expect(test.docs.get('schools/pu/tronClassCourses/1')).toMatchObject({ teacherUids: [UID], studentUids: [] });
+    const result = await recordTronClassCourseMatches(test.db, input([
+      course(1, { role: 'student', instructors: [{ id: 777, name: '李老師' }] }),
+      course(1),
+    ]));
+    expect(result).toEqual({ status: 'recorded', teaching: [], studying: [] });
+    expect(test.docs.get('schools/pu/tronClassCourses/1')).toMatchObject({ teacherUids: [], studentUids: [] });
+    expect(test.docs.get(`schools/pu/tronClassMembers/${UID}`)).toMatchObject({ teaching: [], studying: [] });
+  });
+
+  it('updates a consistent remaining course while omitting a conflicting duplicate', async () => {
+    const test = fakeDb(signedIn());
+    await recordTronClassCourseMatches(test.db, input([
+      course(1), course(2, { instructors: [{ id: 777, name: '李老師' }] }),
+    ]));
+    const result = await recordTronClassCourseMatches(test.db, input([
+      course(1),
+      course(2, { role: 'student', instructors: [{ id: 777, name: '李老師' }] }),
+      course(2, { role: 'teacher', instructors: [{ id: TEACHER_ID, name: '王老師' }] }),
+    ]));
+    expect(result).toEqual({ status: 'recorded', teaching: [1], studying: [] });
+    expect(test.docs.get('schools/pu/tronClassCourses/1')).toMatchObject({ teacherUids: [UID], studentUids: [] });
+    expect(test.docs.get('schools/pu/tronClassCourses/2')).toMatchObject({ teacherUids: [], studentUids: [] });
+    expect(test.docs.get(`schools/pu/tronClassMembers/${UID}`)).toMatchObject({ teaching: [1], studying: [] });
   });
 
   it.each([

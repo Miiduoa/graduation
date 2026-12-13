@@ -125,8 +125,7 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
         icon: 'bag-handle-outline',
         label: '失物招領',
         screen: 'PlatformLostFound',
-        description: '需登入 Google 帳號',
-        scopeNote: '需登入 Google 帳號',
+        description: '查看學校失物招領，登入後刊登與管理',
         keywords: ['失物', '招領', '撿到', '遺失', '找回遺失物品'],
       },
       {

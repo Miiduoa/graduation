@@ -88,12 +88,17 @@ export type NuniQuiz = {
 export type NuniPrincipal = { platformAccountId: string; isPlatformOperator: boolean };
 
 export class NuniError extends Error {
+  readonly retryAfterMs?: number;
   constructor(
     public readonly status: number,
     public readonly code: string,
+    retryAfterMs?: number,
   ) {
     super(code);
     this.name = 'NuniError';
+    if (typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+      this.retryAfterMs = Math.ceil(retryAfterMs);
+    }
   }
 }
 

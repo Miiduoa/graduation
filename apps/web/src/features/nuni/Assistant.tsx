@@ -173,7 +173,7 @@ import {
   isTronClassAuthorityError,
   type TronClassAgentQuestion,
 } from '@/lib/tronClassAgentClient';
-import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { AssistantTronClassResult } from './assistant/AssistantTronClassResult';
 import { parseAssistantFoodPickupIntent } from '@campus/shared/src/assistantFoodPickupIntent';
 import {
@@ -256,6 +256,8 @@ export function Conversation({
   const [providerReady, setProviderReady] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [fallback, setFallback] = useState(false);
+  // Site-wide assistant writes; the server checks the same switch on every submission.
+  const [assistantWrites, setAssistantWrites] = useState(false);
   const [capabilityUnavailable, setCapabilityUnavailable] = useState(!cloudEnabled);
   const [capabilityChecked, setCapabilityChecked] = useState(!cloudEnabled);
   const [step, setStep] = useState<Step | null>(null);
@@ -308,6 +310,7 @@ export function Conversation({
           setProviderReady(value.ready === true);
           setPlanning(value.enabled === true && value.version === 2 && value.planning === true);
           setFallback(value.fallback === true);
+          setAssistantWrites(value.writesEnabled === true);
           setCapabilityUnavailable(value.enabled !== true);
           setCapabilityChecked(true);
         }
@@ -366,6 +369,7 @@ export function Conversation({
           inlineDraft={inlineDraft}
           ready={ready && providerReady}
           fallback={fallback}
+          assistantWrites={assistantWrites}
           preferredWorkContext={preferredWorkContext}
           initialTaskProfile={initialTaskProfile}
           workContexts={workContexts}
@@ -513,6 +517,7 @@ function V2Conversation({
   initialDraft,
   ready,
   fallback,
+  assistantWrites = false,
   inlineDraft,
   accountId,
   preferredWorkContext,
@@ -525,6 +530,8 @@ function V2Conversation({
   initialDraft: string;
   ready: boolean;
   fallback: boolean;
+  /** The server's site-wide assistant write switch, from the capability read. */
+  assistantWrites?: boolean;
   inlineDraft?: InlineDraft;
   accountId: string;
   preferredWorkContext?: AssistantWorkContext;
@@ -619,6 +626,12 @@ function V2Conversation({
   const localScope = { owner: 'platform:' + accountId, schoolId };
   const tronClassAgent = useMemo(
     () => createTronClassAgentClient({ kind: 'platform', context }),
+    [context],
+  );
+  // The student's own submission client. The assistant card uses it only after
+  // the account opens "繳交 TronClass 作業"; the server rechecks that grant.
+  const tronClassSubmission = useMemo(
+    () => createTronClassClient({ kind: 'platform', context }),
     [context],
   );
   const journalScope = { ...localScope, context };
@@ -3418,6 +3431,7 @@ function V2Conversation({
               composer={composer}
               question={turn.question}
               client={tronClassAgent}
+              submissionClient={assistantWrites ? tronClassSubmission : undefined}
               owner={localScope.owner}
               context={context}
               pending={pending}

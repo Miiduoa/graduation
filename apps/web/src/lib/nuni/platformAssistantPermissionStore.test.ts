@@ -13,13 +13,21 @@ import {
 
 const accountId = 'pa_11111111-1111-4111-8111-111111111111';
 const otherId = 'pa_22222222-2222-4222-8222-222222222222';
-const enabled = { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
-const row = (revision: number | null, calendar: unknown, food: unknown, assignment: unknown = revision === null ? null : false) => ({
+const enabled = { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false, submitTronClassHomework: false };
+const v2Enabled = { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
+const row = (
+  revision: number | null,
+  calendar: unknown,
+  food: unknown,
+  assignment: unknown = revision === null ? null : false,
+  tronClass: unknown = revision === null ? null : false,
+) => ({
   account_id: accountId,
   revision,
   create_personal_event: calendar,
   prepare_food_order: food,
   submit_assignment: assignment,
+  submit_tronclass_homework: tronClass,
 });
 
 afterEach(() => resetAssignmentFileStores());
@@ -186,11 +194,31 @@ it('does not accept an assignment save receipt that differs from the explicit ch
 });
 
 it('keeps original settings writable with an explicitly disabled new grant on the old schema', async () => {
-  const query = vi.fn().mockRejectedValueOnce({ code: '42703' }).mockResolvedValueOnce([row(2, false, true, null)]);
+  const query = vi.fn().mockRejectedValueOnce({ code: '42703' }).mockRejectedValueOnce({ code: '42703' })
+    .mockResolvedValueOnce([row(2, false, true, null, null)]);
   const store = createSqlPlatformAssistantPermissionStore(query);
-  expect(await store.save(accountId, 1, { ...enabled, createPersonalEvent: false })).toMatchObject({ revision: 2,
+  expect(await store.save(accountId, 1, { ...v2Enabled, createPersonalEvent: false })).toMatchObject({ revision: 2,
     permissions: { createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false } });
-  expect(query).toHaveBeenNthCalledWith(2, PLATFORM_ASSISTANT_PERMISSION_SQL.update, [accountId, false, true, 1]);
+  expect(query).toHaveBeenNthCalledWith(1, PLATFORM_ASSISTANT_PERMISSION_SQL.updateAssignmentRevokingTronClass,
+    [accountId, false, true, false, 1]);
+  expect(query).toHaveBeenNthCalledWith(2, PLATFORM_ASSISTANT_PERMISSION_SQL.updateAssignment, [accountId, false, true, false, 1]);
+  expect(query).toHaveBeenNthCalledWith(3, PLATFORM_ASSISTANT_PERMISSION_SQL.update, [accountId, false, true, 1]);
+});
+
+it('closes the TronClass grant in the same statement when an older client closes assignment submission', async () => {
+  const query = vi.fn().mockResolvedValue([row(5, true, true, false, false)]);
+  const store = createSqlPlatformAssistantPermissionStore(query);
+  expect((await store.save(accountId, 4, { ...v2Enabled, submitAssignment: false })).permissions)
+    .toMatchObject({ submitAssignment: false, submitTronClassHomework: false });
+  expect(query).toHaveBeenCalledExactlyOnceWith(PLATFORM_ASSISTANT_PERMISSION_SQL.updateAssignmentRevokingTronClass,
+    [accountId, true, true, false, 4]);
+  expect(PLATFORM_ASSISTANT_PERMISSION_SQL.updateAssignmentRevokingTronClass)
+    .toContain('submit_tronclass_homework = (p.submit_tronclass_homework AND p.submit_assignment AND $4)');
+});
+
+it('never reads a TronClass grant without its assignment grant', async () => {
+  const store = createSqlPlatformAssistantPermissionStore(async () => [row(6, true, true, false, true)]);
+  expect((await store.read(accountId)).permissions).toMatchObject({ submitAssignment: false, submitTronClassHomework: false });
 });
 
 it.each<[string, boolean, unknown]>([
@@ -200,6 +228,41 @@ it.each<[string, boolean, unknown]>([
 ])('does not fall back after %s', async (_label, submitAssignment, error) => {
   const query = vi.fn().mockRejectedValue(error);
   const store = createSqlPlatformAssistantPermissionStore(query);
-  await expect(store.save(accountId, 1, { ...enabled, submitAssignment })).rejects.toMatchObject({ status: 503 });
-  expect(query).toHaveBeenCalledTimes(1);
+  await expect(store.save(accountId, 1, { ...v2Enabled, submitAssignment })).rejects.toMatchObject({ status: 503 });
+  // Only a proven missing TronClass column moves on to the pre-289 statement.
+  expect(query).toHaveBeenCalledTimes((error as { code?: string }).code === '42703' ? 2 : 1);
+});
+
+it('saves the TronClass homework grant together with the assignment grant', async () => {
+  const query = vi.fn().mockResolvedValue([row(2, true, true, true, true)]);
+  const store = createSqlPlatformAssistantPermissionStore(query);
+  expect((await store.save(accountId, 1, { ...enabled, submitAssignment: true, submitTronClassHomework: true })).permissions)
+    .toMatchObject({ submitAssignment: true, submitTronClassHomework: true });
+  expect(query).toHaveBeenCalledExactlyOnceWith(PLATFORM_ASSISTANT_PERMISSION_SQL.updateTronClass,
+    [accountId, true, true, true, true, 1]);
+});
+
+it('normalizes a projection without the TronClass column to a disabled grant', async () => {
+  const legacy = row(4, true, true, true);
+  delete (legacy as { submit_tronclass_homework?: unknown }).submit_tronclass_homework;
+  const store = createSqlPlatformAssistantPermissionStore(async () => [legacy]);
+  expect((await store.read(accountId)).permissions).toMatchObject({ submitAssignment: true, submitTronClassHomework: false });
+});
+
+it('does not accept a TronClass save receipt that differs from the explicit choice', async () => {
+  const query = vi.fn().mockResolvedValue([row(2, true, true, true, false)]);
+  const store = createSqlPlatformAssistantPermissionStore(query);
+  await expect(store.save(accountId, 1, { ...enabled, submitAssignment: true, submitTronClassHomework: true }))
+    .rejects.toMatchObject({ status: 503 });
+});
+
+it('falls back on the pre-289 schema only when the TronClass grant is explicitly off', async () => {
+  const off = vi.fn().mockRejectedValueOnce({ code: '42703' }).mockResolvedValueOnce([row(2, true, true, true, null)]);
+  expect((await createSqlPlatformAssistantPermissionStore(off).save(accountId, 1,
+    { ...enabled, submitAssignment: true })).permissions.submitTronClassHomework).toBe(false);
+  expect(off).toHaveBeenCalledTimes(2);
+  const on = vi.fn().mockRejectedValue({ code: '42703' });
+  await expect(createSqlPlatformAssistantPermissionStore(on).save(accountId, 1,
+    { ...enabled, submitAssignment: true, submitTronClassHomework: true })).rejects.toMatchObject({ status: 503 });
+  expect(on).toHaveBeenCalledTimes(1);
 });

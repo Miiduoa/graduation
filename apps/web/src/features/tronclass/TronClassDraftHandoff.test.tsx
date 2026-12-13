@@ -21,7 +21,7 @@ const revision = 'd'.repeat(32);
 const studentKey = 'c'.repeat(64);
 const scope: TronClassDraftHandoffScope = { owner: 'platform:alice', context: 'a'.repeat(43), campus: 'pu', revision, courseId: 12, homeworkId: 51 };
 const course = { id: 12, name: '資料庫管理', code: 'IM101', teachers: [], semester: '115-1',
-  status: 'ongoing', courseRole: 'student' as const, href: 'https://tronclass.pu.edu.tw/course/12/content' };
+  status: 'ongoing', courseRole: 'student' as const, studentAuthorized: true, href: 'https://tronclass.pu.edu.tw/course/12/content' };
 const homework = { id: 51, courseId: 12, courseName: course.name, title: '期末報告', deadline: null,
   deadlineLabel: '', submitted: false, description: '', href: 'https://tronclass.pu.edu.tw/course/12/content#/activity/51' };
 const snapshot: TronClassSnapshot = { revision, fetchedAt: '2026-12-12T01:00:00.000Z', courses: [course], homework: [homework],

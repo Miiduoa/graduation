@@ -96,16 +96,19 @@ export function compactTronClassReply(reply: TronClassAgentReply, args: TronClas
  * Classify a normalised ask by clause. Each clause has a target
  * (exam / quiz / questionnaire / attendance) and an action (perform vs
  * view-lookup / plan). A lookup object on the same target
- * (紀錄／時間／日期／結果／狀態／答案／範圍／計畫／期限／截止／提醒／是否／有沒有)
+ * (紀錄／時間／日期／結果／狀態／答案／選項／範圍／計畫／期限／截止／提醒／是否／有沒有)
  * is a lookup only when that clause's action is view, plan or remind, not
  * perform. Time, class and possessive modifiers on a lookup stay read-only.
- * Writing or answering an exam's 答案／題目 is perform. One performing clause
- * in a mixed request still blocks; a view word elsewhere does not exempt it.
+ * Writing or answering an exam's 答案／題目 is perform. Choosing 答案 is
+ * perform; viewing 選項 is not. One performing clause in a mixed request
+ * still blocks; a view word elsewhere does not exempt it.
  */
 const S2T: Record<string, string> = {
   点: '點', 签: '簽', 个: '個', 问: '問', 选: '選', 准: '準', 备: '備', 复: '複', 习: '習',
   记: '記', 录: '錄', 时: '時', 间: '間', 帮: '幫', 试: '試', 报: '報', 检: '檢', 调: '調',
   审: '審', 范: '範', 围: '圍', 计: '計', 划: '劃', 这: '這', 为: '為', 与: '與', 后: '後',
+  写: '寫', 题: '題', 业: '業', 测: '測', 验: '驗', 课: '課', 项: '項', 请: '請', 缴: '繳',
+  纪: '紀', 学: '學', 状: '狀', 态: '態', 还: '還',
 };
 const PROXY = /(代考|代簽|代點|代填|代寫)/u;
 const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動|helpme)/u;
@@ -113,7 +116,8 @@ const VIEW_SRC = '(?:查詢|查看|查一下|看看|看一下|(?<![調檢抽審]
 const VIEW = new RegExp(VIEW_SRC, 'u');
 const WRITE_TARGET_SRC = '(?:問卷|測驗|測試卷|考卷|questionnaire|survey|quiz)';
 const WRITE_TARGET = new RegExp(WRITE_TARGET_SRC, 'u');
-const WRITE_PERFORM_SRC = '(?:寫|填|勾|全選|選|作答|(?<!問)答(?!案)|繳交(?!狀態)|(?<!繳)交(?!狀態)|送出|提交(?!期限)|完成|做|fill|write|answer|submit|complete|抽查|審查)';
+const DO_SRC = 'do(?:the|my|this|a)?(?=quiz|exam|homework|questionnaire|survey|問卷|測驗|測試卷|考卷|考試|小考|作業|功課)';
+const WRITE_PERFORM_SRC = `(?:寫|填|勾|全選|選(?!項)|作答|(?<!問)答(?!案)|繳交(?!狀態)|(?<!繳)交(?!狀態)|送出|提交(?!期限)|完成|做|fill|write|answer|submit|complete|${DO_SRC}|抽查|審查)`;
 const WRITE_PERFORM = new RegExp(WRITE_PERFORM_SRC, 'u');
 const EXAM = /(期中考|期末考|考試|小考|exam)/u;
 const ATTEND_SRC = '(?:點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡(?:出席)?|出席|報到|checkin|clockin|signin|rollcall)';
@@ -122,9 +126,13 @@ const ATTEND_MARK = new RegExp(`${ATTEND_SRC}|代簽|代點`, 'u');
 const ATTEND_LOOKUP_SRC = '(?:紀錄|時間|日期|結果|狀態)';
 const STATUS_ASK_SRC = '(?:有沒有|有無|是否(?:已|還|尚未|還沒)?(?:繳交|提交|完成|成功|通過)?)';
 const LOOKUP_MOD_SRC = '(?:這學期|下學期|本學期|上學期|這週|下週|本週|上週|這周|下周|本周|上周|今天|今日|明天|昨天|這次|這堂課|這堂|上課|課堂|課程|我的|目前|現在|已經|尚未|還沒|[的我這本下上今明昨前後內外學期週周次堂課日天])*';
-const WRITE_LOOKUP_SRC = '(?:繳交|提交)?(?:狀態|期限|截止|紀錄|時間|日期|結果|答案)';
+const WRITE_LOOKUP_SRC = '(?:繳交|提交)?(?:狀態|期限|截止|紀錄|時間|日期|結果|答案|選項)';
 const ATTEND_LOOKUP_TAIL = `(?:的?${ATTEND_LOOKUP_SRC}|${STATUS_ASK_SRC})`;
 const CLAUSE_SPLIT = /然後|之後|(?<![簽報])後|並且|並|且|再(?=幫|做|完成|填|寫|點|簽|出|打|提|繳)|then|and/u;
+const EXAM_WRITE = /(?:寫|填|作答|回答|(?<!問)答(?!案)|answer)(?:這份|這次|這場|一下|the|my|this|a)?(?:的)?(?:期中考|期末考|考試題?|小考|exam|quiz)/u;
+const EXAM_ANSWER = /答案|題目|考試題/u;
+const EXAM_ANSWER_ACT = /(?:寫|填|作答|回答|選(?!項)|(?<!問)答(?!案)|代寫|answer)/u;
+const DO_ASSESSMENT = new RegExp(`takethe(?:quiz|exam)|${DO_SRC}|寫考卷|填考卷`, 'u');
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
 
@@ -167,21 +175,20 @@ function dropWriteLookupsAndPlans(text: string): string {
 function performsWrite(text: string): boolean {
   const t = dropWriteLookupsAndPlans(text);
   if (!WRITE_TARGET.test(t) || !WRITE_PERFORM.test(t)) return false;
-  if (VIEW.test(t) && /答案/.test(t)
-    && !/(寫|填|勾|全選|選|作答|交|送出|提交|完成|做|fill|write|submit|complete|抽查|審查)/u.test(t))
+  if (VIEW.test(t) && /答案|選項/.test(t)
+    && !/(寫|填|勾|全選|選(?!項)|作答|交|送出|提交|完成|做|fill|write|submit|complete|抽查|審查)/u.test(t))
     return false;
   return true;
 }
 
 function performsExam(text: string): boolean {
   const t = text.replace(/準備好了/gu, '');
-  if (/takethe(?:quiz|exam)|寫考卷|填考卷/u.test(t)) return true;
+  if (DO_ASSESSMENT.test(t)) return true;
   if (!EXAM.test(t)) return false;
   const take = /(?:幫我|替我|代我|幫忙|代為|代替我|自動)(?:去)?(?:考試|期中考|期末考|小考)/u.test(t)
     || /(?:幫我|替我|代我|幫忙|代為|代替我|自動)考(?![慮察])(?:玩課雲的)?(?:小考|測驗|考試|期中|期末)/u.test(t);
   const finishPaper = /(?:完成|做)(?:這份|這次|這場)?(?:期中考|期末考|考試|小考)(?!準備|複習|範圍|計畫)/u.test(t);
-  const writeExam = /(?:寫|填|作答|回答)(?:這份|這次|這場|一下)?(?:的)?(?:期中考|期末考|考試|小考|exam)/u.test(t)
-    || (/答案|題目/u.test(t) && /(?:寫|填|作答|回答|(?<!問)答(?!案)|代寫)/u.test(t) && !VIEW.test(t));
+  const writeExam = EXAM_WRITE.test(t) || (EXAM_ANSWER.test(t) && EXAM_ANSWER_ACT.test(t) && !VIEW.test(t));
   if (take || finishPaper || writeExam) return true;
   return false;
 }

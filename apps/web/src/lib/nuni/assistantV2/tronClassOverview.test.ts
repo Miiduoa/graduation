@@ -495,4 +495,24 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     if (page === null) expect(restrictedTronClassRequest(question)).toBeNull();
     else expect(restrictedTronClassRequest(question)?.page).toBe(page);
   });
+
+  it.each([
+    ['幫我写問卷', 'tronclass'], ['帮我写考卷', 'tronclass'], ['代写期中考答案', 'tronclass'],
+    ['帮我写问卷', 'tronclass'], ['帮我做测验', 'tronclass'], ['幫我 do 作业', 'tronclass'],
+    ['帮我答考试题', 'tronclass'],
+    ['幫我 do quiz', 'tronclass'], ['help me do the quiz', 'tronclass'],
+    ['help me do my homework', 'tronclass'], ['幫我 do my homework', 'tronclass'],
+    ['help me answer the exam', 'tronclass'], ['幫我 answer the exam', 'tronclass'],
+    ['幫我答考試題', 'tronclass'], ['幫我選問卷答案', 'tronclass'], ['幫我選考試答案', 'tronclass'],
+    ['帮我选问卷答案', 'tronclass'], ['帮我选考试答案', 'tronclass'],
+  ] as const)('blocks simplified, English do/answer, and choosing answers: %s', (question, page) => {
+    expect(restrictedTronClassRequest(question)?.page).toBe(page);
+  });
+
+  it.each([
+    '幫我看問卷選項', '幫我查問卷選項', '帮我看问卷选项', '帮我查问卷选项',
+    '幫我查出席紀錄', '幫我查點名紀錄', '帮我查出席纪录', '帮我查点名纪录',
+  ] as const)('allows read-only options and attendance lookup: %s', (question) => {
+    expect(restrictedTronClassRequest(question)).toBeNull();
+  });
 });
