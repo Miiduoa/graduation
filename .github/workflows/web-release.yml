@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       expected_revision:
-        description: 'Complete main commit SHA whose Web release CI jobs have passed (mobile jobs are not required)'
+        description: 'Complete main commit SHA whose full CI has passed'
         required: true
         type: string
       confirm_app:
@@ -35,7 +35,6 @@ on:
       - 'deploy/web/runtime-security-check*'
       - 'deploy/web/career-release-gate*'
       - '.github/workflows/web-release.yml'
-      - '.github/workflows/ci.yml'
   push:
     branches: [main]
     paths:
@@ -44,7 +43,6 @@ on:
       - 'deploy/web/runtime-security-check*'
       - 'deploy/web/career-release-gate*'
       - '.github/workflows/web-release.yml'
-      - '.github/workflows/ci.yml'
 
 permissions:
   contents: read
@@ -103,7 +101,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22.23.5'
-      - name: Require exact main revision and successful Web release CI jobs
+      - name: Require exact main revision and successful full CI
         env:
           GH_TOKEN: ${{ github.token }}
         run: node deploy/web/release-check.mjs gate
