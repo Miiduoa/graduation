@@ -94,6 +94,15 @@ function respond(path: string) {
     return Promise.resolve({ ...shiftFixture(), locationId: path.split('/').at(-2) });
   return Promise.reject(new NuniError(403, 'FORBIDDEN'));
 }
+/** 暫停接單先核對內容（R127/R128）：勾選「我已核對內容」後才送出。 */
+function clickPause(target: HTMLElement) {
+  fireEvent.click(target);
+  const confirm = screen.queryByRole<HTMLButtonElement>('button', { name: '確認暫停接單' });
+  if (!confirm) return;
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(confirm);
+}
+
 const href = (locationId = 'store-a', section: 'overview' | 'orders' = 'overview') =>
   merchantWorkspaceHref({ tenantId: 'campus-one', locationId, section });
 beforeEach(() => {
@@ -565,10 +574,10 @@ it.each(['before returning', 'during the return read'])(
       return respond(path);
     });
 
-    fireEvent.click(pause);
+    clickPause(pause);
     if (receiptTiming === 'before returning') {
       await act(async () => finishWrite(paused));
-      await screen.findByText('門市狀態已更新：暫停接單。');
+      await screen.findByText('門市已暫停接單');
     }
     await act(async () => window.history.back());
     await screen.findByText('正在載入店家資料…');
@@ -622,8 +631,8 @@ it.each(['matching', 'stale', 'unavailable'])(
 
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
-    await screen.findByText('門市狀態已更新：暫停接單。');
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
+    await screen.findByText('門市已暫停接單');
     expect(readDetail).toHaveBeenCalledTimes(2);
     const resume = screen.getByRole<HTMLButtonElement>('button', { name: '恢復接單' });
     expect(resume.disabled).toBe(true);
@@ -633,7 +642,7 @@ it.each(['matching', 'stale', 'unavailable'])(
       if (result === 'unavailable') confirmation.reject(new NuniError(503, 'UNAVAILABLE'));
       else confirmation.resolve(result === 'matching' ? paused : open);
     });
-    expect(screen.getByText('門市狀態已更新：暫停接單。')).toBeTruthy();
+    expect(screen.getByText('門市已暫停接單')).toBeTruthy();
     if (result === 'matching') {
       expect(resume.disabled).toBe(false);
       fireEvent.click(screen.getByRole('link', { name: '處理訂單與收銀' }));
@@ -663,8 +672,8 @@ it.each(['success', 'failure'] as const)(
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
     const pause = await screen.findByRole('button', { name: '暫停接單' });
     detailRead = () => Promise.resolve(paused);
-    fireEvent.click(pause);
-    await screen.findByText('門市狀態已更新：暫停接單。');
+    clickPause(pause);
+    await screen.findByText('門市已暫停接單');
     fireEvent.click(screen.getByRole('link', { name: '返回我的門市' }));
     await screen.findByText('暫停接單');
     await waitFor(() => expect(screen.queryByText('正在載入店家資料…')).toBeNull());
@@ -698,8 +707,8 @@ it.each([2, 3])(
       if (path === 'merchant-workspaces/campus-one/store-a') return Promise.resolve(paused);
       return respond(path);
     });
-    fireEvent.click(pause);
-    await screen.findByText('門市狀態已更新：暫停接單。');
+    clickPause(pause);
+    await screen.findByText('門市已暫停接單');
     fireEvent.click(screen.getByRole('link', { name: '返回我的門市' }));
     await screen.findByRole('link', { name: '管理門市：一樓' });
     expect(screen.getByText('暫停接單')).toBeTruthy();
@@ -801,7 +810,7 @@ it.each([
 
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     expect(mocks.request).toHaveBeenCalledWith(
       `${path}/availability`,
       'context-a',
@@ -848,7 +857,7 @@ it.each(['receipt', 'unknown', 'unknown while on the list'] as const)(
     );
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     expect(mocks.request).toHaveBeenCalledWith(
       `${path}/availability`,
       'context-a',
@@ -864,7 +873,7 @@ it.each(['receipt', 'unknown', 'unknown while on the list'] as const)(
     if (failsOnList) {
       const pause = await screen.findByRole('button', { name: '暫停接單' });
       expect(pause.hasAttribute('disabled')).toBe(true);
-      fireEvent.click(pause);
+      clickPause(pause);
       // The return read still reports "open", but cannot clear the unknown write.
       await waitFor(() =>
         expect(
@@ -900,7 +909,7 @@ it.each(['receipt', 'unknown', 'unknown while on the list'] as const)(
       expect(
         (await screen.findByRole('button', { name: '恢復接單' })).hasAttribute('disabled'),
       ).toBe(false);
-      await screen.findByText('門市狀態已更新：暫停接單。');
+      await screen.findByText('門市已暫停接單');
     } else {
       if (!failsOnList) await act(async () => fail(new NuniError(0, 'NETWORK_ERROR')));
       await screen.findByText(/尚未確認這次操作的結果/);
@@ -938,7 +947,7 @@ it('restores operations from the confirmed detail after an availability write se
 
   render(<MerchantWorkspace view="workspace" />);
   fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+  clickPause(await screen.findByRole('button', { name: '暫停接單' }));
   await act(async () => window.history.back());
   await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(2));
   await act(async () => finishWrite(paused));
@@ -1073,7 +1082,7 @@ it.each([403, 404])('shows write denial %s on the list after a newer background 
 
   render(<MerchantWorkspace view="workspace" />);
   fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+  clickPause(await screen.findByRole('button', { name: '暫停接單' }));
   expect(availability).toHaveBeenCalledOnce();
 
   await act(async () => window.history.back());
@@ -1106,8 +1115,8 @@ it.each([403, 404])('does not restore a pause notice after list denial %s and re
 
   render(<MerchantWorkspace view="workspace" />);
   fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
-  await screen.findByText('門市狀態已更新：暫停接單。');
+  clickPause(await screen.findByRole('button', { name: '暫停接單' }));
+  await screen.findByText('門市已暫停接單');
 
   listDenied = true;
   readDetail.mockRejectedValue(new NuniError(503, 'UNAVAILABLE'));
@@ -1119,7 +1128,7 @@ it.each([403, 404])('does not restore a pause notice after list denial %s and re
   await act(async () => window.history.forward());
   await screen.findByText('營業中');
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '暫停接單' }).disabled).toBe(false);
-  expect(screen.queryByText('門市狀態已更新：暫停接單。')).toBeNull();
+  expect(screen.queryByText('門市已暫停接單')).toBeNull();
 });
 
 it.each([
@@ -1150,8 +1159,8 @@ it.each([
 
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
-    await screen.findByText('門市狀態已更新：暫停接單。');
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
+    await screen.findByText('門市已暫停接單');
 
     if (confirmsNewerPause) {
       current = { ...paused, readinessVersion: reopenedVersion };
@@ -1173,7 +1182,7 @@ it.each([
     expect(readDetail).toHaveBeenCalledTimes(confirmsNewerPause ? 6 : 4);
     expect(screen.getByText('營業中')).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '暫停接單' }).disabled).toBe(false);
-    expect(screen.queryByText('門市狀態已更新：暫停接單。')).toBeNull();
+    expect(screen.queryByText('門市已暫停接單')).toBeNull();
   },
 );
 
@@ -1206,21 +1215,21 @@ it.each([
   await act(async () => window.history.back());
   await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(2));
   await act(async () => window.history.forward());
-  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+  clickPause(await screen.findByRole('button', { name: '暫停接單' }));
   if (backgroundFirst) {
     await act(async () => finishBackground(reopened));
     expect(screen.getByText('營業中')).toBeTruthy();
     await act(async () => finishPause(paused));
   } else {
     await act(async () => finishPause(paused));
-    await screen.findByText('門市狀態已更新：暫停接單。');
+    await screen.findByText('門市已暫停接單');
     await act(async () => finishBackground(reopened));
   }
 
   expect(readDetail).toHaveBeenCalledTimes(3);
   expect(screen.getByText('營業中')).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '暫停接單' }).disabled).toBe(false);
-  expect(screen.queryByText('門市狀態已更新：暫停接單。')).toBeNull();
+  expect(screen.queryByText('門市已暫停接單')).toBeNull();
 
   fireEvent.click(screen.getByRole('link', { name: '處理訂單與收銀' }));
   await screen.findByRole('region', { name: '門市訂單工作台' });
@@ -1248,7 +1257,7 @@ it.each([200, 403, 404, 503])(
 
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     await screen.findByRole('alert');
     expect(readDetail).toHaveBeenCalledTimes(2);
     if (status === 200) {
@@ -1329,7 +1338,7 @@ it.each([
 
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     expect(mocks.request).toHaveBeenCalledWith(
       `${path}/availability`, 'context-a', { acceptingOrders: false }, undefined,
     );
@@ -1419,7 +1428,7 @@ it.each([
     }
 
     if (backgroundDenial) {
-      expect(screen.getByText('門市狀態已更新：暫停接單。')).toBeTruthy();
+      expect(screen.getByText('門市已暫停接單')).toBeTruthy();
       const resume = screen.getByRole<HTMLButtonElement>('button', { name: '恢復接單' });
       expect(resume.disabled).toBe(false);
       expect(screen.queryByRole('alert')).toBeNull();
@@ -1432,7 +1441,7 @@ it.each([
 
     expect(screen.getByText('營業中')).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '暫停接單' }).disabled).toBe(false);
-    expect(screen.queryByText('門市狀態已更新：暫停接單。')).toBeNull();
+    expect(screen.queryByText('門市已暫停接單')).toBeNull();
     if (conflict) expect(screen.getByRole('alert').textContent).toContain('門市資料已變更');
     else expect(screen.queryByRole('alert')).toBeNull();
 
@@ -1476,8 +1485,8 @@ it.each([
 
   render(<MerchantWorkspace view="workspace" />);
   fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
-  await screen.findByText('門市狀態已更新：暫停接單。');
+  clickPause(await screen.findByRole('button', { name: '暫停接單' }));
+  await screen.findByText('門市已暫停接單');
 
   await act(async () => window.history.back());
   await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(3));
@@ -1499,7 +1508,7 @@ it.each([
   await act(async () => window.history.forward());
   await screen.findByText('暫停接單');
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '恢復接單' }).disabled).toBe(false);
-  expect(screen.queryByText('門市狀態已更新：暫停接單。')).toBeNull();
+  expect(screen.queryByText('門市已暫停接單')).toBeNull();
 });
 
 it('uses a post-write background confirmation across repeated stale re-entries', async () => {
@@ -1522,8 +1531,8 @@ it('uses a post-write background confirmation across repeated stale re-entries',
 
   render(<MerchantWorkspace view="workspace" />);
   fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
-  await screen.findByText('門市狀態已更新：暫停接單。');
+  clickPause(await screen.findByRole('button', { name: '暫停接單' }));
+  await screen.findByText('門市已暫停接單');
 
   for (const backgroundReadCount of [2, 4]) {
     await act(async () => window.history.back());
@@ -1566,7 +1575,7 @@ it.each(['entry GET', 'hidden refresh failure'] as const)(
 
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     await act(async () => window.history.back());
     await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(2));
 
@@ -1620,8 +1629,8 @@ it.each([403, 404])('revokes access and the pause notice after stale detail prec
 
   render(<MerchantWorkspace view="workspace" />);
   fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
-  await screen.findByText('門市狀態已更新：暫停接單。');
+  clickPause(await screen.findByRole('button', { name: '暫停接單' }));
+  await screen.findByText('門市已暫停接單');
 
   await act(async () => window.history.back());
   await waitFor(() => expect(readList).toHaveBeenCalledTimes(2));
@@ -1634,12 +1643,12 @@ it.each([403, 404])('revokes access and the pause notice after stale detail prec
 
   await act(async () => denyList(new NuniError(status, 'DENIED')));
   expect(screen.queryByRole('heading', { name: '餐坊／一樓', level: 2 })).toBeNull();
-  expect(screen.queryByText('門市狀態已更新：暫停接單。')).toBeNull();
+  expect(screen.queryByText('門市已暫停接單')).toBeNull();
   await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(3));
   await act(async () => finishRetry(reopened));
   await screen.findByText('營業中');
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '暫停接單' }).disabled).toBe(false);
-  expect(screen.queryByText('門市狀態已更新：暫停接單。')).toBeNull();
+  expect(screen.queryByText('門市已暫停接單')).toBeNull();
 });
 
 it.each([
@@ -1667,7 +1676,7 @@ it.each([
     });
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     denied = beforeReceipt;
     await act(async () => window.history.back());
     if (beforeReceipt) {
@@ -1703,7 +1712,7 @@ it.each([403, 404])(
     });
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     await screen.findByText(/目前無法取得這間門市的管理權限/);
     expect(mocks.request.mock.calls.filter(([resource]) => resource === path)).toHaveLength(2);
     await act(async () => window.history.back());
@@ -1829,7 +1838,7 @@ it.each([
 
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     expect(mocks.request).toHaveBeenCalledWith(
       `${path}/availability`,
       'context-a',
@@ -2676,7 +2685,7 @@ it.each([
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
     if (conflict) {
-      fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+      clickPause(await screen.findByRole('button', { name: '暫停接單' }));
     } else {
       await screen.findByLabelText('品項 1 名稱');
       submitFirstMenu();
@@ -3342,8 +3351,8 @@ it.each(['before', 'after'])(
 
     render(<MerchantWorkspace view="workspace" />);
     fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
-    fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
-    await screen.findByText('門市狀態已更新：暫停接單。');
+    clickPause(await screen.findByRole('button', { name: '暫停接單' }));
+    await screen.findByText('門市已暫停接單');
     await act(async () => window.history.back());
     await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(3));
 
@@ -3441,8 +3450,8 @@ it.each(['availability', 'orders', 'orders-retry', 'orders-in-flight', 'orders-i
   const storeLink = await screen.findByRole<HTMLAnchorElement>('link', { name: '管理門市：一樓' });
   const storeHref = storeLink.href;
   fireEvent.click(storeLink);
-  fireEvent.click(await screen.findByRole('button', { name: orders ? '恢復接單' : '暫停接單' }));
-  await screen.findByText(orders ? '門市狀態已更新：營業中。' : '門市狀態已更新：暫停接單。');
+  clickPause(await screen.findByRole('button', { name: orders ? '恢復接單' : '暫停接單' }));
+  await screen.findByText(orders ? '門市已恢復接單' : '門市已暫停接單');
   await act(async () => window.history.back());
   await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(3));
 
@@ -3523,7 +3532,7 @@ it.each(['availability', 'orders', 'orders-retry', 'orders-in-flight', 'orders-i
     fireEvent.click(screen.getByRole('link', { name: '門市概況' }));
     const pause = screen.getByRole<HTMLButtonElement>('button', { name: '暫停接單' });
     expect(pause.disabled).toBe(true);
-    fireEvent.click(pause);
+    clickPause(pause);
     expect(changeAvailability).toHaveBeenCalledTimes(1);
     await act(async () => window.history.back());
   }
@@ -3590,8 +3599,8 @@ it.each([403, 404])('revokes a background detail denial %s despite a newer same-
   const storeLink = await screen.findByRole<HTMLAnchorElement>('link', { name: '管理門市：一樓' });
   const storeHref = storeLink.href;
   fireEvent.click(storeLink);
-  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
-  await screen.findByText('門市狀態已更新：暫停接單。');
+  clickPause(await screen.findByRole('button', { name: '暫停接單' }));
+  await screen.findByText('門市已暫停接單');
 
   await act(async () => window.history.back());
   await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(3));
@@ -4070,7 +4079,7 @@ it.each([
   fireEvent.click(screen.getByRole('link', { name: '門市概況' }));
   const pause = screen.getByRole<HTMLButtonElement>('button', { name: '暫停接單' });
   expect(pause.disabled).toBe(true);
-  fireEvent.click(pause);
+  clickPause(pause);
   expect(availability).not.toHaveBeenCalled();
 
   if (recovery === 'overview reload') {
@@ -4078,11 +4087,11 @@ it.each([
     await waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
     expect(readDetail).toHaveBeenCalledTimes(2);
     expect(pause.disabled).toBe(true);
-    fireEvent.click(pause);
+    clickPause(pause);
     expect(availability).not.toHaveBeenCalled();
     await act(async () => pendingRecovery.resolve(resourceName === 'orders' ? queue : shift));
     await waitFor(() => expect(pause.disabled).toBe(false));
-    fireEvent.click(pause);
+    clickPause(pause);
     expect(availability).toHaveBeenCalledOnce();
     return;
   }
@@ -4235,7 +4244,8 @@ it.each([
       await act(async () => recovery.resolve());
     }
     await waitFor(() => expect(writeButton.disabled).toBe(false));
-    fireEvent.click(writeButton);
+    if (overview) clickPause(writeButton);
+    else fireEvent.click(writeButton);
     expect(write).toHaveBeenCalledTimes(initialWrites + 1);
     if (!overview) {
       const writes = mocks.request.mock.calls.filter(([resource]) => resource.endsWith('/accept'));

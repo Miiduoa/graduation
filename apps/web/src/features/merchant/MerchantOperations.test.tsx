@@ -529,7 +529,7 @@ it('completes settings, one-time menu, confirmed activation and pause/resume wit
   expect(button('確認啟用門市').disabled).toBe(true);
   fireEvent.click(screen.getByLabelText(/我已確認門市、營運方式及菜單/));
   fireEvent.click(button('確認啟用門市'));
-  await screen.findByText('門市狀態已更新：營業中。');
+  await screen.findByText('門市已開放接單');
   expect(screen.queryByRole('button', { name: '儲存營運設定' })).toBeNull();
   const daily = screen.getByRole('region', { name: '門市工作台' });
   const availability = screen.getByRole('region', { name: '接單狀態' });
@@ -538,9 +538,14 @@ it('completes settings, one-time menu, confirmed activation and pause/resume wit
   ).toBeTruthy();
   expect(button('處理訂單與收銀').getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(button('暫停接單'));
-  await screen.findByText('門市狀態已更新：暫停接單。');
+  expect(screen.getByRole('heading', { name: '確認暫停門市接單' })).toBeTruthy();
+  expect(screen.getByText('原有訂單仍需處理')).toBeTruthy();
+  expect(button('確認暫停接單').disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(button('確認暫停接單'));
+  await screen.findByText('門市已暫停接單');
   fireEvent.click(button('恢復接單'));
-  await screen.findByText('門市狀態已更新：營業中。');
+  await screen.findByText('門市已恢復接單');
   expect(request.mock.calls.filter(([path]) => path.endsWith('/initial-menu'))).toHaveLength(1);
 });
 
@@ -859,8 +864,11 @@ it('does not claim pause succeeded when the receipt still says open', async () =
   await open();
   request.mockImplementation(async () => current);
   fireEvent.click(button('暫停接單'));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(button('確認暫停接單'));
   await screen.findByText(/尚未確認這次操作的結果/);
-  expect(screen.queryByText('門市狀態已更新：暫停接單。')).toBeNull();
+  expect(screen.queryByText('門市已暫停接單')).toBeNull();
+  expect(screen.getByRole('heading', { name: '暫停門市接單未完成' })).toBeTruthy();
   expect(button('暫停接單').disabled).toBe(true);
 });
 
@@ -1057,4 +1065,11 @@ it.each(['list', 'detail'] as const)('requires a current workspace GET after a %
   confirmed.confirmDetail(v8, confirmed.beginRequest(), true);
   expect(confirmed.detailReadConfirmation(key)?.version).toBe(8);
   expect(confirmed.canEnterWorkspace(key)).toBe(true);
+});
+
+it('lists the unmet activation prerequisites before activation (R126D)', async () => {
+  await open();
+  expect(screen.getByRole('heading', { name: '尚有啟用條件未完成' })).toBeTruthy();
+  expect(screen.getByText('待完成・尚未建立')).toBeTruthy();
+  expect(button('確認啟用門市').disabled).toBe(true);
 });

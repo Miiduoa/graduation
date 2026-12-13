@@ -2,6 +2,8 @@ import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { ClubExportSharePanel } from '../components/clubs/ClubExportSharePanel';
 import { ClubCheckIn } from './ClubCheckIn';
 import React, { useEffect, useRef, useState } from 'react';
+import { CLUB_REVIEW_COPY } from '@campus/shared/src/clubMembershipReview';
+import { ClubMembershipReview } from '../components/ClubMembershipReview';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { Button, Card } from '../ui/components';
 import { StatePanel } from '../ui/kit';
@@ -627,21 +629,42 @@ export function ClubPortal({
           ) : null}
           {manage && officer ? (
             <>
-              <Text style={style}>社員與申請</Text>
-              {!view.requests?.length ? <Text style={style}>目前沒有待審申請。</Text> : null}
-              {view.requests?.map((r) => (
-                <View key={r.id}>
-                  <Text style={style}>{r.name}</Text>
-                  {button('通過', { action: 'review', targetUid: r.id, decision: 'approved' })}
-                  {field(`reason-${r.id}`, `不通過理由：${r.name}`)}
-                  {button('不通過', {
-                    action: 'review',
-                    targetUid: r.id,
-                    decision: 'declined',
-                    reason: values[`reason-${r.id}`] || '',
-                  })}
-                </View>
-              ))}
+              <Text accessibilityRole="header" style={style}>
+                {CLUB_REVIEW_COPY.listTitle}
+              </Text>
+              <ClubMembershipReview
+                key={selected}
+                clubName={club.name}
+                requests={view.requests || []}
+                disabled={busy}
+                review={async (input) => {
+                  const current = generation.current;
+                  try {
+                    return await callClubPortal(uid, schoolId, { ...input, groupId: selected });
+                  } catch (err) {
+                    if (
+                      generation.current === current &&
+                      (err as { code?: unknown } | null)?.code === 'PERMISSION_DENIED'
+                    ) {
+                      // R593: management closes until access is rechecked.
+                      setManage(false);
+                      setOfficerDenied(true);
+                    }
+                    throw err;
+                  }
+                }}
+                onReviewed={() => {
+                  const current = generation.current;
+                  onChanged?.();
+                  void callClubPortal(uid, schoolId, { action: 'read', groupId: selected }).then(
+                    (next) => {
+                      if (generation.current === current) setView(next);
+                    },
+                    () => undefined,
+                  );
+                }}
+              />
+              <Text style={style}>社員</Text>
               {view.members?.map((m) => (
                 <View key={m.id} style={{ minHeight: 56 }}>
                   <Text style={style}>

@@ -58,7 +58,9 @@ export function ClubCheckIn({
     [loadedKey, setLoadedKey] = useState<string | null>(null),
     [cameraDenied, setCameraDenied] = useState(false),
     [confirm, setConfirm] = useState<Confirm>(null),
-    [outcome, setOutcome] = useState<Outcome>(null);
+    [outcome, setOutcome] = useState<Outcome>(null),
+    [hydrateFailed, setHydrateFailed] = useState(false),
+    [loadAttempt, setLoadAttempt] = useState(0);
   const [permission, requestPermission] = useCameraPermissions(),
     lock = useRef(false),
     ready = useRef<string | null>(null),
@@ -131,6 +133,7 @@ export function ClubCheckIn({
     let cancelled = false;
     ready.current = null;
     setLoadedKey(null);
+    setHydrateFailed(false);
     pending.current = [];
     setQueue([]);
     // Initial hydration shares the durable-write sequence, so it cannot overwrite an enqueue.
@@ -145,7 +148,10 @@ export function ClubCheckIn({
         ready.current = key;
         setLoadedKey(key);
       } catch {
-        if (!cancelled) setMessage('無法讀取暫存，請關閉後重新開啟此頁');
+        if (!cancelled) {
+          setHydrateFailed(true);
+          setMessage('無法讀取暫存，請重新讀取後再操作');
+        }
       }
     });
     writes.current = load;
@@ -164,7 +170,7 @@ export function ClubCheckIn({
       mounted.current = false;
       stop();
     };
-  }, [key]);
+  }, [key, loadAttempt]);
   async function enqueue(value: string) {
     if (ready.current !== key || !acceptingCheckIns || !value.trim() || lock.current) return;
     const trimmed = value.trim();
@@ -298,7 +304,25 @@ export function ClubCheckIn({
                   />
                 </>
               ) : null}
-              {loadedKey !== key && !message ? (
+              {loadedKey !== key && hydrateFailed ? (
+                <StatePanel
+                  kind="error"
+                  title="待送出簽到尚未讀取"
+                  rows={[
+                    { label: '本機暫存', value: '尚未讀取', tone: 'danger' },
+                    { label: '掃描與輸入', value: '暫停' },
+                  ]}
+                  message={message || undefined}
+                  primaryAction={{
+                    label: '重新讀取暫存',
+                    onPress: () => {
+                      setMessage('');
+                      setLoadAttempt((attempt) => attempt + 1);
+                    },
+                  }}
+                  testID="club-checkin-unread"
+                />
+              ) : loadedKey !== key && !message ? (
                 <StatePanel kind="loading" variant="plain" title="正在載入待送出紀錄…" />
               ) : null}
               <OutcomePanel
@@ -383,7 +407,7 @@ export function ClubCheckIn({
                 disabled={busy || loadedKey !== key || !queue.length}
                 onPress={() => setConfirm({ kind: 'clear', count: queue.length })}
               />
-              {message ? (
+              {message && !(loadedKey !== key && hydrateFailed) ? (
                 <StatePanel kind="error" title="待送出簽到尚未讀取" message={message} />
               ) : null}
             </>

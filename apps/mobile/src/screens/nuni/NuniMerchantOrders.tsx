@@ -318,9 +318,9 @@ export function NuniMerchantOrders({
   if (scanning && !resource.loading && !resource.error && !mutation.locked && !review)
     return (
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
-        <FoodText>{`取餐 ${scanning.pickupDisplayCode}`}</FoodText>
         <NuniPickupScanner
           key={scanning.id}
+          pickupCode={scanning.pickupDisplayCode}
           onCancel={() => setScanOrder(null)}
           onToken={(value) => {
             setTokens((previous) => ({ ...previous, [scanning.id]: value }));
@@ -399,7 +399,9 @@ export function NuniMerchantOrders({
               ? discrepancy
                 ? '交班現金有差額'
                 : '確認收銀交班'
-              : '請確認實際情況'}
+              : review.kind === 'fulfill'
+                ? '確認核對取餐憑證'
+                : '請確認實際情況'}
           </FoodText>
           <FoodText>{review.label}</FoodText>
           {review.kind === 'refund' ? (
