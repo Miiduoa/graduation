@@ -28,6 +28,7 @@ import {
 } from '@campus/shared/src/lostFoundFields';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { PlatformLostFoundForm } from '../components/PlatformLostFoundForm';
+import { OfficialLostFoundCard } from '../components/OfficialLostFoundCard';
 import {
   clearPlatformLostFoundDeviceState,
   discardPlatformLostFoundDraft,
@@ -188,7 +189,12 @@ export function PlatformLostFoundScreen({ navigation, route }: Props) {
     auth.pendingLogout ||
     !auth.isSessionCurrent(auth.session.platformAccountId, auth.session.context)
   ) {
-    content = <GoogleEntry auth={auth} webUrl={webUrl} />;
+    content = (
+      <>
+        {linkedId === undefined && <OfficialLostFoundCard schoolId={school.id} />}
+        <GoogleEntry auth={auth} webUrl={webUrl} />
+      </>
+    );
   } else {
     return (
       <PlatformLostFoundWorkspace
@@ -784,6 +790,7 @@ function PlatformLostFoundWorkspace({
               以 Google 帳號刊登，不需要先綁定學校。這裡顯示 {schoolName} 的平台刊登。
             </Text>
           </View>
+          {view === 'list' ? <OfficialLostFoundCard schoolId={schoolId} /> : null}
           {message ? (
             <Text accessibilityLiveRegion="polite" style={bodyStyle()}>
               {message}

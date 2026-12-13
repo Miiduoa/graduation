@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
-import { Alert, Share } from 'react-native';
+import { Alert, Linking, Share } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { NuniLostFoundItem } from '@campus/shared/src/nuniLostFound';
@@ -284,6 +284,17 @@ test('signed-out users get a direct Google action without any school SSO navigat
   await waitFor(() => expect(mockSignIn).toHaveBeenCalledTimes(1));
   expect(mockRequest).not.toHaveBeenCalled();
   expect(navigation.navigate).not.toHaveBeenCalled();
+});
+
+test('signed-out visitors see the school lost-and-found page and open it in the browser', async () => {
+  mockAuth.session = null;
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const view = render(<PlatformLostFoundScreen />);
+  expect(view.getByText('靜宜大學學務處失物招領')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '查看拾獲物品' }));
+  await waitFor(() => expect(open).toHaveBeenCalledWith('https://alcat.pu.edu.tw/lost/'));
+  expect(mockRequest).not.toHaveBeenCalled();
+  open.mockRestore();
 });
 
 test('Google sign-in refusal leaves a recoverable login screen without loading private records', async () => {
