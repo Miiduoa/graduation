@@ -370,7 +370,7 @@ describe('AgentNudge.module.css follows the design rules', () => {
   });
 
   it('leaves no floating resume pill in the workspace styles to sit above', () => {
-    // One entry, nothing floating over the page: the resume pill is gone.
+    // One entry, nothing floating over the page: the resume pill is gone for good.
     expect(resume).not.toContain('.wsResume');
   });
 });
