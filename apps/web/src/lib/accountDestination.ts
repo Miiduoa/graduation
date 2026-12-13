@@ -76,3 +76,19 @@ export function platformDestination(value?: string | null): string {
     return safe;
   return '/classroom';
 }
+
+const NOT_A_TASK = /^\/(?:login|sso-callback|auth|api|_next)(?:\/|$)/;
+
+/**
+ * TronClass campus sign-in also restores the school identity, so a school-only
+ * page survives the round trip. Merchant and admin workspaces keep their own
+ * accounts, and login or auth routes are never a task to return to.
+ */
+export function campusLoginDestination(value?: string | null): string {
+  const safe = sanitizeInternalPath(value && value.length <= 1200 ? value : null, '/classroom');
+  const path = new URL(safe, 'https://campus.local').pathname;
+  if (NOT_A_TASK.test(path) || !isStudentLoginDestination(path)) return '/classroom';
+  // Classroom routes keep the course and task validation in platformDestination.
+  if (/^\/classroom(?:\/|$)/.test(path)) return platformDestination(safe);
+  return safe;
+}

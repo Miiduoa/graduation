@@ -762,10 +762,21 @@ async function tcFetchMyCourses(cookies, status = 'ongoing', deadline, signal) {
   }));
 }
 
+// Each instructor alias is role evidence for the course-context check, so keep
+// both raw lists. Only a missing or null alias borrows the other for display;
+// a present non-list alias fails the whole course read closed.
+function courseInstructorAlias(course, key) {
+  const value = Object.hasOwn(course, key) ? course[key] : undefined;
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value)) throw invalidCourseResponse(`TronClass course ${key} is not a list`);
+  return value;
+}
+
 function normalizeTcCourse(course, fallbackStatus) {
   const department =
     course.department && typeof course.department === 'object' ? course.department : null;
-  const people = Array.isArray(course.teachers) ? course.teachers : Array.isArray(course.instructors) ? course.instructors : [];
+  const rawTeachers = courseInstructorAlias(course, 'teachers');
+  const rawInstructors = courseInstructorAlias(course, 'instructors');
   const rawCredit = course.credit ?? course.credits ?? null;
   const parsedCredit = typeof rawCredit === 'string' && /^\d+(?:\.\d+)?$/.test(rawCredit.trim())
     ? Number(rawCredit) : typeof rawCredit === 'number' ? rawCredit : null;
@@ -778,8 +789,8 @@ function normalizeTcCourse(course, fallbackStatus) {
     department,
     department_name: department?.name ?? course.department_name ?? null,
     department_id: department?.id ?? course.department_id ?? null,
-    instructors: people,
-    teachers: people,
+    instructors: rawInstructors ?? rawTeachers ?? [],
+    teachers: rawTeachers ?? rawInstructors ?? [],
     credit,
     semester: course.semester ?? null,
     klass: course.klass ?? null,
@@ -1319,15 +1330,18 @@ async function tcFetchAnnouncementsStrict(cookies, readOptions) {
   return items;
 }
 
-/** @param {TronClassReadOptions=} readOptions */
+/**
+ * 課程公告。TronClass 學生端「公告」分頁讀的是 `/api/courses/{id}/bulletins`
+ *（2026-12-12 線上確認回 `{ bulletins: [...] }`）；`/announcements` 在靜宜回 404。
+ * @param {TronClassReadOptions=} readOptions
+ */
 async function tcFetchCourseAnnouncementsStrict(cookies, courseId, readOptions) {
-  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/announcements`, cookies,
+  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/bulletins`, cookies,
     readOptions === undefined ? {}
       : { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
   const items =
+    data?.bulletins ??
     data?.announcements ??
-    data?.notifications ??
-    data?.activities ??
     (Array.isArray(data) ? data : null);
   if (!Array.isArray(items)) throw httpError(200);
   return items;
@@ -1539,6 +1553,7 @@ async function tcFetchDiscussionPosts(cookies, courseId, discussionId) {
  */
 async function tcFetchCourseAnnouncements(cookies, courseId) {
   const endpoints = [
+    `${TC_BASE}/api/courses/${courseId}/bulletins`,
     `${TC_BASE}/api/courses/${courseId}/announcements`,
     `${TC_BASE}/api/courses/${courseId}/notifications`,
     `${TC_BASE}/api/courses/${courseId}/activities?type=announcement`,
@@ -1549,6 +1564,7 @@ async function tcFetchCourseAnnouncements(cookies, courseId) {
       const data = await tcFetchJson(url, cookies);
       if (data) {
         const items =
+          data.bulletins ??
           data.announcements ??
           data.notifications ??
           data.activities ??

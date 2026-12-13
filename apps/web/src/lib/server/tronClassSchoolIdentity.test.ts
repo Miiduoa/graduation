@@ -45,6 +45,25 @@ describe('authenticated TronClass school profile', () => {
     expect(JSON.stringify(await f.result)).not.toMatch(/synthetic-school-session|cookies|csrftoken|password/);
   });
 
+  it('reads department, grade, class and program names from the same profile', async () => {
+    const f = run({
+      ...profile,
+      department: { id: 3, code: 'IM', name: ' 資訊管理學系 ', short_name: '資管', parent_id: 1 },
+      grade: { id: 2, name: '三年級' },
+      klass: { id: 9, code: 'IM3A', name: '資管三A\u0007' },
+      program: { id: 4, name: '' },
+    });
+    expect(await f.result).toMatchObject({
+      role: 'student', studentId: '1234567',
+      affiliation: { department: '資訊管理學系', grade: '三年級', className: '資管三A', program: null },
+    });
+  });
+
+  it('omits affiliation when the school profile carries no named unit', async () => {
+    const result = await run({ ...profile, department: null, grade: { id: 2 }, klass: 'IM3A' }).result;
+    expect(result).not.toHaveProperty('affiliation');
+  });
+
   it.each([
     { user_no: 'S1234567@pu.edu.tw', login_name: null },
     { user_no: '1234567', login_name: '', user: { user_name: 's1234567' } },

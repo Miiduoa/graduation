@@ -63,9 +63,12 @@ function GuestRegistrationNotice({
   selectedSchoolId: string;
 }) {
   const options = useSignInOptions();
+  // 靜宜的 TronClass 登入就是學校帳號；學號登入沒開時仍可報名。
+  const school = useSignInOptions(selectedSchoolId, true, 'school');
+  const campus = school.campusAccountLogin;
   const loginHref = buildCampusEventLoginHref(returnPath);
 
-  if (options.loading) {
+  if (options.loading || school.loading) {
     return (
       <p className={styles.notice} role="status">
         正在確認學校登入方式…
@@ -87,7 +90,7 @@ function GuestRegistrationNotice({
     );
   }
 
-  if (!options.studentId) {
+  if (!options.studentId && !campus) {
     if (!options.google) {
       return (
         <section className={styles.panel} role="status">

@@ -1411,6 +1411,7 @@ export type UserProfile = {
   studentId?: string;
   department?: string;
   grade?: string;
+  className?: string;
   enrollmentYear?: number;
   avatarUrl?: string;
   phone?: string;

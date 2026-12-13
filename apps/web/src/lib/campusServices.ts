@@ -716,7 +716,7 @@ export function searchCampusServices(
   });
 }
 
-type ServiceSignInOptions = { loading: boolean; error?: boolean; studentId: boolean };
+type ServiceSignInOptions = { loading: boolean; error?: boolean; studentId: boolean; campusAccountLogin?: boolean };
 
 export function serviceAccessConditions(
   service: { access: keyof typeof SERVICE_ACCESS; note?: string },
@@ -739,7 +739,7 @@ export function serviceAccessLabel(
   if (access !== 'school') return SERVICE_ACCESS[access];
   if (options.loading) return '學校帳號 · 正在確認登入方式';
   if (options.error) return '學校帳號 · 暫時無法確認登入方式';
-  return options.studentId ? '學校帳號' : '學校帳號 · 尚未開放登入';
+  return options.studentId || options.campusAccountLogin ? '學校帳號' : '學校帳號 · 尚未開放登入';
 }
 
 export function serviceContextSearch(params: URLSearchParams) {

@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { SchoolAccountRequired, SCHOOL_FEATURE_CLOSED_COPY } from './SchoolAccountRequired';
 
 const nuni: { value: { session: unknown } | null } = { value: null };
-const options = { studentId: false, loading: false, error: false, retry: vi.fn() };
+const options = { studentId: false, campusAccountLogin: false, loading: false, error: false, retry: vi.fn() };
 vi.mock('@/features/nuni/Session', () => ({ useOptionalNuniSession: () => nuni.value }));
 vi.mock('@/lib/signInOptions', () => ({
   useSignInOptions: () => options,
@@ -12,6 +12,7 @@ vi.mock('@/lib/signInOptions', () => ({
 beforeEach(() => {
   nuni.value = null;
   options.studentId = false;
+  options.campusAccountLogin = false;
   options.loading = false;
   options.error = false;
   options.retry.mockClear();
@@ -70,4 +71,25 @@ it('preserves the school course destination and campus when opening school login
   expect(Object.fromEntries(new URL(href!, 'https://campus.local').searchParams)).toEqual({
     reconnect: 'school', returnUrl, school: 'pu', schoolId: 'pu', campus: 'pu',
   });
+});
+
+it('counts a TronClass sign-in as the school account when the student ID form is closed', () => {
+  options.campusAccountLogin = true;
+  render(<SchoolAccountRequired returnUrl="/friends?schoolId=pu" alternative="找同學請先用課堂或通訊軟體聯絡。" />);
+  expect(screen.getByRole('heading', { name: '這個功能要用學校帳號登入才能用' })).toBeTruthy();
+  expect(screen.queryByText(SCHOOL_FEATURE_CLOSED_COPY)).toBeNull();
+  const link = new URL(
+    screen.getByRole('link', { name: '使用靜宜 TronClass 登入' }).getAttribute('href')!,
+    'https://campus.local',
+  );
+  expect(link.pathname).toBe('/auth/platform/campus');
+  expect(link.searchParams.get('returnUrl')).toBe('/friends?schoolId=pu');
+});
+
+it('sends a signed-in nuni account without a school identity to connect TronClass', () => {
+  options.campusAccountLogin = true;
+  nuni.value = { session: { platformAccountId: 'g-1' } };
+  render(<SchoolAccountRequired returnUrl="/appeals?schoolId=pu" alternative="申訴請先向授課老師或系辦反映。" />);
+  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe('/tronclass?campus=pu');
+  expect(screen.queryByText(/不會登出你的 nuni 帳號/)).toBeNull();
 });
