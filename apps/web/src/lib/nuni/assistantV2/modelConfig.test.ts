@@ -20,7 +20,7 @@ describe('assistant model config', () => {
       minuteTokens: 70000,
       toolRoundTokens: 512,
     });
-    // One cross-domain answer must not spend the whole minute.
+    // One cross-domain answer must not spend the whole minute and lock out the next question.
     expect(config.minuteTokens).toBeGreaterThanOrEqual(config.requestTokens * 4);
   });
 
