@@ -266,7 +266,15 @@ test('every Web release job must exist once, be finished and succeed', () => {
 
 test('an incomplete or unreadable job list cannot pass', () => {
   assert.throws(() => requireWebJobs({ total_count: WEB_RELEASE_CI_JOBS.length + 1, jobs: webJobs() }));
-  for (const body of [null, {}, { jobs: 'x' }]) assert.throws(() => requireWebJobs(body));
+  for (const body of [null, {}, { jobs: 'x' }, { jobs: webJobs() }, { total_count: '15', jobs: webJobs() },
+    { total_count: -1, jobs: [] }, { total_count: 1.5, jobs: webJobs() }]) assert.throws(() => requireWebJobs(body));
+});
+
+test('a cancelled, failed or running CI run passes only when every Web job itself succeeded', () => {
+  // The run-level status is ignored on purpose: mobile jobs may fail, be cancelled or still run.
+  assert.equal(requireWebJobs(jobsBody([...webJobs(), job('Mobile Tests', 'completed', 'cancelled'), job('CI Summary', 'completed', 'cancelled')])), WEB_RELEASE_CI_JOBS.length);
+  const cancelledWeb = webJobs().map((row) => row.name === 'Build Web' ? job('Build Web', 'completed', 'cancelled') : row);
+  assert.throws(() => requireWebJobs(jobsBody([...cancelledWeb, job('Mobile Tests', 'completed', 'cancelled')])), /Build Web/);
 });
 
 test('the gate reads the newest push run for the exact revision only', () => {

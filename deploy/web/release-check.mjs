@@ -208,7 +208,7 @@ export function latestPushRun(body, expected) {
 
 export function requireWebJobs(body, required = WEB_RELEASE_CI_JOBS) {
   const jobs = Array.isArray(body?.jobs) ? body.jobs : null;
-  if (!jobs || (typeof body.total_count === 'number' && body.total_count !== jobs.length)) {
+  if (!jobs || !Number.isSafeInteger(body.total_count) || body.total_count < 0 || body.total_count !== jobs.length) {
     fail('Could not read every job of the latest CI run for this main revision.');
   }
   const missing = required.filter((name) => {
