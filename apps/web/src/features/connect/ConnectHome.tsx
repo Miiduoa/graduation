@@ -95,14 +95,14 @@ export function ConnectHome() {
       </EntryGroup>
     );
   } else if (loading) {
-    panel = <StatusView kind="loading" title="正在確認學校帳號" size="compact" />;
+    panel = <StatusView kind="loading" title="正在確認 TronClass 帳號" size="compact" />;
   } else if (!user) {
     panel = (
       <StatusView
         kind="unavailable"
         title="登入學校以查看校園貼文"
         action={{
-          label: '登入學校帳號',
+          label: '登入 TronClass',
           href: `/login?returnUrl=${encodeURIComponent(`/connect?tab=${tab}`)}`,
         }}
         size="compact"

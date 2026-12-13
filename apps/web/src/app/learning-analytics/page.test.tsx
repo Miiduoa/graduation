@@ -208,7 +208,7 @@ it('requires a linked school identity to edit cloud grades while retaining signe
   m.platform = 'p';
   m.view = 'edit';
   render(<Page />);
-  await screen.findByText('連接學校帳號後輸入個人成績');
+  await screen.findByText('連接 TronClass 後輸入個人成績');
   expect(saveGrade).not.toHaveBeenCalled();
 });
 

@@ -343,6 +343,23 @@ describe('campus account browser entry', () => {
     expect(result.headers.has('set-cookie')).toBe(false);
   });
 
+  it.each([
+    ['20261213004217', 'UNLISTED_CODE'],
+    ['SYNTHETICUPPERCASETOKENVALUE0042', 'UNLISTED_CODE'],
+    ['CAMPUS_LOGIN_UNAVAILABLE', 'CAMPUS_LOGIN_UNAVAILABLE'],
+  ])('logs only public campus login codes (%s)', async (code, logged) => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      const f = fixture(); f.deps.signIn.mockRejectedValueOnce(new NuniError(503, code));
+      expect((await f.start(request('start', body()))).status).toBe(503);
+      const lines = info.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('campus_login_failure'));
+      expect(lines).toEqual([JSON.stringify({ msg: 'campus_login_failure', code: logged, stage: 'bff' })]);
+      if (logged !== code) expect(lines.join('')).not.toContain(code);
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   it('revokes a new session if storing its one-time handoff fails', async () => {
     const f = fixture(); f.deps.createHandoff.mockRejectedValueOnce(new Error('offline'));
     const result = await f.start(request('start', body()));

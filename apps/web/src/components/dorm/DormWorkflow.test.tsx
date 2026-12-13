@@ -891,7 +891,7 @@ it('a school membership refusal explains the missing eligibility instead of a se
     : null);
   render(<DormWorkflow schoolId="pu" uid={signInAs('alice')} />);
   expect(await screen.findByText('這個帳號沒有這所學校的宿舍服務資格')).toBeTruthy();
-  expect(screen.getByText(/請確認目前選擇的學校，並用該校的學校帳號重新登入/)).toBeTruthy();
+  expect(screen.getByText(/請確認目前選擇的學校，並用該校的 TronClass 帳號重新登入/)).toBeTruthy();
   expect(screen.queryByText('宿舍服務暫時無法使用，請稍後再試。')).toBeNull();
   // 校方調整資格後可以重新確認，不必重新整理整頁。
   respondWith(() => null);

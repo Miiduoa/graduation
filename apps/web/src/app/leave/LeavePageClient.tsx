@@ -143,7 +143,7 @@ export function LeavePageClient({ leaveApiEnabled }: { leaveApiEnabled: boolean 
   const query = params.toString();
   const returnUrl = query ? `/leave?${query}` : '/leave';
   if (authLoading) {
-    return <SiteShell title="請假"><p role="status">正在確認學校帳號…</p></SiteShell>;
+    return <SiteShell title="請假"><p role="status">正在確認 TronClass 帳號…</p></SiteShell>;
   }
   if (school.loading || !school.selectedSchoolId) {
     return <SiteShell title="請假"><SchoolScopePlaceholder /></SiteShell>;

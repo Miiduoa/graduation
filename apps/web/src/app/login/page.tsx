@@ -407,7 +407,7 @@ function LoginForm({
         disabled={locked || !acceptsAccount || !studentId.trim() || !password || !consented}
       >
         {schoolLoading
-          ? '正在確認學校帳號…'
+          ? '正在確認 TronClass 帳號…'
           : busy
             ? '登入中…'
             : puStudentPaused
@@ -421,7 +421,7 @@ function LoginForm({
   ) : null;
   const campusReturn = `/auth/platform/campus?${new URLSearchParams({ returnUrl: campusLoginDestination(destination) })}`;
   const campusEntry = platformAuth.loading || schoolLoading ? (
-    <StatusView kind="loading" size="inline" title="正在確認學校帳號…" />
+    <StatusView kind="loading" size="inline" title="正在確認 TronClass 帳號…" />
   ) : !platformAuth.session ? (
     <Link
       className={buttonClassName({ variant: 'primary', size: 'action', fullWidth: true })}
@@ -476,7 +476,7 @@ function LoginForm({
           kind="unavailable"
           size="inline"
           headingLevel={3}
-          title="學校帳號登入目前未開放"
+          title="TronClass 登入目前未開放"
           action={undefined}
         />
         {importAction}
@@ -491,8 +491,8 @@ function LoginForm({
     );
   }
   const schoolSignIn = (
-    <section className={loginStyles.school} aria-label="學校帳號登入">
-      <h2 className={loginStyles.sectionTitle}>學校帳號</h2>
+    <section className={loginStyles.school} aria-label="TronClass 登入">
+      <h2 className={loginStyles.sectionTitle}>TronClass 帳號</h2>
       {schoolPicker}
       <div className={loginStyles.schoolState}>{schoolState}</div>
     </section>
@@ -503,8 +503,8 @@ function LoginForm({
       <SiteShell title="校園身分已確認">
         <div className={loginStyles.flow}>
           <SummaryCard
-            title={confirmedSchool?.name ?? '學校帳號'}
-            items={[{ label: '學校帳號', value: '已登入' }]}
+            title={confirmedSchool?.name ?? 'TronClass 帳號'}
+            items={[{ label: 'TronClass 帳號', value: '已登入' }]}
           />
           <Button
             variant="primary"

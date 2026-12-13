@@ -234,7 +234,7 @@ it.each([401, 403])('offers scoped school revalidation after HTTP %s without iss
   fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
   const dialog = screen.getByRole('dialog');
   const link = await within(dialog).findByRole('link', {
-    name: status === 401 ? '重新登入學校帳號' : '重新驗證學校帳號',
+    name: status === 401 ? '重新登入 TronClass' : '重新驗證 TronClass 帳號',
   });
   const destination = new URL(link.getAttribute('href')!, 'https://campus.local');
   expect(destination.pathname).toBe('/login');
@@ -253,7 +253,7 @@ it.each(['auth/user-token-expired', 'auth/invalid-user-token', 'auth/requires-re
     render(<StudentCardPage />);
     await ready();
     fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
-    expect(await screen.findByRole('link', { name: '重新登入學校帳號' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: '重新登入 TronClass' })).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
     expect(state.qr).not.toHaveBeenCalled();
   },
@@ -267,7 +267,7 @@ it('does not offer sign-in as a way to reactivate a disabled Firebase account', 
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', '這個帳號已停用，請到帳號設定確認使用狀態。');
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByRole('link', { name: '查看帳號設定' })).toBeTruthy();
-  expect(within(dialog).queryByRole('link', { name: /登入學校帳號|驗證學校帳號/ })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: /登入 TronClass|驗證 TronClass 帳號/ })).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   expect(state.qr).not.toHaveBeenCalled();
 });
@@ -280,7 +280,7 @@ it.each(['disabled', 'suspended', 'inactive', 'deleted', 'deleting'])(
     await screen.findByRole('heading', { name: '此帳號暫停學號核對' });
     expect(screen.queryByRole('article')).toBeNull();
     expect(screen.queryByRole('button', { name: '取得驗證碼' })).toBeNull();
-    expect(screen.queryByRole('link', { name: /登入學校帳號|驗證學校帳號/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /登入 TronClass|驗證 TronClass 帳號/ })).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   },
 );
@@ -297,7 +297,7 @@ it.each(['closed', 'student-paused'])(
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。')).toBeTruthy();
     expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務（另開分頁）' })).toBeTruthy();
-    expect(within(dialog).queryByRole('link', { name: /登入學校帳號|驗證學校帳號/ })).toBeNull();
+    expect(within(dialog).queryByRole('link', { name: /登入 TronClass|驗證 TronClass 帳號/ })).toBeNull();
   },
 );
 
@@ -309,7 +309,7 @@ it('lets a failed availability lookup retry without treating the school service 
   fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
   fireEvent.click(await screen.findByRole('button', { name: '重新確認驗證方式' }));
   expect(state.signIn.retry).toHaveBeenCalledOnce();
-  expect(screen.queryByRole('link', { name: '重新登入學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '重新登入 TronClass' })).toBeNull();
   expect(screen.queryByText('目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。')).toBeNull();
 });
 
@@ -320,7 +320,7 @@ it('waits for school availability before showing a recovery sign-in action', asy
   await ready();
   fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
   expect(await screen.findByText('正在確認學校驗證方式…')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '重新登入學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '重新登入 TronClass' })).toBeNull();
 });
 
 it.each([429, 503])('keeps HTTP %s failures distinct from identity recovery', async (status) => {
@@ -329,7 +329,7 @@ it.each([429, 503])('keeps HTTP %s failures distinct from identity recovery', as
   await ready();
   fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
   await screen.findByRole('alert');
-  expect(screen.queryByRole('link', { name: /重新登入學校帳號|重新驗證學校帳號/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /重新登入 TronClass|重新驗證 TronClass 帳號/ })).toBeNull();
   expect(state.qr).not.toHaveBeenCalled();
 });
 
@@ -343,7 +343,7 @@ it('keeps recovery available after the code display window passes', async () => 
   expect(screen.getByRole('alert')).toBeTruthy();
   await act(async () => vi.advanceTimersByTime(60_000));
   expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '重新驗證學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '重新驗證 TronClass 帳號' })).toBeTruthy();
   expect(state.qr).not.toHaveBeenCalled();
 });
 
@@ -359,7 +359,7 @@ it.each(['school', 'account'])('ignores a rejected card request after changing %
   rerender(<StudentCardPage />);
   await act(async () => finish(Response.json({ error: 'SCHOOL_SIGN_IN_REQUIRED' }, { status: 403 })));
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(screen.queryByRole('link', { name: '重新驗證學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '重新驗證 TronClass 帳號' })).toBeNull();
   expect(state.qr).not.toHaveBeenCalled();
 });
 
@@ -368,7 +368,7 @@ it.each(['closed', 'student-paused'])('does not send visitors into an unavailabl
   state.signIn.studentId = availability !== 'closed';
   state.studentLoginEnabled = availability !== 'student-paused';
   render(<StudentCardPage />);
-  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
   expect(screen.getByRole('link', { name: '開啟校方學生證服務（另開分頁）' })).toBeTruthy();
   expect(state.read).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
@@ -406,7 +406,7 @@ it('leaves school services available to visitors and other roles', async () => {
   state.signedIn = false;
   state.schoolId = 'thu';
   const { rerender } = render(<StudentCardPage />);
-  expect(screen.getByRole('link', { name: '登入學校帳號' }).getAttribute('href')).toContain(
+  expect(screen.getByRole('link', { name: '登入 TronClass' }).getAttribute('href')).toContain(
     'student-card',
   );
   expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' }).getAttribute('href')).toContain(
@@ -426,7 +426,7 @@ it.each(['pu', 'thu'])('opens school sign-in for the displayed %s student card',
   state.schoolId = schoolId;
   render(<StudentCardPage />);
 
-  const link = screen.getByRole('link', { name: '登入學校帳號' });
+  const link = screen.getByRole('link', { name: '登入 TronClass' });
   const destination = new URL(link.getAttribute('href')!, 'https://campus.local');
   expect(destination.pathname).toBe('/login');
   expect(Object.fromEntries(destination.searchParams)).toEqual({
@@ -485,11 +485,11 @@ it('shows pending student eligibility only for the verified platform session', a
   state.verified = { schoolId: 'pu', scopeKey: JSON.stringify([demoAccountId, 'platform-session-a']) };
   state.demoRequest.mockResolvedValue({ demo: null });
   const view = render(<StudentCardPage />);
-  await screen.findByText('學校帳號已驗證，校方尚未確認學生身分。');
-  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  await screen.findByText('TronClass 帳號已驗證，校方尚未確認學生身分。');
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
   state.platform.session = { platformAccountId: demoAccountId, context: 'other-session' };
   view.rerender(<StudentCardPage />);
-  await screen.findByRole('link', { name: '登入學校帳號' });
+  await screen.findByRole('link', { name: '登入 TronClass' });
   expect(state.read).not.toHaveBeenCalled();
 });
 
@@ -530,7 +530,7 @@ it('keeps school login required when the demo API fails without an official acco
   signInPlatform();
   state.demoRequest.mockRejectedValue(new Error('Unavailable'));
   render(<StudentCardPage />);
-  expect(await screen.findByRole('link', { name: '登入學校帳號' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '登入 TronClass' })).toBeTruthy();
   expect(screen.queryByRole('article')).toBeNull();
   expect(screen.queryByRole('button', { name: '取得驗證碼' })).toBeNull();
 });
@@ -543,7 +543,7 @@ it('shows an account-owned demonstration card for Google platform sign-in withou
   expect(card.textContent).toContain('展示同學');
   expect(card.textContent).toContain('DEMO');
   expect(card.textContent).not.toContain('DEMO20261112');
-  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
   expect(state.read).not.toHaveBeenCalled();
   expect(state.demoRequest).toHaveBeenCalledWith('account-demo', 'platform-session-a');
   expect(screen.getByRole('link', { name: '學生證設定' }).getAttribute('href')).toBe(
@@ -727,7 +727,7 @@ it('cannot restore an old account response after the platform account changes', 
   };
   state.demoRequest.mockResolvedValueOnce({ demo: null });
   rerender(<StudentCardPage />);
-  await screen.findByRole('link', { name: '登入學校帳號' });
+  await screen.findByRole('link', { name: '登入 TronClass' });
   await act(async () => finish({ demo: accountDemo() }));
   expect(screen.queryByRole('article', { name: '展示學生證' })).toBeNull();
   expect(screen.queryByText('展示同學')).toBeNull();

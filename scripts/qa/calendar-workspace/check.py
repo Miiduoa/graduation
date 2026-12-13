@@ -428,7 +428,7 @@ async def check_tronclass(page, report, capture):
     await page.evaluate('window.__calendarQA.setTronClassConnected(false)')
     await refresh.click()
     await expect(source.get_by_role('link', name='重新連接玩課雲', exact=True)).to_be_visible()
-    await expect(source.get_by_role('link', name='重新登入學校帳號', exact=True)).to_be_visible()
+    await expect(source.get_by_role('link', name='重新登入 TronClass', exact=True)).to_be_visible()
     await expect(source).to_contain_text('校方連接已失效，重新連接後就能讀取待辦。')
     await expect(page.get_by_role('heading', name=other_title, exact=True)).to_have_count(0)
     await expect(empty).to_have_count(0)

@@ -246,7 +246,7 @@ export function MessagingShell({
               className={styles.primary}
               href={schoolLoginHref(listPage ? inboxReturn('school') : campusServiceHref(returnUrl!, campusSearch))}
             >
-              連結學校帳號
+              連結 TronClass
             </Link>
           </section>
         ) : session ? (

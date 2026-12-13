@@ -100,7 +100,7 @@ it('跨校分頁連到公開交流，不讀取校內貼文', () => {
   expect(state.feed).not.toHaveBeenCalled();
 });
 
-it('未登入學校帳號時不讀取校內貼文，顯示登入入口', () => {
+it('未登入 TronClass 時不讀取校內貼文，顯示登入入口', () => {
   render(<ConnectPage />);
   expect(screen.getByText('登入學校以查看校園貼文')).toBeTruthy();
   expect(state.feed).not.toHaveBeenCalled();

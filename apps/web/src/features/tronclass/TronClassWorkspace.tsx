@@ -690,9 +690,9 @@ function AccountWorkspace({
         setAccount(value.account ?? recovery?.account ?? '');
         setError(
           pause
-            ? 'TronClass 連接已變更。請確認目前的學校帳號，再繼續讀取課程。'
+            ? 'TronClass 連接已變更。請確認目前的 TronClass 帳號，再繼續讀取課程。'
             : recovery && value.connected && value.revision === recovery.revision
-              ? '原有連接仍存在；這次更新未確認，請先核對目前的學校帳號。'
+              ? '原有連接仍存在；這次更新未確認，請先核對目前的 TronClass 帳號。'
               : !value.connected && recovery
                 ? recovery.message
                 : !value.connected && value.account
@@ -844,7 +844,7 @@ function AccountWorkspace({
     connectRecovery.current = {
       account: suppliedAccount,
       revision: expectedRevision,
-      message: '連接尚未完成。請核對學校帳號後再試一次。',
+      message: '連接尚未完成。請核對 TronClass 帳號後再試一次。',
     };
     bindingConsent.accept(owner, expectedRevision, suppliedAccount);
     setBusy(true);
@@ -1024,7 +1024,7 @@ function AccountWorkspace({
         className={`${styles.panel} ${styles.connectionPanel}${connectionSettled ? ` ${styles.connectionSettled}` : ''}`}
         aria-labelledby="tronclass-connection-heading"
       >
-        {compactConnection && <summary>學校帳號</summary>}
+        {compactConnection && <summary>TronClass 帳號</summary>}
         <div className={styles.heading}>
           <div>
             <h2 id="tronclass-connection-heading">靜宜大學・玩課雲</h2>
@@ -1045,7 +1045,7 @@ function AccountWorkspace({
         )}
         {!coursePeriod && recoveryDrafts.length > 0 && !connection?.connected && (
           <div className={styles.notice} role="status">
-            <p>本頁暫時保留了作業文字與附件。重新連接同一個學校帳號後，可以回到剛才的作業。</p>
+            <p>本頁暫時保留了作業文字與附件。重新連接同一個 TronClass 帳號後，可以回到剛才的作業。</p>
             <p>關閉或重新整理頁面會清除保留的草稿。</p>
             <button className={styles.textButton} onClick={() => setRecoveryDrafts([])}>
               清除保留的草稿
@@ -1082,7 +1082,7 @@ function AccountWorkspace({
             <fieldset disabled={busy || submissionBusy}>
               <div className={styles.credentials}>
                 <label htmlFor="tronclass-account">
-                  學校帳號
+                  TronClass 帳號
                   <input
                     id="tronclass-account"
                     autoComplete="username"

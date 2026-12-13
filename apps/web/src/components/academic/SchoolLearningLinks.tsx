@@ -48,7 +48,7 @@ export function TronClassWorkspaceEntry() {
   return (
     <section className={styles.status} aria-label="nuni 玩課雲工作區">
       <h2>在 nuni 查看玩課雲</h2>
-      <p>已經在 nuni 連接過學校帳號？直接開啟工作區，系統會先確認現有連接，不必先重新綁定。</p>
+      <p>已經在 nuni 連接過 TronClass 帳號？直接開啟工作區，系統會先確認現有連接，不必先重新綁定。</p>
       <div className={styles.actions}>
         <Link className="btn primary" href="/tronclass">開啟 TronClass 工作區</Link>
       </div>

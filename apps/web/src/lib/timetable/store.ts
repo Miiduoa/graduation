@@ -168,7 +168,7 @@ export function readPersonalTimetableOnDevice(schoolId: string, ownerKey: string
   return { timetable: snapshot.timetable, found: snapshot.found };
 }
 
-export const CLOUD_NEEDS_SCHOOL_COPY = '登入學校帳號後才能存到雲端';
+export const CLOUD_NEEDS_SCHOOL_COPY = '登入 TronClass 後才能存到雲端';
 export const CLOUD_NOT_READY_COPY = '這個功能還沒接通，雲端備份先不用。';
 export const TIMETABLE_DEVICE_ONLY_SUBMIT_COPY = '存在這台裝置';
 export const TIMETABLE_DEVICE_ONLY_STORED_COPY = '已存在這台裝置，換手機或清除瀏覽器資料就會不見';

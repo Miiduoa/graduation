@@ -859,10 +859,10 @@ async def check_unsigned_login_entry(page):
     # 2026.12 redesign (Figma M02): the school account section comes first and is
     # always shown (no disclosure), then the nuni/Google account. Official course
     # links stay in 我的學校課程 (v297), not inside school sign-in.
-    school = page.get_by_role('region', name='學校帳號登入', exact=True)
+    school = page.get_by_role('region', name='TronClass 登入', exact=True)
     picker = school.get_by_role('combobox', name='學校', exact=True)
     course = page.get_by_role('region', name='我的學校課程')
-    await expect(page.locator('details[aria-label="學校帳號登入"]')).to_have_count(0)
+    await expect(page.locator('details[aria-label="TronClass 登入"]')).to_have_count(0)
     await expect(picker).to_be_visible()
     await expect(picker).to_have_value('pu')
     await expect(page.get_by_role('combobox', name='學校', exact=True, include_hidden=True)).to_have_count(1)
@@ -993,7 +993,7 @@ async def check_unsigned_login_entry(page):
     )).to_be_visible()
     # The fixture does not enable school authentication. Opening help must not
     # manufacture a usable credential form or suggest Google grants school access.
-    await expect(school.get_by_role('button', name='連線學校帳號', exact=True)).to_have_count(0)
+    await expect(school.get_by_role('button', name='連線 TronClass', exact=True)).to_have_count(0)
     await expect(school.get_by_label('學號', exact=True)).to_have_count(0)
     await expect(school.get_by_label('密碼', exact=True)).to_have_count(0)
     import_destination = urlparse(await school.get_by_role(
@@ -1410,7 +1410,7 @@ async def check_deep_link_login_scope(page, preference, *, student_card=False):
         assert_login_destination(page.url, target, context)
         await check_primary_navigation(page, None, 'pu')
 
-        school = page.get_by_role('region', name='學校帳號登入', exact=True)
+        school = page.get_by_role('region', name='TronClass 登入', exact=True)
         await expect(school.get_by_role('combobox', name='學校', exact=True)).to_have_value('pu')
         await expect(school.get_by_role('status').get_by_role(
             'heading', name='此校園尚未開放學號直接登入', exact=True
@@ -1447,7 +1447,7 @@ async def check_student_card_login_scope(page, preference, saved_school):
     await expect(page.get_by_text(
         '目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。', exact=True
     )).to_be_visible()
-    await expect(page.get_by_role('link', name=link_name('登入學校帳號'))).to_have_count(0)
+    await expect(page.get_by_role('link', name=link_name('登入 TronClass'))).to_have_count(0)
     await expect(page.get_by_role('link', name=new_tab('開啟校方學生證服務'))).to_be_visible()
     await expect(page.get_by_label('學號', exact=True)).to_have_count(0)
     assert await page.evaluate(

@@ -80,7 +80,7 @@ function prune(now: number): void {
 export function createTronClassDraftHandoff(scope: TronClassDraftHandoffScope, draft: TronClassLocalDraft, sourceId?: string): string {
   const key = scopeKey(scope);
   if (typeof window === 'undefined' || !key || (sourceId !== undefined && !/^[A-Za-z0-9_-]{16,80}$/.test(sourceId)))
-    throw new Error('目前的學校帳號尚未核對，請重新開啟作業。');
+    throw new Error('目前的 TronClass 帳號尚未核對，請重新開啟作業。');
   const copied = checkedDraft(scope, draft);
   const now = Date.now();
   prune(now);

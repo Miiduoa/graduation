@@ -887,9 +887,9 @@ function SettingsContent({
           {schoolLoginReady ? (
             <section className={styles.notice}>
               <h3>學校通知</h3>
-              <p>連線學校帳號後，可以調整學校公告、成績與校園訊息的通知偏好。</p>
+              <p>連線 TronClass 後，可以調整學校公告、成績與校園訊息的通知偏好。</p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
-                連線學校帳號
+                連線 TronClass
               </Link>
             </section>
           ) : null}
@@ -911,8 +911,8 @@ function SettingsContent({
     return (
       <div className={styles.stack}>
         <SectionHeading
-          title="學校帳號通知"
-          description="選擇要接收的內容，儲存到目前的學校帳號。這些設定不會變更課程空間的通知。"
+          title="TronClass 帳號通知"
+          description="選擇要接收的內容，儲存到目前的 TronClass 帳號。這些設定不會變更課程空間的通知。"
         />
         {!user && (
           <div className={styles.notice}>
@@ -1118,7 +1118,7 @@ function SettingsContent({
             <SaveBar
               id="assistant-save-status"
               state={saveState('assistant', savingAssistantPermissions)}
-              idleText="儲存到目前的學校帳號。"
+              idleText="儲存到目前的 TronClass 帳號。"
               detail="請重新讀取後檢查，不會自動重送。"
               verify={{
                 label: '重新讀取帳號設定',
@@ -1328,7 +1328,7 @@ function SettingsContent({
       <div className={styles.signOut}>
         <div>
           <h3>登出此瀏覽器</h3>
-          <p>結束目前的課程空間與學校帳號登入。</p>
+          <p>結束目前的課程空間與 TronClass 登入。</p>
         </div>
         <button
           type="button"
@@ -1358,10 +1358,10 @@ function SettingsContent({
             <section className={styles.notice}>
               <h3>校園個人資料</h3>
               <p>
-                學校帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。
+                TronClass 帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。
               </p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
-                連線學校帳號
+                連線 TronClass
               </Link>
             </section>
           ) : null}
@@ -1376,13 +1376,13 @@ function SettingsContent({
         : providerIds.some((provider) => provider.startsWith('saml.'))
           ? '學校單一登入'
           : user
-            ? '已登入學校帳號'
+            ? '已登入 TronClass'
             : '尚未登入';
     return (
       <div className={styles.stack}>
         <SectionHeading title="帳號設定" />
         <NuniAccountPanel />
-        <h3 className={styles.groupHeading}>學校帳號個人資料</h3>
+        <h3 className={styles.groupHeading}>TronClass 帳號個人資料</h3>
         <div className={styles.identity}>
           <span className={styles.avatar} aria-hidden="true">
             {user ? Array.from(currentDisplayName)[0] : '—'}
