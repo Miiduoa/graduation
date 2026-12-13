@@ -1,9 +1,10 @@
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
-import { ClubExportSharePanel } from '../components/clubs/ClubExportSharePanel';
+import { shareClubCsv } from '../services/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
 import { ClubDuesEditor, type ClubDuesSaveResult } from './ClubDuesEditor';
 import { findSchoolById } from '@campus/shared/src/schools';
 import { ClubAnnouncementComposer } from '../components/ClubAnnouncementComposer';
+import { ClubExportPanel } from '../components/clubs/ClubExportPanel';
 import React, { useEffect, useRef, useState } from 'react';
 import { CLUB_REVIEW_COPY } from '@campus/shared/src/clubMembershipReview';
 import { ClubMembershipReview } from '../components/ClubMembershipReview';
@@ -90,7 +91,7 @@ export function ClubPortal({
     [manage, setManage] = useState(false),
     [showPastEvents, setShowPastEvents] = useState(false),
     [search, setSearch] = useState(''),
-    [exportOpen, setExportOpen] = useState(false),
+    [exporting, setExporting] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     // R956: the write was confirmed but the follow-up read failed.
@@ -126,6 +127,7 @@ export function ClubPortal({
     setOfficerDenied(false);
     setShowPastEvents(false);
     setConfirmLeave(false);
+    setExporting(false);
     setConfirmCancelJoin(false);
     setValues({});
     setWrite(null);
@@ -936,12 +938,22 @@ export function ClubPortal({
               />
             </>
           ) : null}
-          {officer || view.office ? (
-            exportOpen ? (
-              <ClubExportSharePanel view={view} onBack={() => setExportOpen(false)} />
-            ) : (
-              <Button text="分享社團名冊與活動" onPress={() => setExportOpen(true)} />
-            )
+          {(officer || view.office) && exporting ? (
+            <ClubExportPanel
+              view={view}
+              schoolName={findSchoolById(schoolId)?.name ?? schoolId}
+              busy={busy}
+              onLoadMore={() => {
+                void (async () => {
+                  if (view.memberCursor) await loadMore('member');
+                  if (view.eventCursor) await loadMore('event');
+                })();
+              }}
+              onExport={shareClubCsv}
+              onClose={() => setExporting(false)}
+            />
+          ) : officer || view.office ? (
+            <Button text="匯出社團名冊與活動" onPress={() => setExporting(true)} />
           ) : null}
           {view.officialOfficers?.map((m) => (
             <View key={`official-${m.id}`}>

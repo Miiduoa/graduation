@@ -817,3 +817,32 @@ describe('社團官方資料與幹部的確認流程（手機）', () => {
     expect(screen.queryByText('社團服務暫時無法使用，請稍後重試。')).toBeNull();
   });
 });
+
+test('匯出前先提示名冊仍有下一頁，確認後才交給分享 (R562–R565)', async () => {
+  const { shareClubCsv } = jest.requireMock('../services/clubExport');
+  const owner: ClubPortalView = {
+    ...profile,
+    role: 'owner',
+    status: 'active',
+    members: [{ id: 'one', name: '王同學', role: 'owner', phone: '', duesPaid: false }],
+    memberCursor: 'next',
+  };
+  jest.mocked(callClubPortal).mockResolvedValue(owner);
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.press(await screen.findByText('管理'));
+  fireEvent.press(screen.getByText('匯出社團名冊與活動'));
+  expect(screen.getByText('名冊仍有資料尚未載入')).toBeTruthy();
+  expect(screen.getByText('還有下一頁')).toBeTruthy();
+  fireEvent.press(screen.getByText('只匯出目前資料'));
+  const exportButton = screen.getByRole('button', { name: '匯出 CSV' });
+  expect(exportButton).toBeDisabled();
+  fireEvent.press(screen.getByRole('checkbox', { name: '已確認匯出範圍與使用權限' }));
+  jest.mocked(shareClubCsv).mockRejectedValueOnce(new Error('io'));
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: '匯出 CSV' })));
+  expect(screen.getByText('匯出社團名冊與活動未完成')).toBeTruthy();
+  expect(screen.queryByText('社團 CSV 已準備完成')).toBeNull();
+  jest.mocked(shareClubCsv).mockResolvedValueOnce(undefined);
+  await act(async () => fireEvent.press(screen.getByText('重試匯出')));
+  expect(screen.getByText('社團 CSV 已準備完成')).toBeTruthy();
+  expect(shareClubCsv).toHaveBeenCalledTimes(2);
+});

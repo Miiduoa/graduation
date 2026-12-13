@@ -901,6 +901,26 @@ function safeNoticeId(value: unknown): string | null {
     : null;
 }
 
+/** Notification types that always point at one record; without a link their IDs are missing. */
+const DESTINATION_REQUIRED_TYPES = new Set([
+  'live_session',
+  'assignment_submission',
+  'leave',
+  'message',
+  'library_due',
+]);
+
+/**
+ * True when a notification should open a specific record but its payload lacks
+ * the IDs to build the link (Figma SV995D 通知缺少目的地資料).
+ */
+export function notificationDestinationMissing(notification: AccountNotification): boolean {
+  if (notificationDestination(notification)) return false;
+  const data = notification.data ?? {};
+  if (notification.type === 'announcement' && data.channel === 'dormitory') return true;
+  return DESTINATION_REQUIRED_TYPES.has(notification.type);
+}
+
 /** 通知中心／首頁共用深連，僅連到現有服務與明確的資料來源。 */
 export function notificationDestination(
   notification: AccountNotification,

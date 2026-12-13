@@ -166,6 +166,18 @@ it('staff sees grouped tickets and stores receipt plus repair metadata', async (
     ),
   );
 });
+it('marks a ticket the resident reopened after a fix (R478D)', async () => {
+  api.config.repairs = true;
+  api.rows.repairs = [
+    {
+      id: 'r1', title: '燈不亮', dormitory: 'A', room: '101', dormStatus: 'sent',
+      history: [{ status: 'sent', at: 1 }, { status: 'fixed', at: 2 }, { status: 'sent', at: 3 }],
+    },
+  ];
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} />);
+  fireEvent.click(await screen.findByText('開啟輔導員工作台'));
+  expect(await screen.findByText('住戶回報仍未修好')).toBeTruthy();
+});
 it('parses CSV strictly, counts workdays after reopen and exports counts without personal data', () => {
   expect(parseDormResidentsCsv('學號,棟,房,床\n123,A,101,1')).toEqual([
     { studentId: '123', building: 'A', room: '101', bed: '1' },
