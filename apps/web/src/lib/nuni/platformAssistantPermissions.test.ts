@@ -310,11 +310,18 @@ it.each(['web', 'native'] as const)('reads and explicitly saves the TronClass gr
   const makeRequest = (input?: unknown) => client === 'web' ? request(input, { version: 3 }) : nativeRequest(input, {}, 3);
   expect(await (await handle(makeRequest())).json()).toEqual({ ...state(),
     permissions: { ...permissions, submitAssignment: false, submitTronClassHomework: false } });
-  const updated = { ...permissions, submitAssignment: false, submitTronClassHomework: true };
+  const updated = { ...permissions, submitAssignment: true, submitTronClassHomework: true };
   const saved = await handle(makeRequest({ expectedRevision: 1, permissions: updated }));
   expect(saved.status).toBe(200);
   expect(await saved.json()).toEqual({ ...state(accountId, 2), permissions: updated });
   expect(save).toHaveBeenCalledExactlyOnceWith(accountId, 1, updated);
+});
+
+it('refuses a v3 TronClass grant whose assignment grant is explicitly off', async () => {
+  const response = await handle(request({ expectedRevision: 1,
+    permissions: { ...permissions, submitAssignment: false, submitTronClassHomework: true } }, { version: 3 }));
+  expect(response.status).toBe(422);
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('refuses a v3 TronClass grant that arrives without the assignment choice', async () => {

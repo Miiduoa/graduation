@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDefaultPlatformAssistantPermissions } from '@campus/shared/src/platformAssistantPermissions';
+import { canAssistantSubmitTronClassHomework, createDefaultPlatformAssistantPermissions } from '@campus/shared/src/platformAssistantPermissions';
 import { createSqlPlatformAssistantPermissionStore, type PlatformAssistantPermissionStore } from './platformAssistantPermissionStore';
 
 // Explicitly opt into CI's disposable loopback PostgreSQL or an embedded runtime.
@@ -167,6 +167,36 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
       revision: 2, permissions: { ...disabled, submitAssignment: true, submitTronClassHomework: true } });
     expect(await store.save(a, 2, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: true }))
       .toMatchObject({ revision: 3, permissions: { submitTronClassHomework: true } });
+  });
+
+  it('revokes the TronClass grant when an older client closes assignment submission and never revives it', async () => {
+    const v2 = (submitAssignment: boolean) => ({ createPersonalEvent: false, prepareFoodOrder: false, submitAssignment });
+    await store.save(a, 0, { ...disabled, submitAssignment: true, submitTronClassHomework: true });
+    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(true);
+    expect(await store.save(a, 1, v2(false))).toMatchObject({ revision: 2,
+      permissions: { submitAssignment: false, submitTronClassHomework: false } });
+    expect((await db.query('SELECT submit_assignment, submit_tronclass_homework FROM platform_assistant_permissions WHERE platform_account_id=$1', [a])).rows)
+      .toEqual([{ submit_assignment: false, submit_tronclass_homework: false }]);
+    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(false);
+    expect(await store.save(a, 2, v2(true))).toMatchObject({ revision: 3,
+      permissions: { submitAssignment: true, submitTronClassHomework: false } });
+    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(false);
+    await expect(store.save(a, 3, { ...disabled, submitAssignment: false, submitTronClassHomework: true }))
+      .rejects.toMatchObject({ status: 422 });
+    expect(await store.read(a)).toMatchObject({ revision: 3 });
+    // A row left inconsistent before this rule still never grants submission.
+    await db.query('UPDATE platform_assistant_permissions SET submit_assignment=false, submit_tronclass_homework=true WHERE platform_account_id=$1', [a]);
+    expect((await store.read(a)).permissions).toMatchObject({ submitAssignment: false, submitTronClassHomework: false });
+    expect(await store.save(a, 3, v2(true))).toMatchObject({ permissions: { submitAssignment: true, submitTronClassHomework: false } });
+  });
+
+  it('lets an older client close assignment submission before migration 289', async () => {
+    await store.save(a, 0, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: true });
+    await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_tronclass_homework');
+    try {
+      expect(await store.save(a, 1, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false }))
+        .toMatchObject({ revision: 2, permissions: { submitAssignment: false, submitTronClassHomework: false } });
+    } finally { await db.exec(await readFile(tronClassMigration, 'utf8')); }
   });
 
   it('does not create a missing row using an invented nonzero revision', async () => {

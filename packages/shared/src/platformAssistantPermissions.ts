@@ -92,6 +92,10 @@ function permissionInput(value: unknown): PlatformAssistantPermissionInput {
   // so one update never leaves the newer column without its predecessor.
   if (Object.hasOwn(input, 'submitTronClassHomework') && !Object.hasOwn(input, 'submitAssignment'))
     throw new NuniError(422, 'INVALID_INPUT');
+  // The TronClass grant is a narrower case of assignment submission and is
+  // never stored on its own.
+  if (input.submitTronClassHomework === true && input.submitAssignment !== true)
+    throw new NuniError(422, 'INVALID_INPUT');
   return {
     createPersonalEvent: input.createPersonalEvent as boolean,
     prepareFoodOrder: input.prepareFoodOrder as boolean,
@@ -101,7 +105,14 @@ function permissionInput(value: unknown): PlatformAssistantPermissionInput {
   };
 }
 
-/** Old records remain readable; an absent assignment or TronClass grant is always disabled. */
+/**
+ * The single rule every reader uses: the assistant may submit TronClass
+ * homework only while both the assignment grant and the TronClass grant are on.
+ */
+export function canAssistantSubmitTronClassHomework(permissions: PlatformAssistantPermissions): boolean {
+  return permissions.submitAssignment === true && permissions.submitTronClassHomework === true;
+}
+
 /**
  * Change one switch and keep the dependent pair consistent: TronClass homework
  * submission is a narrower case of assignment submission, so opening it opens
@@ -118,6 +129,7 @@ export function togglePlatformAssistantPermission(
   return next;
 }
 
+/** Old records remain readable; an absent assignment or TronClass grant is always disabled. */
 export function parsePlatformAssistantPermissions(value: unknown): PlatformAssistantPermissions {
   const input = permissionInput(value);
   return {

@@ -731,10 +731,9 @@ it('recovers only the caller’s matching operation reference without invoking a
   expect(s.submissions.reconcile).not.toHaveBeenCalled();
 });
 
-function assistantGrant(submitTronClassHomework: boolean) {
+function assistantGrant(submitTronClassHomework: boolean, submitAssignment = submitTronClassHomework) {
   return vi.fn().mockResolvedValue({ scope: 'platform-account', accountId: ownerKey.slice('platform:'.length), revision: 2,
-    permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: submitTronClassHomework,
-      submitTronClassHomework } });
+    permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment, submitTronClassHomework } });
 }
 const assistantSubmit = { action: 'submit', courseId: 101, homeworkId: 201, revision, operationId, content: '作業',
   attachments: [], confirmed: true, via: 'assistant' };
@@ -753,6 +752,8 @@ it('submits from the assistant card only after a fresh read of the account grant
 
 it.each<[string, () => NonNullable<TronClassRouteDependencies['assistantPermissions']>, Record<string, unknown>, number, string]>([
   ['the account grant is off', () => assistantGrant(false), {}, 403, 'ASSISTANT_PERMISSION_DENIED'],
+  ['only the TronClass grant is on', () => assistantGrant(true, false), {}, 403, 'ASSISTANT_PERMISSION_DENIED'],
+  ['only the assignment grant is on', () => assistantGrant(false, true), {}, 403, 'ASSISTANT_PERMISSION_DENIED'],
   ['the grant store is unavailable', () => vi.fn().mockRejectedValue(new Error('down')), {}, 503, 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE'],
   ['the submission carries attachments', () => assistantGrant(true), { attachments: [fileId] }, 422, 'TRONCLASS_ASSISTANT_TEXT_ONLY'],
   ['the path marker is unknown', () => assistantGrant(true), { via: 'agent' }, 422, 'TRONCLASS_INVALID_INPUT'],

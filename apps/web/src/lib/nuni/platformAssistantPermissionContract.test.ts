@@ -6,6 +6,7 @@ import {
   parsePlatformAssistantPermissionState,
   parsePlatformAssistantPermissionUpdate,
   togglePlatformAssistantPermission,
+  canAssistantSubmitTronClassHomework,
 } from '@campus/shared/src/platformAssistantPermissions';
 
 const legacy = { createPersonalEvent: false, prepareFoodOrder: true };
@@ -25,8 +26,8 @@ it.each([false, true])('preserves an explicit assignment preference of %s', (sub
   expect(parsePlatformAssistantPermissionUpdate({ expectedRevision: 3, permissions })).toEqual({ expectedRevision: 3, permissions });
 });
 
-it.each([false, true])('preserves an explicit TronClass homework preference of %s', (submitTronClassHomework) => {
-  const permissions = { ...legacy, submitAssignment: false, submitTronClassHomework };
+it.each([[false, false], [true, false], [true, true]])('preserves an explicit assignment/TronClass pair of %s/%s', (submitAssignment, submitTronClassHomework) => {
+  const permissions = { ...legacy, submitAssignment, submitTronClassHomework };
   expect(parsePlatformAssistantPermissions(permissions)).toEqual(permissions);
   expect(parsePlatformAssistantPermissionUpdate({ expectedRevision: 3, permissions })).toEqual({ expectedRevision: 3, permissions });
 });
@@ -36,6 +37,17 @@ it('requires the assignment choice whenever the TronClass homework choice is sen
     permissions: { ...legacy, submitTronClassHomework: true } })).toThrow();
   expect(() => parsePlatformAssistantPermissions({ ...legacy, submitTronClassHomework: 'true', submitAssignment: false })).toThrow();
 });
+
+it('refuses a TronClass grant whose assignment grant is off', () => {
+  expect(() => parsePlatformAssistantPermissionUpdate({ expectedRevision: 3,
+    permissions: { ...legacy, submitAssignment: false, submitTronClassHomework: true } })).toThrow();
+  expect(() => parsePlatformAssistantPermissions({ ...legacy, submitAssignment: false, submitTronClassHomework: true })).toThrow();
+});
+
+it.each<[boolean, boolean, boolean]>([[false, false, false], [false, true, false], [true, false, false], [true, true, true]])(
+  'lets the assistant submit only when both grants are on: %s/%s', (submitAssignment, submitTronClassHomework, allowed) => {
+    expect(canAssistantSubmitTronClassHomework({ ...legacy, submitAssignment, submitTronClassHomework })).toBe(allowed);
+  });
 
 it('keeps omission distinct from an explicit revocation for CAS updates', () => {
   const parsed = parsePlatformAssistantPermissionUpdate({ expectedRevision: 3, permissions: legacy });

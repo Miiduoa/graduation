@@ -11,6 +11,7 @@ import type { TronClassPublicSubmissionService } from './tronClassPublicSubmissi
 import { createUidRateLimiter } from './uidRateLimit';
 import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
 import { readPlatformAssistantPermissions } from '../nuni/platformAssistantPermissionStore';
+import { canAssistantSubmitTronClassHomework } from '@campus/shared/src/platformAssistantPermissions';
 
 import type { createTronClassAttendanceService } from './tronClassAttendance';
 
@@ -128,7 +129,7 @@ async function requireAssistantHomeworkGrant(
   if (attachments !== 0) throw new NuniError(422, 'TRONCLASS_ASSISTANT_TEXT_ONLY');
   let granted: boolean;
   try {
-    granted = (await read(accountId)).permissions.submitTronClassHomework === true;
+    granted = canAssistantSubmitTronClassHomework((await read(accountId)).permissions);
   } catch (error) {
     if ((error as { status?: number } | null)?.status === 401) throw error;
     throw new NuniError(503, 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE');

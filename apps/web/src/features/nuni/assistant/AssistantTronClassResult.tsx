@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTronClassAuthorityError, type TronClassAgentClient, type TronClassAgentQuestion } from '@/lib/tronClassAgentClient';
 import type { TronClassAgentAction } from '@/lib/tronClassAgentTypes';
 import { tronClassErrorMessage, tronClassUploadKey, TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
-import { parsePlatformAssistantPermissionState } from '@campus/shared/src/platformAssistantPermissions';
+import { canAssistantSubmitTronClassHomework, parsePlatformAssistantPermissionState } from '@campus/shared/src/platformAssistantPermissions';
 import { browserRequest } from '@/features/nuni/Session';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { createTronClassDraftHandoff, discardTronClassDraftHandoff, readTronClassDraftHandoff,
@@ -34,7 +34,7 @@ type DirectSubmit = 'checking' | 'on' | 'off' | 'unknown';
 async function readDirectSubmitGrant(context: string, signal: AbortSignal): Promise<boolean> {
   const state = parsePlatformAssistantPermissionState(await browserRequest('assistant-permissions/v3', context));
   signal.throwIfAborted();
-  return state.permissions.submitTronClassHomework === true;
+  return canAssistantSubmitTronClassHomework(state.permissions);
 }
 
 export function AssistantTronClassResult({ data, question, composer, client, submissionClient, owner, context, pending, onAsk, onGrantRead, onAuthorityChanged }: {
