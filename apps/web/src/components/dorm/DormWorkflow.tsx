@@ -27,6 +27,7 @@ import {
   type DormLeave,
   type DormTicketStatus,
 } from '@campus/shared/src/dormWorkflow';
+import { DORM_REPAIR_RESIDENT_COPY, dormRepairResidentState } from '@campus/shared/src/dormRepairSteps';
 import { getAuth } from '@/lib/firebase';
 import { DormWorkflowRequestError, invokeDormWorkflow } from '@/lib/dormWorkflowClient';
 import { ExternalMark } from '@/components/ExternalMark';
@@ -602,6 +603,9 @@ export function DormWorkflow({
       </Label>
       <Label>{r.description}</Label>
       <Label strong>{DORM_TICKET_LABELS[r.dormStatus]}</Label>
+      {staff && dormRepairResidentState(r) ? (
+        <Label strong accent>{DORM_REPAIR_RESIDENT_COPY[dormRepairResidentState(r)!]}</Label>
+      ) : null}
       {dormTicketOverdue(r, now) && (
         <Label strong accent>
           超過 3 天

@@ -721,3 +721,31 @@ test('a staff workspace connection failure is still a read failure', async () =>
   expect(await view.findByText('讀取失敗，請重試。')).toBeTruthy();
   expect(view.queryByText('這個帳號目前沒有宿舍輔導員權限')).toBeNull();
 });
+
+test('staff confirm a repair status change and see the receipt only after the server accepts it (R464–R466)', async () => {
+  let reject = true;
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, repairs: true, role: 'dorm_staff' };
+    if (data.action === 'repairStatus') {
+      if (reject) throw new Error('連線中斷');
+      return { success: true };
+    }
+    return {
+      repairs: [
+        { id: 'r1', title: '冷氣無法啟動', dormitory: 'A', room: '302', dormStatus: 'sent', history: [{ status: 'sent', at: 1 }] },
+      ],
+      leaves: [],
+    };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
+  fireEvent.press(await view.findByText('受理報修工單'));
+  expect(view.getByText('狀態變更：已送出 → 輔導員已收到')).toBeTruthy();
+  expect(mockCall).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'repairStatus' }));
+  fireEvent.press(view.getByText('確認受理'));
+  expect(await view.findByText('受理報修工單未完成')).toBeTruthy();
+  expect(view.queryByText('報修工單已受理')).toBeNull();
+  reject = false;
+  fireEvent.press(view.getByText('返回修改'));
+  fireEvent.press(view.getByText('確認受理'));
+  expect(await view.findByText('報修工單已受理')).toBeTruthy();
+});

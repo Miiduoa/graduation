@@ -275,3 +275,26 @@ test('rejected pending open after school switch does not show error on the new s
   expect(view.queryByText('無法開啟連結')).toBeNull();
   expect(view.getByText('國立清華大學')).toBeTruthy();
 });
+
+test('a rejected copy falls back to a selectable number with retry (SV978)', async () => {
+  mockSchool = { id: 'chu', name: '中華大學' };
+  jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error('denied'));
+  const view = render(<SchoolInfoScreen />);
+  await act(async () => fireEvent.press(view.getByText('複製學校總機')));
+  expect(view.getByText('請手動複製學校總機')).toBeTruthy();
+  expect(view.getByLabelText('學校總機：(03)5374281~5')).toBeTruthy();
+  expect(view.queryByText('已複製學校總機號碼。')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('重試複製')));
+  expect(view.queryByText('請手動複製學校總機')).toBeNull();
+  expect(view.getByText('已複製學校總機號碼。')).toBeTruthy();
+});
+
+test('a failed website opening offers a retry for the same link (SV980)', async () => {
+  jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('offline'));
+  const view = render(<SchoolInfoScreen />);
+  await act(async () => fireEvent.press(view.getByText('開啟學校官方網站')));
+  expect(view.getByText('無法開啟連結，請確認裝置設定後重試。')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('重試')));
+  expect(Linking.openURL).toHaveBeenLastCalledWith('http://www.pu.edu.tw');
+  expect(view.queryByText('無法開啟連結，請確認裝置設定後重試。')).toBeNull();
+});
