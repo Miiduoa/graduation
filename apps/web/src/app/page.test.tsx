@@ -8,6 +8,7 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { TronClassCourseworkOptions, TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { useTodayCoursework } from '@/lib/useTodayCoursework';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
+import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { FirebaseError } from 'firebase/app';
@@ -30,6 +31,7 @@ const state = vi.hoisted(() => ({
     context: string;
     platformAccountId: string;
     isPlatformOperator?: boolean;
+    courseworkRevision?: string;
   },
   sessionLoading: false,
   sessionError: '',
@@ -80,6 +82,14 @@ vi.mock('@/lib/useTodayCoursework', () => ({
 }));
 vi.mock('@/components/today/TodaySchoolCoursework', () => ({
   TodaySchoolCoursework: vi.fn(() => <section aria-label="測試校方作業來源" />),
+}));
+vi.mock('@/components/timetable/TronClassTimetable', () => ({
+  LinkedSchoolTimetable: vi.fn(() => (
+    <section aria-label="玩課雲課表">
+      <h2>玩課雲課表</h2>
+    </section>
+  )),
+  TronClassCourseList: () => null,
 }));
 vi.mock('@/lib/usePersonalTodayRecords', () => ({
   usePersonalTodayRecords: () => state.timetable,
@@ -1551,10 +1561,35 @@ it.each([false, true])('keeps school student work in the unified home when platf
     studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' } });
   expect(task.href).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
   expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0].coursework).toBe(state.coursework);
+  expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0].integrated).toBe(true);
   expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toContain('/tronclass?');
   expect(state.coursework.load).not.toHaveBeenCalled();
   expect(screen.queryByTestId('teacher-today')).toBeNull();
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('renders 玩課雲課表 once from the shared school read', async () => {
+  const revision = 'c'.repeat(32);
+  state.uid = null;
+  state.campusCatalogStatus = 'ready';
+  state.session = {
+    context: 'a'.repeat(43),
+    platformAccountId: 'alice-platform',
+    courseworkRevision: revision,
+  };
+  state.coursework.view = readyCourseworkView();
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  render(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>);
+  await waitFor(() => expect(vi.mocked(TodaySchoolCoursework).mock.calls.length).toBeGreaterThan(0));
+  expect(screen.getAllByRole('heading', { name: '玩課雲課表' })).toHaveLength(1);
+  expect(vi.mocked(LinkedSchoolTimetable).mock.calls.at(-1)![0]).toMatchObject({
+    connectWhenDisconnected: false,
+    coursework: state.coursework,
+  });
+  expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0]).toMatchObject({
+    integrated: true,
+    coursework: state.coursework,
+  });
 });
 
 it('keeps the student card entry off Today; it lives in 我的', async () => {

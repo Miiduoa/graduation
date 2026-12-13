@@ -1,6 +1,6 @@
 import 'server-only';
 import { FieldValue } from 'firebase-admin/firestore';
-import { tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import { listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 
 /**
  * On each TronClass sign-in, record only the signed-in user's own membership:
@@ -63,14 +63,10 @@ export function matchTronClassCourses(raw: unknown, tronClassUserId: number): Tr
     const evidence = tronClassCourseRoleEvidence(row, tronClassUserId);
     // An instructor list we cannot read in full cannot rule out teaching: never guess.
     if (!evidence.complete) return { matches: [], complete: false };
+    const listed = listedTronClassCourseRole(evidence, tronClassUserId);
     let role: TronClassCourseMatch['role'] | null;
-    if (evidence.role === 'teacher') role = 'teacher';
-    // An instructor id beside an explicit student, TA or conflicting role is left unmatched.
-    else if (evidence.instructor) role = null;
-    // With no role field (PU today), a course in the user's own list that they do not
-    // teach is a course they take. An explicit role other than student or teacher (a TA
-    // or a conflict) is left unmatched so it is never counted as a student.
-    else if (!evidence.explicit || evidence.role === 'student') role = 'student';
+    if (listed === 'teacher') role = 'teacher';
+    else if (listed === 'student') role = 'student';
     else role = null;
     if (!role) continue;
     // Stored for display only; it grants nothing.

@@ -26,6 +26,18 @@ it.each([
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it('parses school-session Retry-After into TronClassSchoolSessionError', async () => {
+  global.fetch = jest.fn(async () => ({
+    ok: false,
+    status: 429,
+    headers: { get: (name: string) => name === 'Retry-After' ? '45' : null },
+    text: async () => JSON.stringify({ error: 'TRONCLASS_RATE_LIMITED', retryAfterMs: 45_000 }),
+  })) as unknown as typeof fetch;
+  const failure = await nuniBffRequest('tronclass/school-session', handle, { expectedRevision: 'a'.repeat(32) }).catch(value => value);
+  expect(failure).toBeInstanceOf(TronClassSchoolSessionError);
+  expect(failure).toMatchObject({ status: 429, code: 'TRONCLASS_RATE_LIMITED', retryAfterMs: 45_000 });
+});
+
 it('does not accept school verification metadata from another BFF endpoint', async () => {
   global.fetch = jest.fn(async () => ({ ok: false, status: 403, text: async () => JSON.stringify({
     error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true,

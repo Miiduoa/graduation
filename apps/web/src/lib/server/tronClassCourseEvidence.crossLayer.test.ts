@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import { listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 import { matchTronClassCourses } from './tronClassCourseMatching';
 import { createTronClassCourseIndexReader, createTronClassExamReader } from './tronClassIntegrationSource';
 import { tronClassLmsReadonlySource, type LmsReadonlySource } from './tronClassLmsSource';
@@ -109,7 +109,8 @@ describe('TronClass course role evidence from the school response to every reade
     else expect(result.matches.map((match) => match.role)).toEqual(matched ? [matched] : []);
 
     const { index, exams: examReader, source } = setup();
-    expect((await index('platform:pa_fixture')).courses.map((course) => course.courseRole)).toEqual([courseRole]);
+    expect((await index('platform:pa_fixture')).courses.map((course) => course.courseRole))
+      .toEqual([listedTronClassCourseRole(evidence, binding.userId)]);
 
     const examResult = await examReader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
     expect(examResult.exams.map((exam) => exam.id)).toEqual([401]);

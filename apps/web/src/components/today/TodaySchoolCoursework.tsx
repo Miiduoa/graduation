@@ -57,7 +57,7 @@ function CourseworkView({ view, load, integrated, accountId, context }: ReturnTy
   if (view.phase === 'disabled') return null;
   const busy = view.phase === 'checking' || view.phase === 'reading';
   return (<>
-    {automaticallyRead && view.connection?.revision &&
+    {automaticallyRead && !integrated && view.connection?.revision &&
       <TronClassCourseList key={view.connection.revision} accountId={accountId} context={context} revision={view.connection.revision} />}
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
       <div className={styles.heading}>

@@ -2,7 +2,7 @@ import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCo
 import { normalizeTronClassOtherActivityType, type TronClassOtherActivity } from '@campus/shared/src/tronClassOtherActivities';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
-import { tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import { listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
@@ -88,7 +88,9 @@ function parseCourses(
     // Some schools (PU) send no role field. The same evidence rule as sign-in matching
     // checks both instructor aliases for the bound, verified TronClass user id. Keep
     // denial evidence private to this read.
-    const { role: courseRole, denyStudent } = tronClassCourseRoleEvidence(row, boundUserId);
+    const evidence = tronClassCourseRoleEvidence(row, boundUserId);
+    const courseRole = listedTronClassCourseRole(evidence, boundUserId);
+    const denyStudent = evidence.denyStudent;
     if (denyStudent) deniedStudentRoles.add(id);
     const teachers = Array.isArray(row.teachers) && row.teachers.length ? row.teachers
       : Array.isArray(row.instructors) ? row.instructors : [];

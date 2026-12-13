@@ -131,6 +131,17 @@ it('checks only the platform binding before an explicit read, then opens pending
   expect(persist).not.toHaveBeenCalled();
 });
 
+it('does not render 玩課雲課表 when Today already shows the shared timetable', () => {
+  api.courses.mockResolvedValue({ courses: snapshot().courses, errors: [], partial: false });
+  render(<TronClassConnectProvider enabled={true}>{element({
+    integrated: true,
+    coursework: { load: vi.fn(), view: { phase: 'ready', connection: connection(), snapshot: snapshot(), message: '', reconnect: false } },
+  })}</TronClassConnectProvider>);
+  expect(screen.queryByRole('heading', { name: '玩課雲課表' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '玩課雲課表' })).toBeNull();
+  expect(api.courses).not.toHaveBeenCalled();
+});
+
 it('uses the supplied homepage read and keeps pending work in the unified timeline', () => {
   const load = vi.fn();
   render(element({ integrated: true, coursework: { load,

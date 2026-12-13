@@ -84,3 +84,24 @@ export function tronClassCourseRoleEvidence(value: unknown, boundUserId?: number
   // explicit unknown or conflicting role cannot.
   return { role: parsed, instructor, explicit, denyStudent: explicit && parsed !== 'student', complete };
 }
+
+/**
+ * Display and membership role for a course that appears in the bound user's
+ * own list. Explicit teacher/student still win; an instructor id beside a
+ * conflicting role stays unknown. PU often omits role fields: a complete row
+ * that does not list this user as instructor is a course they take.
+ * Personal student results stay gated by `denyStudent`, not this display role.
+ */
+export function listedTronClassCourseRole(
+  evidence: TronClassCourseRoleEvidence,
+  boundUserId?: number,
+): TronClassCourseRole {
+  if (!evidence.complete) return 'unknown';
+  if (evidence.role === 'teacher') return 'teacher';
+  if (evidence.instructor) return 'unknown';
+  if (evidence.role === 'student') return 'student';
+  if (!evidence.explicit && boundUserId !== undefined && Number.isSafeInteger(boundUserId) && boundUserId > 0) {
+    return 'student';
+  }
+  return 'unknown';
+}

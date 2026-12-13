@@ -3,7 +3,7 @@ import { sha256 } from 'js-sha256';
 import {
   canReadSchoolSession, hasAdmittedTronClassSchoolSession, parseTronClassSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending,
   readVerifiedTronClassSchoolAccount, schoolSessionErrorMessage, subscribeVerifiedTronClassSchoolAccount,
-  TronClassSchoolSessionController, TronClassSchoolSessionError, type SchoolSessionScope, type SchoolSessionUser,
+  retryAfterMsFromFailure, TronClassSchoolSessionController, TronClassSchoolSessionError, type SchoolSessionScope, type SchoolSessionUser,
 } from '@campus/shared/src/tronClassSchoolSession';
 
 const revision = 'a'.repeat(32);
@@ -60,6 +60,12 @@ function fixture(initial: SchoolSessionUser | null = null) {
 }
 
 describe('TronClass school session bridge', () => {
+  it('prefers JSON retryAfterMs over the Retry-After header', () => {
+    expect(retryAfterMsFromFailure({ retryAfterMs: 45_000 }, '10')).toBe(45_000);
+    expect(retryAfterMsFromFailure({ error: 'TRONCLASS_RATE_LIMITED' }, '60')).toBe(60_000);
+    expect(retryAfterMsFromFailure({}, null)).toBeUndefined();
+  });
+
   it.each([
     ['TRONCLASS_RECONNECT_REQUIRED', '學校連線已到期，請重新連線 TronClass。'],
     ['TRONCLASS_BINDING_CHANGED', '學校連線已變更，請重新確認校園身分。'],
@@ -381,7 +387,7 @@ describe('TronClass school session bridge', () => {
     f.controller.setScope(scope);
     await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(1));
     scope.status = vi.fn(async () => ({ connected: false, revision: 'b'.repeat(32), account: null, expiresAt: null }));
-    f.controller.connectionChanged();
+    f.controller.connectionChanged('b'.repeat(32));
     await f.controller.refresh(true);
     late.resolve(null);
     await Promise.resolve();
@@ -443,7 +449,7 @@ describe('TronClass school session bridge', () => {
       scope.status = vi.fn(async () => ({ connected: false, revision: null, account: null, expiresAt: null }));
       if (event === 'pause') f.controller.setScope(undefined);
       if (event === 'logout') f.controller.setScope(null);
-      if (event === 'connection') f.controller.connectionChanged();
+      if (event === 'connection') f.controller.connectionChanged(null);
       if (event === 'dispose') f.controller.dispose();
     });
     try {
@@ -626,8 +632,8 @@ describe('TronClass school session bridge', () => {
     expect(scope.exchange).toHaveBeenCalledTimes(2);
     expect(f.changes).toHaveBeenLastCalledWith(
       { status: 'error', message: '確認校園身分的請求太頻繁，請稍後再試。' });
-    // Second retry waits longer than the first (15s backoff).
-    await vi.advanceTimersByTimeAsync(14_999);
+    // A 429 without Retry-After still waits out the 60s limiter window, not the 15s backoff.
+    await vi.advanceTimersByTimeAsync(59_999);
     expect(scope.exchange).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(scope.exchange).toHaveBeenCalledTimes(3);
@@ -687,5 +693,72 @@ describe('TronClass school session bridge', () => {
     await Promise.resolve();
     expect(f.current()).toBe(next);
     expect(canReadSchoolSession(next, 'b:context')).toBe(true);
+  });
+
+  it('does not start a new exchange after a same-key platform loading flicker', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.controller.setScope(undefined);
+    f.controller.setScope(scope);
+    f.controller.setScope(undefined);
+    f.controller.setScope(scope);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses an in-flight exchange when connectionChanged reports the same binding revision', async () => {
+    const f = fixture();
+    const late = deferred<unknown>();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(() => late.promise);
+    f.controller.setScope(scope);
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(1));
+    f.controller.connectionChanged(revision);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    late.resolve(receipt());
+    await f.controller.refresh();
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('does not auto-retry TRONCLASS_RATE_LIMITED before Retry-After, even on the 5s schedule', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => {
+      throw new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 60_000);
+    });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(54_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not auto-retry TRONCLASS_LOGIN_RATE_LIMITED inside its window, but a manual retry still runs', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_LOGIN_RATE_LIMITED', false, 15 * 60_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
   });
 });

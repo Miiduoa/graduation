@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
-import { isTronClassCourseRole, parseTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import { isTronClassCourseRole, listedTronClassCourseRole, parseTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 
 describe('TronClass course context', () => {
   it.each(['student', 'teacher'] as const)('keeps an explicit %s role scoped to its course', role => {
@@ -29,6 +29,17 @@ describe('TronClass course context', () => {
       .toMatchObject({ role: 'unknown', instructor: false, denyStudent: true, complete: false });
     expect(tronClassCourseRoleEvidence(row, 0)).toMatchObject({ role: 'unknown', denyStudent: true, complete: false });
     expect(tronClassCourseRoleEvidence({ role: 'student', teachers: null }, 12)).toMatchObject({ role: 'student', denyStudent: false, complete: true });
+  });
+
+  it('treats a complete listed course without a role field as a course the bound user takes', () => {
+    const other = { id: 501, name: '林老師' };
+    const listed = { instructors: [other], teachers: [other] };
+    const evidence = tronClassCourseRoleEvidence(listed, 12);
+    expect(evidence).toMatchObject({ role: 'unknown', instructor: false, explicit: false, complete: true, denyStudent: false });
+    expect(listedTronClassCourseRole(evidence, 12)).toBe('student');
+    expect(listedTronClassCourseRole(evidence)).toBe('unknown');
+    expect(listedTronClassCourseRole(tronClassCourseRoleEvidence({ role: 'ta' }, 12), 12)).toBe('unknown');
+    expect(listedTronClassCourseRole(tronClassCourseRoleEvidence({ instructors: [{ id: 12 }] }, 12), 12)).toBe('teacher');
   });
 
   const other = { id: 501, name: '林老師' };

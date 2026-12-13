@@ -87,16 +87,26 @@ const ERROR_MESSAGES: Record<string, string> = {
   TRONCLASS_ATTENDANCE_UNAVAILABLE: '暫時無法確認校方點名狀態，請稍後重新查詢。',
 };
 
-function response(status: number, value: unknown): Response {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store, private',
-      Vary: 'Cookie, X-Campus-Session, Authorization',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+function retryAfterMsFromError(error: unknown): number | undefined {
+  if (error instanceof NuniError) return error.retryAfterMs;
+  if (!error || typeof error !== 'object' || !('details' in error)) return undefined;
+  const details = (error as { details?: unknown }).details;
+  if (!details || typeof details !== 'object' || Array.isArray(details) || !('retryAfterMs' in details)) return undefined;
+  const value = (details as { retryAfterMs?: unknown }).retryAfterMs;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.ceil(value) : undefined;
+}
+
+function response(status: number, value: unknown, retryAfterMs?: number): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store, private',
+    Vary: 'Cookie, X-Campus-Session, Authorization',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+    headers['Retry-After'] = String(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+  }
+  return new Response(JSON.stringify(value), { status, headers });
 }
 
 function inputRecord(value: unknown): Record<string, unknown> {
@@ -364,6 +374,11 @@ export async function handleTronClassIntegration(
       : status === 403 ? '目前無法存取這份課程資料。'
       : status === 422 || status === 400 ? '請重新確認輸入的資料。'
       : 'TronClass 暫時無法完成這次操作，請稍後再試。');
-    return response(status, { error: code, message });
+    const retryAfterMs = retryAfterMsFromError(error);
+    return response(status, {
+      error: code,
+      message,
+      ...(retryAfterMs ? { retryAfterMs } : {}),
+    }, retryAfterMs);
   }
 }
