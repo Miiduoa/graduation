@@ -393,7 +393,7 @@ it('keeps immediate coursework before personalized suggestions and preserves the
   expect((draft as HTMLInputElement).value).toBe('請幫我安排今天');
 });
 
-it('puts an actionable arrangement before the day, then school coursework, notifications and workspaces, without service shortcuts', () => {
+it('puts an actionable arrangement before the day, then school coursework, notifications and workspaces', () => {
   view({
     classes: [klass()],
     todos: [todo()],
@@ -425,7 +425,7 @@ it('puts an actionable arrangement before the day, then school coursework, notif
     ).toBeTruthy();
   }
   expect(screen.getByTestId('today-notifications').textContent).toBe('未讀通知摘要');
-  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.getAllByRole('navigation', { name: '常用校園服務' })).toHaveLength(1);
   expect(screen.queryByTestId('today-conflict')).toBeNull();
   expect(screen.getByRole('link', { name: '課程空間' }).getAttribute('href')).toBe('/classroom');
 });
@@ -586,9 +586,8 @@ it('replaces confirmed empty setup with one starting point while keeping signed-
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   expect(screen.getByTestId('today-notifications').textContent).toBe('未讀通知摘要');
-  // Campus services live in 校園, not on Today.
-  expect(screen.queryByRole('searchbox', { name: '搜尋校園服務' })).toBeNull();
-  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.getByRole('searchbox', { name: '搜尋校園服務' })).toBeTruthy();
+  expect(screen.getAllByRole('navigation', { name: '常用校園服務' })).toHaveLength(1);
 });
 
 it('shows the school schedule without asking the student to import a first personal timetable', () => {
@@ -663,20 +662,28 @@ it('keeps confirmed setup links and keyboard focus while the same account refres
   };
   const result = view(props);
   const course = screen.getByRole('link', { name: '加入 nuni 課程' });
+  const bus = screen.getByRole('link', { name: /查公車/ });
   course.focus();
   result.rerender(todayElement({ ...props, refreshing: true }));
   expect(screen.getByRole('link', { name: '加入 nuni 課程' })).toBe(course);
   expect(document.activeElement).toBe(course);
+  expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
   expect(screen.queryByTestId('today-work')).toBeNull();
+  bus.focus();
   result.rerender(todayElement(props));
-  expect(document.activeElement).toBe(course);
+  expect(document.activeElement).toBe(bus);
 });
 
-it('keeps the assistant entry mounted when the campus changes and adds no service shortcuts', () => {
+it('keeps public services after real coursework and updates their campus without resetting the assistant', () => {
   const assistant = <input aria-label="接續草稿" defaultValue="稍後再問" />;
   const result = view({ classes: [klass()], assistant, campusSearch: 'campus=pu' });
   const draft = screen.getByRole('textbox', { name: '接續草稿' });
-  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  const navigation = screen.getByRole('navigation', { name: '常用校園服務' });
+  expect(
+    navigation.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
+      Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy();
+  expect(within(navigation).getAllByRole('link')).toHaveLength(4);
   result.rerender(
     todayElement({
       assistant,
@@ -688,7 +695,12 @@ it('keeps the assistant entry mounted when the campus changes and adds no servic
     }),
   );
   expect(screen.getByRole('textbox', { name: '接續草稿' })).toBe(draft);
-  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.getAllByRole('navigation', { name: '常用校園服務' })).toHaveLength(1);
+  const services = screen.getByRole('navigation', { name: '常用校園服務' });
+  for (const link of within(services).getAllByRole('link')) {
+    expect(link.getAttribute('href')).toContain('campus=nchu');
+    expect(link.getAttribute('href')).not.toContain('campus=pu');
+  }
 });
 
 it('opens the existing week for a guest without classes on Sunday instead of restarting setup', () => {

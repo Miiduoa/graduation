@@ -1442,6 +1442,16 @@ test('message landing reaches live private conversations and its old alias has n
   act(() => navigation.navigate('Groups'));
   await waitFor(() => expect(view.getByText('GroupsScreen')).toBeTruthy());
 });
+test('Inbox 深連結開交流 landing，抽屜訊息開 Dms', async () => {
+  const { view, navigation } = await mount(MessagesStack);
+  act(() => navigation.navigate('Inbox'));
+  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+  expect(view.getByRole('header', { name: '交流' })).toBeTruthy();
+  expect(view.queryByText('DmsScreen')).toBeNull();
+  act(() => navigation.navigate('Dms'));
+  expect(navigation.getCurrentRoute()?.name).toBe('Dms');
+  expect(view.getByText('DmsScreen')).toBeTruthy();
+});
 test('從我的開啟交流後，返回控制會回到 MeHome', async () => {
   const { view, navigation } = await mount(MeStack);
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');

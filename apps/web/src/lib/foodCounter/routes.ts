@@ -12,6 +12,7 @@ import {
 } from '@/lib/nuni/server';
 import { loadPublicCatalog } from '@/lib/nuni/cafeteriaCatalog';
 import { foodCounterStore, type FoodCounterRepository } from './store';
+import { createOrderRateLimiter } from './orderRateLimit';
 import {
   FOOD_COUNTER_EMAIL,
   FOOD_COUNTER_ITEM,
@@ -86,17 +87,7 @@ function noStore(response: NextResponse): NextResponse {
   return response;
 }
 
-const orderHits = new Map<string, number[]>();
-function allowOrder(accountId: string, now: number): boolean {
-  const recent = (orderHits.get(accountId) ?? []).filter((stamp) => now - stamp < 60_000);
-  if (recent.length >= 6) {
-    orderHits.set(accountId, recent);
-    return false;
-  }
-  recent.push(now);
-  orderHits.set(accountId, recent);
-  return true;
-}
+const orderRateLimiter = createOrderRateLimiter();
 
 function parseOrderItems(value: unknown): Array<{ id: string; quantity: number }> {
   if (!Array.isArray(value) || value.length < 1 || value.length > 30) throw new NuniError(422, 'INVALID_INPUT');
@@ -161,7 +152,7 @@ export function createFoodCounterHandler(overrides: Partial<Deps> = {}) {
             idempotencyKey: uuid(input.idempotencyKey),
             note: input.note === undefined ? '' : shortText(input.note, 200),
           };
-          if (!allowOrder(accountId, deps.now())) throw new NuniError(429, 'RATE_LIMITED');
+          if (!orderRateLimiter.allow(accountId, deps.now())) throw new NuniError(429, 'RATE_LIMITED');
           return noStore(jsonResponse({ order: await store.placeOrder({ ...order, accountId }) }, 201));
         }
         if (method === 'POST' && rest.length === 2 && rest[1] === 'cancel') {
