@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack } from './release-check.mjs';
+import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack, planRollback } from './release-check.mjs';
 // Reduced from the public /bus SSR response: campus selection resolves after hydration.
 const busLoadingHtml = readFileSync(new URL('./fixtures/bus-loading.html', import.meta.url), 'utf8');
 const sha = 'a'.repeat(40);
@@ -202,4 +202,83 @@ test('Fly declares only the existing read-only assistant settings', () => {
   assert.match(env, /^\s*CAMPUS_ASSISTANT_ENABLED = "true"$/m);
   assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_ENABLED = "true"$/m);
   assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "false"$/m);
+});
+
+const previousRollbackImage = `registry.fly.io/nuni-web@sha256:${'b'.repeat(64)}`;
+const failedRollbackImage = `registry.fly.io/nuni-web@sha256:${'c'.repeat(64)}`;
+const rollbackRows = (image = previousRollbackImage) => summarizeMachines(machines().map(row => ({
+  ...row, config: { ...row.config, image, env: {
+    ...row.config.env, CAMPUS_ASSISTANT_ENABLED: 'true',
+    CAMPUS_ASSISTANT_V2_ENABLED: 'true', CAMPUS_ASSISTANT_V2_WRITES_ENABLED: 'false',
+  } },
+})));
+const rollbackEnv = (image, env) => summarizeMachines(machines().map(row => ({
+  ...row, config: { ...row.config, image, env: { ...row.config.env, ...env } },
+})));
+
+test('rollback allows only matching candidate settings and recognizes exact restoration', () => {
+  assert.deepEqual(planRollback(rollbackRows(), rollbackRows(failedRollbackImage), failedRollbackImage), { image: previousRollbackImage, needed: true });
+  assert.deepEqual(planRollback(rollbackRows(), rollbackRows(), failedRollbackImage), { image: previousRollbackImage, needed: false });
+});
+
+test('rollback rejects assistant read/write drift before any write, even after image restoration', () => {
+  for (const change of [{ reads: false, writes: false }, { reads: true, writes: true }]) {
+    for (const image of [previousRollbackImage, failedRollbackImage]) {
+      const current = rollbackRows(image);
+      current[0].assistant = change;
+      assert.throws(() => planRollback(rollbackRows(), current, failedRollbackImage), /Production changed/);
+    }
+  }
+});
+
+test('rollback refuses an old configuration that the static manifest cannot restore', () => {
+  const before = rollbackRows();
+  before[0].assistant = { reads: false, writes: false };
+  assert.throws(() => planRollback(before, rollbackRows(failedRollbackImage), failedRollbackImage), /manual reconciliation/);
+});
+
+test('rollback refuses matching snapshots that would still overwrite live assistant settings', () => {
+  const writesOn = {
+    CAMPUS_ASSISTANT_ENABLED: 'true', CAMPUS_ASSISTANT_V2_ENABLED: 'true',
+    CAMPUS_ASSISTANT_V2_WRITES_ENABLED: 'true',
+  };
+  const readsOff = {
+    CAMPUS_ASSISTANT_ENABLED: 'false', CAMPUS_ASSISTANT_V2_ENABLED: 'false',
+    CAMPUS_ASSISTANT_V2_WRITES_ENABLED: 'false',
+  };
+  for (const env of [writesOn, readsOff]) {
+    assert.throws(() => planRollback(
+      rollbackEnv(previousRollbackImage, env), rollbackEnv(failedRollbackImage, env), failedRollbackImage,
+    ), /manual reconciliation/);
+  }
+});
+
+test('rollback refuses swapped assistant read flags whose synthesized reads are both false', () => {
+  const enabledOnly = {
+    CAMPUS_ASSISTANT_ENABLED: 'true', CAMPUS_ASSISTANT_V2_ENABLED: 'false',
+    CAMPUS_ASSISTANT_V2_WRITES_ENABLED: 'false',
+  };
+  const v2Only = {
+    CAMPUS_ASSISTANT_ENABLED: 'false', CAMPUS_ASSISTANT_V2_ENABLED: 'true',
+    CAMPUS_ASSISTANT_V2_WRITES_ENABLED: 'false',
+  };
+  const snapshot = (image, first, second) => summarizeMachines(machines().map((row, index) => ({
+    ...row, config: { ...row.config, image, env: { ...row.config.env, ...(index === 0 ? first : second) } },
+  })));
+  const before = snapshot(previousRollbackImage, enabledOnly, v2Only);
+  const current = snapshot(failedRollbackImage, v2Only, enabledOnly);
+  assert.deepEqual(before.map(row => row.assistant), [{ reads: false, writes: false }, { reads: false, writes: false }]);
+  assert.deepEqual(current.map(row => row.assistant), [{ reads: false, writes: false }, { reads: false, writes: false }]);
+  assert.throws(() => planRollback(before, current, failedRollbackImage), /manual reconciliation/);
+  assert.throws(() => planRollback(before, snapshot(failedRollbackImage, enabledOnly, v2Only), failedRollbackImage),
+    /manual reconciliation/);
+});
+
+test('rollback rejects mixed or unknown images and missing or repeated identity', () => {
+  const mixed = rollbackRows(failedRollbackImage);
+  mixed[0].image = previousRollbackImage;
+  const third = rollbackRows(`registry.fly.io/nuni-web@sha256:${'d'.repeat(64)}`);
+  for (const current of [mixed, third, [rollbackRows()[0]], [rollbackRows()[0], rollbackRows()[0]]]) {
+    assert.throws(() => planRollback(rollbackRows(), current, failedRollbackImage));
+  }
 });

@@ -188,9 +188,10 @@ for (const recipe of ['Dockerfile', 'Dockerfile.nuni']) {
 }
 
 const rollbackDigest = (letter) => `registry.fly.io/nuni-web@sha256:${letter.repeat(64)}`;
+// Snapshots carry the approved read-only assistant settings; drift is rejected.
 const rollbackRows = (a, b = a) => [
-  { id: '683e513be2d358', image: rollbackDigest(a) },
-  { id: '80e447b6140178', image: rollbackDigest(b) },
+  { id: '683e513be2d358', assistant: { reads: true, writes: false }, image: rollbackDigest(a) },
+  { id: '80e447b6140178', assistant: { reads: true, writes: false }, image: rollbackDigest(b) },
 ];
 const rollbackAllowlist = (assistant) => ({
   assistant,
@@ -263,6 +264,23 @@ test('rollback deploys a matching candidate then still requires the recorded sna
     save: async () => {},
   }));
   assert.equal(wrote, true);
+});
+test('rollback refuses matching live snapshots that the rollback manifest cannot restore', async () => {
+  for (const assistant of [{ reads: true, writes: true }, { reads: false, writes: false }]) {
+    assert.throws(() => planRollback(
+      rollbackConfigured('a', assistant), rollbackConfigured('b', assistant), rollbackDigest('b'),
+    ), /manual reconciliation/);
+    const saved = [];
+    let deployed = false;
+    await assert.rejects(() => applyRollback(rollbackConfigured('a', assistant), rollbackDigest('b'), {
+      listMachines: () => rollbackConfigured('b', assistant),
+      deploy: () => { deployed = true; },
+      save: async (file, data) => { saved.push({ file, data }); },
+    }));
+    assert.equal(deployed, false);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].file, 'release-evidence/rollback-before.json');
+  }
 });
 test('rollback skips deploy when the previous image is already present and allowlisted config matches', async () => {
   const before = rollbackConfigured('a', { reads: true, writes: false });

@@ -72,24 +72,6 @@ function requireRollbackRows(rows) {
   }
 }
 
-function rollbackAllowlist(row) {
-  return { assistant: row?.assistant, region: row?.region, size: row?.size };
-}
-
-export function requireRollbackConfig(before, intended) {
-  if (!Array.isArray(before) || !Array.isArray(intended) ||
-      before.length !== EXPECTED_MACHINES.length || intended.length !== EXPECTED_MACHINES.length) {
-    fail('Allowlisted machine config drifted from the recorded snapshot; refusing rollback.');
-  }
-  const byId = new Map(intended.map((row) => [row?.id, row]));
-  for (const row of before) {
-    const target = byId.get(row?.id);
-    if (!target || JSON.stringify(rollbackAllowlist(row)) !== JSON.stringify(rollbackAllowlist(target))) {
-      fail('Allowlisted machine config drifted from the recorded snapshot; refusing rollback.');
-    }
-  }
-}
-
 export function rollbackImage(before, currentImage) {
   requireRollbackRows(before);
   if (!IMAGE.test(currentImage ?? '')) fail('Failed release image is not immutable.');
@@ -103,13 +85,19 @@ export function planRollback(before, current, candidateImage) {
   const image = rollbackImage(before, candidateImage);
   requireRollbackRows(current);
   if (current.every((row) => row.image === image)) {
-    requireRollbackConfig(before, current);
+    requireStable(before, current);
     return { image, needed: false };
   }
   if (!current.every((row) => row.image === candidateImage)) {
     fail('Production no longer has the failed release on every machine; refusing an ambiguous rollback.');
   }
-  requireRollbackConfig(before, current);
+  // fly.nuni.toml pins read-only assistant settings. Matching live snapshots that
+  // already drifted still cannot be restored by redeploying that manifest.
+  if (!before.every((row) => row.assistant?.reads === true && row.assistant?.writes === false)) {
+    fail('Previous assistant settings differ from the rollback manifest; manual reconciliation required.');
+  }
+  // Only the immutable image may differ from the pre-rollout snapshot.
+  requireStable(before, current.map((row) => ({ ...row, image })));
   return { image, needed: true };
 }
 
@@ -264,7 +252,7 @@ async function main() {
       } catch { fail('web-release-rollback-machine-read-failed'); }
       return summarizeMachines(JSON.parse(listed));
     };
-    // Record the live snapshot before any write, then refuse drifted allowlisted config.
+    // Record the live snapshot before any write, then refuse drifted or manifest-incompatible config.
     const { needed } = await applyRollback(before, env.RELEASE_IMAGE, {
       listMachines,
       deploy(image) {
