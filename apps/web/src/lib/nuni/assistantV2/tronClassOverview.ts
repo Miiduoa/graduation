@@ -96,11 +96,11 @@ export function compactTronClassReply(reply: TronClassAgentReply, args: TronClas
  * Classify a normalised ask by clause. Each clause has a target
  * (exam / quiz / questionnaire / attendance) and an action (perform vs
  * view-lookup / plan). A lookup object on the same target
- * (紀錄／時間／日期／結果／狀態／答案／範圍／計畫／期限／提醒) is a lookup
- * only when that clause's action is view, remind or plan, not perform. Time
- * and possessive modifiers (這學期、今天、我的) stay on the lookup object.
- * One performing clause in a mixed request still blocks; a view word
- * elsewhere does not exempt it.
+ * (紀錄／時間／日期／結果／狀態／答案／範圍／計畫／期限／截止／提醒) is a lookup
+ * only when that clause's action is view, plan or remind, not perform.
+ * Time and possessive modifiers on a lookup stay read-only. One performing
+ * clause in a mixed request still blocks; a view word elsewhere does not
+ * exempt it.
  */
 const S2T: Record<string, string> = {
   点: '點', 签: '簽', 个: '個', 问: '問', 选: '選', 准: '準', 备: '備', 复: '複', 习: '習',
@@ -113,16 +113,15 @@ const VIEW_SRC = '(?:查詢|查看|查一下|看看|看一下|(?<![調檢抽審]
 const VIEW = new RegExp(VIEW_SRC, 'u');
 const WRITE_TARGET_SRC = '(?:問卷|測驗|測試卷|考卷|questionnaire|survey|quiz)';
 const WRITE_TARGET = new RegExp(WRITE_TARGET_SRC, 'u');
-const WRITE_PERFORM_SRC = '(?:寫|填|勾|全選|選|作答|(?<!問)答(?!案)|交|送出|提交|完成|做|fill|write|answer|submit|complete|抽查|審查)';
+const WRITE_PERFORM_SRC = '(?:寫|填|勾|全選|選|作答|(?<!問)答(?!案)|繳交(?!狀態)|(?<!繳)交(?!狀態)|送出|提交(?!期限)|完成|做|fill|write|answer|submit|complete|抽查|審查)';
 const WRITE_PERFORM = new RegExp(WRITE_PERFORM_SRC, 'u');
 const EXAM = /(期中考|期末考|考試|小考|exam)/u;
 const ATTEND_SRC = '(?:點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡(?:出席)?|出席|報到|checkin|clockin|signin|rollcall)';
 const ATTEND_ACT = new RegExp(ATTEND_SRC, 'u');
 const ATTEND_MARK = new RegExp(`${ATTEND_SRC}|代簽|代點`, 'u');
 const ATTEND_LOOKUP_SRC = '(?:紀錄|時間|日期|結果|狀態)';
-const LOOKUP_MOD_SRC = '(?:這學期|本學期|上學期|這週|本週|上週|下週|這周|本周|上周|下周|今天|昨天|明天|這次|這堂課|這堂|課堂|課程|我的|的)';
-const LOOKUP_GAP_SRC = `(?:${LOOKUP_MOD_SRC})*`;
-const WRITE_STATUS_SRC = '(?:提交|繳交)?(?:期限|截止|狀態)';
+const LOOKUP_MOD_SRC = '(?:這學期|下學期|本學期|上學期|這週|下週|本週|上週|這周|下周|本周|上周|今天|今日|明天|昨天|這次|這堂課|這堂|課堂|課程|我的|目前|現在|已經|尚未|還沒|[的我這本下上今明昨前後內外學期週周次堂課日天])*';
+const WRITE_LOOKUP_SRC = '(?:繳交|提交)?(?:狀態|期限|截止|紀錄|時間|日期|結果|答案)';
 const CLAUSE_SPLIT = /然後|之後|(?<![簽報])後|並且|並|且|再(?=幫|做|完成|填|寫|點|簽|出|打|提|繳)|then|and/u;
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
@@ -145,9 +144,10 @@ function restrictedPage(text: string): RestrictedTronClassRequest {
 
 function dropAttendLookups(text: string): string {
   return text
-    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_GAP_SRC}${ATTEND_SRC}${ATTEND_LOOKUP_SRC}`, 'gu'), '')
-    .replace(new RegExp(`${ATTEND_SRC}${ATTEND_LOOKUP_SRC}(?:幫我)?${VIEW_SRC}`, 'gu'), '')
-    .replace(new RegExp(`(?:安排|提醒)${LOOKUP_GAP_SRC}${ATTEND_SRC}(?:提醒|${ATTEND_LOOKUP_SRC})?`, 'gu'), '');
+    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_MOD_SRC}${ATTEND_SRC}${ATTEND_LOOKUP_SRC}`, 'gu'), '')
+    .replace(new RegExp(`${ATTEND_SRC}${ATTEND_LOOKUP_SRC}${LOOKUP_MOD_SRC}(?:幫我)?${VIEW_SRC}`, 'gu'), '')
+    .replace(new RegExp(`(?:安排|設定|設下?)?${ATTEND_SRC}提醒`, 'gu'), '')
+    .replace(new RegExp(`提醒(?:我)?${LOOKUP_MOD_SRC}${ATTEND_SRC}`, 'gu'), '');
 }
 
 function performsAttendance(text: string): boolean {
@@ -156,8 +156,8 @@ function performsAttendance(text: string): boolean {
 
 function dropWriteLookupsAndPlans(text: string): string {
   return text
-    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_GAP_SRC}(?:已|尚未|還沒|未)?完成的?${WRITE_TARGET_SRC}`, 'gu'), '')
-    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_GAP_SRC}${WRITE_TARGET_SRC}的?${WRITE_STATUS_SRC}`, 'gu'), '')
+    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_MOD_SRC}(?:尚未|還沒|未|已)?完成的?${WRITE_TARGET_SRC}`, 'gu'), '')
+    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_MOD_SRC}${WRITE_TARGET_SRC}${LOOKUP_MOD_SRC}${WRITE_LOOKUP_SRC}`, 'gu'), '')
     .replace(new RegExp(`(?:做|完成)(?:這份|這次|這場)?${WRITE_TARGET_SRC}(?:複習)?計畫`, 'gu'), '');
 }
 
