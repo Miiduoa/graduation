@@ -108,9 +108,13 @@ tags: [smoke, settings]
     timeout: 20000
 - tapOn:
     id: settings-reduce-motion
+# The redesign dropped the 「閱讀與操作」 intro card; the screen shell and its
+# live device-status rows prove the accessibility page opened.
 - extendedWaitUntil:
-    visible: '閱讀與操作'
+    visible:
+      id: accessibility-settings
     timeout: 10000
+- assertVisible: '無障礙設定'
 - assertVisible: 'VoiceOver 螢幕閱讀器'
 - takeScreenshot: accessibility_settings
 - tapOn: '返回'

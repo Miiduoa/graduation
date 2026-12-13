@@ -22,6 +22,12 @@ import {
 } from './emulatorConfig';
 
 export const SCHOOL_SESSION_READY_TIMEOUT_MS = 80_000;
+// A 12pt strip at the screen's left edge, level with the top bar / masthead row
+// (iPhone 15: x 0–12, y 68–112). Every leading control starts at x ≥ 12: the
+// 「nuni」 wordmark and LoginLanding brand at 20, top-bar and page back buttons at
+// 12–16. Wrapping masthead actions on LoginLanding are right-aligned and never reach it.
+const TRIGGER_TOP_OFFSET = 6;
+const TRIGGER_WIDTH = 12;
 
 const extra = Constants.expoConfig?.extra ?? {};
 assertMaestroEmulatorConfig({
@@ -61,9 +67,12 @@ function MaestroHarness() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attempt] = useState(createMaestroLoginAttempt);
-  // This component is registered only by index.maestro.ts. Keep the control
-  // off the navigation header so iOS BackButton stays tappable. Production
-  // index.ts never imports this file, and campus://maestro/sign-in cannot open it.
+  // This component is registered only by index.maestro.ts. Production index.ts
+  // never imports this file, and campus://maestro/sign-in cannot open it.
+  // Keep the control in a thin strip at the left screen edge, outside every
+  // back control (top bar 「返回」/「關閉問 nuni」 and page headers) and every
+  // masthead action, so no page's own tap can open this harness. Maestro taps
+  // it by id at its centre; it has no visible label.
 
   const setEmailField = (text: string) => {
     emailValue.current = text;
@@ -133,10 +142,8 @@ function MaestroHarness() {
         accessibilityLabel="開啟模擬器測試登入"
         collapsable={false}
         onPress={openHarness}
-        style={[styles.trigger, { top: Math.max(insets.top, 8) + 52 }]}
-      >
-        <Text style={styles.triggerLabel}>測試登入</Text>
-      </Pressable>
+        style={[styles.trigger, { top: Math.max(insets.top, 8) + TRIGGER_TOP_OFFSET, left: insets.left }]}
+      />
     ) : null}
     {visible ? (
       <KeyboardAvoidingView
@@ -213,16 +220,12 @@ function MaestroHarness() {
 const styles = StyleSheet.create({
   trigger: {
     position: 'absolute',
-    left: 8,
     zIndex: 20,
     elevation: 20,
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
+    height: 44,
+    width: TRIGGER_WIDTH,
     backgroundColor: '#14213d',
   },
-  triggerLabel: { color: '#fff', fontSize: 13, fontWeight: '600' },
   overlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 9999,
