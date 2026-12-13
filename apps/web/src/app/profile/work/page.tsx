@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { AccountIdentity } from '@/components/AccountIdentity';
-import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
@@ -94,7 +93,6 @@ function WorkChoices() {
           />
         )
       )}
-      <AccountRoleLinks showSchool />
     </>
   );
 }

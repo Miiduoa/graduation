@@ -45,9 +45,9 @@ export type TronClassOverview = {
   href: string;
   partial: boolean;
   courses?: { id: number; name: string }[];
-  homework?: { title: string; course: string; deadline: string; status: '已繳交' | '尚未繳交' | '未確認'; href: string }[];
-  announcements?: { title: string; course: string; href: string }[];
-  materials?: { title: string; course: string; href: string }[];
+  homework?: { id: number; title: string; course: string; deadline: string; status: '已繳交' | '尚未繳交' | '未確認'; href: string }[];
+  announcements?: { id: string | number; title: string; course: string; href: string }[];
+  materials?: { id: string | number; title: string; course: string; href: string }[];
   more?: number;
   /** The student has not connected TronClass or has not allowed the assistant to read it. */
   unavailable?: 'not_connected' | 'permission_required';
@@ -74,16 +74,16 @@ export function compactTronClassReply(reply: TronClassAgentReply, args: TronClas
   if (args.area === 'homework')
     base.homework = take(snapshot.homework
       .filter(item => matches(item.courseName) && (!args.pendingOnly || item.submitted !== true))
-      .map(item => ({ title: clip(item.title), course: clip(item.courseName, 60), deadline: clip(item.deadlineLabel, 40),
+      .map(item => ({ id: item.id, title: clip(item.title), course: clip(item.courseName, 60), deadline: clip(item.deadlineLabel, 40),
         status: item.submitted === true ? '已繳交' as const : item.submitted === false ? '尚未繳交' as const : '未確認' as const,
         href: courseHref(item.courseId, 'homework', item.id) })));
   if (args.area === 'announcements')
     base.announcements = take(snapshot.announcements.filter(item => matches(item.courseName))
-      .map(item => ({ title: clip(item.title), course: clip(item.courseName, 60),
+      .map(item => ({ id: item.id, title: clip(item.title), course: clip(item.courseName, 60),
         href: courseHref(item.courseId, 'announcements') })));
   if (args.area === 'materials')
     base.materials = take(snapshot.materials.filter(item => matches(item.courseName))
-      .map(item => ({ title: clip(item.title), course: clip(item.courseName, 60),
+      .map(item => ({ id: item.id, title: clip(item.title), course: clip(item.courseName, 60),
         href: courseHref(item.courseId, 'materials') })));
   return base;
 }
@@ -97,18 +97,19 @@ const RESTRICTED_ITEM = /(期中考|期末考|考試|小考|測驗|測試卷|問
 const PROXY_WORD = /(代考|代簽|代點|代填|代寫)/u;
 const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動)/u;
 const DOING = /(做|寫|填|答|考|作答|完成|交|送出|提交|簽到|點名|打卡|簽)/u;
-/** Finding, reminding and planning around these items is the assistant's job. */
-const SUPPORTING = /(讀書|複習|範圍|準備|提醒|時間|截止|什麼時候|哪天|幾點|紀錄|在哪|哪裡|成績|分數|安排|排進|行事曆)/u;
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
 
 export function restrictedTronClassRequest(question: string): RestrictedTronClassRequest | null {
   const text = question.normalize('NFKC');
   const item = RESTRICTED_ITEM.exec(text);
-  if (!item || SUPPORTING.test(text)) return null;
+  if (!item) return null;
   const proxy = PROXY_WORD.test(text);
-  if (!proxy && !(ON_BEHALF.test(text) && DOING.test(text.replace(item[0], '')) ) &&
-    !(ON_BEHALF.test(text) && /(點名|簽到|打卡出席)/u.test(item[0]))) return null;
+  const doItForMe = proxy
+    || (ON_BEHALF.test(text) && DOING.test(text.replace(item[0], '')))
+    || (ON_BEHALF.test(text) && /(點名|簽到|打卡出席)/u.test(item[0]));
+  // Deadline, grade and time words do not cancel a do-it-for-me request.
+  if (!doItForMe) return null;
   const attendance = /(點名|簽到|打卡出席|check-?in|roll ?call|代簽|代點)/iu.test(text);
   return attendance ? { page: 'tronclass-attendance', kind: 'attendance' } : { page: 'tronclass', kind: 'assessment' };
 }
