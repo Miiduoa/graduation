@@ -241,7 +241,7 @@ it('blocks a start the server cannot finish and lets the owner end their own ses
   auth.uid = 'teacher';
   vi.mocked(loadCourseAttendance).mockResolvedValue({ ...data(true), sessions: [] });
   vi.mocked(listActiveAttendanceSessions).mockResolvedValueOnce(summaryOf(
-    [activeRow({ id: 'mine', own: true }), activeRow({ id: 'broken', status: 'needs-repair' })],
+    [activeRow({ id: 'mine', own: true }), activeRow({ id: 'broken', status: 'needs-repair', teacherId: null, teacherName: null })],
     { blocked: 'needs-repair' },
   )).mockResolvedValueOnce(summaryOf([]));
   vi.mocked(endCourseAttendance).mockResolvedValue({ success: true, alreadyEnded: false });
@@ -250,6 +250,8 @@ it('blocks a start the server cannot finish and lets the owner end their own ses
   await screen.findByRole('heading', { name: '有進行中的點名紀錄需要修復' });
   expect(startCourseAttendance).not.toHaveBeenCalled();
   expect(screen.getByText('紀錄需要修復')).toBeTruthy();
+  expect(screen.getByText('開啟的教師不明')).toBeTruthy();
+  expect(screen.queryByText('其他教師開啟的點名')).toBeNull();
   const endButtons = screen.getAllByRole('button', { name: /的點名$/ });
   expect(endButtons).toHaveLength(1);
   fireEvent.click(endButtons[0]);

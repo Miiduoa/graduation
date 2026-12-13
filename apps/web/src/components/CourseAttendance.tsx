@@ -77,6 +77,8 @@ function date(value: string | null) {
 
 function activeSessionOwner(session: ActiveAttendanceSessionSummary) {
   if (session.own) return '你開啟的點名';
+  // 需要修復的場次伺服器不回傳教師，不能推測是誰開的。
+  if (session.teacherId === null) return '開啟的教師不明';
   return session.teacherName ?? '其他教師開啟的點名';
 }
 

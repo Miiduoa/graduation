@@ -955,6 +955,66 @@ describe('replacing an active session is bound to the sessions the instructor co
     expect(store.docs).toEqual(before);
   });
 
+  // 開場教師只記在 teacherId（所有寫入版本皆同）；任一邊缺少或兩邊不同都要管理員修復。
+  const teacherMismatchCases = [
+    ['the two records name different teachers', { teacherId: 'teacher-b' }, { teacherId: 'teacher' }],
+    ['the live record has no teacher', {}, { teacherId: 'teacher-b' }],
+    ['the attendance record has no teacher', { teacherId: 'teacher-b' }, {}],
+  ];
+  const seedTeacherPair = (id, liveFields, attendanceFields) => {
+    const base = { groupId: 'class-1', sessionId: id, schemaVersion: 2, active: true, startedAt: at(7) };
+    store.docs.set(`groups/class-1/liveSessions/${id}`, { ...base, ...liveFields });
+    store.docs.set(`groups/class-1/attendanceSessions/${id}`, { ...base, ...attendanceFields });
+    store.docs.set('groups/class-1/members/teacher-b', { role: 'instructor', status: 'active', displayName: '王老師' });
+  };
+
+  test.each(teacherMismatchCases)('summary marks a pair for repair when %s, without naming a teacher', async (_, liveFields, attendanceFields) => {
+    seedTeacherPair('split', liveFields, attendanceFields);
+    const result = await summary();
+    expect(result.blocked).toBe('needs-repair');
+    expect(result.sessions).toEqual([
+      expect.objectContaining({ id: 'split', status: 'needs-repair', teacherId: null, teacherName: null, own: false }),
+    ]);
+    expect(JSON.stringify(result)).not.toContain('王老師');
+  });
+
+  test.each(teacherMismatchCases)('starting aborts with zero writes when %s', async (_, liveFields, attendanceFields) => {
+    seedTeacherPair('split', liveFields, attendanceFields);
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract(['split']) })).rejects.toMatchObject({ code: 'aborted' });
+    expect(store.docs).toEqual(before);
+  });
+
+  test.each(teacherMismatchCases)('an older client gets failed-precondition with zero writes when %s', async (_, liveFields, attendanceFields) => {
+    seedTeacherPair('split', liveFields, attendanceFields);
+    const before = new Map(store.docs);
+    // 與其他異常配對相同：回報需要管理員修復，不結束任何場次。
+    await expect(start({ requestId: 'old' })).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(store.docs).toEqual(before);
+  });
+
+  test.each(teacherMismatchCases)('a lost receipt is still returned with zero writes when later %s', async (_, liveFields, attendanceFields) => {
+    const first = await start({ requestId: 'next', ...contract([]) });
+    seedTeacherPair('split', liveFields, attendanceFields);
+    const before = new Map(store.docs);
+    expect(await start({ requestId: 'next', ...contract([]) })).toEqual({ ...first, reused: true });
+    expect(store.docs).toEqual(before);
+  });
+
+  test('legacy sessions written before schemaVersion with teacherId on both records stay closable', async () => {
+    for (const name of ['liveSessions', 'attendanceSessions']) {
+      store.docs.set(`groups/class-1/${name}/pre-v2`, { sessionId: 'pre-v2', teacherId: 'teacher-b', active: true });
+    }
+    const result = await summary();
+    expect(result).toMatchObject({ blocked: null });
+    expect(result.sessions).toEqual([
+      expect.objectContaining({ id: 'pre-v2', schemaVersion: null, teacherId: 'teacher-b', own: false, status: 'ok' }),
+    ]);
+    await start({ requestId: 'next', ...contract(['pre-v2']) });
+    expect(live('pre-v2').active).toBe(false);
+    expect(attendance('pre-v2').active).toBe(false);
+  });
+
   test('above the safe limit nothing is closed; the owner can end sessions one by one and then start', async () => {
     for (let index = 0; index < 51; index += 1) {
       seedSession(`leftover-${String(index).padStart(2, '0')}`, {

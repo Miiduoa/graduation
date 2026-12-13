@@ -31,7 +31,11 @@ export type ActiveAttendanceSessionSummary = {
   teacherName: string | null;
   title: string | null;
   own: boolean;
-  /** `needs-repair`：兩份場次紀錄缺漏或狀態不一致，伺服器不會自動結束。 */
+  /**
+   * `needs-repair`：兩份場次紀錄缺漏、狀態不一致，或任一邊缺少 teacherId／兩邊 teacherId 不同；
+   * 伺服器不會自動結束（新版回傳 `aborted`，舊版用戶端回傳 `failed-precondition`），
+   * 且此時 `teacherId`、`teacherName` 為 null、`own` 為 false。
+   */
   status: 'ok' | 'needs-repair';
 };
 

@@ -245,13 +245,27 @@ function createLiveSessionHandlers({ db, now = Date.now, notifyStarted, logger =
     return extra;
   }
 
+  /**
+   * 場次紀錄上的開場教師。所有寫入 liveSessions／attendanceSessions 的版本（schemaVersion 2、
+   * 沒有 schemaVersion 的舊版 startLiveSession，以及舊版 joinLiveSession 從 liveSessions 複製）
+   * 都只用 teacherId 這個欄位，沒有其他欄位名稱可以代表開場教師。
+   */
+  function sessionTeacherId(snapshot) {
+    const value = snapshot.exists ? snapshot.data().teacherId : null;
+    return typeof value === 'string' && value ? value : null;
+  }
+
+  /**
+   * 兩份紀錄都要存在、active 一致，而且兩邊都有相同的 teacherId；
+   * 與 endLiveSession 要求兩邊都是同一位教師的條件一致。任何一邊缺少或不同都需要管理員修復。
+   */
   function pairNeedsRepair(live, attendance) {
-    return (
-      !live.exists ||
-      !attendance.exists ||
-      typeof live.data().active !== 'boolean' ||
-      live.data().active !== attendance.data().active
-    );
+    if (!live.exists || !attendance.exists) return true;
+    if (typeof live.data().active !== 'boolean' || live.data().active !== attendance.data().active) {
+      return true;
+    }
+    const teacherId = sessionTeacherId(live);
+    return teacherId === null || teacherId !== sessionTeacherId(attendance);
   }
 
   async function closeOtherActiveSessions(transaction, groupId, sessionId, endedAt, expected = null) {
@@ -287,7 +301,8 @@ function createLiveSessionHandlers({ db, now = Date.now, notifyStarted, logger =
     for (let index = 0; index < otherIds.length; index += 1) {
       const live = snapshots[index * 2];
       const attendance = snapshots[index * 2 + 1];
-      if (!live.exists || !attendance.exists || live.data().active !== attendance.data().active) {
+      // 與新版同一條規則（含教師不一致）；舊版沒有確認畫面，照舊回報需要管理員修復。
+      if (pairNeedsRepair(live, attendance)) {
         throw new HttpsError('failed-precondition', 'Session records require administrator repair');
       }
       if (live.data().active !== true) continue;
@@ -332,7 +347,9 @@ function createLiveSessionHandlers({ db, now = Date.now, notifyStarted, logger =
         const live = snapshots[index * 2];
         const attendance = snapshots[index * 2 + 1];
         const source = attendance.exists ? attendance.data() : live.exists ? live.data() : {};
-        const teacherId = typeof source.teacherId === 'string' && source.teacherId ? source.teacherId : null;
+        const status = pairNeedsRepair(live, attendance) ? 'needs-repair' : 'ok';
+        // 需要修復的場次不顯示任何一邊的教師，避免把不一致的紀錄當成某位教師的場次。
+        const teacherId = status === 'ok' ? sessionTeacherId(live) : null;
         return {
           id,
           schemaVersion: Number.isInteger(source.schemaVersion) ? source.schemaVersion : null,
@@ -340,8 +357,8 @@ function createLiveSessionHandlers({ db, now = Date.now, notifyStarted, logger =
           teacherId,
           teacherName: null,
           title: shortText(source.title),
-          own: teacherId === uid,
-          status: pairNeedsRepair(live, attendance) ? 'needs-repair' : 'ok',
+          own: teacherId !== null && teacherId === uid,
+          status,
         };
       });
       const teacherIds = [...new Set(sessions.map((entry) => entry.teacherId).filter((id) => id && /^[A-Za-z0-9_-]{1,128}$/.test(id)))];
