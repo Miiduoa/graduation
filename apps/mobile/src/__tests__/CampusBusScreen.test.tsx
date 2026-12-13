@@ -128,7 +128,8 @@ test('expires stale estimates while background polling is paused', async () => {
   expect(view.getByLabelText('300 去程，校門，約 8 分鐘')).toBeTruthy();
   await act(async () => jest.advanceTimersByTime(90000));
   expect(view.queryByLabelText('300 去程，校門，約 8 分鐘')).toBeNull();
-  expect(view.getByText('目前沒有到站資訊')).toBeTruthy();
+  expect(view.getByText('到站資訊需要更新')).toBeTruthy();
+  expect(view.getByText('重新更新')).toBeTruthy();
   view.unmount();
   jest.useRealTimers();
 });

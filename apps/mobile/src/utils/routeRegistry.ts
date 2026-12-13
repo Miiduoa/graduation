@@ -178,6 +178,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   AccessibilitySettings: '我的',
   AccountDeletion: '我的',
   BlockedUsers: '我的',
+  SyncStatus: '我的',
   BugReport: '我的',
   Feedback: '我的',
   Help: '我的',

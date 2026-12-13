@@ -115,12 +115,25 @@ test('a library reminder opens the actual loan and fences a change of account', 
   }) });
   const route = { params: { sourceSchoolId: 'tw-pu', loanId: 'loan-9' } };
   const view = render(<LibraryAiFirstScreen route={route} />);
-  await view.findByText('《校史》已歸還。');
+  await view.findByLabelText('《校史》已歸還。');
+  expect(view.getByText('這筆站內借閱已歸還')).toBeTruthy();
+  expect(view.getByText('校史')).toBeTruthy();
   expect(mockReadLoan).toHaveBeenCalledWith('schools/tw-pu/libraryLoans/loan-9');
   mockUser = { uid: 'student-b' };
   view.rerender(<LibraryAiFirstScreen route={route} />);
   expect(view.queryByText(/校史/)).toBeNull();
   await view.findByText(/無法核對這筆站內借閱/);
+  expect(view.getByText('無法核對站內借閱')).toBeTruthy();
+});
+
+test('a library reminder without a recorded deadline reads as pending, not confirmed', async () => {
+  mockReadLoan.mockResolvedValue({ data: () => ({
+    userId: 'student-a', schoolId: 'tw-pu', bookTitle: '校史', status: 'borrowed',
+  }) });
+  const route = { params: { sourceSchoolId: 'tw-pu', loanId: 'loan-9' } };
+  const view = render(<LibraryAiFirstScreen route={route} />);
+  await view.findByText('借閱期限尚待確認');
+  expect(view.getAllByText('待確認').length).toBeGreaterThan(0);
 });
 
 test('shows real menu prices, an explicit taxed quote, and only onsite ordering', async () => {

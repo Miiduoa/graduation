@@ -5,6 +5,8 @@ import { ClubProfile as ClubProfileScreen } from '../screens/ClubProfile';
 import { callClubPortal } from '../services/clubPortal';
 import { loadClubProfile } from '../services/clubProfile';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 jest.mock('../services/clubExport', () => ({ shareClubCsv: jest.fn() }));
 jest.mock('../services/clubPortal', () => ({ callClubPortal: jest.fn() }));
 jest.mock('../services/clubProfile', () => ({ loadClubProfile: jest.fn() }));
@@ -621,4 +623,56 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   fireEvent.press(screen.getByText('申請加入'));
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
+});
+
+describe('社團官方資料與幹部的確認流程（手機）', () => {
+  const officeView = () =>
+    ({
+      ...profile,
+      office: true,
+      role: 'visitor',
+      status: 'none',
+      members: [{ id: 'two', name: '王同學', role: 'owner', phone: '', duesPaid: false }],
+      officialOfficers: [{ id: 'two', role: 'owner', status: 'pending' }],
+    }) as ClubPortalView;
+
+  test('官方資料先核對內容，勾選後才可送出，伺服器確認後顯示已更新', async () => {
+    jest.mocked(callClubPortal).mockResolvedValue(officeView());
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.press(await screen.findByText('確認內容'));
+    expect(screen.getByText('核對社團官方資料')).toBeTruthy();
+    fireEvent.press(screen.getByText('確認官方資料'));
+    expect(callClubPortal).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
+    fireEvent.press(screen.getByText('確認官方資料'));
+    expect(await screen.findAllByText('社團官方資料已更新')).not.toHaveLength(0);
+    expect(callClubPortal).toHaveBeenCalledWith(
+      'one',
+      'pu',
+      expect.objectContaining({ action: 'official', status: 'approved' }),
+    );
+  });
+
+  test('確認官方幹部失敗時顯示未完成，不顯示成功', async () => {
+    jest.mocked(callClubPortal).mockResolvedValue(officeView());
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.press(await screen.findByText('確認官方幹部'));
+    fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
+    jest.mocked(callClubPortal).mockRejectedValueOnce(new Error('伺服器尚未確認，請重試'));
+    fireEvent.press(screen.getByText('確認官方幹部'));
+    expect(await screen.findByText('確認官方幹部未完成')).toBeTruthy();
+    expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+    expect(screen.queryByText('官方幹部身分已確認')).toBeNull();
+  });
+
+  test('課外組入口沒有本校授權時顯示權限狀態', async () => {
+    jest
+      .mocked(callClubPortal)
+      .mockResolvedValueOnce({ success: true, office: true, clubs: [] } as ClubPortalView)
+      .mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'PERMISSION_DENIED' }));
+    render(<ClubProfile uid="one" schoolId="pu" />);
+    fireEvent.press(await screen.findByText('課外組／平台維運（依本校授權）'));
+    expect(await screen.findByText('沒有這所學校的核可權限')).toBeTruthy();
+    expect(screen.queryByText('社團服務暫時無法使用，請稍後重試。')).toBeNull();
+  });
 });
