@@ -16,6 +16,7 @@ import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
 import { buttonClassName } from '@/components/ui/Button';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+import { StatusPill } from '@/components/ui/StatusPill';
 import { StatusView } from '@/components/ui/StatusView';
 import { SummaryCard } from '@/components/ui/Summary';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
@@ -42,8 +43,8 @@ function SchoolInfoContent({
   detail,
 }: CampusBrowseContext & { detail: boolean }) {
   const selection = useOptionalSelectedSchool();
-  const [copyMessage, setCopyMessage] = useState('');
-  const [copyError, setCopyError] = useState('');
+  // Figma SV977D / SV978D: copy receipt, or the manual-copy fallback.
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const { user, loading: authLoading } = useAuth();
 
   if (status !== 'ready' || !schoolId) {
@@ -74,6 +75,7 @@ function SchoolInfoContent({
     return (
       <SiteShell title="學校資訊">
         <StatusView kind="empty" title="學校資料尚未提供" />
+        <SchoolQuickPicker label="重新選擇學校" />
       </SiteShell>
     );
   }
@@ -109,17 +111,16 @@ function SchoolInfoContent({
     );
 
   async function copyTelephone() {
-    setCopyMessage('');
-    setCopyError('');
+    setCopyState('idle');
     try {
       if (!navigator.clipboard?.writeText) {
-        setCopyError(`瀏覽器無法自動複製，學校總機：${info!.telephone}`);
+        setCopyState('failed');
         return;
       }
       await navigator.clipboard.writeText(info!.telephone);
-      setCopyMessage('已複製學校總機號碼。');
+      setCopyState('copied');
     } catch {
-      setCopyError(`目前無法自動複製，學校總機：${info!.telephone}`);
+      setCopyState('failed');
     }
   }
 
@@ -171,8 +172,25 @@ function SchoolInfoContent({
               srHint={formatPublicSchoolAddress(info)}
             />
           </EntryGroup>
-          {copyMessage ? <p role="status">{copyMessage}</p> : null}
-          {copyError ? <p role="alert" className={styles.copyError}>{copyError}</p> : null}
+          <div role="status">
+            {copyState === 'copied' ? <StatusPill status="done" label="已複製學校總機號碼。" /> : null}
+          </div>
+          {copyState === 'failed' ? (
+            <div role="alert" className={styles.copyFailed}>
+              <h3 className={styles.copyTitle}>請手動複製學校總機</h3>
+              <p className={styles.copyError}>無法複製號碼，請選取下方總機號碼後複製。</p>
+              <output className={styles.telephone} aria-label="學校總機">
+                {info.telephone}
+              </output>
+              <button
+                type="button"
+                className={buttonClassName({ variant: 'secondary', size: 'action' })}
+                onClick={() => void copyTelephone()}
+              >
+                重試複製
+              </button>
+            </div>
+          ) : null}
         </section>
 
         {websiteUrl ? (

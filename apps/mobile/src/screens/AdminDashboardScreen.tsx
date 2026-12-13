@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  confirmedWriteReducer,
+  initialConfirmedWrite,
+  WRITE_UNCONFIRMED_LINE,
+  type ConfirmedWriteState,
+} from '@campus/shared/src/confirmedWrite';
 import { ScrollView, Text, View, Pressable, TextInput, Alert, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
@@ -14,6 +20,7 @@ import {
 } from '../ui/components';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
+import { ReviewPanel } from '../ui/kit';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { getDb } from '../firebase';
@@ -62,7 +69,7 @@ import {
   registrationPolicyInput,
 } from '../components/EventRegistrationPolicyFields';
 import { AdminWorkbenchHeader } from './admin/AdminWorkbenchHeader';
-import { ActionButton, ButtonPair, EntryGroup, EntryRow, StatePanel } from '../ui/kit';
+import { ActionButton, ButtonPair, EntryGroup, EntryRow, StatePanel, SummaryCard } from '../ui/kit';
 import { ADMIN_TABS, AdminTabBar, type AdminTabKey } from './admin/AdminTabBar';
 import { AdminDataStatusRow, AdminListFeedback, AdminSurface } from './admin/AdminSurface';
 import {
@@ -73,15 +80,22 @@ import {
   type MemberRole,
 } from './admin/adminWorkbenchStyles';
 import { useAdminCollectionPage } from './admin/useAdminCollectionPage';
+import { classifyAdminWriteError } from './admin/adminWriteOutcome';
 import { cleanupAdminExportFile, type AdminExportScopeToken } from './admin/adminScopedExport';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { Paths, File } from 'expo-file-system';
+import { AuditExportStatePanel, type AuditExportView } from '../components/admin/AuditExportStatePanel';
+
+/** 與後端 bulkUpdateSchoolAnnouncements 相同的單次上限；超過時不送出。 */
+const ANNOUNCEMENT_BATCH_LIMIT = 200;
 
 type AdminTab = AdminTabKey;
 type SortMode = 'latest' | 'oldest' | 'pinned';
 type LogFilterMode = 'all' | 'write' | 'delete' | 'batch' | 'export';
 type WorkbenchScope = AdminExportScopeToken & { schoolId: string };
 type AdminForm = 'announcement' | 'event' | 'cafeteria' | 'operator';
+type CafeteriaStage = 'edit' | 'confirmOff' | 'saved' | 'unknown';
+type OperatorStage = 'edit' | 'confirmDisable' | 'saved' | 'unknown' | 'blocked';
 
 type Announcement = {
   id: string;
@@ -192,13 +206,6 @@ function buildCsv(headers: string[], rows: Array<Array<unknown>>): string {
   return buildAdminCsv(headers, rows);
 }
 
-function loadedScopeHint(loaded: number, hasMore: boolean, noun: string): string {
-  if (hasMore) {
-    return `已載入 ${loaded} ${noun}；尚有未載入資料。搜尋、篩選與「已載入」匯出只涵蓋目前已載入列，不是全校全部。`;
-  }
-  return `已載入全部可讀取的 ${loaded} ${noun}；搜尋與匯出範圍即為此批資料。`;
-}
-
 function FormInput(props: {
   label: string;
   value: string;
@@ -292,6 +299,11 @@ export function AdminDashboardScreen(props: any) {
   const [showCafeteriaModal, setShowCafeteriaModal] = useState(false);
   const [showOperatorModal, setShowOperatorModal] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
+  type AnnouncementReceipt = { announcementId: string; mode: 'create' | 'update' };
+  const [annFlow, dispatchAnn] = useReducer(
+    confirmedWriteReducer<AnnouncementReceipt>,
+    initialConfirmedWrite as ConfirmedWriteState<AnnouncementReceipt>,
+  );
   const [editingEvent, setEditingEvent] = useState<ClubEvent | null>(null);
   const [editingCafeteria, setEditingCafeteria] = useState<SchoolCafeteria | null>(null);
   const [selectedOperatorCafeteria, setSelectedOperatorCafeteria] =
@@ -299,15 +311,47 @@ export function AdminDashboardScreen(props: any) {
   const [saving, setSaving] = useState(false);
   const [savingCafeteria, setSavingCafeteria] = useState(false);
   const [savingOperator, setSavingOperator] = useState(false);
+  // R885–R888 / R892–R896: inline outcomes instead of system alerts.
+  const [cafeteriaStage, setCafeteriaStage] = useState<CafeteriaStage>('edit');
+  const [cafeteriaNameError, setCafeteriaNameError] = useState('');
+  const [cafeteriaWriteError, setCafeteriaWriteError] = useState('');
+  const [operatorStage, setOperatorStage] = useState<OperatorStage>('edit');
+  const [operatorUidError, setOperatorUidError] = useState('');
+  const [operatorWriteError, setOperatorWriteError] = useState('');
+  const [editingOperator, setEditingOperator] = useState<CafeteriaOperator | null>(null);
   const [roleOpGeneration, setRoleOpGeneration] = useState(workbenchGeneration);
   const [pendingRoleUpdateId, setPendingRoleUpdateId] = useState<string | null>(null);
   const [roleUpdateError, setRoleUpdateError] = useState<string | null>(null);
+  /** In-screen result of the last role change: receipt, unconfirmed or member gone. */
+  const [roleChangeResult, setRoleChangeResult] = useState<
+    | null
+    | {
+        kind: 'done' | 'unconfirmed' | 'gone' | 'denied';
+        displayName: string;
+        oldRole: MemberRole;
+        newRole: MemberRole;
+      }
+  >(null);
+  const [roleChangeInFlight, setRoleChangeInFlight] = useState<
+    null | { displayName: string; oldRole: MemberRole; newRole: MemberRole }
+  >(null);
   // Drop stale pending/error as soon as account/school/role scope changes (incl. A→B→A).
   if (roleOpGeneration !== workbenchGeneration) {
     setRoleOpGeneration(workbenchGeneration);
     setPendingRoleUpdateId(null);
     setRoleUpdateError(null);
+    setRoleChangeResult(null);
+    setRoleChangeInFlight(null);
     roleConfirmLockRef.current = false;
+  }
+  // R828: the account, school or role changed while the workbench was open. Old
+  // forms and exports were already dropped by the generation fence; say so once.
+  const activeIdentity = auth.user?.uid && (auth.isAdmin || auth.isEditor) ? workbenchIdentityKey : null;
+  const lastActiveIdentityRef = useRef<string | null>(activeIdentity);
+  const [scopeChanged, setScopeChanged] = useState(false);
+  if (activeIdentity && lastActiveIdentityRef.current !== activeIdentity) {
+    if (lastActiveIdentityRef.current !== null && !scopeChanged) setScopeChanged(true);
+    lastActiveIdentityRef.current = activeIdentity;
   }
   const [reloadingAll, setReloadingAll] = useState(false);
   const [memberKeyword, setMemberKeyword] = useState('');
@@ -325,6 +369,7 @@ export function AdminDashboardScreen(props: any) {
   const [logFilter, setLogFilter] = useState<LogFilterMode>('all');
   const [exportingLogs, setExportingLogs] = useState(false);
   const [exportingAllLogs, setExportingAllLogs] = useState(false);
+  const [auditExportView, setAuditExportView] = useState<AuditExportView | null>(null);
   // auth.tsx can swap user before profile settles; loading/profileLoading must deny export.
   const authSettling = Boolean(auth.loading || auth.profileLoading);
   const canExportAdminData = Boolean(
@@ -354,6 +399,8 @@ export function AdminDashboardScreen(props: any) {
       setExportingEvents(false);
       setExportingLogs(false);
       setExportingAllLogs(false);
+      setAuditExportView(null);
+      auditExportTicketRef.current = null;
     }
   }, [
     auth.user?.uid,
@@ -702,6 +749,7 @@ export function AdminDashboardScreen(props: any) {
     formContextsRef.current.announcement = { ...actionScope };
     formSavingRef.current.announcement = undefined;
     setSaving(false);
+    dispatchAnn({ type: 'reset' });
     if (ann) {
       setEditingAnnouncement(ann);
       setAnnTitle(ann.title);
@@ -725,18 +773,41 @@ export function AdminDashboardScreen(props: any) {
     setSaving(false);
   };
 
+  const announcementReviewRows = [
+    { label: '學校', value: school.name || '—' },
+    { label: '學校代號', value: school.id },
+    { label: '標題', value: annTitle.trim() || '—' },
+    { label: '內容', value: annBody.trim() || '—' },
+    { label: '來源', value: annSource.trim() || school.name || '—' },
+    { label: '置頂公告', value: annPinned ? '是' : '否' },
+  ];
+
+  /** 確認內容: validate, then show the review step. Nothing is written here. */
+  const reviewAnnouncement = () => {
+    const context = announcementFormContext;
+    if (!context || !isCurrentForm('announcement', context)) return;
+    if (!annTitle.trim()) {
+      dispatchAnn({ type: 'invalid', fieldError: '請輸入標題' });
+      return;
+    }
+    dispatchAnn({ type: 'review' });
+  };
+
   const saveAnnouncement = async () => {
     const context = announcementFormContext;
     const current = () => isCurrentForm('announcement', context);
     if (!context || !current() || formSavingRef.current.announcement === context) return;
+    if (annFlow.step !== 'review' || !annFlow.checked) return;
     if (!annTitle.trim()) {
-      Alert.alert('錯誤', '請輸入標題');
+      dispatchAnn({ type: 'invalid', fieldError: '請輸入標題' });
       return;
     }
     formSavingRef.current.announcement = context;
     setSaving(true);
+    dispatchAnn({ type: 'submit' });
+    const mode: AnnouncementReceipt['mode'] = editingAnnouncement ? 'update' : 'create';
     try {
-      await upsertSchoolAnnouncement({
+      const result = await upsertSchoolAnnouncement({
         schoolId: context.schoolId,
         announcementId: editingAnnouncement?.id ?? null,
         title: annTitle.trim(),
@@ -745,12 +816,15 @@ export function AdminDashboardScreen(props: any) {
         pinned: annPinned,
       });
       if (!current()) return;
+      // Only a returned id is the server's receipt; anything else stays unconfirmed.
+      dispatchAnn({
+        type: 'receipt',
+        receipt: result?.announcementId ? { announcementId: result.announcementId, mode } : null,
+      });
       reloadAnn();
       reloadLogs();
-      Alert.alert('成功', editingAnnouncement ? '公告已更新' : '公告已發布');
-      closeAnnouncementModal();
     } catch (e: any) {
-      if (current()) Alert.alert('錯誤', e?.message ?? '儲存失敗');
+      if (current()) dispatchAnn({ type: 'failed', message: e?.message });
     } finally {
       if (current()) {
         formSavingRef.current.announcement = undefined;
@@ -825,6 +899,9 @@ export function AdminDashboardScreen(props: any) {
     formContextsRef.current.cafeteria = { ...actionScope };
     formSavingRef.current.cafeteria = undefined;
     setSavingCafeteria(false);
+    setCafeteriaStage('edit');
+    setCafeteriaNameError('');
+    setCafeteriaWriteError('');
     if (cafeteria) {
       setEditingCafeteria(cafeteria);
       setCafeteriaName(cafeteria.name);
@@ -867,11 +944,21 @@ export function AdminDashboardScreen(props: any) {
     if (!context || !auth.isAdmin || !current() || formSavingRef.current.cafeteria === context)
       return;
     if (!cafeteriaName.trim()) {
-      Alert.alert('錯誤', '請輸入餐廳名稱');
+      setCafeteriaNameError('請填寫餐廳名稱');
+      return;
+    }
+    setCafeteriaNameError('');
+    if (
+      editingCafeteria?.orderingEnabled &&
+      !cafeteriaOrderingEnabled &&
+      cafeteriaStage !== 'confirmOff'
+    ) {
+      setCafeteriaStage('confirmOff');
       return;
     }
 
     formSavingRef.current.cafeteria = context;
+    setCafeteriaWriteError('');
     setSavingCafeteria(true);
     try {
       await upsertSchoolCafeteriaConfig({
@@ -887,10 +974,15 @@ export function AdminDashboardScreen(props: any) {
       if (!current()) return;
       reloadCafeterias();
       reloadLogs();
-      Alert.alert('成功', editingCafeteria ? '餐廳設定已更新' : '餐廳已建立');
-      closeCafeteriaModal();
+      setCafeteriaStage('saved');
     } catch (e: any) {
-      if (current()) Alert.alert('錯誤', e?.message ?? '儲存餐廳設定失敗');
+      if (!current()) return;
+      const outcome = classifyAdminWriteError(e);
+      if (outcome === 'unknown') setCafeteriaStage('unknown');
+      else {
+        setCafeteriaStage('edit');
+        setCafeteriaWriteError(e?.message ?? '儲存餐廳設定失敗');
+      }
     } finally {
       if (current()) {
         formSavingRef.current.cafeteria = undefined;
@@ -905,6 +997,10 @@ export function AdminDashboardScreen(props: any) {
     formSavingRef.current.operator = undefined;
     setSavingOperator(false);
     setSelectedOperatorCafeteria(cafeteria);
+    setEditingOperator(operator ?? null);
+    setOperatorStage('edit');
+    setOperatorUidError('');
+    setOperatorWriteError('');
     setOperatorUid(operator?.id ?? '');
     setOperatorDisplayName(operator?.displayName ?? '');
     setOperatorEmail(operator?.email ?? '');
@@ -930,11 +1026,21 @@ export function AdminDashboardScreen(props: any) {
       return;
     }
     if (!operatorUid.trim()) {
-      Alert.alert('錯誤', '請輸入店員 UID');
+      setOperatorUidError('請填寫店員帳號');
+      return;
+    }
+    setOperatorUidError('');
+    if (
+      editingOperator?.status === 'active' &&
+      operatorStatus === 'inactive' &&
+      operatorStage !== 'confirmDisable'
+    ) {
+      setOperatorStage('confirmDisable');
       return;
     }
 
     formSavingRef.current.operator = context;
+    setOperatorWriteError('');
     setSavingOperator(true);
     try {
       await upsertCafeteriaOperatorAssignment({
@@ -950,9 +1056,16 @@ export function AdminDashboardScreen(props: any) {
       reloadOperators();
       reloadCafeterias();
       reloadLogs();
-      Alert.alert('成功', '店員指派已更新');
+      setOperatorStage('saved');
     } catch (e: any) {
-      if (current()) Alert.alert('錯誤', e?.message ?? '店員指派失敗');
+      if (!current()) return;
+      const outcome = classifyAdminWriteError(e);
+      if (outcome === 'unknown') setOperatorStage('unknown');
+      else if (outcome === 'blocked') setOperatorStage('blocked');
+      else {
+        setOperatorStage('edit');
+        setOperatorWriteError(e?.message ?? '店員指派失敗');
+      }
     } finally {
       if (current()) {
         formSavingRef.current.operator = undefined;
@@ -1064,9 +1177,16 @@ export function AdminDashboardScreen(props: any) {
     if (!isCurrentWorkbenchContext(captured)) return;
     if (!auth.isAdmin) return;
     setRoleUpdateError(null);
+    setRoleChangeResult(null);
+    const subject = {
+      displayName: captured.displayName,
+      oldRole: captured.oldRole,
+      newRole: captured.newRole,
+    };
+    setRoleChangeInFlight(subject);
     setPendingRoleUpdateId(captured.targetUid);
     try {
-      await updateSchoolMemberRoleCall({
+      const result = await updateSchoolMemberRoleCall({
         schoolId: captured.schoolId,
         targetUid: captured.targetUid,
         role: captured.newRole,
@@ -1074,16 +1194,32 @@ export function AdminDashboardScreen(props: any) {
       if (!isCurrentWorkbenchContext(captured)) return;
       reloadMem();
       reloadLogs();
-      Alert.alert('成功', '權限已更新');
+      // Only `success: true` is a receipt; anything else is shown as unconfirmed.
+      if (result?.success === true) {
+        setRoleChangeResult({ kind: 'done', ...subject });
+      } else {
+        setRoleUpdateError('伺服器沒有回傳更新結果');
+        setRoleChangeResult({ kind: 'unconfirmed', ...subject });
+      }
     } catch (e: any) {
       if (!isCurrentWorkbenchContext(captured)) return;
       const message = e?.message ?? '更新失敗';
       setRoleUpdateError(message);
-      Alert.alert('錯誤', message);
+      setRoleChangeResult({
+        kind:
+          e?.code === 'functions/not-found' || e?.code === 'not-found'
+            ? 'gone'
+            : // A refusal means nothing was written: shown apart from an unconfirmed write.
+              e?.code === 'functions/permission-denied' || e?.code === 'permission-denied'
+              ? 'denied'
+              : 'unconfirmed',
+        ...subject,
+      });
     } finally {
       // Never clear a newer operation from an old completion.
       if (isCurrentWorkbenchContext(captured)) {
         setPendingRoleUpdateId(null);
+        setRoleChangeInFlight(null);
       }
     }
   };
@@ -1148,6 +1284,13 @@ export function AdminDashboardScreen(props: any) {
       Alert.alert('提示', '目前沒有可刪除的公告。');
       return;
     }
+    if (sortedAnnouncements.length > ANNOUNCEMENT_BATCH_LIMIT) {
+      Alert.alert(
+        '單次公告操作超過上限',
+        `符合篩選 ${sortedAnnouncements.length} 則，單次上限 ${ANNOUNCEMENT_BATCH_LIMIT} 則。請縮小篩選範圍後再執行。這批操作尚未送出。`,
+      );
+      return;
+    }
     setBatchDeletingAnnouncements(true);
     try {
       await bulkUpdateSchoolAnnouncements({
@@ -1195,6 +1338,13 @@ export function AdminDashboardScreen(props: any) {
     if (!isCurrentWorkbenchContext(scope)) return;
     if (sortedAnnouncements.length === 0) {
       Alert.alert('提示', '目前沒有可更新的公告。');
+      return;
+    }
+    if (sortedAnnouncements.length > ANNOUNCEMENT_BATCH_LIMIT) {
+      Alert.alert(
+        '單次公告操作超過上限',
+        `符合篩選 ${sortedAnnouncements.length} 則，單次上限 ${ANNOUNCEMENT_BATCH_LIMIT} 則。請縮小篩選範圍後再執行。這批操作尚未送出。`,
+      );
       return;
     }
     if (pinned) {
@@ -1272,7 +1422,9 @@ export function AdminDashboardScreen(props: any) {
         scopeNote,
       ]),
     );
-    return shareCsvFile(`admin-logs-${token.captured.schoolCode}-${Date.now()}.csv`, csv, token);
+    return shareCsvFile(`admin-logs-${token.captured.schoolCode}-${Date.now()}.csv`, csv, token, {
+      allowCacheOnlyAlert: false,
+    });
   };
 
   type LoadedLogsExportTicket = {
@@ -1402,6 +1554,8 @@ export function AdminDashboardScreen(props: any) {
     }
   };
 
+  const auditExportTicketRef = useRef<LoadedLogsExportTicket | null>(null);
+
   const exportLoadedAdminLogsCsv = async (ticket: LoadedLogsExportTicket) => {
     const session = exportSessionRef.current;
     const token = session.begin('logs-loaded', ticket.origin);
@@ -1411,9 +1565,10 @@ export function AdminDashboardScreen(props: any) {
     }
     if (ticket.rows.length === 0) {
       if (session.end(token)) setExportingLogs(false);
-      Alert.alert('提示', '目前沒有可匯出的操作紀錄。');
+      setAuditExportView({ kind: 'nothing' });
       return;
     }
+    setAuditExportView(null);
     setExportingLogs(true);
     try {
       assertExportStillCurrent(session, token);
@@ -1422,16 +1577,19 @@ export function AdminDashboardScreen(props: any) {
         count: ticket.rows.length,
       };
       const scopeNote = describeAdminLogExportScope(scope);
-      if (!(await writeAdminLogsCsv(ticket.rows, scopeNote, token))) return;
+      if (!(await writeAdminLogsCsv(ticket.rows, scopeNote, token))) {
+        if (session.isCurrent(token)) setAuditExportView({ kind: 'no-share' });
+        return;
+      }
       assertExportStillCurrent(session, token);
       logAdminAction(
         'export_admin_logs_csv',
         `count=${ticket.rows.length};scope=loaded_filtered;hasMore=${ticket.hasMore};school=${token.captured.schoolId}`,
       );
-      Alert.alert('匯出完成', scopeNote);
+      setAuditExportView({ kind: 'loaded-ready', count: ticket.rows.length });
     } catch (e: any) {
       if (e?.name === 'AbortError' || !session.isCurrent(token)) return;
-      Alert.alert('錯誤', e?.message ?? '匯出操作紀錄 CSV 失敗');
+      setAuditExportView({ kind: 'failed', message: e?.message ?? '匯出操作紀錄 CSV 失敗' });
     } finally {
       if (session.end(token)) setExportingLogs(false);
     }
@@ -1440,13 +1598,13 @@ export function AdminDashboardScreen(props: any) {
   const cancelAdminLogsFullExport = () => {
     if (exportSessionRef.current.cancel('logs-full')) {
       setExportingAllLogs(false);
-      Alert.alert('已取消', '完整操作紀錄匯出已取消；不會產生宣稱完整歷史的檔案。');
+      setAuditExportView({ kind: 'cancelled' });
     }
   };
 
   const exportAllAdminLogsCsv = async (origin: AdminExportOrigin) => {
     if (demoMode) {
-      Alert.alert('提示', '示範模式僅能匯出畫面上已載入的操作紀錄，不會向伺服器分頁擷取完整歷史。');
+      setAuditExportView({ kind: 'demo', loaded: auditExportTicketRef.current?.rows.length ?? 0 });
       return;
     }
     const session = exportSessionRef.current;
@@ -1455,6 +1613,7 @@ export function AdminDashboardScreen(props: any) {
       return;
     }
     setExportingAllLogs(true);
+    setAuditExportView({ kind: 'running', schoolName: school.name ?? '' });
 
     try {
       assertExportStillCurrent(session, token);
@@ -1466,7 +1625,7 @@ export function AdminDashboardScreen(props: any) {
       });
       assertExportStillCurrent(session, token);
       if (result.rows.length === 0) {
-        Alert.alert('提示', '目前沒有可匯出的操作紀錄。');
+        setAuditExportView({ kind: 'nothing' });
         return;
       }
       const scope = {
@@ -1476,13 +1635,21 @@ export function AdminDashboardScreen(props: any) {
         capped: result.capped,
       };
       const scopeNote = describeAdminLogExportScope(scope);
-      if (!(await writeAdminLogsCsv(result.rows, scopeNote, token))) return;
+      if (!(await writeAdminLogsCsv(result.rows, scopeNote, token))) {
+        if (session.isCurrent(token)) setAuditExportView({ kind: 'no-share' });
+        return;
+      }
       assertExportStillCurrent(session, token);
       logAdminAction(
         'export_admin_logs_csv',
         `count=${result.rows.length};scope=school_paged;complete=${result.complete};capped=${result.capped};school=${token.captured.schoolId}`,
       );
-      Alert.alert('匯出完成', scopeNote);
+      setAuditExportView({
+        kind: 'paged-ready',
+        count: result.rows.length,
+        complete: result.complete,
+        capped: result.capped,
+      });
     } catch (e: any) {
       if (
         e?.name === 'AbortError' ||
@@ -1497,13 +1664,10 @@ export function AdminDashboardScreen(props: any) {
         /permission-denied|insufficient permissions/i.test(message) ||
         e?.code === 'permission-denied'
       ) {
-        Alert.alert(
-          '權限不足',
-          '讀取操作紀錄的權限已失效或被撤銷，請重新確認 Firebase 學校管理員身分後再試。',
-        );
+        setAuditExportView({ kind: 'permission' });
         return;
       }
-      Alert.alert('錯誤', e?.message ?? '分頁匯出操作紀錄失敗');
+      setAuditExportView({ kind: 'failed', message: e?.message ?? '分頁匯出操作紀錄失敗' });
     } finally {
       if (session.end(token)) setExportingAllLogs(false);
     }
@@ -1557,21 +1721,35 @@ export function AdminDashboardScreen(props: any) {
       rows: [...filteredAdminLogs],
       hasMore: moreLogs,
     };
-    Alert.alert(
-      '匯出操作紀錄',
-      `${loadedScopeHint(adminLogs.length, moreLogs, '筆操作紀錄')}\n\n請選擇匯出範圍：`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: `已載入且符合篩選（${loadedTicket.rows.length} 筆）`,
-          onPress: () => void exportLoadedAdminLogsCsv(loadedTicket),
-        },
-        {
-          text: `分頁匯出完整歷史（上限 ${ADMIN_LOG_EXPORT_MAX_ROWS} 筆）`,
-          onPress: () => void exportAllAdminLogsCsv(origin),
-        },
-      ],
+    auditExportTicketRef.current = loadedTicket;
+    setAuditExportView(
+      demoMode
+        ? { kind: 'demo', loaded: loadedTicket.rows.length }
+        : {
+            kind: 'chooser',
+            filtered: loadedTicket.rows.length,
+            loaded: adminLogs.length,
+            hasMore: moreLogs,
+            maxRows: ADMIN_LOG_EXPORT_MAX_ROWS,
+          },
     );
+  };
+
+  const exportAuditTicketLoaded = () => {
+    const ticket = auditExportTicketRef.current;
+    if (!ticket) return;
+    void exportLoadedAdminLogsCsv(ticket);
+  };
+
+  const exportAuditTicketPaged = () => {
+    const ticket = auditExportTicketRef.current;
+    if (!ticket) return;
+    void exportAllAdminLogsCsv(ticket.origin);
+  };
+
+  const closeAuditExport = () => {
+    auditExportTicketRef.current = null;
+    setAuditExportView(null);
   };
 
   const logAdminAction = async (action: string, details?: string) => {
@@ -1585,7 +1763,7 @@ export function AdminDashboardScreen(props: any) {
           style={{ flex: 1 }}
           contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
         >
-          {/* R827D */}
+          {/* R827 */}
           <StatePanel
             kind="unavailable"
             title="目前無法使用校方管理"
@@ -1595,6 +1773,7 @@ export function AdminDashboardScreen(props: any) {
               accessibilityHint: '請使用具有本校管理員或內容編輯權限的帳號',
               onPress: () => void auth.refreshProfile?.(),
             }}
+            testID="admin-no-role"
           />
         </ScrollView>
       </Screen>
@@ -1612,11 +1791,28 @@ export function AdminDashboardScreen(props: any) {
         contentContainerStyle={{ gap: 14, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
       >
         <AdminWorkbenchHeader
+          title={auth.isAdmin ? '校方工作台' : '校園內容工作台'}
           schoolName={school.name}
           schoolCode={school.code}
           roleLabel={roleLabel}
           accountText={auth.user?.email ?? auth.user?.uid ?? null}
         />
+        {scopeChanged ? (
+          <StatePanel
+            kind="pending"
+            title="管理範圍已變更"
+            rows={[{ label: '目前學校', value: school.name }]}
+            primaryAction={{
+              label: '重新讀取目前學校',
+              accessibilityHint: '帳號、學校或權限變更後，舊表單與進行中的匯出已關閉',
+              onPress: () => {
+                setScopeChanged(false);
+                void reloadAllWorkbenchData();
+              },
+            }}
+            testID="admin-scope-changed"
+          />
+        ) : null}
         <AdminTabBar
           active={activeTab}
           onChange={setTab}
@@ -2076,15 +2272,95 @@ export function AdminDashboardScreen(props: any) {
                 <Pill text={`一般 ${loadedCounts.regular}`} />
               </View>
             ) : null}
-            {roleUpdateError ? (
-              <View style={{ gap: 8 }}>
-                <Text style={adminStyles.inlineError}>角色更新失敗：{roleUpdateError}</Text>
-                <Button
-                  text="清除錯誤提示"
-                  kind="outline"
-                  onPress={() => setRoleUpdateError(null)}
-                />
-              </View>
+            {roleChangeInFlight ? (
+              <StatePanel
+                testID="member-role-pending"
+                kind="loading"
+                title="會員權限更新中"
+                rows={[
+                  { label: '會員', value: roleChangeInFlight.displayName },
+                  {
+                    label: '變更',
+                    value: `${memberRoleLabel(roleChangeInFlight.oldRole)} → ${memberRoleLabel(roleChangeInFlight.newRole)}`,
+                  },
+                ]}
+              />
+            ) : roleChangeResult?.kind === 'done' ? (
+              <StatePanel
+                testID="member-role-done"
+                kind="done"
+                title="會員權限已更新"
+                rows={[
+                  { label: '會員', value: roleChangeResult.displayName },
+                  { label: '角色', value: memberRoleLabel(roleChangeResult.newRole) },
+                ]}
+                primaryAction={{ label: '返回會員名單', onPress: () => setRoleChangeResult(null) }}
+              />
+            ) : roleChangeResult?.kind === 'gone' ? (
+              <StatePanel
+                testID="member-role-gone"
+                kind="error"
+                title="會員已不在本校名單"
+                message="沒有更新這個帳號的角色。"
+                rows={[{ label: '會員', value: roleChangeResult.displayName }]}
+                primaryAction={{
+                  label: '重新讀取會員名單',
+                  onPress: () => {
+                    setRoleChangeResult(null);
+                    setRoleUpdateError(null);
+                    void reloadMem();
+                  },
+                }}
+              />
+            ) : roleChangeResult?.kind === 'denied' ? (
+              <StatePanel
+                testID="member-role-denied"
+                kind="error"
+                title="目前帳號無法變更會員權限"
+                message={roleUpdateError ?? undefined}
+                rows={[
+                  { label: '會員', value: roleChangeResult.displayName },
+                  { label: '目前顯示', value: memberRoleLabel(roleChangeResult.oldRole) },
+                ]}
+                primaryAction={{
+                  label: '重新讀取會員名單',
+                  onPress: () => {
+                    setRoleChangeResult(null);
+                    setRoleUpdateError(null);
+                    void reloadMem();
+                  },
+                }}
+              />
+            ) : roleUpdateError ? (
+              <StatePanel
+                testID="member-role-unconfirmed"
+                kind="pending"
+                title="會員權限尚未確認更新"
+                message={roleUpdateError}
+                rows={[
+                  ...(roleChangeResult
+                    ? [
+                        { label: '會員', value: roleChangeResult.displayName },
+                        { label: '目前顯示', value: memberRoleLabel(roleChangeResult.oldRole) },
+                      ]
+                    : []),
+                ]}
+                primaryAction={{
+                  label: '重新讀取會員',
+                  onPress: () => {
+                    setRoleChangeResult(null);
+                    setRoleUpdateError(null);
+                    void reloadMem();
+                  },
+                }}
+                secondaryAction={{
+                  label: '清除錯誤提示',
+                  onPress: () => {
+                    setRoleChangeResult(null);
+                    setRoleUpdateError(null);
+                  },
+                }}
+              />
             ) : null}
             {memLoading ? (
               <LoadingState title="成員" rows={3} />
@@ -2130,6 +2406,7 @@ export function AdminDashboardScreen(props: any) {
                             {member.department || `${member.id.slice(0, 8)}...`}
                           </Text>
                         </View>
+                        {member.id === auth.user?.uid ? <Pill text="目前帳號" /> : null}
                         <Pill
                           text={memberRoleLabel(member.role)}
                           kind={member.role === 'admin' ? 'accent' : 'default'}
@@ -2171,7 +2448,21 @@ export function AdminDashboardScreen(props: any) {
                 ) : null}
                 {members.length === 0 ? <Text style={adminStyles.mutedNote}>尚無成員</Text> : null}
                 {members.length > 0 && filteredMembers.length === 0 ? (
-                  <Text style={adminStyles.mutedNote}>找不到符合搜尋條件的成員</Text>
+                  <StatePanel
+                    testID="member-search-empty"
+                    kind="empty"
+                    title="已載入會員中找不到結果"
+                    rows={[
+                      { label: '搜尋', value: memberKeyword.trim() || '—' },
+                      { label: '範圍', value: `已載入 ${members.length} 位` },
+                    ]}
+                    primaryAction={{ label: '清除搜尋', onPress: () => setMemberKeyword('') }}
+                    secondaryAction={
+                      moreMembers && !memBusy
+                        ? { label: '載入更多會員', onPress: () => void loadMoreMembers() }
+                        : undefined
+                    }
+                  />
                 ) : null}
                 {moreMembers ? (
                   <Button
@@ -2260,11 +2551,15 @@ export function AdminDashboardScreen(props: any) {
                       ) : null}
                       {cafeteriaDisplayError && cafeterias.length > 0 ? (
                         <View style={{ gap: 8 }}>
-                          <Text style={adminStyles.inlineError}>
-                            載入失敗，請重試。已載入的內容仍會保留。
+                          <Text
+                            style={adminStyles.inlineError}
+                            accessibilityRole="alert"
+                            accessibilityHint="下方為上次讀到的餐廳"
+                          >
+                            餐廳資料尚未更新
                           </Text>
                           <Button
-                            text="重試"
+                            text="重新讀取餐廳"
                             kind="outline"
                             onPress={() => void refreshCafeterias()}
                           />
@@ -2385,10 +2680,26 @@ export function AdminDashboardScreen(props: any) {
                     }
                     onPress={promptAdminLogsExport}
                   />
-                  {exportingAllLogs && (
+                  {exportingAllLogs && !auditExportView && (
                     <Button text="取消完整匯出" kind="danger" onPress={cancelAdminLogsFullExport} />
                   )}
                 </View>
+                {auditExportView ? (
+                  <View style={{ marginTop: 12 }}>
+                    <AuditExportStatePanel
+                      view={auditExportView}
+                      onClose={closeAuditExport}
+                      onExportLoaded={exportAuditTicketLoaded}
+                      onExportPaged={exportAuditTicketPaged}
+                      onCancelRunning={cancelAdminLogsFullExport}
+                      onChooseAgain={promptAdminLogsExport}
+                      onRecheckRole={() => {
+                        closeAuditExport();
+                        void reloadLogs();
+                      }}
+                    />
+                  </View>
+                ) : null}
                 {logsLoading ? (
                   <Text style={[adminStyles.mutedNote, { marginTop: 8 }]}>載入中…</Text>
                 ) : logsError && adminLogs.length === 0 ? (
@@ -2466,24 +2777,75 @@ export function AdminDashboardScreen(props: any) {
             <Pressable onPress={closeAnnouncementModal}>
               <Text style={{ color: theme.colors.accent, fontWeight: '600' }}>取消</Text>
             </Pressable>
-            <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}>
-              {editingAnnouncement ? '編輯公告' : '發布公告'}
+            <Text
+              accessibilityRole="header"
+              style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}
+            >
+              {editingAnnouncement ? '修改校園公告' : '發布校園公告'}
             </Text>
-            <Pressable onPress={saveAnnouncement} disabled={saving}>
-              <Text
-                style={{
-                  color: saving ? theme.colors.muted : theme.colors.accent,
-                  fontWeight: '600',
-                }}
-              >
-                {saving ? '儲存中...' : '儲存'}
-              </Text>
-            </Pressable>
+            <View style={{ width: 32 }} />
           </View>
 
           <ScrollView
             contentContainerStyle={{ padding: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
           >
+            {annFlow.step === 'review' || annFlow.step === 'submitting' ? (
+              <ReviewPanel
+                testID="announcement-review"
+                title={editingAnnouncement ? '確認修改校園公告' : '確認發布校園公告'}
+                rows={announcementReviewRows}
+                checked={annFlow.step === 'submitting' || annFlow.checked}
+                onCheckedChange={(checked) => dispatchAnn({ type: 'toggleChecked', checked })}
+                submitLabel={editingAnnouncement ? '儲存變更' : '發布公告'}
+                onSubmit={() => void saveAnnouncement()}
+                onBack={() => dispatchAnn({ type: 'backToEdit' })}
+                busy={annFlow.step === 'submitting' || saving}
+              />
+            ) : annFlow.step === 'done' ? (
+              <StatePanel
+                testID="announcement-receipt"
+                kind="done"
+                title={annFlow.receipt.mode === 'create' ? '校園公告已發布' : '校園公告已更新'}
+                rows={announcementReviewRows}
+                primaryAction={{ label: '完成', onPress: closeAnnouncementModal }}
+                secondaryAction={
+                  annFlow.receipt.mode === 'create'
+                    ? {
+                        label: '發布另一則',
+                        onPress: () => {
+                          setAnnTitle('');
+                          setAnnBody('');
+                          setAnnSource(school.name);
+                          setAnnPinned(false);
+                          dispatchAnn({ type: 'reset' });
+                        },
+                      }
+                    : undefined
+                }
+              />
+            ) : (
+              <>
+            {annFlow.step === 'unconfirmed' ? (
+              <StatePanel
+                testID="announcement-unconfirmed"
+                kind="pending"
+                title="校園公告變更未完成"
+                message={annFlow.message}
+                rows={[{ label: '處理狀態', value: WRITE_UNCONFIRMED_LINE, tone: 'warning' }]}
+                primaryAction={{
+                  label: '重新核對目前紀錄',
+                  onPress: () => {
+                    reloadAnn();
+                    reloadLogs();
+                  },
+                }}
+              />
+            ) : null}
+            {annFlow.step === 'edit' && annFlow.fieldError ? (
+              <Text accessibilityRole="alert" style={{ color: theme.colors.danger, marginBottom: 8 }}>
+                {annFlow.fieldError}
+              </Text>
+            ) : null}
             <FormInput
               label="標題 *"
               value={annTitle}
@@ -2528,6 +2890,9 @@ export function AdminDashboardScreen(props: any) {
               </View>
               <Text style={{ color: theme.colors.text, fontWeight: '600' }}>置頂公告</Text>
             </Pressable>
+            <ActionButton label="確認內容" onPress={reviewAnnouncement} testID="announcement-review-open" />
+              </>
+            )}
           </ScrollView>
         </View>
       </Modal>
@@ -2648,7 +3013,10 @@ export function AdminDashboardScreen(props: any) {
             <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}>
               {editingCafeteria ? '編輯餐廳' : '新增餐廳'}
             </Text>
-            <Pressable onPress={saveCafeteria} disabled={savingCafeteria}>
+            <Pressable
+              onPress={saveCafeteria}
+              disabled={savingCafeteria || cafeteriaStage !== 'edit'}
+            >
               <Text
                 style={{
                   color: savingCafeteria ? theme.colors.muted : theme.colors.accent,
@@ -2663,12 +3031,76 @@ export function AdminDashboardScreen(props: any) {
           <ScrollView
             contentContainerStyle={{ padding: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
           >
+            {cafeteriaStage === 'saved' ? (
+              <StatePanel
+                kind="done"
+                title="餐廳設定已儲存"
+                rows={[{ label: '餐廳', value: cafeteriaName.trim() }]}
+                primaryAction={{ label: '返回餐廳管理', onPress: closeCafeteriaModal }}
+              />
+            ) : cafeteriaStage === 'unknown' ? (
+              <StatePanel
+                kind="pending"
+                title="餐廳設定結果待確認"
+                rows={[{ label: '餐廳', value: cafeteriaName.trim() }]}
+                primaryAction={{
+                  label: '重新讀取餐廳設定',
+                  onPress: () => {
+                    reloadCafeterias();
+                    closeCafeteriaModal();
+                  },
+                }}
+                secondaryAction={{ label: '返回編輯', onPress: () => setCafeteriaStage('edit') }}
+              />
+            ) : cafeteriaStage === 'confirmOff' ? (
+              <SummaryCard
+                title="關閉這間餐廳接單"
+                rows={[
+                  { label: '餐廳', value: cafeteriaName.trim() },
+                  { label: '範圍', value: '停止接收新訂單' },
+                ]}
+              >
+                <ButtonPair>
+                  <ActionButton
+                    label="取消"
+                    variant="ghost"
+                    disabled={savingCafeteria}
+                    onPress={() => {
+                      setCafeteriaOrderingEnabled(true);
+                      setCafeteriaStage('edit');
+                    }}
+                  />
+                  <ActionButton
+                    label="確認關閉接單"
+                    variant="danger"
+                    loading={savingCafeteria}
+                    disabled={savingCafeteria}
+                    accessibilityHint="學生仍可看到店家；既有訂單不會被取消"
+                    onPress={() => void saveCafeteria()}
+                  />
+                </ButtonPair>
+              </SummaryCard>
+            ) : null}
+            <View style={{ display: cafeteriaStage === 'edit' ? 'flex' : 'none' }}>
+            {cafeteriaWriteError ? (
+              <Text accessibilityRole="alert" style={adminStyles.inlineError}>
+                {cafeteriaWriteError}
+              </Text>
+            ) : null}
             <FormInput
               label="餐廳名稱 *"
               value={cafeteriaName}
-              onChangeText={setCafeteriaName}
+              onChangeText={(value) => {
+                setCafeteriaName(value);
+                if (value.trim()) setCafeteriaNameError('');
+              }}
               placeholder="輸入餐廳名稱"
             />
+            {cafeteriaNameError ? (
+              <Text accessibilityRole="alert" style={[adminStyles.inlineError, { marginTop: -6, marginBottom: 10 }]}>
+                {cafeteriaNameError}
+              </Text>
+            ) : null}
             <FormInput
               label="位置"
               value={cafeteriaLocation}
@@ -2704,6 +3136,10 @@ export function AdminDashboardScreen(props: any) {
               />
             </View>
             <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: cafeteriaOrderingEnabled }}
+              accessibilityLabel="開啟接單"
+              accessibilityHint="關閉後學生仍可看到店家，但無法送出訂單"
               onPress={() => setCafeteriaOrderingEnabled((current) => !current)}
               style={{
                 flexDirection: 'row',
@@ -2728,11 +3164,9 @@ export function AdminDashboardScreen(props: any) {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: theme.colors.text, fontWeight: '600' }}>開啟接單</Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 2 }}>
-                  關閉後學生仍可看到店家，但無法送出訂單。
-                </Text>
               </View>
             </Pressable>
+            </View>
           </ScrollView>
         </View>
       </Modal>
@@ -2762,7 +3196,10 @@ export function AdminDashboardScreen(props: any) {
             <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}>
               {selectedOperatorCafeteria ? `${selectedOperatorCafeteria.name} 店員` : '店員管理'}
             </Text>
-            <Pressable onPress={saveOperatorAssignment} disabled={savingOperator}>
+            <Pressable
+              onPress={saveOperatorAssignment}
+              disabled={savingOperator || operatorStage !== 'edit'}
+            >
               <Text
                 style={{
                   color: savingOperator ? theme.colors.muted : theme.colors.accent,
@@ -2777,15 +3214,90 @@ export function AdminDashboardScreen(props: any) {
           <ScrollView
             contentContainerStyle={{ padding: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
           >
-            <Text style={{ color: theme.colors.muted, fontSize: 12, marginBottom: 12 }}>
-              請輸入 Firebase Auth UID 指派店員。只有 active 店員可處理該餐廳訂單。
-            </Text>
+            {operatorStage === 'saved' ? (
+              <StatePanel
+                kind="done"
+                title="店員指派已更新"
+                rows={[
+                  { label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' },
+                  { label: '店員', value: operatorDisplayName.trim() || operatorUid.trim() },
+                ]}
+                primaryAction={{ label: '返回店員管理', onPress: () => setOperatorStage('edit') }}
+              />
+            ) : operatorStage === 'unknown' ? (
+              <StatePanel
+                kind="pending"
+                title="店員指派結果待確認"
+                rows={[
+                  { label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' },
+                  { label: '店員 UID', value: operatorUid.trim() },
+                ]}
+                primaryAction={{
+                  label: '重新讀取店員名單',
+                  onPress: () => {
+                    reloadOperators();
+                    setOperatorStage('edit');
+                  },
+                }}
+              />
+            ) : operatorStage === 'blocked' ? (
+              <StatePanel
+                kind="error"
+                title="這個帳號無法啟用"
+                message="無法授權已停用或正在刪除的帳號。"
+                rows={[{ label: '店員 UID', value: operatorUid.trim() }]}
+                primaryAction={{ label: '返回指派表單', onPress: () => setOperatorStage('edit') }}
+              />
+            ) : operatorStage === 'confirmDisable' ? (
+              <SummaryCard
+                title="停用這間餐廳的店員"
+                rows={[
+                  { label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' },
+                  { label: '店員', value: operatorDisplayName.trim() || operatorUid.trim() },
+                  { label: '變更', value: '啟用 → 停用' },
+                ]}
+              >
+                <ButtonPair>
+                  <ActionButton
+                    label="取消"
+                    variant="ghost"
+                    disabled={savingOperator}
+                    onPress={() => {
+                      setOperatorStatus('active');
+                      setOperatorStage('edit');
+                    }}
+                  />
+                  <ActionButton
+                    label="確認停用"
+                    variant="danger"
+                    loading={savingOperator}
+                    disabled={savingOperator}
+                    accessibilityHint="這位店員將無法處理此餐廳的訂單；其他餐廳不受影響"
+                    onPress={() => void saveOperatorAssignment()}
+                  />
+                </ButtonPair>
+              </SummaryCard>
+            ) : null}
+            <View style={{ display: operatorStage === 'edit' ? 'flex' : 'none' }}>
+            {operatorWriteError ? (
+              <Text accessibilityRole="alert" style={adminStyles.inlineError}>
+                {operatorWriteError}
+              </Text>
+            ) : null}
             <FormInput
               label="店員 UID *"
               value={operatorUid}
-              onChangeText={setOperatorUid}
+              onChangeText={(value) => {
+                setOperatorUid(value);
+                if (value.trim()) setOperatorUidError('');
+              }}
               placeholder="輸入 Firebase Auth UID"
             />
+            {operatorUidError ? (
+              <Text accessibilityRole="alert" style={[adminStyles.inlineError, { marginTop: -6, marginBottom: 10 }]}>
+                {operatorUidError}
+              </Text>
+            ) : null}
             <FormInput
               label="顯示名稱"
               value={operatorDisplayName}
@@ -2825,6 +3337,7 @@ export function AdminDashboardScreen(props: any) {
                 onChange={(value) => setOperatorStatus(value as 'active' | 'inactive')}
               />
             </View>
+            </View>
 
             <View
               style={{
@@ -2836,13 +3349,25 @@ export function AdminDashboardScreen(props: any) {
             >
               <SectionTitle text="目前店員" />
               {operatorsError || operatorsLastRefreshError ? (
-                <Text style={adminStyles.inlineError}>載入失敗，請重試。</Text>
+                <StatePanel
+                  kind="error"
+                  title="店員名單尚未取得"
+                  rows={[{ label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' }]}
+                  primaryAction={{ label: '重新讀取店員', onPress: () => reloadOperators() }}
+                />
               ) : null}
               {operatorsLoading ? (
                 <Text style={{ color: theme.colors.muted }}>載入店員中...</Text>
               ) : cafeteriaOperators.length === 0 &&
                 !(operatorsError || operatorsLastRefreshError) ? (
-                <Text style={{ color: theme.colors.muted }}>此餐廳尚未指派店員</Text>
+                <StatePanel
+                  kind="empty"
+                  title="這間餐廳尚無店員"
+                  rows={[
+                    { label: '餐廳', value: selectedOperatorCafeteria?.name ?? '—' },
+                    { label: '啟用店員', value: '0 人' },
+                  ]}
+                />
               ) : (
                 cafeteriaOperators.map((operator) => (
                   <View

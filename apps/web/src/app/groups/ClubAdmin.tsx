@@ -16,6 +16,17 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { StatusView } from '@/components/ui/StatusView';
 import { WorkbenchCard, WorkbenchColumns } from '@/features/workbench/Workbench';
 import styles from './groups.module.css';
+import { StateCard } from '@/components/ui/StateCard';
+import { Button } from '@/components/ui/Button';
+import { SummaryCard } from '@/components/ui/Summary';
+
+type RoleChange = {
+  targetUid: string;
+  name: string;
+  role: 'admin' | 'member';
+  checked: boolean;
+  status: 'confirm' | 'saving' | 'done' | 'failed';
+};
 
 export function ClubBoard({
   uid,
@@ -40,6 +51,36 @@ export function ClubBoard({
   const lock = useRef(false);
   const creationId = useRef<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
+  const [ownerOnly, setOwnerOnly] = useState(false);
+  /** 角色：role 呼叫完成且重讀後角色一致才顯示已更新。 */
+  async function saveRole(change: RoleChange) {
+    if (lock.current) return;
+    const id = ++requestId.current;
+    const isLatest = () => current.current && id === requestId.current;
+    lock.current = true;
+    setBusy(true);
+    setRoleChange({ ...change, status: 'saving' });
+    try {
+      await callClub(uid, schoolId, groupId, { action: 'role', targetUid: change.targetUid, role: change.role });
+      const data = await callClub<ClubView>(uid, schoolId, groupId);
+      if (!isLatest()) return;
+      setView(data);
+      const row = data.members.find((m) => m.id === change.targetUid);
+      const expected = change.role === 'admin' ? '幹部' : '社員';
+      setRoleChange({
+        ...change,
+        status: row && clubRoleLabel(row.role) === expected ? 'done' : 'failed',
+      });
+    } catch {
+      if (isLatest()) setRoleChange({ ...change, status: 'failed' });
+    } finally {
+      if (isLatest()) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
   useEffect(() => {
     current.current = true;
     const id = ++requestId.current;
@@ -209,6 +250,124 @@ export function ClubBoard({
               匯出社員與活動 CSV
             </button>
           )}
+          {officer && clubRoleLabel(view.role) !== '社長' && !ownerOnly ? (
+            <button className="btn" type="button" onClick={() => setOwnerOnly(true)}>
+              調整社團幹部
+            </button>
+          ) : null}
+          {ownerOnly ? (
+            <section data-testid="club-role-owner-only">
+              <SummaryCard
+                title="只有社長能調整幹部"
+                headingLevel={2}
+                titleAccessory={<StatusPill label="無權限" tone="warning" />}
+                items={[{ label: '存取狀態', value: '目前身分為幹部，無法調整其他社員的管理角色。' }]}
+              />
+              <div className={styles.actions}>
+                <Button size="action" variant="secondary" onClick={() => setOwnerOnly(false)}>
+                  返回工作台
+                </Button>
+                <Button
+                  size="action"
+                  variant="primary"
+                  onClick={() => {
+                    setOwnerOnly(false);
+                    void perform({ action: 'read' });
+                  }}
+                >
+                  重新確認權限
+                </Button>
+              </div>
+            </section>
+          ) : null}
+          {roleChange ? (
+            <section data-testid="club-role-change">
+              <SummaryCard
+                title={
+                  roleChange.status === 'done'
+                    ? '社團角色已更新'
+                    : roleChange.status === 'failed'
+                      ? '調整社團幹部未完成'
+                      : '確認調整社團幹部'
+                }
+                headingLevel={2}
+                titleAccessory={
+                  roleChange.status === 'done' ? (
+                    <StatusPill status="done" label="已更新" />
+                  ) : roleChange.status === 'failed' ? (
+                    <StatusPill status="error" />
+                  ) : undefined
+                }
+                items={[
+                  { label: '社員', value: roleChange.name },
+                  { label: '角色', value: roleChange.role === 'admin' ? '幹部' : '社員' },
+                  ...(roleChange.status === 'done' ? [{ label: '處理狀態', value: '社團角色已更新' }] : []),
+                ]}
+              >
+                {roleChange.status === 'failed' ? (
+                  <p role="alert">這次變更未完成，請核對內容與目前狀態。</p>
+                ) : null}
+                {roleChange.status === 'confirm' || roleChange.status === 'saving' ? (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={roleChange.checked}
+                      disabled={roleChange.status === 'saving'}
+                      onChange={(event) => setRoleChange({ ...roleChange, checked: event.target.checked })}
+                    />
+                    我已核對內容
+                  </label>
+                ) : null}
+              </SummaryCard>
+              <div className={styles.actions}>
+                {roleChange.status === 'done' ? (
+                  <Button size="action" variant="secondary" onClick={() => setRoleChange(null)}>
+                    返回社員名單
+                  </Button>
+                ) : roleChange.status === 'failed' ? (
+                  <>
+                    <Button
+                      size="action"
+                      variant="secondary"
+                      onClick={() => {
+                        setRoleChange(null);
+                        void perform({ action: 'read' });
+                      }}
+                    >
+                      查詢目前狀態
+                    </Button>
+                    <Button
+                      size="action"
+                      variant="primary"
+                      onClick={() => setRoleChange({ ...roleChange, checked: false, status: 'confirm' })}
+                    >
+                      返回修改
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      size="action"
+                      variant="secondary"
+                      disabled={roleChange.status === 'saving'}
+                      onClick={() => setRoleChange(null)}
+                    >
+                      返回修改
+                    </Button>
+                    <Button
+                      size="action"
+                      variant="primary"
+                      loading={roleChange.status === 'saving'}
+                      disabled={!roleChange.checked || roleChange.status === 'saving'}
+                      onClick={() => void saveRole(roleChange)}
+                    >
+                      確認調整
+                    </Button>
+                  </>
+                )}
+              </div>
+            </section>
+          ) : null}
           <h2 id="club-roster">社員名單</h2>
           {view.members.length === 0 ? (
             <p>尚無社員</p>
@@ -246,10 +405,12 @@ export function ClubBoard({
                               className="btn"
                               disabled={busy}
                               onClick={() =>
-                                void perform({
-                                  action: 'role',
+                                setRoleChange({
                                   targetUid: m.id,
+                                  name: m.name,
                                   role: clubRoleLabel(m.role) === '幹部' ? 'member' : 'admin',
+                                  checked: false,
+                                  status: 'confirm',
                                 })
                               }
                             >
@@ -392,11 +553,11 @@ export function ClubAdmin({
   return (
     <SiteShell title="社團後台" schoolName={ready ? school.name : undefined}>
       {!clubEnabled() ? (
-        <StatusView
+        <StateCard
           kind="unavailable"
           title="本校尚未開放社團管理"
-          details={[{ label: '服務狀態', value: '校方尚未開啟社團管理服務。' }]}
-          action={{ label: '返回工作台', href: '/' }}
+          rows={[{ label: '服務狀態', value: '校方尚未開啟社團管理服務' }]}
+          secondaryAction={{ label: '返回工作台', href: '/clubs' }}
         />
       ) : !ready ? (
         <SchoolScopePlaceholder />

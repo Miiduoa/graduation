@@ -198,7 +198,8 @@ test('drops old arrival data on a station change and expires the newly fetched e
   expect(view.getByLabelText(/^300 去程，.*，約 8 分鐘$/)).toBeTruthy();
   await act(async () => jest.advanceTimersByTime(90000));
   expect(view.queryByLabelText(/^300 去程，.*，約 8 分鐘$/)).toBeNull();
-  expect(view.getByText('目前沒有到站資訊')).toBeTruthy();
+  expect(view.getByText('到站資訊需要更新')).toBeTruthy();
+  expect(view.getByText('重新更新')).toBeTruthy();
   expect(scheduleLocalNotification).not.toHaveBeenCalled();
   view.unmount();
   jest.useRealTimers();

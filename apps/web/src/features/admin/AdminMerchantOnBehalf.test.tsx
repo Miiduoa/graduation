@@ -76,6 +76,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** 確認內容 → 我已核對內容 → 代送正式申請（R284D–R286D）。 */
+function sendReviewed() {
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  expect(screen.getByRole('heading', { name: '確認代店家申請：聯絡與服務' })).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '代送正式申請' }));
+}
+
 it('asks for nothing until the operator starts an application', () => {
   render(<AdminMerchantOnBehalf context={context} onFiled={vi.fn()} />);
   expect(screen.getByRole('heading', { name: '代店家送出申請' })).toBeTruthy();
@@ -93,7 +101,8 @@ it('files the application under the store’s own account and sends it to review
   // A closed school cannot take a new store.
   expect(screen.queryByRole('option', { name: '第三學校' })).toBeNull();
   expect(screen.getByRole('option', { name: '第二學校' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '替店家送出申請' }));
+  sendReviewed();
+  expect(await screen.findByRole('heading', { name: '正式申請已代送' })).toBeTruthy();
   expect((await screen.findByRole('status')).textContent).toContain(
     '已替「青禾便當／青禾便當一店」送出申請。請在上方「待審店家」核准；核准後店家用 owner@shop.example 登入「店家」頁就能開始設定。',
   );
@@ -132,14 +141,16 @@ it('tells the operator to have the store sign in first when the account does not
   const onFiled = vi.fn();
   render(<AdminMerchantOnBehalf context={context} onFiled={onFiled} />);
   await fillAll();
-  fireEvent.click(screen.getByRole('button', { name: '替店家送出申請' }));
+  sendReviewed();
   expect((await screen.findByRole('alert')).textContent).toBe(
     '找不到這個信箱的帳號。請店家先到登入頁用這個 Google 帳號登入一次，再回來送出。',
   );
   expect(onFiled).not.toHaveBeenCalled();
   // What was typed is still there, and a retry is the same request.
   expect((screen.getByLabelText('對外品牌名稱') as HTMLInputElement).value).toBe(' 青禾便當 ');
-  fireEvent.click(screen.getByRole('button', { name: '替店家送出申請' }));
+  expect(screen.getByRole('heading', { name: '代店家申請：聯絡與服務未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '正式申請已代送' })).toBeNull();
+  sendReviewed();
   await waitFor(() => expect(posts()).toHaveLength(2));
   expect(JSON.parse(posts()[1][1].body).idempotencyKey).toBe(
     JSON.parse(posts()[0][1].body).idempotencyKey,
@@ -149,7 +160,7 @@ it('tells the operator to have the store sign in first when the account does not
 it('cannot be sent without a store account, a campus and a way to serve', async () => {
   render(<AdminMerchantOnBehalf context={context} onFiled={vi.fn()} />);
   await fillAll();
-  const submit = screen.getByRole('button', { name: '替店家送出申請' }) as HTMLButtonElement;
+  const submit = screen.getByRole('button', { name: '確認內容' }) as HTMLButtonElement;
   expect(submit.disabled).toBe(false);
   fill('店家的 Google 登入信箱', 'owner');
   expect(submit.disabled).toBe(true);
@@ -173,7 +184,7 @@ it('says so when the school has no campus a store could choose', async () => {
     '這所學校還沒有可供店家選擇的校區，無法送出申請。',
   );
   expect(
-    (screen.getByRole('button', { name: '替店家送出申請' }) as HTMLButtonElement).disabled,
+    (screen.getByRole('button', { name: '確認內容' }) as HTMLButtonElement).disabled,
   ).toBe(true);
 });
 

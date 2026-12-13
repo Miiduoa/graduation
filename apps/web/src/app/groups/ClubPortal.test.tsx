@@ -53,7 +53,10 @@ test('找社團清單可用連結進入明細，搜尋無結果時顯示空態',
     '/clubs/club-a?schoolId=pu&tab=discover',
   );
   fireEvent.change(screen.getByLabelText('搜尋學校社團'), { target: { value: '不存在' } });
-  expect(screen.getByText('找不到符合「不存在」的社團，請試試其他關鍵字。')).toBeTruthy();
+  expect(screen.getByText('找不到符合的學校社團')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
+  expect((screen.getByLabelText('搜尋學校社團') as HTMLInputElement).value).toBe('');
+  expect(screen.getByRole('link', { name: '查看社團：攝影社' })).toBeTruthy();
 });
 
 test('開放社團一鍵加入，伺服器確認後才呈現已加入', async () => {
@@ -110,7 +113,12 @@ test('幹部可審核、編輯、建立活動；學生看不到管理與電話',
   expect(screen.getByRole('heading', { name: '新增活動' })).toBeTruthy();
   expect(screen.getByText(/電話 未提供/)).toBeTruthy();
   expect(screen.getByText(/社員 · 電話 未提供/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '通過' }));
+  expect(screen.getByRole('heading', { name: '待審入社申請' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /申請人/ }));
+  expect(screen.getByRole('heading', { name: '入社申請詳情' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '通過申請' }));
+  expect(screen.getByRole('heading', { name: '通過入社申請' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '確認通過' }));
   await waitFor(() =>
     expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
       groupId: 'club',
@@ -119,6 +127,7 @@ test('幹部可審核、編輯、建立活動；學生看不到管理與電話',
       decision: 'approved',
     }),
   );
+  expect(await screen.findByRole('heading', { name: '入社申請已通過' })).toBeTruthy();
 });
 test('退出需確認並沿用既有 API', async () => {
   vi.mocked(callClubPortal).mockResolvedValue({ ...profile, status: 'active', role: 'member' });
@@ -465,7 +474,7 @@ describe.each(['owner', 'admin', 'member', 'visitor'])(
         club: { ...profile.club!, meetingTime, description },
       });
       render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
-      await screen.findByText('社團尚未提供介紹。');
+      await screen.findByText('社團介紹待補齊');
       expect(screen.getByText(/社課時間未提供/)).toBeTruthy();
       if (role === 'owner' || role === 'admin') {
         fireEvent.click(screen.getByRole('button', { name: '填寫社課時間' }));
@@ -499,7 +508,7 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
     expect(screen.getAllByText(content, { exact: false })).toHaveLength(2);
     expect(screen.queryByText('填寫社課時間')).toBeNull();
     expect(screen.queryByText('填寫社團介紹')).toBeNull();
-    expect(screen.queryByText('社團尚未提供介紹。')).toBeNull();
+    expect(screen.queryByText('社團介紹待補齊')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '管理' }));
     for (const label of ['社課時間', '介紹']) {
       expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(content);
@@ -507,6 +516,18 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
     expect(callClubPortal).toHaveBeenCalledTimes(1);
   },
 );
+
+// The announcement and event composers have their own 確認內容 buttons; target the membership review's.
+function reviewConfirmButton() {
+  const buttons = screen
+    .getAllByRole('button', { name: '確認內容' })
+    .filter(
+      (button) =>
+        !button.closest('form[aria-label="發布社團公告"]') && !button.closest('#club-create'),
+    );
+  expect(buttons).toHaveLength(1);
+  return buttons[0];
+}
 
 test('幹部不通過申請失敗後可保留理由重試，成功後更新待審名單', async () => {
   const officerView = {
@@ -519,15 +540,28 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
   await screen.findByText('管理');
   fireEvent.click(screen.getByRole('button', { name: '管理' }));
+  fireEvent.click(screen.getByRole('button', { name: /申請人/ }));
+  fireEvent.click(screen.getByRole('button', { name: '不通過' }));
   fireEvent.change(screen.getByLabelText('不通過理由：申請人'), {
     target: { value: '請補充資料' },
   });
+  fireEvent.click(reviewConfirmButton());
+  expect(screen.getByRole('heading', { name: '確認不通過入社申請' })).toBeTruthy();
   vi.mocked(callClubPortal).mockRejectedValueOnce(new Error('連線中斷，請重試'));
-  fireEvent.submit(screen.getByRole('button', { name: '不通過' }).closest('form')!);
-  await screen.findByText('連線中斷，請重試');
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認不通過' }));
+  expect(await screen.findByRole('heading', { name: '不通過入社申請未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '入社申請未通過' })).toBeNull();
+  expect(screen.getByText('連線中斷，請重試')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
+  expect((screen.getByLabelText('不通過理由：申請人') as HTMLTextAreaElement).value).toBe('請補充資料');
   vi.mocked(callClubPortal).mockResolvedValue({ ...officerView, requests: [] });
-  fireEvent.submit(screen.getByRole('button', { name: '不通過' }).closest('form')!);
-  await screen.findByText('目前沒有待審申請。');
+  fireEvent.click(reviewConfirmButton());
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認不通過' }));
+  expect(await screen.findByRole('heading', { name: '入社申請未通過' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回工作台' }));
+  await screen.findByRole('heading', { name: '目前沒有待審入社申請' });
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
     action: 'review',
     groupId: 'club',
@@ -634,4 +668,182 @@ test('匯出途中撤權不建立檔案', async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('幹部操作被伺服器拒絕時關閉管理並顯示尚未取得幹部管理權', async () => {
+  const officerView = {
+    ...profile,
+    role: 'admin',
+    status: 'active',
+    requests: [{ id: 'applicant', name: '申請人' }],
+  };
+  vi.mocked(callClubPortal).mockResolvedValue(officerView);
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" listHref="/clubs?schoolId=pu" />);
+  fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+  vi.mocked(callClubPortal).mockRejectedValueOnce(
+    Object.assign(new Error('沒有權限'), { name: 'ClubAccessDenied' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: /申請人/ }));
+  fireEvent.click(screen.getByRole('button', { name: '通過申請' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認通過' }));
+  await screen.findByRole('heading', { name: '尚未取得幹部管理權' });
+  expect(screen.queryByText('編輯社團介紹')).toBeNull();
+  expect(screen.queryByText('沒有權限')).toBeNull();
+  expect(screen.getByRole('link', { name: '返回工作台' }).getAttribute('href')).toBe('/clubs?schoolId=pu');
+  vi.mocked(callClubPortal).mockResolvedValue({ ...officerView, role: 'member' });
+  fireEvent.click(screen.getByRole('button', { name: '重新確認權限' }));
+  await waitFor(() =>
+    expect(screen.queryByRole('heading', { name: '尚未取得幹部管理權' })).toBeNull(),
+  );
+  expect(screen.queryByRole('button', { name: '管理' })).toBeNull();
+});
+
+test('加入已確認但重新讀取失敗時，說明已收到回覆並提供更新 (R956)', async () => {
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+  await screen.findByRole('heading', { name: '攝影社' });
+  vi.mocked(callClubPortal)
+    .mockResolvedValueOnce({ ...profile, status: 'active', role: 'member' })
+    .mockRejectedValueOnce(new Error('讀取失敗'));
+  fireEvent.click(screen.getByRole('button', { name: '加入' }));
+  expect(await screen.findByRole('heading', { name: '社團操作已收到回覆' })).toBeTruthy();
+  expect(screen.getByText('先更新社團資料，無須再次建立相同公告或活動。')).toBeTruthy();
+  expect(screen.queryByText('讀取失敗')).toBeNull();
+  vi.mocked(callClubPortal).mockResolvedValueOnce({ ...profile, status: 'active', role: 'member' });
+  fireEvent.click(screen.getByRole('button', { name: '更新社團資料' }));
+  await screen.findByRole('button', { name: '已加入' });
+  expect(screen.queryByRole('heading', { name: '社團操作已收到回覆' })).toBeNull();
+});
+
+describe('更新社費紀錄（R539D–R541D）', () => {
+  const member = { id: 'm1', name: '林同學', role: 'member', phone: '', duesPaid: false };
+  const officerView = { ...profile, role: 'admin', status: 'active', members: [member] };
+
+  test('儲存後由伺服器回覆並重讀才顯示已更新', async () => {
+    vi.mocked(callClubPortal).mockImplementation(async (_u, _s, input) =>
+      (input as { action: string }).action === 'read' && vi.mocked(callClubPortal).mock.calls.length > 2
+        ? { ...officerView, members: [{ ...member, duesPaid: true }] }
+        : officerView,
+    );
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    fireEvent.click(screen.getByRole('button', { name: '更新社費紀錄：林同學' }));
+    fireEvent.click(screen.getByRole('switch'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '儲存社費狀態' })));
+    expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
+      action: 'dues',
+      groupId: 'club',
+      targetUid: 'm1',
+      duesPaid: true,
+    });
+    expect(await screen.findByTestId('club-dues-done')).toBeTruthy();
+  });
+
+  test('寫入失敗時保留填寫值並顯示未完成', async () => {
+    vi.mocked(callClubPortal).mockImplementation(async (_u, _s, input) => {
+      if ((input as { action: string }).action === 'dues') throw new Error('offline');
+      return officerView;
+    });
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    fireEvent.click(screen.getByRole('button', { name: '更新社費紀錄：林同學' }));
+    fireEvent.click(screen.getByRole('switch'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '儲存社費狀態' })));
+    expect(await screen.findByText('更新社費紀錄未完成')).toBeTruthy();
+    expect((screen.getByRole('switch') as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText('社費紀錄已更新')).toBeNull();
+    expect(screen.getByRole('button', { name: '查詢目前狀態' })).toBeTruthy();
+  });
+});
+
+describe('社團官方資料與幹部的確認流程', () => {
+  const officeView: ClubPortalView = {
+    ...profile,
+    office: true,
+    role: 'visitor',
+    status: 'none',
+    club: { ...profile.club!, approval: 'pending' as never },
+    members: [{ id: 'two', name: '王同學', role: 'owner', phone: '', duesPaid: false }],
+    officialOfficers: [{ id: 'two', role: 'owner', status: 'pending' }],
+  };
+
+  test('官方資料先核對內容，伺服器確認後才顯示已更新', async () => {
+    vi.mocked(callClubPortal).mockResolvedValue(officeView);
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '確認內容' }));
+    expect(screen.getByRole('heading', { name: '核對社團官方資料' })).toBeTruthy();
+    const confirm = screen.getByRole('button', { name: '確認官方資料' });
+    expect(confirm).toHaveProperty('disabled', true);
+    expect(callClubPortal).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+    fireEvent.click(confirm);
+    expect(await screen.findByRole('heading', { name: '社團官方資料已更新' })).toBeTruthy();
+    expect(callClubPortal).toHaveBeenCalledWith(
+      'one',
+      'pu',
+      expect.objectContaining({ action: 'official', category: '學藝', status: 'approved' }),
+    );
+  });
+
+  test('確認官方幹部失敗時不顯示成功，保留內容並可返回修改', async () => {
+    vi.mocked(callClubPortal).mockResolvedValue(officeView);
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '確認官方幹部' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+    vi.mocked(callClubPortal).mockRejectedValueOnce(new Error('伺服器尚未確認，請重試'));
+    fireEvent.click(screen.getByRole('button', { name: '確認官方幹部' }));
+    expect(await screen.findByRole('heading', { name: '確認官方幹部未完成' })).toBeTruthy();
+    expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+    expect(screen.queryByText('官方幹部身分已確認')).toBeNull();
+    expect(screen.getByRole('button', { name: '查詢目前狀態' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
+    expect(screen.queryByRole('heading', { name: '確認官方幹部未完成' })).toBeNull();
+  });
+
+  test('課外組入口沒有本校授權時顯示權限狀態，而不是讀取失敗', async () => {
+    vi.mocked(callClubPortal)
+      .mockResolvedValueOnce({ success: true, office: true, clubs: [] })
+      .mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'PERMISSION_DENIED' }));
+    render(<ClubProfile uid="one" schoolId="pu" />);
+    fireEvent.click(await screen.findByRole('button', { name: '課外組／平台維運（依本校授權）' }));
+    expect(await screen.findByRole('heading', { name: '沒有這所學校的核可權限' })).toBeTruthy();
+    expect(screen.queryByText('社團服務暫時無法使用，請稍後重試。')).toBeNull();
+  });
+
+  test('社團介紹儲存失敗時保留填寫內容，成功後才顯示已儲存', async () => {
+    const owner = {
+      ...profile,
+      role: 'owner',
+      status: 'active',
+      members: [],
+      requests: [],
+    } as ClubPortalView;
+    vi.mocked(callClubPortal).mockResolvedValue(owner);
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    vi.mocked(callClubPortal).mockRejectedValueOnce(new Error('儲存失敗'));
+    fireEvent.click(screen.getByRole('button', { name: '儲存社團資料' }));
+    expect(await screen.findByRole('heading', { name: '編輯社團介紹未完成' })).toBeTruthy();
+    expect(screen.queryByText('社團介紹已儲存')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '儲存社團資料' }));
+    expect(await screen.findByRole('heading', { name: '社團介紹已儲存' })).toBeTruthy();
+  });
+  test('社團介紹被拒絕時顯示編輯權限狀態，不顯示課外組核可權限', async () => {
+    const owner = {
+      ...profile,
+      role: 'owner',
+      status: 'active',
+      members: [],
+      requests: [],
+    } as ClubPortalView;
+    vi.mocked(callClubPortal).mockResolvedValue(owner);
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    vi.mocked(callClubPortal).mockRejectedValueOnce(
+      Object.assign(new Error('no'), { code: 'PERMISSION_DENIED' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '儲存社團資料' }));
+    expect(await screen.findByRole('heading', { name: '沒有編輯社團介紹的權限' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '沒有這所學校的核可權限' })).toBeNull();
+    expect(screen.queryByText('社團介紹已儲存')).toBeNull();
+  });
 });

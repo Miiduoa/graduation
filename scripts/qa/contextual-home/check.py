@@ -71,7 +71,9 @@ async def scenario(browser, origin, width, theme, reports):
 
     try:
         await page.goto(origin + '?theme=' + theme)
-        await expect(page.get_by_role('heading', name='首頁偏好')).to_be_visible()
+        # Round 2 (Figma R2) renamed the setup heading from 首頁偏好.
+        await expect(page.get_by_role('heading', name='讓今天更適合你', exact=True)).to_be_visible()
+        await expect(page.get_by_role('heading', name='首頁偏好', exact=True)).to_have_count(0)
         await layout('entry')
         # Native select options are descendants of the wrapping label. The label
         # text engine includes those options; the combobox accessible name does not.
@@ -89,6 +91,7 @@ async def scenario(browser, origin, width, theme, reports):
         await layout('expanded')
         await page.get_by_role('button', name='套用首頁安排', exact=True).click()
         await expect(page.get_by_role('heading', name='期末準備', exact=True)).to_be_visible()
+        await expect(page.get_by_role('heading', name='接下來可以做', exact=True)).to_be_visible()
         await expect(page.get_by_role('list', name='為你推薦的下一步').get_by_role('link')).to_have_count(3)
         assert await page.get_by_role('list', name='為你推薦的下一步').get_by_role('link').evaluate_all(
             '(nodes) => nodes.every(node => new URL(node.href).searchParams.get("campus") === "pu")')
@@ -99,7 +102,7 @@ async def scenario(browser, origin, width, theme, reports):
         await expect(page.get_by_role('heading', name='期末準備', exact=True)).to_be_visible()
         report['checks'].append('Preferences survive page reload')
         await page.get_by_role('button', name='測試切換帳號').click()
-        await expect(page.get_by_role('heading', name='首頁偏好')).to_be_visible()
+        await expect(page.get_by_role('heading', name='讓今天更適合你', exact=True)).to_be_visible()
         await expect(stage).to_have_value('unspecified')
         await expect(page.get_by_role('heading', name='期末準備', exact=True)).to_have_count(0)
         await page.get_by_role('button', name='測試切換帳號').click()
@@ -115,6 +118,7 @@ async def scenario(browser, origin, width, theme, reports):
         await page.get_by_role('button', name='取消', exact=True).click()
         await page.get_by_role('button', name='測試準備期間到期').click()
         await expect(page.get_by_role('heading', name='日常安排', exact=True)).to_be_visible()
+        await expect(page.get_by_role('heading', name='設定的期間已結束', exact=True)).to_be_visible()
         await expect(page.get_by_text('先前設定的期末準備已在 2026-11-20 結束。', exact=True)).to_be_visible()
         await layout('expired')
         report['checks'].append('Expired manual preparation returns to normal recommendations')

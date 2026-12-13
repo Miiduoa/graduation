@@ -1409,3 +1409,9 @@ it('retries only the original loaded unread set without marking a newer arrival 
   expect(vi.mocked(markLoadedNotificationsRead).mock.lastCall![1].map((row) => row.id)).toEqual(['n-2']);
   expect(screen.getByText('新通知')).toBeTruthy();
 });
+
+it('flags a leave notification without its request ID as missing a destination', async () => {
+  render(<MessagesPage />);
+  await screen.findByText('請假待確認');
+  expect(screen.getAllByText('通知缺少目的地資料')).toHaveLength(1);
+});

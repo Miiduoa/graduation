@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { attendanceSubmissionIssue } from '@campus/shared/src/attendanceReliability';
+import {
+  activeSessionSetKey,
+  normalizeActiveSessionIds,
+} from '@campus/shared/src/attendanceStartContract';
 import QRCode from 'qrcode';
 import { useAuth } from './AuthGuard';
 import { SchoolAccountRequired } from './SchoolAccountRequired';
@@ -13,6 +17,7 @@ import { Input } from './ui/Input';
 import { SummaryCard } from './ui/Summary';
 import { EntryGroup, EntryRow } from './ui/EntryRow';
 import { StatusPill } from './ui/StatusPill';
+import { StateCard } from './ui/StateCard';
 import { AttendanceQrScanner } from './AttendanceQrScanner';
 import { AttendanceQrPresentation } from './AttendanceQrPresentation';
 import { AttendanceCorrectionPanel } from './AttendanceCorrectionPanel';
@@ -32,12 +37,13 @@ import {
   attendanceCsv,
   attendanceError,
   endCourseAttendance,
-  hasOwnActiveAttendance,
   joinCourseAttendance,
   loadAttendanceCode,
   loadAttendanceRecords,
   loadCourseAttendance,
   startCourseAttendance,
+  ACTIVE_SESSIONS_CHANGED,
+  isActiveSessionsChanged,
   studentAttendanceHeading,
   studentCheckInSession,
   watchCourseMembership,
@@ -105,6 +111,10 @@ function Session({
   const lock = useRef(false);
   const live = useRef(true);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
+  // R071–R074: ending a session is confirmed first; the receipt only follows the server reply.
+  const [endStep, setEndStep] = useState<'idle' | 'confirm' | 'ending' | 'done' | 'failed'>('idle');
+  const [endChecked, setEndChecked] = useState(false);
+  const [endFailure, setEndFailure] = useState('');
   useEffect(() => {
     live.current = true;
     return () => {
@@ -201,6 +211,48 @@ function Session({
       setTeacherCode(code);
       setQr(image);
     }
+  }
+  const endRows = [
+    { label: '課程', value: courseName },
+    { label: '開場時間', value: date(session.startedAt) },
+  ];
+  function askToEnd() {
+    setEndChecked(false);
+    setEndFailure('');
+    setEndStep('confirm');
+  }
+  async function endSession() {
+    if (lock.current || !endChecked) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    setEndStep('ending');
+    try {
+      await endCourseAttendance(courseId, session.id);
+      if (!live.current) return;
+      hideCode();
+      setEndStep('done');
+      await reload();
+    } catch (reason) {
+      if (live.current) {
+        setEndFailure(attendanceError(reason));
+        setEndStep('failed');
+      }
+    } finally {
+      lock.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
+  async function checkEnd() {
+    await reload();
+    if (live.current) setEndStep('idle');
+  }
+  async function openRoster() {
+    await run(async () => {
+      const next = await loadAttendanceRecords(courseId, session.id);
+      if (live.current) setRecords(next);
+    });
   }
   function download() {
     if (!records || visibleRecords.length === 0) return;
@@ -362,25 +414,83 @@ function Session({
             {records ? '更新簽到名單' : '查看簽到名單'}
           </Button>
         )}
-        {canStart && session.active && session.teacherId === uid && (
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await endCourseAttendance(courseId, session.id);
-                if (!live.current) return;
-                setTeacherCode('');
-                setQr('');
-                setNotice('本次點名已結束');
-                await reload();
-              })
-            }
-          >
+        {canStart && session.active && session.teacherId === uid && endStep === 'idle' && (
+          <Button variant="danger" disabled={busy} onClick={askToEnd}>
             結束點名
           </Button>
         )}
       </div>
+      {canStart && session.teacherId === uid && expired && endStep === 'idle' && (
+        <StateCard
+          kind="info"
+          headingLevel={3}
+          title="本次簽到碼已到期"
+          rows={[
+            { label: '課程', value: courseName },
+            { label: '開場時間', value: date(session.startedAt) },
+            { label: '簽到碼狀態', value: '已超過 10 分鐘有效期' },
+          ]}
+          primaryAction={
+            canReadRoster
+              ? { label: '查看本場名冊', onClick: () => void openRoster(), disabled: busy }
+              : undefined
+          }
+          secondaryAction={{ label: '結束本場點名', onClick: askToEnd, disabled: busy }}
+        />
+      )}
+      {(endStep === 'confirm' || endStep === 'ending') && (
+        <StateCard
+          kind={endStep === 'ending' ? 'pending' : 'confirm'}
+          headingLevel={3}
+          title="確認結束本次點名"
+          rows={endRows}
+          primaryAction={{
+            label: endStep === 'ending' ? '結束中…' : '結束點名',
+            onClick: () => void endSession(),
+            disabled: !endChecked || endStep === 'ending',
+          }}
+          secondaryAction={{
+            label: '返回修改',
+            onClick: () => setEndStep('idle'),
+            disabled: endStep === 'ending',
+          }}
+        >
+          <label className={styles.confirmCheck}>
+            <input
+              type="checkbox"
+              checked={endChecked}
+              disabled={endStep === 'ending'}
+              onChange={(event) => setEndChecked(event.target.checked)}
+            />
+            我已核對內容
+          </label>
+        </StateCard>
+      )}
+      {endStep === 'done' && (
+        <StateCard
+          kind="done"
+          headingLevel={3}
+          title="本次點名已結束"
+          rows={[...endRows, { label: '處理狀態', value: '本次點名已結束' }]}
+          primaryAction={
+            canReadRoster
+              ? { label: '核對名冊', onClick: () => void openRoster(), disabled: busy }
+              : undefined
+          }
+          secondaryAction={{ label: '關閉', onClick: () => setEndStep('idle') }}
+        />
+      )}
+      {endStep === 'failed' && (
+        <StateCard
+          kind="error"
+          headingLevel={3}
+          title="結束本次點名未完成"
+          message={endFailure}
+          rows={[...endRows, { label: '處理狀態', value: '尚未確認結束' }]}
+          primaryAction={{ label: '查詢目前狀態', onClick: () => void checkEnd() }}
+          secondaryAction={{ label: '返回修改', onClick: askToEnd }}
+        />
+      )}
       {canStart && (
         <AttendanceCorrectionPanel
           courseId={courseId}
@@ -510,7 +620,17 @@ function Workspace({
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState('');
-  const requestId = useRef<string | null>(null);
+  // R067–R069, R614, R615: start receipt, start failure and replacing another active session.
+  const [startResult, setStartResult] = useState<
+    | { kind: 'done'; sessionId: string; active: boolean }
+    | { kind: 'failed'; message: string }
+    | { kind: 'changed' }
+    | null
+  >(null);
+  // 教師確認當下看到的完整進行中場次；訂閱更新後集合不同就作廢，需重新確認。
+  const [confirmedActive, setConfirmedActive] = useState<string[] | null>(null);
+  // 重送沿用同一組識別碼與確認過的場次；新的確認一定換新識別碼。
+  const pendingStart = useRef<{ requestId: string; expected: string[] } | null>(null);
   const generation = useRef(0);
   const mounted = useRef(true);
   const startLock = useRef(false);
@@ -586,30 +706,45 @@ function Workspace({
     });
     return () => { active = false; stop(); };
   }, [courseId, uid, canListen, rosterAccess, liveAttempt, accessGeneration]);
-  async function start() {
+  async function start(expectedActive: readonly string[]) {
     if (startLock.current || !permission.current || liveState !== 'live') return;
     const access = permissionVersion.current;
+    const expected = normalizeActiveSessionIds(expectedActive);
     startLock.current = true;
     setStarting(true);
     setError('');
     setNotice('');
-    requestId.current ??= crypto.randomUUID();
+    setStartResult(null);
+    if (
+      !pendingStart.current ||
+      activeSessionSetKey(pendingStart.current.expected) !== activeSessionSetKey(expected)
+    ) {
+      pendingStart.current = { requestId: crypto.randomUUID(), expected };
+    }
+    const attempt = pendingStart.current;
     try {
-      const result = await startCourseAttendance(courseId, requestId.current);
+      const result = await startCourseAttendance(courseId, attempt.requestId, attempt.expected);
       if (!mounted.current || access !== permissionVersion.current) return;
-      requestId.current = null;
-      setNotice(
-        result.active
-          ? '點名已開啟。顯示簽到碼，讓學生完成簽到。'
-          : '這次點名已結束。需要再次點名時，請重新開啟。',
-      );
+      pendingStart.current = null;
+      setStartResult({ kind: 'done', sessionId: result.sessionId, active: result.active });
       await reload();
     } catch (reason) {
-      if (mounted.current && access === permissionVersion.current)
-        setError(attendanceError(reason));
+      // 伺服器比對場次不一致時沒有寫入，這組識別碼不再沿用；其他失敗保留給重送，避免開出兩場。
+      if (isActiveSessionsChanged(reason)) {
+        if (pendingStart.current === attempt) pendingStart.current = null;
+        if (mounted.current && access === permissionVersion.current) {
+          setStartResult({ kind: 'changed' });
+          void reload();
+        }
+      } else if (mounted.current && access === permissionVersion.current)
+        setStartResult({ kind: 'failed', message: attendanceError(reason) });
     } finally {
       startLock.current = false;
-      if (mounted.current) setStarting(false);
+      if (mounted.current) {
+        setStarting(false);
+        // The replace confirmation stays up (as 處理中) until the server answers.
+        setConfirmedActive(null);
+      }
     }
   }
   const sessionFocus = resolveSessionFocus(
@@ -638,6 +773,22 @@ function Workspace({
         !data.sessions.some((row) => row.id === focusSessionId)),
   ) ?? [];
   const meeting = useCourseTodayMeeting(courseId, data?.courseName ?? '');
+  const ownActive = data?.sessions.find((session) => session.active && session.teacherId === uid);
+  const otherActive = data?.sessions.find((session) => session.active && session.teacherId !== uid);
+  const activeIds = normalizeActiveSessionIds(
+    (data?.sessions ?? []).filter((session) => session.active).map((session) => session.id),
+  );
+  const activeKey = activeSessionSetKey(activeIds);
+  const confirmedKey = confirmedActive ? activeSessionSetKey(confirmedActive) : null;
+  useEffect(() => {
+    if (confirmedKey === null || confirmedKey === activeKey || startLock.current) return;
+    // 確認後進行中場次有變：作廢這次確認，不讓舊確認結束另一個場次。
+    setConfirmedActive(null);
+    setStartResult({ kind: 'changed' });
+  }, [activeKey, confirmedKey]);
+  const confirmedOthers = (data?.sessions ?? []).filter(
+    (session) => session.active && session.teacherId !== uid,
+  );
   const viewerRole = data?.canStart ? 'teacher' : 'student';
   return (
     <>
@@ -687,27 +838,132 @@ function Workspace({
             meeting={meeting}
           />
           {data.canStart && (
-            <section className={styles.startPanel}>
+            <section className={styles.startPanel} aria-labelledby="attendance-start-heading">
               <div>
-                <h2>開啟這堂課的點名</h2>
+                <h2 id="attendance-start-heading">開啟這堂課的點名</h2>
               </div>
               <Button
                 variant="primary"
-                disabled={
-                  starting ||
-                  loading ||
-                  hasOwnActiveAttendance(data.sessions, uid)
-                }
-                onClick={() => void start()}
+                disabled={starting || loading || !!ownActive}
+                aria-describedby={otherActive && !ownActive ? 'attendance-replace-hint' : undefined}
+                onClick={() => {
+                  setStartResult(null);
+                  if (otherActive) setConfirmedActive(activeIds);
+                  else void start(activeIds);
+                }}
               >
                 {starting ? '開啟中…' : '開啟點名'}
               </Button>
-              {hasOwnActiveAttendance(data.sessions, uid) ? (
-                <p className={styles.detail}>請先結束你開啟的點名，再開啟下一次。</p>
-              ) : data.sessions.some((session) => session.active) ? (
-                <p className={styles.detail}>這堂課已有進行中的點名，開啟新場次會先結束舊場。</p>
+              {otherActive && !ownActive ? (
+                <span id="attendance-replace-hint" hidden>
+                  這堂課已有進行中的點名，開啟新場次會先結束舊場。
+                </span>
               ) : null}
             </section>
+          )}
+          {data.canStart && (
+            <div className={styles.startStates}>
+              {ownActive && startResult?.kind !== 'done' ? (
+                <StateCard
+                  kind="info"
+                  title="已有你開啟的點名"
+                  rows={[
+                    { label: '課程', value: data.courseName },
+                    { label: '進行中場次', value: date(ownActive.startedAt) },
+                  ]}
+                  primaryAction={{
+                    label: '回到進行中的點名',
+                    onClick: () => landOnSession(ownActive.id),
+                  }}
+                />
+              ) : null}
+              {confirmedActive && confirmedKey === activeKey && otherActive && !ownActive ? (
+                <StateCard
+                  kind={starting ? 'pending' : 'confirm'}
+                  title="確認結束舊場並開始點名"
+                  rows={[
+                    { label: '課程', value: data.courseName },
+                    {
+                      label: '原進行中場次',
+                      value: confirmedOthers.map((session) => date(session.startedAt)).join('、'),
+                    },
+                    { label: '開始新場次後', value: '原進行中的點名將結束' },
+                  ]}
+                  primaryAction={{
+                    label: starting ? '開啟中…' : '結束舊場並開始',
+                    onClick: () => void start(confirmedActive),
+                    disabled: starting,
+                  }}
+                  secondaryAction={{
+                    label: '返回原場次',
+                    onClick: () => {
+                      setConfirmedActive(null);
+                      landOnSession(otherActive.id);
+                    },
+                    disabled: starting,
+                  }}
+                />
+              ) : null}
+              {startResult?.kind === 'changed' ? (
+                <StateCard
+                  kind="error"
+                  title={ACTIVE_SESSIONS_CHANGED}
+                  rows={[
+                    { label: '課程', value: data.courseName },
+                    { label: '處理狀態', value: '尚未開始，原場次未變更' },
+                  ]}
+                  primaryAction={{
+                    label: '重新確認',
+                    onClick: () => {
+                      setStartResult(null);
+                      if (otherActive && !ownActive) setConfirmedActive(activeIds);
+                    },
+                    disabled: loading || starting,
+                  }}
+                />
+              ) : null}
+              {startResult?.kind === 'failed' ? (
+                <StateCard
+                  kind="error"
+                  title="開始課堂點名未完成"
+                  message={startResult.message}
+                  rows={[
+                    { label: '課程', value: data.courseName },
+                    { label: '處理狀態', value: '尚未確認開始' },
+                  ]}
+                  primaryAction={{
+                    label: '查詢目前狀態',
+                    onClick: () => {
+                      setStartResult(null);
+                      void reload();
+                    },
+                    disabled: loading,
+                  }}
+                />
+              ) : null}
+              {startResult?.kind === 'done' ? (
+                <StateCard
+                  kind="done"
+                  title={startResult.active ? '點名已開始' : '本次點名已結束'}
+                  rows={[
+                    { label: '課程', value: data.courseName },
+                    {
+                      label: '處理狀態',
+                      value: startResult.active ? '點名已開始' : '本次點名已結束',
+                    },
+                  ]}
+                  primaryAction={
+                    startResult.active
+                      ? {
+                          label: '前往本次點名',
+                          onClick: () => landOnSession(startResult.sessionId),
+                        }
+                      : undefined
+                  }
+                  secondaryAction={{ label: '關閉', onClick: () => setStartResult(null) }}
+                />
+              ) : null}
+            </div>
           )}
           <div className={styles.historyHeading}>
             <div>

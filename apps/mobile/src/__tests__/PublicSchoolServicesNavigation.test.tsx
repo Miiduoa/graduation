@@ -388,7 +388,7 @@ test('landing exposes school-scoped public service entries for guests', async ()
 test.each([
   {
     route: 'Health',
-    openLabel: '在瀏覽器開啟',
+    openLabel: '開啟校方服務',
     url: 'https://counseling-osa.ncku.edu.tw/',
     marker: '成大心理健康與諮商輔導組',
   },
@@ -571,8 +571,8 @@ test('a school without configured sources shows honest unsupported states withou
   const { view, navigation, onUnhandledAction } = renderPublicStack();
   fireEvent.press(await view.findByTestId('public-Health'));
   await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Health'));
-  expect(view.getByText(/尚未提供這所學校的健康服務入口/)).toBeTruthy();
-  expect(view.queryByText('在瀏覽器開啟')).toBeNull();
+  expect(view.getByText('學校健康服務尚未提供')).toBeTruthy();
+  expect(view.queryByText('開啟校方服務')).toBeNull();
 
   act(() => navigation.goBack());
   await view.findByTestId('login-landing');
@@ -618,7 +618,7 @@ test('switching school while public navigation is active keeps selected-school c
   await waitFor(() => expect(view.getByText('北大學生諮商中心')).toBeTruthy());
   expect(view.queryByText('成大心理健康與諮商輔導組')).toBeNull();
   await act(async () => {
-    fireEvent.press(view.getByText('在瀏覽器開啟'));
+    fireEvent.press(view.getByText('開啟校方服務'));
   });
   expect(Linking.openURL).toHaveBeenCalledWith('https://new.ntpu.edu.tw/osa/counseling');
 

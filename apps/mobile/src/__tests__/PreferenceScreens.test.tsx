@@ -216,7 +216,10 @@ test('accessibility shares a single native motion observer and cleans up every s
   expect(view.getByText('未開啟')).toBeTruthy();
   expect(view.getByText('已開啟')).toBeTruthy();
   expect(view.queryAllByRole('switch')).toHaveLength(0);
-  fireEvent.press(view.getByRole('button', { name: '開啟 App 系統設定' }));
+  expect(view.queryByText(/文字大小、螢幕閱讀器與其他輔助功能|下方按鈕會開啟/)).toBeNull();
+  await act(async () => {
+    fireEvent.press(view.getByRole('button', { name: '開啟 App 系統設定' }));
+  });
   expect(openSettings).toHaveBeenCalledTimes(1);
   // The settings row and animated controls must share the same native observer.
   expect(readMotion).toHaveBeenCalledTimes(1);
@@ -224,6 +227,8 @@ test('accessibility shares a single native motion observer and cleans up every s
     'reduceMotionChanged',
     'screenReaderChanged',
   ]);
+  expect(view.getByText('已開啟 App 系統設定')).toBeTruthy();
+  expect(view.getByLabelText('開啟位置：設定 › nuni')).toBeTruthy();
   view.unmount();
   for (const { remove } of subscriptions) expect(remove).toHaveBeenCalledTimes(1);
   for (const observers of Object.values(listeners)) expect(observers.size).toBe(0);
@@ -316,8 +321,17 @@ test('unavailable system state and settings failures are visible instead of repo
   jest.spyOn(Linking, 'openSettings').mockRejectedValue(new Error('unsupported'));
   const view = render(wrap(<AccessibilitySettingsScreen navigation={navigation} />));
   await waitFor(() => expect(view.getAllByText('目前無法讀取')).toHaveLength(2));
+  expect(view.getByTestId('accessibility-device-status-unavailable')).toHaveTextContent(
+    '目前無法讀取裝置狀態',
+  );
   fireEvent.press(view.getByRole('button', { name: '開啟 App 系統設定' }));
-  await waitFor(() => expect(view.getByRole('alert')).toHaveTextContent(/無法直接開啟設定/));
+  await waitFor(() => expect(view.getByText('無法開啟裝置設定')).toBeTruthy());
+  expect(view.getByText('請從裝置的設定開啟輔助使用。')).toBeTruthy();
+  expect(view.queryByText('已開啟 App 系統設定')).toBeNull();
+  await act(async () => {
+    fireEvent.press(view.getByRole('button', { name: '重新開啟' }));
+  });
+  expect(Linking.openSettings).toHaveBeenCalledTimes(2);
 });
 
 test('language choices use the actual saved language without standing translation captions', async () => {
@@ -339,5 +353,25 @@ test('language choices use the actual saved language without standing translatio
   expect(view.getByText('Language')).toBeTruthy();
   expect(view.queryByText(/尚未翻譯的頁面仍會顯示繁體中文|翻譯範圍/)).toBeNull();
   expect(view.queryByText(/language chosen by their authors/)).toBeNull();
+  expect(view.getByTestId('language-saved')).toHaveTextContent('語言已更新');
   expect(view.queryByText(/志工翻譯|翻譯貢獻者/)).toBeNull();
+});
+
+test('a language that could not be saved is reported as not updated', async () => {
+  const view = render(
+    wrap(
+      <I18nProvider>
+        <LanguageSettingsScreen navigation={navigation} />
+      </I18nProvider>,
+    ),
+  );
+  await act(async () => {});
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  (AsyncStorage.setItem as jest.Mock).mockRejectedValueOnce(new Error('disk full'));
+  await act(async () => {
+    fireEvent.press(view.getByRole('radio', { name: '日本語' }));
+  });
+  await waitFor(() => expect(view.getByText('語言未更新，請再試一次。')).toBeTruthy());
+  expect(view.queryByText('語言已更新')).toBeNull();
+  expect(view.getByRole('radio', { name: '日本語' })).toHaveAccessibilityState({ checked: false });
 });

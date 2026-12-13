@@ -302,7 +302,7 @@ it('withholds success when the server cannot confirm a submitted rule', async ()
 
 it('saves the assignment and lecture rules independently; moves only the named legacy lecture and preserves its original period', async () => {
   const assignment = render(<Chat text="作業明天到期但我還沒交就提醒我" />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認啟用未繳作業提醒' }));
+  fireEvent.click(await screen.findByRole('button', { name: '確認啟用' }));
   await screen.findByText('伺服器已儲存未繳作業提醒。');
   const unchanged = structuredClone(api.docs.get(assignmentPath));
   assignment.unmount();
@@ -326,10 +326,12 @@ it('saves the assignment and lecture rules independently; moves only the named l
   expect(api.docs.get(assignmentPath)).toEqual(unchanged);
   move.unmount();
   render(<Chat text="我有哪些提醒條件" />);
-  expect(await screen.findByText('未繳作業提醒已啟用。')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '未繳作業提醒已啟用' })).toBeTruthy();
   expect(await screen.findByLabelText('已啟用的講座提醒')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '停止未繳作業提醒' }));
+  fireEvent.click(screen.getByRole('button', { name: '停止提醒' }));
   await screen.findByText('已停止未繳作業提醒。');
+  expect(screen.getByRole('heading', { name: '未繳作業提醒已停止' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新啟用' })).toBeTruthy();
   expect(api.docs.get(legacyPath)?.weekday).toBe(4);
   expect(api.docs.has(assignmentPath)).toBe(false);
 });
@@ -387,7 +389,7 @@ it('presents both rules for a paired request, allowing the assignment condition 
   render(<Chat text="週三下午有空就提醒我關注的講座，還有作業明天到期但我還沒交就提醒我" />);
   expect(await screen.findByRole('button', { name: '確認啟用講座提醒' })).toBeTruthy();
   expect(api.set).not.toHaveBeenCalled();
-  fireEvent.click(await screen.findByRole('button', { name: '確認啟用未繳作業提醒' }));
+  fireEvent.click(await screen.findByRole('button', { name: '確認啟用' }));
   await screen.findByText('伺服器已儲存未繳作業提醒。');
   expect([...api.docs.keys()].filter((key) => key.includes('/lectureWatches/'))).toHaveLength(0);
   await activate();
@@ -417,7 +419,7 @@ it('lets an assignment-only condition run even when the lecture list and local s
   api.list.mockRejectedValue(new Error('lecture list unavailable'));
   render(<Chat text="我有哪些提醒條件" />);
   await screen.findByText('無法讀取講座提醒，請重新讀取。');
-  fireEvent.click(await screen.findByRole('button', { name: '確認啟用未繳作業提醒' }));
+  fireEvent.click(await screen.findByRole('button', { name: '確認啟用' }));
   await screen.findByText('伺服器已儲存未繳作業提醒。');
   expect(api.docs.get(assignmentPath)?.kind).toBe('unsubmitted-due-tomorrow');
   expect([...api.docs.keys()].filter((key) => key.includes('/lectureWatches/'))).toHaveLength(0);

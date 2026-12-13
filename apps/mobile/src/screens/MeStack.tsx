@@ -32,6 +32,7 @@ import { StackTitledPersonalTimetable } from './PersonalTimetableScreen';
 import { DataExportScreen } from './DataExportScreen';
 import { AccountDeletionScreen } from './AccountDeletionScreen';
 import { BlockedUsersScreen } from './BlockedUsersScreen';
+import { SyncStatusScreen } from './SyncStatusScreen';
 import { AccessibilitySettingsScreen } from './AccessibilitySettingsScreen';
 import { LanguageSettingsScreen } from './LanguageSettingsScreen';
 import { BugReportScreen } from './BugReportScreen';
@@ -413,6 +414,11 @@ export function MeStack({ navigation }: {
         name="BlockedUsers"
         component={BlockedUsersScreen}
         options={{ title: '已封鎖的對象', headerShown: false }}
+      />
+      <Stack.Screen
+        name="SyncStatus"
+        component={SyncStatusScreen}
+        options={{ title: '連線與同步' }}
       />
 
       {/* 🔒 Route-guarded — 非授權使用者即使 deep-link 也會看到拒絕畫面 */}

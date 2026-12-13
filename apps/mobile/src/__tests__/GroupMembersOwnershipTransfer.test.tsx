@@ -176,9 +176,8 @@ test('confirmation names recipient and routes transfer through the callable', as
     targetUid: 'bob',
     expectedCurrentOwnerUid: 'alice',
   });
-  await waitFor(() =>
-    expect(alertSpy.mock.calls.some((call) => call[0] === '已轉讓擁有權')).toBe(true),
-  );
+  await waitFor(() => expect(view.getByText('已轉讓擁有權')).toBeTruthy());
+  expect(view.getByText('成員')).toBeTruthy();
   expect(getDoc).toHaveBeenCalled();
 });
 
@@ -205,18 +204,96 @@ test('failure keeps target and retries with the same operationId', async () => {
   await act(async () => {
     confirmTransfer()?.();
   });
-  await waitFor(() =>
-    expect(alertSpy.mock.calls.some((call) => call[0] === '轉讓失敗')).toBe(true),
-  );
+  await waitFor(() => expect(view.getByText('轉讓尚未完成確認')).toBeTruthy());
+  expect(view.getByText('王小明')).toBeTruthy();
+  expect(view.queryByText('已轉讓擁有權')).toBeNull();
   const firstId = mockTransfer.mock.calls[0][0].operationId;
-  const fail = alertSpy.mock.calls.find((call) => call[0] === '轉讓失敗');
-  const failButtons = fail?.[2] as Array<{ text: string; onPress?: () => void }>;
   await act(async () => {
-    failButtons.find((b) => b.text === '用同一操作重試')?.onPress?.();
+    fireEvent.press(view.getByText('用同一操作重試'));
   });
   await waitFor(() => expect(mockTransfer).toHaveBeenCalledTimes(2));
   expect(mockTransfer.mock.calls[1][0].operationId).toBe(firstId);
   expect(mockTransfer.mock.calls[1][0].targetUid).toBe('bob');
+  await waitFor(() => expect(view.getByText('已轉讓擁有權')).toBeTruthy());
+});
+
+test('shows the pending page while the callable has not replied (R939)', async () => {
+  const pending = deferred<Record<string, unknown>>();
+  mockTransfer.mockReturnValueOnce(pending.promise);
+  const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+  await openManageBob(view);
+  fireEvent.press(view.getByText('轉讓擁有權'));
+  await act(async () => {
+    confirmTransfer()?.();
+  });
+  await waitFor(() => expect(view.getByText('正在轉讓群組擁有權')).toBeTruthy());
+  expect(view.getByText('讀書會')).toBeTruthy();
+  expect(view.queryByText('已轉讓擁有權')).toBeNull();
+  await act(async () => {
+    membershipState.aliceRole = 'member';
+    pending.resolve({ success: true, actorNewRole: 'member' });
+  });
+  await waitFor(() => expect(view.getByText('已轉讓擁有權')).toBeTruthy());
+});
+
+test('a reply without a re-read role stays unconfirmed and offers no second transfer (R940)', async () => {
+  mockTransfer.mockImplementationOnce(async () => ({ success: true, actorNewRole: 'member' }));
+  const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+  await openManageBob(view);
+  fireEvent.press(view.getByText('轉讓擁有權'));
+  await act(async () => {
+    confirmTransfer()?.();
+  });
+  // aliceRole is still owner on the server read.
+  await waitFor(() => expect(view.getByText('轉讓回覆需要再核對')).toBeTruthy());
+  expect(view.getAllByText('待確認').length).toBeGreaterThan(0);
+  expect(view.queryByText('已轉讓擁有權')).toBeNull();
+  expect(view.queryByText('用同一操作重試')).toBeNull();
+  // Not a dead end: the member list stays reachable without claiming success.
+  expect(view.getByRole('button', { name: '返回成員名單' })).toBeTruthy();
+  membershipState.aliceRole = 'member';
+  await act(async () => {
+    fireEvent.press(view.getByText('更新成員名單'));
+  });
+  await waitFor(() => expect(view.getByText('已轉讓擁有權')).toBeTruthy());
+  expect(mockTransfer).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['接收對象必須是此群組中仍有效的成員。', '群組轉讓未完成', '重新選擇成員', 1],
+  ['未能確認轉讓結果，請更新列表後再決定是否重試。', '確認原轉讓結果', '確認原操作結果', 2],
+])('classifies %s instead of a generic failure', async (message, title, action, calls) => {
+  mockTransfer.mockReset();
+  mockTransfer.mockRejectedValueOnce(new Error(message)).mockImplementationOnce(async () => {
+    membershipState.aliceRole = 'member';
+    membershipState.bobRole = 'owner';
+    return {
+      success: true,
+      reused: true,
+      groupId: 'g1',
+      schoolId: 'pu',
+      fromUid: 'alice',
+      toUid: 'bob',
+      actorNewRole: 'member',
+      operationId: 'op-check',
+    };
+  });
+  const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+  await openManageBob(view);
+  fireEvent.press(view.getByText('轉讓擁有權'));
+  await act(async () => {
+    confirmTransfer()?.();
+  });
+  await waitFor(() => expect(view.getByText(title)).toBeTruthy());
+  expect(view.queryByText('轉讓尚未完成確認')).toBeNull();
+  expect(view.queryByText('已轉讓擁有權')).toBeNull();
+  await act(async () => {
+    fireEvent.press(view.getByText(action));
+  });
+  await waitFor(() => expect(mockTransfer).toHaveBeenCalledTimes(calls));
+  if (calls === 2) {
+    expect(mockTransfer.mock.calls[1][0].operationId).toBe(mockTransfer.mock.calls[0][0].operationId);
+  }
 });
 
 test('stale confirm callback after identity switch does not dispatch transfer', async () => {
@@ -271,9 +348,8 @@ test('reloads actor membership and drops owner controls after confirmed transfer
   await act(async () => {
     confirmTransfer()?.();
   });
-  await waitFor(() =>
-    expect(alertSpy.mock.calls.some((call) => call[0] === '已轉讓擁有權')).toBe(true),
-  );
+  await waitFor(() => expect(view.getByText('已轉讓擁有權')).toBeTruthy());
+  fireEvent.press(view.getByText('返回成員名單'));
   await waitFor(() => expect(view.queryByText('轉讓擁有權')).toBeNull());
   await waitFor(() => expect(view.queryByText('你擁有管理成員的權限')).toBeNull());
   fireEvent.press(view.getByText('王小明'));
@@ -296,6 +372,9 @@ test('scope switch during pending transfer re-enables actions for the new scope'
   authState.user = { uid: 'alice' };
   schoolState.school = { id: 'nthu', name: '新校', code: 'NTHU' };
   view.rerender(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+  // The old scope's in-flight transfer is announced as stale and never applied (R943).
+  await waitFor(() => expect(view.getByText('群組操作範圍已變更')).toBeTruthy());
+  fireEvent.press(view.getByText('重新查看目前群組'));
   await openManageBob(view);
   const transferButton = view.getByText('轉讓擁有權');
   expect(transferButton).toBeTruthy();
@@ -347,3 +426,57 @@ test.each(['functions/not-found', 'functions/unavailable', 'functions/permission
     expect(getDocs).toHaveBeenCalled();
   },
 );
+
+describe('member management steps (Figma R924–R933)', () => {
+  const { setDoc, deleteDoc } = jest.requireMock('firebase/firestore') as {
+    setDoc: jest.Mock;
+    deleteDoc: jest.Mock;
+  };
+
+  test('role change is confirmed before writing and shows the result after both writes', async () => {
+    setDoc.mockResolvedValue(undefined);
+    const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+    await openManageBob(view);
+    fireEvent.press(view.getByText('更改角色'));
+    fireEvent.press(view.getByTestId('group-members-role-moderator'));
+    fireEvent.press(view.getByText('核對角色變更'));
+    expect(view.getByText('確認更改群組角色')).toBeTruthy();
+    expect(setDoc).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(view.getByText('確認更改')));
+    expect(setDoc).toHaveBeenCalledTimes(2);
+    expect(view.getByText('群組角色已更新')).toBeTruthy();
+  });
+
+  test('a half-finished role change asks to re-read instead of claiming success', async () => {
+    setDoc.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+    const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+    await openManageBob(view);
+    fireEvent.press(view.getByText('更改角色'));
+    fireEvent.press(view.getByTestId('group-members-role-instructor'));
+    fireEvent.press(view.getByText('核對角色變更'));
+    await act(async () => fireEvent.press(view.getByText('確認更改')));
+    expect(view.getByText('群組角色需要重新確認')).toBeTruthy();
+    expect(view.queryByText('群組角色已更新')).toBeNull();
+  });
+
+  test('removal has its own confirmation and an unconfirmed state', async () => {
+    deleteDoc.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+    const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+    await openManageBob(view);
+    fireEvent.press(view.getByText('移除成員'));
+    expect(view.getByText('移除群組成員')).toBeTruthy();
+    expect(deleteDoc).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(view.getByText('確認移除')));
+    expect(view.getByText('移除結果尚未確認')).toBeTruthy();
+    expect(view.queryByText('成員已從群組移除')).toBeNull();
+  });
+
+  test('my own row offers no role change, DM or removal', async () => {
+    const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+    await waitFor(() => expect(view.getByText('我')).toBeTruthy());
+    fireEvent.press(view.getByText('我'));
+    expect(view.getByText('我的群組身分')).toBeTruthy();
+    expect(view.queryByText('更改角色')).toBeNull();
+    expect(view.queryByText('移除成員')).toBeNull();
+  });
+});

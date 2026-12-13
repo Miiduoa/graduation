@@ -42,3 +42,4 @@ export {
   type StatePanelProps,
 } from './StatePanel';
 export { TaskCard, TimelineRow, type TaskCardProps, type TimelineRowProps } from './Rows';
+export { ReviewPanel, type ReviewPanelProps } from './ReviewPanel';

@@ -6,6 +6,7 @@ import {
   joinCourseAttendance,
   loadAttendanceCode,
   loadAttendanceRecords,
+  endCourseAttendance,
   loadCourseAttendance,
   startCourseAttendance,
   watchCourseMembership,
@@ -182,10 +183,84 @@ it('lets an instructor open a session when another instructor left one active', 
   auth.uid = 'replacement';
   vi.mocked(loadCourseAttendance).mockResolvedValue(data(true));
   render(<CourseAttendance courseId="course" />);
-  expect((await screen.findByRole('button', { name: '開啟點名' })).hasAttribute('disabled')).toBe(
-    false,
-  );
-  expect(screen.getByText('這堂課已有進行中的點名，開啟新場次會先結束舊場。')).toBeTruthy();
+  const open = await screen.findByRole('button', { name: '開啟點名' });
+  expect(open.hasAttribute('disabled')).toBe(false);
+  expect(screen.queryByText('這堂課已有進行中的點名，開啟新場次會先結束舊場。')?.hidden).toBe(true);
+  vi.mocked(startCourseAttendance).mockResolvedValue({
+    success: true, sessionId: 'new', active: true, qrToken: 't', qrExpiresAt: '2099-01-01T00:00:00Z',
+  });
+  fireEvent.click(open);
+  // R615: replacing another instructor's session is confirmed before anything is sent.
+  expect(screen.getByRole('heading', { name: '確認結束舊場並開始點名' })).toBeTruthy();
+  expect(startCourseAttendance).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '結束舊場並開始' }));
+  await screen.findByRole('heading', { name: '點名已開始' });
+  expect(startCourseAttendance).toHaveBeenCalledTimes(1);
+});
+
+it('shows the start failure as unfinished and never as started', async () => {
+  auth.uid = 'teacher';
+  vi.mocked(loadCourseAttendance).mockResolvedValue({ ...data(true), sessions: [] });
+  vi.mocked(startCourseAttendance).mockRejectedValue({ code: 'functions/permission-denied' });
+  render(<CourseAttendance courseId="course" />);
+  fireEvent.click(await screen.findByRole('button', { name: '開啟點名' }));
+  await screen.findByRole('heading', { name: '開始課堂點名未完成' });
+  expect(screen.queryByRole('heading', { name: '點名已開始' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
+  await waitFor(() => expect(screen.queryByRole('heading', { name: '開始課堂點名未完成' })).toBeNull());
+});
+
+it('points the teacher back to their own active session instead of opening another', async () => {
+  auth.uid = 'teacher';
+  vi.mocked(loadCourseAttendance).mockResolvedValue(data(true));
+  render(<CourseAttendance courseId="course" />);
+  expect((await screen.findByRole('button', { name: '開啟點名' })).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('heading', { name: '已有你開啟的點名' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '回到進行中的點名' })).toBeTruthy();
+});
+
+it('ends a session only after the teacher checks the details, then shows the receipt', async () => {
+  auth.uid = 'teacher';
+  vi.mocked(loadCourseAttendance).mockResolvedValue({
+    ...data(true),
+    sessions: [{ ...data(true).sessions[0], qrExpiresAt: '2099-01-01T00:00:00Z' }],
+  });
+  vi.mocked(endCourseAttendance).mockResolvedValue(undefined as never);
+  render(<CourseAttendance courseId="course" />);
+  fireEvent.click(await screen.findByRole('button', { name: '結束點名' }));
+  expect(screen.getByRole('heading', { name: '確認結束本次點名' })).toBeTruthy();
+  const confirm = screen.getByRole('button', { name: '結束點名' });
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  expect(endCourseAttendance).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(confirm);
+  await screen.findByRole('heading', { name: '本次點名已結束' });
+  expect(endCourseAttendance).toHaveBeenCalledWith('course', 'session');
+});
+
+it('keeps the session open and offers a status check when ending fails', async () => {
+  auth.uid = 'teacher';
+  vi.mocked(loadCourseAttendance).mockResolvedValue({
+    ...data(true),
+    sessions: [{ ...data(true).sessions[0], qrExpiresAt: '2099-01-01T00:00:00Z' }],
+  });
+  vi.mocked(endCourseAttendance).mockRejectedValue(new Error('connection lost'));
+  render(<CourseAttendance courseId="course" />);
+  fireEvent.click(await screen.findByRole('button', { name: '結束點名' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '結束點名' }));
+  await screen.findByRole('heading', { name: '結束本次點名未完成' });
+  expect(screen.queryByRole('heading', { name: '本次點名已結束' })).toBeNull();
+  expect(screen.getByRole('button', { name: '查詢目前狀態' })).toBeTruthy();
+});
+
+it('tells the teacher when the current code has expired', async () => {
+  auth.uid = 'teacher';
+  vi.mocked(loadCourseAttendance).mockResolvedValue(data(true));
+  render(<CourseAttendance courseId="course" />);
+  expect(await screen.findByRole('heading', { name: '本次簽到碼已到期' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '結束本場點名' }));
+  expect(screen.getByRole('heading', { name: '確認結束本次點名' })).toBeTruthy();
 });
 
 it('shows a student only one check-in box when two sessions of the same course are still open', async () => {

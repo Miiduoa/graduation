@@ -206,3 +206,29 @@ it('registers school-info as a public campus entry that preserves selection', ()
   expect(isPublicCampusPath('/school-info')).toBe(true);
   expect(publicCampusServices.some((service) => service.href === '/school-info')).toBe(true);
 });
+
+it('falls back to a selectable number with retry when copy is rejected (SV978D)', async () => {
+  const writeText = vi
+    .fn<(value: string) => Promise<void>>()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockResolvedValueOnce(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  context.schoolId = 'chu';
+  context.schoolName = '中華大學';
+  render(<SchoolInfoPage />);
+  screen.getByRole('button', { name: /複製學校總機/ }).click();
+  expect(await screen.findByText('請手動複製學校總機')).toBeTruthy();
+  expect(screen.getByRole('status', { name: '學校總機' }).textContent).toBe('(03)5374281~5');
+  expect(screen.queryByText('已複製學校總機號碼。')).toBeNull();
+  screen.getByRole('button', { name: '重試複製' }).click();
+  expect(await screen.findByText('已複製學校總機號碼。')).toBeTruthy();
+  expect(screen.queryByText('請手動複製學校總機')).toBeNull();
+});
+
+it('offers another school when the directory has no record (SV979D)', () => {
+  context.schoolId = 'unknown-campus';
+  context.schoolName = '未知學校';
+  render(<SchoolInfoPage />);
+  expect(screen.getByText('學校資料尚未提供')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新選擇學校' })).toBeTruthy();
+});

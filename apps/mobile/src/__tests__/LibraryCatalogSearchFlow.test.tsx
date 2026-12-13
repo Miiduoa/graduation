@@ -162,3 +162,28 @@ test('in a short viewport the recovery notice, controls and bounded official sit
   expect(web.props.nestedScrollEnabled).toBe(true);
   expect(web.parent).toHaveStyle({ height: 150 });
 });
+
+test('an empty result and a failed query are separate states, and a failed query can be retried', async () => {
+  mockSearch.mockResolvedValueOnce({ source: 'live', hits: [] });
+  const view = render(
+    <LibraryCatalogScreen
+      navigation={{ goBack: jest.fn(), canGoBack: () => true }}
+      route={{ params: { initialQuery: '不存在的書', autoSearch: true } }}
+    />,
+  );
+  await act(async () => {});
+  expect(view.getByText('尚未查到可顯示的館藏')).toBeTruthy();
+  expect(view.queryByText('重試查詢')).toBeNull();
+  mockSearch.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.changeText(view.getByLabelText('館藏關鍵字'), '資料庫');
+  await act(async () => {
+    fireEvent(view.getByLabelText('館藏關鍵字'), 'submitEditing');
+  });
+  expect(view.getByText('館藏查詢暫時無法連線，請再試一次。')).toBeTruthy();
+  expect(view.queryByText('尚未查到可顯示的館藏')).toBeNull();
+  mockSearch.mockResolvedValueOnce(result('資料庫系統概論'));
+  await act(async () => {
+    fireEvent.press(view.getByText('重試查詢'));
+  });
+  expect(view.getByText('資料庫系統概論')).toBeTruthy();
+});

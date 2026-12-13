@@ -5,13 +5,60 @@ import { canManageClub, exportClubDesk } from './clubDeskExport';
 import styles from './ClubDesk.module.css';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
+import { StatusView } from '@/components/ui/StatusView';
+import { StateCard } from '@/components/ui/StateCard';
+import { findSchoolById } from '@campus/shared/src/schools';
+import { ClubAnnouncementComposer } from './ClubAnnouncementComposer';
 import { useEffect, useRef, useState } from 'react';
+import { CLUB_REVIEW_COPY } from '@campus/shared/src/clubMembershipReview';
+import { ClubMembershipReview } from './ClubMembershipReview';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
-import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shared/src/clubForms';
+import { clubProfileFields } from '@campus/shared/src/clubForms';
+import { clubEventPayload } from '@campus/shared/src/clubEventDraft';
+import { ClubEventComposer } from './ClubEventComposer';
 import { callClubPortal } from './clubPortalService';
 import { leaveMemberGroup } from './groupService';
 import { clubRoleLabel } from './clubService';
 import { ExternalMark } from '@/components/ExternalMark';
+import { ClubDuesEditor, type ClubDuesSaveResult } from './ClubDuesEditor';
+import { writeFlowErrorPhase } from '@campus/shared/src/writeFlow';
+import type { SummaryItem } from '@/components/ui/Summary';
+import { WriteConfirmPanel, WriteResultPanel } from '@/components/writeFlow/WriteFlow';
+
+type ClubWriteKind = 'profile' | 'official' | 'officer';
+type ClubWrite = {
+  kind: ClubWriteKind;
+  phase: 'confirming' | 'submitting' | 'done' | 'failed' | 'denied';
+  input: Record<string, unknown>;
+  items: SummaryItem[];
+};
+const CLUB_WRITE_COPY: Record<
+  ClubWriteKind,
+  { action: string; done: string; confirm: string; denied: string; deniedHint: string }
+> = {
+  profile: {
+    action: '編輯社團介紹',
+    done: '社團介紹已儲存',
+    confirm: '儲存社團資料',
+    denied: '沒有編輯社團介紹的權限',
+    deniedHint: '只有社長與幹部可以編輯社團介紹。',
+  },
+  official: {
+    action: '確認社團官方資料',
+    done: '社團官方資料已更新',
+    confirm: '確認官方資料',
+    denied: '沒有這所學校的核可權限',
+    deniedHint: '課外組與平台維運只能在已授權學校處理社團核可。',
+  },
+  officer: {
+    action: '確認官方幹部',
+    done: '官方幹部身分已確認',
+    confirm: '確認官方幹部',
+    denied: '沒有這所學校的核可權限',
+    deniedHint: '課外組與平台維運只能在已授權學校處理社團核可。',
+  },
+};
+const APPROVAL_LABEL: Record<string, string> = { approved: '核可', suspended: '停權' };
 
 const MEETING_TIME_PLACEHOLDER = '社課時間未提供';
 const roleOfficeLabel = (role: string) =>
@@ -46,6 +93,8 @@ export function ClubPortal({
     [selected, setSelected] = useState(groupId || ''),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
+    // R956: the write was confirmed but the follow-up read failed.
+    [refreshFailed, setRefreshFailed] = useState(false),
     [busy, setBusy] = useState(false),
     [search, setSearch] = useState(''),
     [managing, setManage] = useState(false),
@@ -53,7 +102,15 @@ export function ClubPortal({
     [office, setOffice] = useState(false),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
     [confirmLeave, setConfirmLeave] = useState(false),
-    [revision, setRevision] = useState(0);
+    // R593: the server refused an officer action. Management is closed until access is rechecked.
+    [officerDenied, setOfficerDenied] = useState(false),
+    [duesMemberId, setDuesMemberId] = useState<string | null>(null),
+    [revision, setRevision] = useState(0),
+    [write, setWrite] = useState<ClubWrite | null>(null),
+    [officeDenied, setOfficeDenied] = useState(false),
+    [officialDraft, setOfficialDraft] = useState<{ category: string; status: string } | null>(
+      null,
+    );
   const generation = useRef(0),
     lock = useRef(false),
     operations = useRef(new Map<string, string>());
@@ -72,10 +129,14 @@ export function ClubPortal({
     lock.current = false;
     setError('');
     setManage(false);
+    setOfficerDenied(false);
     setShowPastEvents(false);
     setConfirmLeave(false);
     setConfirmCancelJoin(false);
     operations.current.clear();
+    setWrite(null);
+    setOfficeDenied(false);
+    setOfficialDraft(null);
     callClubPortal(
       uid,
       schoolId,
@@ -86,8 +147,10 @@ export function ClubPortal({
       (data) => {
         if (generation.current === current) setView(data);
       },
-      () => {
-        if (generation.current === current) setError('社團服務暫時無法使用，請稍後重試。');
+      (err) => {
+        if (generation.current !== current) return;
+        if (office && !selected && writeFlowErrorPhase(err) === 'denied') setOfficeDenied(true);
+        else setError('社團服務暫時無法使用，請稍後重試。');
       },
     );
     return () => {
@@ -203,18 +266,23 @@ export function ClubPortal({
       }
     }
   }
-  async function act(input: Record<string, unknown>) {
-    if (lock.current) return;
+  async function act(
+    input: Record<string, unknown>,
+    tracked?: Omit<ClubWrite, 'phase' | 'input'>,
+  ): Promise<'done' | 'failed' | 'stale'> {
+    if (lock.current) return 'stale';
+    if (tracked) setWrite({ ...tracked, input, phase: 'submitting' });
     lock.current = true;
     setBusy(true);
     setError('');
     setNotice('');
+    setRefreshFailed(false);
     const current = generation.current;
     try {
       if (input.action === 'leave')
         await leaveMemberGroup(uid, schoolId, selected, () => generation.current === current);
       else await callClubPortal(uid, schoolId, { ...input, groupId: selected });
-      if (generation.current !== current) return;
+      if (generation.current !== current) return 'stale';
       if (input.operationId) {
         for (const [key, value] of operations.current)
           if (value === input.operationId) operations.current.delete(key);
@@ -225,7 +293,7 @@ export function ClubPortal({
         setNotice('已退出社團');
         setSelected('');
         onLeft?.();
-        return;
+        return 'done';
       }
       setNotice(
         input.action === 'join' && view?.club?.joinPolicy === 'review'
@@ -234,20 +302,92 @@ export function ClubPortal({
             ? '已取消入社申請'
             : '已由伺服器確認',
       );
-      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      let next: ClubPortalView;
+      try {
+        next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      } catch {
+        if (generation.current === current) {
+          setNotice('');
+          setRefreshFailed(true);
+        }
+        // The write was confirmed; only the follow-up read failed.
+        return 'done';
+      }
       if (generation.current === current) {
         setView(next);
         setConfirmLeave(false);
         setConfirmCancelJoin(false);
+        if (tracked) setWrite({ ...tracked, input, phase: 'done' });
         if (input.action === 'leave') onLeft?.();
       }
+      return 'done';
     } catch (err) {
-      if (generation.current === current && err instanceof Error && err.name === 'ClubAccessDenied') {
+      if (generation.current !== current) return 'stale';
+      if (err instanceof Error && err.name === 'ClubAccessDenied') {
         setView(null);
         setManage(false);
+        if (manage) {
+          // R593: the server refused an officer action. Management is closed until access is rechecked.
+          if (tracked) setWrite(null);
+          setOfficerDenied(true);
+          return 'stale';
+        }
       }
-      if (generation.current === current)
-        setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
+      setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
+      if (tracked) setWrite({ ...tracked, input, phase: writeFlowErrorPhase(err) });
+      return 'failed';
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  async function refreshAfterWrite() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    const current = generation.current;
+    try {
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current === current) {
+        setView(next);
+        setRefreshFailed(false);
+      }
+    } catch {
+      // Still confirmed, still stale: keep the same state and the same next step.
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  /** 社費：dues 呼叫完成才算伺服器回覆；重讀後若值不同則視為未完成。 */
+  async function saveDues(targetUid: string, duesPaid: boolean): Promise<ClubDuesSaveResult> {
+    if (lock.current) return 'failed';
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const current = generation.current;
+    try {
+      await callClubPortal(uid, schoolId, { action: 'dues', groupId: selected, targetUid, duesPaid });
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current !== current) return 'failed';
+      setView(next);
+      const row = next.members?.find((m) => m.id === targetUid);
+      // 重讀後找不到這位社員，無法確認已寫入，不當成完成。
+      return row && row.duesPaid === duesPaid ? 'done' : 'failed';
+    } catch (err) {
+      if (generation.current === current && err instanceof Error && err.name === 'ClubAccessDenied') {
+        setDuesMemberId(null);
+        setView(null);
+        setManage(false);
+        // R593: management closes until access is rechecked.
+        setOfficerDenied(true);
+      }
+      return 'failed';
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -272,6 +412,33 @@ export function ClubPortal({
       {label}
     </button>
   );
+  async function publishAnnouncement(input: { title: string; body: string; operationId: string }) {
+    const current = generation.current;
+    try {
+      await callClubPortal(uid, schoolId, {
+        action: 'announcement',
+        groupId: selected,
+        title: input.title,
+        body: input.body,
+        operationId: input.operationId,
+      });
+    } catch (err) {
+      if (generation.current === current && err instanceof Error && err.name === 'ClubAccessDenied') {
+        // R593: the server refused an officer action. Management is closed until access is rechecked.
+        setView(null);
+        setManage(false);
+        setOfficerDenied(true);
+      }
+      throw err;
+    }
+    if (generation.current !== current) throw new Error('帳號或社團已變更');
+    try {
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current === current) setView(next);
+    } catch {
+      // The announcement itself was confirmed; the list refreshes on the next read.
+    }
+  }
   function submit(event: React.FormEvent<HTMLFormElement>, action: string) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget).entries()) as Record<
@@ -279,28 +446,41 @@ export function ClubPortal({
       string
     >;
     try {
-      const fields = action === 'createEvent' ? clubEventInput(values) : values;
-      if (action === 'createEvent') {
-        const start = Number(fields.startsAt);
-        const end = Number(fields.endsAt);
-        const deadline = Number(fields.registrationDeadline);
-        const cancellation = Number(fields.cancellationDeadline);
-        const capacity = Number(fields.capacity);
-        if (![start, end, deadline, cancellation, capacity].every(Number.isSafeInteger)
-          || !values.title.trim() || !values.location.trim() || capacity < 1 || capacity > 1000
-          || start >= end || deadline > start || cancellation > start
-          || Math.min(deadline, cancellation) <= Date.now()) {
-          throw new Error('請修正活動時間、截止時間、地點與名額。');
-        }
-      }
-      const input: Record<string, unknown> = { ...fields, recruiting: values.recruiting === 'on', action };
-      if (action === 'createEvent' || action === 'announcement') {
+      const input: Record<string, unknown> = { ...values, recruiting: values.recruiting === 'on', action };
+      if (action === 'announcement') {
         const key = JSON.stringify(input);
         const operationId = operations.current.get(key) ?? crypto.randomUUID();
         operations.current.set(key, operationId);
         input.operationId = operationId;
       }
-      void act(input);
+      if (action === 'official') {
+        setOfficialDraft({ category: values.category, status: values.status });
+        setWrite({
+          kind: 'official',
+          phase: 'confirming',
+          input,
+          items: [
+            { label: '社團', value: club?.name || '—' },
+            { label: '學校類別', value: values.category || '—' },
+            { label: '核可狀態', value: APPROVAL_LABEL[values.status] || '—' },
+          ],
+        });
+        return;
+      }
+      void act(
+        input,
+        action === 'profile'
+          ? {
+              kind: 'profile',
+              items: [
+                { label: '社名', value: values.name || club?.name || '—' },
+                { label: '社課時間', value: values.meetingTime || '—' },
+                { label: '入社方式', value: values.joinPolicy === 'review' ? '需幹部審核' : '開放入社' },
+                { label: '招新', value: values.recruiting === 'on' ? '招新中' : '未招新' },
+              ],
+            }
+          : undefined,
+      );
     } catch (reason) {
       setNotice('');
       setError(reason instanceof Error ? reason.message : '請修正活動時間。');
@@ -328,11 +508,41 @@ export function ClubPortal({
       }
     }
   }
+  function writePanel(kinds: readonly ClubWriteKind[]) {
+    if (!write || !kinds.includes(write.kind)) return null;
+    const copy = CLUB_WRITE_COPY[write.kind];
+    if (write.phase === 'confirming' || (write.phase === 'submitting' && write.kind !== 'profile'))
+      return (
+        <WriteConfirmPanel
+          title={write.kind === 'officer' ? '核對官方幹部' : '核對社團官方資料'}
+          items={write.items}
+          confirmLabel={copy.confirm}
+          busy={write.phase === 'submitting'}
+          onBack={() => setWrite(null)}
+          onConfirm={() => void act(write.input, { kind: write.kind, items: write.items })}
+        />
+      );
+    if (write.phase === 'submitting') return null;
+    return (
+      <WriteResultPanel
+        phase={write.phase}
+        action={copy.action}
+        title={write.phase === 'done' ? copy.done : copy.denied}
+        items={write.items}
+        deniedHint={copy.deniedHint}
+        onCheckStatus={() => setRevision((n) => n + 1)}
+        onBack={() => setWrite(null)}
+        actions={write.phase === 'done' ? [{ label: '完成', onClick: () => setWrite(null) }] : undefined}
+      />
+    );
+  }
   return (
     <section aria-label="社團服務" style={{ display: 'grid', gap: 12 }}>
-      <button className="btn" disabled={busy} onClick={() => setRevision((n) => n + 1)}>
-        重新讀取社團資料
-      </button>
+      {!view && error ? null : (
+        <button className="btn" disabled={busy} onClick={() => setRevision((n) => n + 1)}>
+          重新讀取社團資料
+        </button>
+      )}
       {view?.memberCursor && (
         <button className="btn" disabled={busy} onClick={() => void loadMore('member')}>
           載入更多社員
@@ -340,7 +550,7 @@ export function ClubPortal({
       )}
 
       {view?.requestCursor && (
-        <button type="button" disabled={busy} onClick={() => void loadMore('request')}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void loadMore('request')}>
           載入更多待審申請
         </button>
       )}
@@ -349,9 +559,71 @@ export function ClubPortal({
           載入更多活動
         </button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {officerDenied && (
+        <StateCard
+          kind="denied"
+          title="尚未取得幹部管理權"
+          rows={[
+            {
+              label: '存取狀態',
+              value: '目前僅能檢視社員可見內容，無法管理名冊、公告或活動。',
+            },
+          ]}
+          primaryAction={{
+            label: '重新確認權限',
+            disabled: busy,
+            onClick: () => {
+              setOfficerDenied(false);
+              setRevision((n) => n + 1);
+            },
+          }}
+          secondaryAction={
+            listHref
+              ? { label: '返回工作台', href: listHref }
+              : { label: '關閉', onClick: () => setOfficerDenied(false) }
+          }
+        />
+      )}
+      {error && !view ? (
+        <StatusView
+          kind="error"
+          size="compact"
+          title="社團資料暫時無法讀取"
+          description={error}
+          retryLabel="重新讀取社團資料"
+          onRetry={() => setRevision((n) => n + 1)}
+        />
+      ) : error ? (
+        <p role="alert">{error}</p>
+      ) : null}
       {notice && <p role="status">{notice}</p>}
-      {!view && !error && <p role="status">正在讀取社團資料…</p>}
+      {refreshFailed && (
+        <section role="status" aria-labelledby="club-refresh-failed" data-testid="club-refresh-failed">
+          <h3 id="club-refresh-failed">社團操作已收到回覆</h3>
+          <p>先更新社團資料，無須再次建立相同公告或活動。</p>
+          <button
+            className="btn primary"
+            style={{ minHeight: 52 }}
+            type="button"
+            disabled={busy}
+            onClick={() => void refreshAfterWrite()}
+          >
+            更新社團資料
+          </button>
+        </section>
+      )}
+      {!view && !error && !officerDenied && !officeDenied && <p role="status">正在讀取社團資料…</p>}
+      {officeDenied && (
+        <WriteResultPanel
+          phase="denied"
+          action="本校社團核可"
+          title="沒有這所學校的核可權限"
+          deniedHint="課外組與平台維運只能在已授權學校處理社團核可。"
+          onBack={() => setOffice(false)}
+          onCheckStatus={() => setRevision((n) => n + 1)}
+        />
+      )}
+      {!view && write?.phase === 'denied' && writePanel(['profile', 'official', 'officer'])}
       {listHref && selected && (
         <Link className="btn" href={listHref}>
           回找社團
@@ -383,14 +655,28 @@ export function ClubPortal({
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          {!view.clubs?.length && <p>學校還沒提供社團名單。</p>}
+          {!view.clubs?.length && (
+            <StatusView
+              kind="unavailable"
+              size="compact"
+              title="學校尚未提供社團名單"
+              action={{ label: '重新讀取社團', onClick: () => setRevision((n) => n + 1) }}
+            />
+          )}
           {(() => {
             const clubs =
               view.clubs
                 ?.filter((c) => `${c.name} ${c.category}`.includes(search))
                 .sort((a, b) => a.category.localeCompare(b.category)) || [];
             if (!clubs.length && search.trim())
-              return <p>{`找不到符合「${search.trim()}」的社團，請試試其他關鍵字。`}</p>;
+              return (
+                <StatusView
+                  kind="empty"
+                  size="compact"
+                  title="找不到符合的學校社團"
+                  action={{ label: '清除搜尋', onClick: () => setSearch('') }}
+                />
+              );
             return clubs.map((c) => (
               <article key={c.id} style={{ minHeight: 64 }}>
                 <strong>{c.name}</strong>
@@ -614,7 +900,7 @@ export function ClubPortal({
           <section>
             <h2>介紹</h2>
             <p style={{ whiteSpace: 'pre-wrap' }}>
-              {normalizeClubProfileText(club.description) || '社團尚未提供介紹。'}
+              {normalizeClubProfileText(club.description) || '社團介紹待補齊'}
             </p>
             {officer && !normalizeClubProfileText(club.description) && (
               <button className="btn" onClick={() => setManage(true)}>
@@ -634,44 +920,74 @@ export function ClubPortal({
           </section>
           {manage && officer && (
             <section id="club-members" className={styles.management} aria-label="幹部管理" tabIndex={-1}>
-              <h2>社員與申請</h2>
-              {view.requests?.map((r) => (
-                <form
-                  key={r.id}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void act({
-                      action: 'review',
-                      targetUid: r.id,
-                      decision: 'declined',
-                      reason: new FormData(e.currentTarget).get('reason'),
-                    });
-                  }}
-                >
-                  <p>{r.name}</p>
-                  {button('通過', { action: 'review', targetUid: r.id, decision: 'approved' })}
-                  <input
-                    aria-label={`不通過理由：${r.name}`}
-                    name="reason"
-                    placeholder="不通過理由（選填）"
-                    maxLength={200}
+              <h2>{CLUB_REVIEW_COPY.listTitle}</h2>
+              <ClubMembershipReview
+                key={selected}
+                clubName={club.name}
+                requests={view.requests || []}
+                disabled={busy}
+                review={async (input) => {
+                  const current = generation.current;
+                  try {
+                    return await callClubPortal(uid, schoolId, { ...input, groupId: selected });
+                  } catch (err) {
+                    if (
+                      generation.current === current &&
+                      err instanceof Error &&
+                      err.name === 'ClubAccessDenied'
+                    ) {
+                      setView(null);
+                      setManage(false);
+                      // R593: management closes until access is rechecked.
+                      setOfficerDenied(true);
+                    }
+                    throw err;
+                  }
+                }}
+                onReviewed={() => {
+                  const current = generation.current;
+                  onChanged?.();
+                  void callClubPortal(uid, schoolId, { action: 'read', groupId: selected }).then(
+                    (next) => {
+                      if (generation.current === current) setView(next);
+                    },
+                    () => undefined,
+                  );
+                }}
+              />
+              <h2>社員</h2>
+              {(() => {
+                const editing = view.members?.find((m) => m.id === duesMemberId);
+                return editing ? (
+                  <ClubDuesEditor
+                    key={editing.id}
+                    clubName={club.name}
+                    member={editing}
+                    onSave={(value) => saveDues(editing.id, value)}
+                    onRefresh={() => {
+                      setDuesMemberId(null);
+                      void act({ action: 'read' });
+                    }}
+                    onClose={() => setDuesMemberId(null)}
                   />
-                  <button className="btn" disabled={busy}>
-                    不通過
-                  </button>
-                </form>
-              ))}
-              {!view.requests?.length && <p>目前沒有待審申請。</p>}
+                ) : null;
+              })()}
               {view.members?.map((m) => (
                 <article key={m.id} style={{ minHeight: 56 }}>
                   <p>
                     {m.name} · {roleOfficeLabel(m.role)} · 電話 {m.phone || '未提供'}
                   </p>
-                  {button(m.duesPaid ? '社費已繳' : '社費未繳', {
-                    action: 'dues',
-                    targetUid: m.id,
-                    duesPaid: !m.duesPaid,
-                  })}
+                  <span>{m.duesPaid ? '社費已繳' : '社費未繳'}</span>
+                  <button
+                    className="btn"
+                    style={{ minHeight: 44 }}
+                    type="button"
+                    disabled={busy}
+                    aria-label={`更新社費紀錄：${m.name}`}
+                    onClick={() => setDuesMemberId(m.id)}
+                  >
+                    更新社費紀錄
+                  </button>
                 </article>
               ))}
               <form id="club-profile" tabIndex={-1} onSubmit={(e) => submit(e, 'profile')}>
@@ -706,41 +1022,34 @@ export function ClubPortal({
                   儲存社團資料
                 </button>
               </form>
-              <form onSubmit={(e) => submit(e, 'announcement')}>
-                <h2>發布公告</h2>
-                <input aria-label="公告標題" name="title" required maxLength={120} />
-                <textarea aria-label="公告內容" name="body" required maxLength={10000} />
-                <button className="btn" disabled={busy}>
-                  發布公告
-                </button>
-              </form>
-              <form id="club-create" tabIndex={-1} onSubmit={(e) => submit(e, 'createEvent')}>
-                <h2>新增活動</h2>
-                {clubEventFields.map(([key, label]) => (
-                  <label key={key} style={{ display: 'block' }}>
-                    {label}
-                    <input
-                      name={key}
-                      required
-                      type={
-                        key === 'capacity'
-                          ? 'number'
-                          : /At$|Deadline$/.test(key)
-                            ? 'datetime-local'
-                            : 'text'
-                      }
-                    />
-                  </label>
-                ))}
-                <select aria-label="活動對象" name="visibility">
-                  <option value="members">只限社員</option>
-                  <option value="public">公開給本校學生</option>
-                </select>
-                <p>這是社團內部活動；不會自動發布到校園活動。</p>
-                <button className="btn" disabled={busy}>
-                  建立活動
-                </button>
-              </form>
+              {writePanel(['profile'])}
+              <ClubAnnouncementComposer
+                schoolName={findSchoolById(schoolId)?.name ?? ''}
+                clubName={club.name}
+                disabled={busy}
+                publish={publishAnnouncement}
+                onRecheck={() => setRevision((n) => n + 1)}
+              />
+              <div id="club-create" tabIndex={-1}>
+                <ClubEventComposer
+                  clubName={club.name}
+                  busy={busy}
+                  onRefresh={() => setRevision((n) => n + 1)}
+                  create={async (draft) => {
+                    let payload: Record<string, unknown>;
+                    try {
+                      payload = clubEventPayload(draft);
+                    } catch {
+                      return 'failed';
+                    }
+                    const input: Record<string, unknown> = { ...payload, action: 'createEvent' };
+                    const key = JSON.stringify(input);
+                    const operationId = operations.current.get(key) ?? crypto.randomUUID();
+                    operations.current.set(key, operationId);
+                    return act({ ...input, operationId });
+                  }}
+                />
+              </div>
             </section>
           )}
           {(officer || view.office) && (
@@ -758,27 +1067,69 @@ export function ClubPortal({
               {m.status === 'confirmed' ? '課外組已確認' : '待課外組確認'}{' '}
               {view.office &&
                 m.status === 'pending' &&
-                button('確認官方幹部', { action: 'confirmOfficer', targetUid: m.id, role: m.role })}
+                !write &&
+                (
+                  <button
+                    className="btn"
+                    style={{ minHeight: 44 }}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      setWrite({
+                        kind: 'officer',
+                        phase: 'confirming',
+                        input: { action: 'confirmOfficer', targetUid: m.id, role: m.role },
+                        items: [
+                          { label: '社團', value: club.name },
+                          {
+                            label: '幹部',
+                            value: view.members?.find((r) => r.id === m.id)?.name || '—',
+                          },
+                          { label: '角色', value: roleOfficeLabel(m.role) },
+                        ],
+                      })
+                    }
+                  >
+                    確認官方幹部
+                  </button>
+                )}
             </p>
           ))}
-          {view.office && (
+          {writePanel(['official', 'officer'])}
+          {view.office && !(write && write.kind !== 'profile') && (
             <form onSubmit={(e) => submit(e, 'official')}>
-              <h2>課外組核可</h2>
+              <h2>確認社團官方資料</h2>
               <label>
-                學校類別
-                <input name="category" defaultValue={club.category} required maxLength={80} />
+                學校類別 *
+                <input
+                  name="category"
+                  defaultValue={officialDraft?.category ?? club.category}
+                  required
+                  maxLength={80}
+                />
               </label>
-              <select
-                name="status"
-                defaultValue={club.approval === 'suspended' ? 'suspended' : 'approved'}
+              <label>
+                核可狀態 *
+                <select
+                  name="status"
+                  defaultValue={
+                    officialDraft?.status ?? (club.approval === 'suspended' ? 'suspended' : 'approved')
+                  }
+                >
+                  <option value="approved">核可</option>
+                  <option value="suspended">停權</option>
+                </select>
+              </label>
+              <button
+                className="btn"
+                disabled={busy}
+                aria-describedby="club-official-scope"
               >
-                <option value="approved">核可</option>
-                <option value="suspended">停權</option>
-              </select>
-              <button className="btn" disabled={busy}>
-                確認官方資料
+                確認內容
               </button>
-              <p>平台維運須持有本校授權；不提供跨校覆寫。</p>
+              <span id="club-official-scope" hidden>
+                平台維運須持有本校授權，不能跨校修改。
+              </span>
             </form>
           )}
         </>

@@ -23,6 +23,8 @@ export function CampusBusArrivals({
   const theme = useTheme();
   const [data, setData] = useState<BusArrivals | null>(null);
   const [loading, setLoading] = useState(true);
+  /** The last reading passed BUS_FRESHNESS_MS: its times are no longer shown as current. */
+  const [stale, setStale] = useState(false);
   const generation = useRef(0);
   const inFlight = useRef(false);
   const pollingBlocked = useRef(false);
@@ -32,6 +34,7 @@ export function CampusBusArrivals({
     const request = ++generation.current;
     setLoading(true);
     setData(null);
+    setStale(false);
     const result = await loadBusArrivals({ schoolId, stopId: stop.id, city: route.city });
     if (generation.current !== request) return;
     inFlight.current = false;
@@ -57,7 +60,7 @@ export function CampusBusArrivals({
   useEffect(() => {
     if (data?.status !== 'ready') return;
     const timer = setTimeout(
-      () => setData({ status: 'unavailable', arrivals: [], fetchedAt: null }),
+      () => setStale(true),
       Math.max(0, Date.parse(data.fetchedAt) + BUS_FRESHNESS_MS - Date.now()),
     );
     return () => clearTimeout(timer);
@@ -102,7 +105,16 @@ export function CampusBusArrivals({
           primaryAction={{ label: '重新整理', onPress: () => void refresh() }}
         />
       ) : null}
-      {data?.status === 'ready' ? (
+      {data?.status === 'ready' && stale ? (
+        <StatePanel
+          kind="pending"
+          title="到站資訊需要更新"
+          rows={[{ label: '更新時間', value: fetchedTime ?? '—' }]}
+          primaryAction={{ label: '重新更新', onPress: () => void refresh() }}
+          testID="bus-arrivals-stale"
+        />
+      ) : null}
+      {data?.status === 'ready' && !stale ? (
         <>
           {data.arrivals.length ? (
             data.arrivals.map((arrival, index) => (

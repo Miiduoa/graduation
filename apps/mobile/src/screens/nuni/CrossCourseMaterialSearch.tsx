@@ -1,7 +1,16 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { materialFailureMessage } from '@campus/shared/src/materialAccess';
 import { useTheme } from '../../state/theme';
+import {
+  ActionButton,
+  FieldInput,
+  SectionHeading,
+  StatePanel,
+  SummaryCard,
+  TaskCard,
+  kitType,
+} from '../../ui/kit';
 import { materialMatchesQuery } from './materialDiscovery';
 import {
   crossCourseSearchCopy,
@@ -103,101 +112,134 @@ export function CrossCourseMaterialSearch({
       )
       .map((item) => ({ course, item })),
   );
-  const copy = { color: theme.colors.text, fontSize: 15, lineHeight: 24 };
-  const button = (label: string, action: () => void) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: busy }}
-      disabled={busy}
-      onPress={action}
-      style={{ padding: 12, borderWidth: 1, borderRadius: 10, borderColor: theme.colors.border }}
-    >
-      <Text style={{ ...copy, color: theme.colors.accent }}>{label}</Text>
-    </Pressable>
-  );
+  const failed = (courses ?? []).filter((course) => course.error);
+  const incomplete = (courses ?? []).some((course) => !course.complete);
+  const doneCount = (courses ?? []).filter((course) => course.complete).length;
+  const progressRows = courses
+    ? [
+        { label: '目前搜尋', value: submitted },
+        { label: '完成課數', value: `${doneCount}／${courses.length}` },
+      ]
+    : [];
+  const resetQuery = () => {
+    setQuery('');
+  };
   return (
-    <View style={{ gap: 12 }}>
-      <Text accessibilityRole="header" style={{ ...copy, fontSize: 20, fontWeight: '600' }}>
-        跨課找教材
-      </Text>
-      <TextInput
+    <View style={{ gap: 16 }}>
+      <SectionHeading title="跨課找教材" />
+      <FieldInput
         ref={input}
+        label="教材、單元或課名"
         accessibilityLabel="跨課教材關鍵字"
+        accessibilityHint="只搜尋你已加入的未封存課程"
         maxLength={120}
         placeholder="例如：期中複習"
-        placeholderTextColor={theme.colors.muted}
         value={query}
         onChangeText={setQuery}
         returnKeyType="search"
         onSubmitEditing={() => void search()}
-        style={{
-          ...copy,
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          borderRadius: 10,
-          padding: 12,
-        }}
       />
-      {button('搜尋教材', () => void search())}
-      {(query || submitted) ? (
-        <Pressable accessibilityRole="button" onPress={clearSearch} style={{ minHeight: 44, justifyContent: 'center' }}>
-          <Text style={{ ...copy, color: theme.colors.accent }}>清除關鍵字</Text>
-        </Pressable>
+      <ActionButton
+        label="搜尋教材"
+        disabled={busy || !query.trim()}
+        onPress={() => void search()}
+      />
+      {query || submitted ? (
+        <ActionButton variant="ghost" label="清除關鍵字" onPress={clearSearch} />
       ) : null}
-      {submitted ? <Text style={copy}>目前搜尋：{submitted}</Text> : null}
+      {submitted ? (
+        <Text style={{ ...kitType.small, color: theme.colors.textSecondary }}>目前搜尋：{submitted}</Text>
+      ) : null}
       {busy ? (
-        <Text accessibilityLiveRegion="polite" style={copy}>
-          正在搜尋，結果還沒搜完…
-        </Text>
+        <View accessibilityLiveRegion="polite">
+          <StatePanel kind="loading" title="正在搜尋，結果還沒搜完…" />
+        </View>
       ) : null}
       {error ? (
-        <Text accessibilityRole="alert" style={copy}>
-          {error} 請再按搜尋試一次。
-        </Text>
+        <StatePanel
+          kind="error"
+          title="教材目錄暫時讀不到"
+          message={error}
+          rows={[
+            { label: '搜尋關鍵字', value: submitted || query.trim() },
+            { label: '資料狀態', value: '尚未取得' },
+          ]}
+          primaryAction={{ label: '再次搜尋', onPress: () => void search(Boolean(courses)) }}
+        />
       ) : null}
-      {courses ? (
+      {courses && !courses.length ? (
+        <StatePanel
+          kind="empty"
+          title="目前沒有可搜尋的課程"
+          message="目前沒有可搜尋的課程，請加入未封存的課程。"
+          rows={[{ label: '搜尋範圍', value: '已加入的未封存課程' }]}
+          primaryAction={join ? { label: '加入課程', onPress: join } : undefined}
+        />
+      ) : null}
+      {courses && courses.length ? (
         <>
-          <Text accessibilityLiveRegion="polite" style={copy}>
-            完成課數：{courses.filter((course) => course.complete).length}／{courses.length}
-          </Text>
-          <Text accessibilityLiveRegion="polite" style={copy}>
-            {crossCourseSearchCopy(courses, hits.length)}
-          </Text>
-          {!courses.length && join ? button('加入課程', join) : null}
-          {courses
-            .filter((course) => course.error)
-            .map((course) => (
-              <View key={course.id}>
-                <Text accessibilityRole="alert" style={copy}>
-                  {course.title}：尚未搜完。{course.error}
-                </Text>
-                {button(`重試${course.title}`, () => void search(true, course.id))}
-              </View>
-            ))}
-          {hits.map(({ course, item }) => (
-            <Pressable
-              key={`${course.id}:${item.id}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${item.title}，${course.title}，${item.unitTitle ?? '尚未分類'}`}
-              onPress={() => open(course.id, item.id)}
-              style={{
-                padding: 12,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                borderRadius: 10,
+          <SummaryCard
+            title={
+              failed.length === 1
+                ? '有一門課尚未搜尋完成'
+                : incomplete
+                  ? '還有課程尚未搜完'
+                  : hits.length
+                    ? '跨課教材搜尋結果'
+                    : '這次搜尋沒有相符教材'
+            }
+            rows={[
+              ...progressRows,
+              { label: '結果', value: crossCourseSearchCopy(courses, hits.length) },
+            ]}
+          />
+          {failed.map((course) => (
+            <StatePanel
+              key={course.id}
+              kind={course.error === CURSOR_STUCK ? 'pending' : 'error'}
+              title={course.error === CURSOR_STUCK ? '教材分頁暫時停住' : `${course.title}：尚未搜完`}
+              message={course.error ?? undefined}
+              rows={[
+                { label: '受影響課程', value: course.title },
+                { label: '狀態', value: '尚未搜完', tone: 'warning' },
+              ]}
+              primaryAction={{
+                label: `重試${course.title}`,
+                onPress: () => void search(true, course.id),
               }}
-            >
-              <Text style={{ ...copy, fontWeight: '600' }}>{item.title}</Text>
-              <Text style={copy}>
-                {course.title} · {item.unitTitle ?? '尚未分類'}
-              </Text>
-            </Pressable>
+            />
           ))}
-          {courses.some((course) => !course.complete)
-            ? button('繼續搜尋／重試未完成課程', () => void search(true))
-            : null}
+          {hits.length ? (
+            <View style={{ gap: 12 }}>
+              {hits.map(({ course, item }) => (
+                <TaskCard
+                  key={`${course.id}:${item.id}`}
+                  title={item.title}
+                  meta={`${course.title}・${item.unitTitle ?? '尚未分類'}`}
+                  accessibilityLabel={`${item.title}，${course.title}，${item.unitTitle ?? '尚未分類'}`}
+                  onPress={() => open(course.id, item.id)}
+                />
+              ))}
+            </View>
+          ) : null}
+          {incomplete ? (
+            <ActionButton
+              variant="secondary"
+              label="繼續搜尋／重試未完成課程"
+              disabled={busy}
+              onPress={() => void search(true)}
+            />
+          ) : null}
+          <ActionButton
+            variant="ghost"
+            label={hits.length || incomplete ? '修改關鍵字' : '換個關鍵字'}
+            disabled={busy}
+            onPress={resetQuery}
+          />
         </>
       ) : null}
     </View>
   );
 }
+
+const CURSOR_STUCK = '教材分頁暫時卡住了，請重試這門課。';

@@ -211,9 +211,6 @@ function AffiliationReviewContent({
         <div className={styles.reviewHeading}>
           <div>
             <h2 id="affiliation-review-heading">{selectedId ? '掛靠申請詳情' : '待審掛靠'}</h2>
-            <p className={styles.muted}>
-              老師申請把自己的課班掛在某所學校底下。請核對課班、目標學校與理由。
-            </p>
           </div>
           <div className={styles.actions}>
             {selectedId && onSelect ? (

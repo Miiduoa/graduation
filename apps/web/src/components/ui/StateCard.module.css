@@ -1,0 +1,135 @@
+.card {
+  display: grid;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.pill[data-tone='success'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.pill[data-tone='danger'] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pill[data-tone='warning'] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pill[data-tone='brand'] {
+  background: var(--accent-soft);
+  color: var(--brand);
+}
+
+.pill svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.message {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+.card[data-kind='error'] .message {
+  color: var(--danger);
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.row dt {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.row dd {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--muted);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.actions > * {
+  min-height: 52px;
+  min-width: 160px;
+  border-radius: 16px;
+  font-size: 16px;
+}
+
+@media (max-width: 767px) {
+  .actions {
+    flex-direction: column-reverse;
+  }
+
+  .actions > * {
+    width: 100%;
+  }
+}

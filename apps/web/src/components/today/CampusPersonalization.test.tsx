@@ -67,7 +67,7 @@ describe('CampusPersonalization', () => {
       ...createDefaultCampusPreferences(), stage: 'year-4', focus: 'life', configured: true,
     });
     expect(screen.queryByRole('form')).toBeNull();
-    expect(screen.getByRole('heading', { name: '依偏好推薦的服務' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '接下來可以做' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('首頁安排已更新。');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '調整安排' }));
   });
@@ -155,6 +155,7 @@ describe('CampusPersonalization', () => {
       phaseOverride: { kind: 'midterms', startDate: '2026-11-01', endDate: '2026-11-12' },
     }} />);
     expect(screen.getByText('先前設定的期中準備已在 2026-11-12 結束。')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '設定的期間已結束' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: '日常安排' })).toBeTruthy();
   });
 

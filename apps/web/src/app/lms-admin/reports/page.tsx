@@ -15,6 +15,7 @@ import {
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { LmsAdminTabs } from '../LmsAdminTabs';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import { ReportExportFlow, type ReportExportFormat } from './ReportExportFlow';
 
 type CourseRow = {
   id: string;
@@ -83,6 +84,7 @@ export default function AdminReportsPage() {
   const [engagement, setEngagement] = useState<EngagementRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
+  const [download, setDownload] = useState<{ ok: true } | { ok: false; message: string } | null>(null);
 
   const loadCourses = useCallback(async () => {
     const supabase = getBrowserSupabase();
@@ -238,6 +240,15 @@ export default function AdminReportsPage() {
 
   function csvDownload(rows: Record<string, unknown>[], filename: string) {
     if (rows.length === 0) return;
+    try {
+      buildCsvDownload(rows, filename);
+      setDownload({ ok: true });
+    } catch (failure) {
+      setDownload({ ok: false, message: failure instanceof Error ? failure.message : '無法產生下載檔案，原始資料未變更。' });
+    }
+  }
+
+  function buildCsvDownload(rows: Record<string, unknown>[], filename: string) {
     const headers = Object.keys(rows[0]);
     const lines = [headers.join(',')];
     for (const r of rows) {
@@ -261,31 +272,24 @@ export default function AdminReportsPage() {
     URL.revokeObjectURL(url);
   }
 
-  async function enqueueExportJob(kind: string, format: 'csv' | 'xlsx' | 'pdf') {
-    if (!courseId && kind !== 'course_engagement') {
-      window.alert('請先選課程（除 course_engagement 外）');
-      return;
-    }
+  /** Throws unless the server accepted the job, so the flow never claims success early. */
+  async function enqueueExportJob(kind: string, format: ReportExportFormat) {
+    if (!courseId && kind !== 'course_engagement') throw new Error('請先選擇課程。');
     setExportBusy(true);
-    const supabase = getBrowserSupabase();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
+    try {
+      const supabase = getBrowserSupabase();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('登入狀態已失效，請重新登入。');
+      const { error: rErr } = await supabase.from('report_export_jobs').insert({
+        requested_by: user.id,
+        report_kind: kind,
+        scope_course_id: kind === 'course_engagement' ? null : courseId,
+        format,
+      });
+      if (rErr) throw new Error(rErr.message);
+    } finally {
       setExportBusy(false);
-      window.alert('未登入');
-      return;
     }
-    const { error: rErr } = await supabase.from('report_export_jobs').insert({
-      requested_by: user.id,
-      report_kind: kind,
-      scope_course_id: kind === 'course_engagement' ? null : courseId,
-      format,
-    });
-    setExportBusy(false);
-    if (rErr) {
-      window.alert(`匯出任務入列失敗：${rErr.message}`);
-      return;
-    }
-    window.alert('匯出任務已入列；請至「匯出任務」頁查看狀態。');
   }
 
   async function handleCoursePick(nid: string) {
@@ -323,9 +327,13 @@ export default function AdminReportsPage() {
   return (
     <RequireAdmin>
       <LmsAdminTabs current="reports" />
-      <h2>成績與課堂活動報表</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>大量匯出可使用「入列匯出任務」。</p>
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
+      <h2>教學報表</h2>
+      {error ? <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p> : null}
+      {download ? (
+        <p role={download.ok ? 'status' : 'alert'} style={{ color: download.ok ? 'var(--success)' : 'var(--danger)' }}>
+          {download.ok ? '報表 CSV 已準備完成' : `下載目前報表資料未完成：${download.message}`}
+        </p>
+      ) : null}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-end', marginTop: 20 }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -360,20 +368,13 @@ export default function AdminReportsPage() {
               重整 MV
             </button>
           ) : null}
-          <button
-            type="button"
+          <ReportExportFlow
+            key={`${courseId}:${viewMode}`}
+            courseTitle={viewMode === 'engagement' ? '' : courses.find((c) => c.id === courseId)?.title ?? ''}
+            reportLabel={VIEW_LABEL[viewMode]}
             disabled={exportBusy || (!courseId && viewMode !== 'engagement')}
-            onClick={() => void enqueueExportJob(reportKindOf(viewMode), 'csv')}
-            style={{ ...primaryBtnStyle, background: 'var(--info)', borderColor: 'var(--info)' }}>
-            入列 CSV 匯出
-          </button>
-          <button
-            type="button"
-            disabled={exportBusy || (!courseId && viewMode !== 'engagement')}
-            onClick={() => void enqueueExportJob(reportKindOf(viewMode), 'xlsx')}
-            style={{ ...primaryBtnStyle, background: 'var(--success)', borderColor: 'var(--success)' }}>
-            入列 XLSX 匯出
-          </button>
+            enqueue={(format) => enqueueExportJob(reportKindOf(viewMode), format)}
+          />
         </div>
       </div>
 
@@ -418,6 +419,14 @@ const primaryBtnStyle: React.CSSProperties = {
   color: 'var(--on-brand)',
   fontWeight: 700,
   cursor: 'pointer',
+};
+
+const VIEW_LABEL: Record<ViewMode, string> = {
+  rollup: '成績加權彙總',
+  detail: '成績項目明細',
+  quiz: '試卷彙整',
+  live: '互動課堂簽到',
+  engagement: '全平台參與度（近 7 日）',
 };
 
 function reportKindOf(mode: 'rollup' | 'detail' | 'quiz' | 'live' | 'engagement'): string {

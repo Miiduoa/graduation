@@ -1,5 +1,4 @@
 import React from 'react';
-import { Alert } from 'react-native';
 import { fireEvent, render, screen, waitFor, act } from '@testing-library/react-native';
 import { ClubCheckIn } from '../screens/ClubCheckIn';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -21,6 +20,8 @@ jest.mock('@react-native-community/netinfo', () => ({
     return jest.fn();
   },
 }));
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 jest.mock('react-native-qrcode-svg', () => () => null);
 jest.mock('expo-camera', () => ({
   CameraView: () => null,
@@ -69,6 +70,8 @@ test('手機離線輸入先暫存；恢復連線後確認成功才移除', async
   fireEvent.changeText(screen.getByLabelText('學號後四碼或簽到碼'), '1234');
   fireEvent.press(screen.getByText('確認簽到碼'));
   await screen.findByText('1 筆待送出');
+  expect(screen.getByText('簽到已暫存於此裝置')).toBeTruthy();
+  expect(screen.getByText('尚未送至伺服器')).toBeTruthy();
   expect(callClubPortal).not.toHaveBeenCalled();
   await act(async () => {
     mockOnline = true;
@@ -77,6 +80,8 @@ test('手機離線輸入先暫存；恢復連線後確認成功才移除', async
   await waitFor(() => expect(confirmed).toHaveBeenCalledTimes(1));
   expect(screen.getByText('0 筆待送出')).toBeTruthy();
   expect(screen.getByText('社員 已簽到')).toBeTruthy();
+  expect(screen.getByText('簽到已由伺服器確認')).toBeTruthy();
+  expect(screen.queryByText('簽到已暫存於此裝置')).toBeNull();
 });
 test('伺服器拒絕時保留待送出，其他帳號不讀取該佇列', async () => {
   mockStorage.set(
@@ -191,7 +196,11 @@ test.each(['簽到碼無效', '網路暫時中斷'])(
     expect(mockStorage.get(key)).toBe('["bad"]');
     expect(screen.getByText(new RegExp(message))).toBeTruthy();
     fireEvent.press(screen.getByText('刪除第 1 筆失敗簽到'));
+    expect(screen.getByText('確認移除失敗簽到紀錄')).toBeTruthy();
+    expect(mockStorage.get(key)).toBe('["bad"]');
+    fireEvent.press(screen.getByText('移除此筆暫存'));
     await screen.findByText('0 筆待送出');
+    expect(screen.getByText('失敗簽到暫存已移除')).toBeTruthy();
     expect(mockStorage.get(key)).toBe('[]');
   },
 );
@@ -253,13 +262,15 @@ test('活動結束時關閉新增與相機，重載仍可重送、查看拒絕�
     checkInCode: '1234',
   });
   expect(props.onConfirmed).not.toHaveBeenCalled();
-  const alert = jest.spyOn(Alert, 'alert');
+  expect(screen.getByText('活動已停止現場簽到')).toBeTruthy();
   fireEvent.press(screen.getByText('清除待送出紀錄'));
+  expect(screen.getByText('確認清除尚未送出簽到')).toBeTruthy();
+  expect(mockStorage.get(key)).toBe('["1234"]');
   await act(async () => {
-    alert.mock.calls[0][2]?.find((button) => button.text === '清除')?.onPress?.();
+    fireEvent.press(screen.getByText('確認清除待送出紀錄'));
   });
-  alert.mockRestore();
   await screen.findByText('0 筆待送出');
+  expect(screen.getByText('待送出暫存已清除')).toBeTruthy();
   expect(mockStorage.get(key)).toBe('[]');
 });
 
@@ -329,7 +340,10 @@ test.each(['read', 'parse', 'shape'])('暫存讀取失敗時保留原紀錄且�
     />,
   );
   fireEvent.press(screen.getByText('開始簽到'));
-  await screen.findByText('無法讀取暫存，請關閉後重新開啟此頁');
+  await screen.findByText('無法讀取暫存，請重新讀取後再操作');
+  expect(screen.getByText('待送出簽到尚未讀取')).toBeTruthy();
+  expect(screen.getByText('尚未讀取')).toBeTruthy();
+  expect(screen.queryByText('正在載入待送出紀錄…')).toBeNull();
   expect(screen.getByText('確認簽到碼')).toBeDisabled();
   expect(screen.getByText('相機掃描 QR')).toBeDisabled();
   expect(screen.getByText('重送待送出簽到')).toBeDisabled();
@@ -337,6 +351,13 @@ test.each(['read', 'parse', 'shape'])('暫存讀取失敗時保留原紀錄且�
   fireEvent.press(screen.getByText('確認簽到碼'));
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
   expect(mockStorage.get(key)).toBe(stored);
+  if (failure === 'read') {
+    // 讀取暫時失敗時，「重新讀取暫存」會再讀一次並恢復寫入。
+    fireEvent.press(screen.getByText('重新讀取暫存'));
+    await screen.findByText('1 筆待送出');
+    expect(screen.queryByText('待送出簽到尚未讀取')).toBeNull();
+    expect(screen.getByText('確認簽到碼')).toBeEnabled();
+  }
 });
 
 test('暫存寫入失敗時顯示錯誤並保留原佇列', async () => {
@@ -358,7 +379,41 @@ test('暫存寫入失敗時顯示錯誤並保留原佇列', async () => {
   fireEvent.changeText(screen.getByLabelText('學號後四碼或簽到碼'), 'new-code');
   fireEvent.press(screen.getByText('確認簽到碼'));
   await screen.findByText('無法暫存，請確認裝置儲存空間');
+  expect(screen.getByText('無法保留離線簽到')).toBeTruthy();
+  expect(screen.queryByText('簽到已暫存於此裝置')).toBeNull();
   expect(mockStorage.get(key)).toBe('["old-code"]');
   expect(screen.getByText('1 筆待送出')).toBeTruthy();
   expect(callClubPortal).not.toHaveBeenCalled();
+});
+
+test('相機權限被拒時顯示獨立狀態並可改用手動輸入', async () => {
+  render(
+    <ClubCheckIn uid="one" schoolId="pu" groupId="club" eventId="event" officer onConfirmed={jest.fn()} />,
+  );
+  fireEvent.press(screen.getByText('開始簽到'));
+  await screen.findByText('0 筆待送出');
+  await waitFor(() => expect(screen.queryByText('正在載入待送出紀錄…')).toBeNull());
+  await act(async () => {
+    fireEvent.press(screen.getByText('相機掃描 QR'));
+  });
+  expect(await screen.findByText('無法開啟簽到相機')).toBeTruthy();
+  expect(screen.getByText('未取得權限')).toBeTruthy();
+  fireEvent.press(screen.getByText('手動輸入簽到'));
+  expect(screen.queryByText('無法開啟簽到相機')).toBeNull();
+  expect(screen.getByLabelText('學號後四碼或簽到碼')).toBeTruthy();
+});
+
+test('部分簽到失敗時不顯示完成，並提供重試', async () => {
+  const key = JSON.stringify(['club-check-in', 'one', 'pu', 'club', 'event']);
+  mockStorage.set(key, JSON.stringify(['bad', 'good']));
+  jest.mocked(callClubPortal).mockRejectedValueOnce(new Error('找不到有效社員'));
+  render(
+    <ClubCheckIn uid="one" schoolId="pu" groupId="club" eventId="event" officer onConfirmed={jest.fn()} />,
+  );
+  fireEvent.press(screen.getByText('開始簽到'));
+  await screen.findByText('2 筆待送出');
+  fireEvent.press(screen.getByText('重送待送出簽到'));
+  expect(await screen.findByText('部分簽到尚未確認')).toBeTruthy();
+  expect(screen.queryByText('待送出簽到已完成同步')).toBeNull();
+  expect(screen.getByText('重試未完成紀錄')).toBeTruthy();
 });

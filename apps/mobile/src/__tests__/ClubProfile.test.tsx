@@ -5,6 +5,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { ClubProfile } from '../screens/ClubProfile';
 import { ClubDirectory } from '../screens/ClubDirectory';
 import { loadClubProfile } from '../services/clubProfile';
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }));
 jest.mock('../screens/ClubPortal', () => ({
   ClubPortal: ({
     uid,
@@ -72,13 +74,16 @@ beforeEach(() => {
 test('我的社團可搜尋並開啟既有 GroupDetail，找社團不冒充正式名錄', () => {
   const open = jest.fn();
   render(<ClubDirectory clubs={[{ groupId: 'club', name: '攝影社' }]} onOpen={open} />);
-  fireEvent.press(screen.getByText('查看社團：攝影社'));
+  fireEvent.press(screen.getByLabelText('查看社團：攝影社'));
   expect(open).toHaveBeenCalledWith('club');
+  expect(screen.getByText('已加入')).toBeTruthy();
   fireEvent.changeText(screen.getByLabelText('搜尋我的社團'), '熱舞');
-  expect(screen.getByText('沒有符合條件的結果')).toBeTruthy();
-  fireEvent.press(screen.getByText('找社團'));
-  expect(screen.getByText('登入後查看學校社團。')).toBeTruthy();
-  expect(screen.queryByText('查看社團：攝影社')).toBeNull();
+  expect(screen.getByText('沒有符合的已加入社團')).toBeTruthy();
+  fireEvent.press(screen.getByText('清除搜尋'));
+  expect(screen.getByLabelText('查看社團：攝影社')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('club-segment-discover'));
+  expect(screen.getByText('登入後查看學校社團')).toBeTruthy();
+  expect(screen.queryByLabelText('查看社團：攝影社')).toBeNull();
   expect(screen.queryByText('申請加入')).toBeNull();
 });
 test('沒有社團時呈現鎖定空態', () => {
@@ -158,7 +163,7 @@ test.each(['owner', 'admin', 'member'])(
     jest.mocked(clubSummaryEnabled).mockReturnValue(true);
     jest.mocked(loadClubProfile).mockResolvedValue({ ...profile, role, description: '' });
     render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
-    await screen.findByText('社團尚未提供介紹。');
+    await screen.findByText('社團介紹待補齊');
     if (role === 'member') {
       expect(screen.queryByText('填寫社課時間')).toBeNull();
       expect(screen.queryByText('填寫社團介紹')).toBeNull();
@@ -166,7 +171,7 @@ test.each(['owner', 'admin', 'member'])(
       fireEvent.press(screen.getByText('填寫社團介紹'));
       expect(screen.getByText('管理入口：one/pu/club')).toBeTruthy();
       fireEvent.press(screen.getByText('回社團介紹'));
-      await screen.findByText('社團尚未提供介紹。');
+      await screen.findByText('社團介紹待補齊');
       fireEvent.press(screen.getByText('填寫社課時間'));
       expect(screen.getByText('管理入口：one/pu/club')).toBeTruthy();
     }
@@ -205,7 +210,7 @@ test.each([false, true])(
           expect(entry !== null).toBe(show);
         }
         expect(screen.queryByText(/社課時間未提供$/) !== null).toBe(missingTime);
-        expect(screen.queryByText('社團尚未提供介紹。') !== null).toBe(missingIntro);
+        expect(screen.queryByText('社團介紹待補齊') !== null).toBe(missingIntro);
         if (!missingTime) expect(screen.getByText(new RegExp(meetingTime.trim()))).toBeTruthy();
         if (!missingIntro) expect(screen.getByText(description.trim())).toBeTruthy();
       }
