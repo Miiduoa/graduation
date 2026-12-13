@@ -6,12 +6,17 @@
 import React from 'react';
 import { FlowStatePage } from '../flow/FlowStatePage';
 import type { GroupOwnershipOrigin } from '../../services/groupOwnership';
+import { GROUP_OWNERSHIP_COPY as C } from '@campus/shared/src/groupOwnershipStates';
 
 export type GroupOwnershipView =
   | { kind: 'pending'; targetName: string; groupName: string }
   | { kind: 'checking'; targetName: string; origin: GroupOwnershipOrigin }
   | { kind: 'unconfirmed'; targetName: string; origin: GroupOwnershipOrigin; message?: string }
   | { kind: 'failed'; targetName: string; origin: GroupOwnershipOrigin; message: string }
+  /** No trustworthy receipt (timeout, dropped connection): re-check with the same operationId (R606–R611). */
+  | { kind: 'unknown'; targetName: string; origin: GroupOwnershipOrigin; message: string }
+  /** The server refused the chosen recipient: pick another member. */
+  | { kind: 'ineligible'; targetName: string; message: string }
   | { kind: 'identity' }
   | { kind: 'stale' }
   | { kind: 'done'; targetName: string; actorRole: string };
@@ -24,6 +29,7 @@ type Props = {
   onRetry: (origin: GroupOwnershipOrigin, targetName: string) => void;
   onRecheck: (origin: GroupOwnershipOrigin, targetName: string) => void;
   onReloadScope: () => void;
+  onRechoose: () => void;
 };
 
 export function GroupOwnershipStatePage({
@@ -34,6 +40,7 @@ export function GroupOwnershipStatePage({
   onRetry,
   onRecheck,
   onReloadScope,
+  onRechoose,
 }: Props) {
   switch (view.kind) {
     case 'pending':
@@ -99,6 +106,43 @@ export function GroupOwnershipStatePage({
             label: '用同一操作重試',
             onPress: () => onRetry(view.origin, view.targetName),
           }}
+        />
+      );
+    case 'unknown':
+      return (
+        <FlowStatePage
+          testID="ownership-unknown"
+          title={C.unknownTitle}
+          rows={[
+            { label: '群組', value: groupName || '—' },
+            { label: '原選擇接任人', value: view.targetName },
+            { label: '處理狀態', value: C.unknownStatus, tone: 'warning' },
+          ]}
+          status={{ status: 'unknown' }}
+          message={view.message}
+          messageTone="error"
+          secondary={{ label: C.backToGroup, onPress: onBack }}
+          primary={{
+            label: C.unknownAction,
+            onPress: () => onRetry(view.origin, view.targetName),
+          }}
+        />
+      );
+    case 'ineligible':
+      return (
+        <FlowStatePage
+          testID="ownership-ineligible"
+          title={C.ineligibleTitle}
+          rows={[
+            { label: '群組', value: groupName || '—' },
+            { label: '接任人', value: view.targetName },
+            { label: '目前狀態', value: C.ineligibleStatus, tone: 'danger' },
+          ]}
+          status={{ status: 'error' }}
+          message={view.message}
+          messageTone="error"
+          secondary={{ label: C.backToGroup, onPress: onBack }}
+          primary={{ label: C.rechoose, onPress: onRechoose }}
         />
       );
     case 'identity':

@@ -14,6 +14,18 @@ import {
 } from './groupOwnershipService';
 import { FlowStatePanel } from '@/components/flow/FlowStatePanel';
 import styles from './groups.module.css';
+import {
+  GROUP_OWNERSHIP_COPY,
+  classifyGroupOwnershipFailure,
+  groupOwnershipRoleAfter,
+} from '@campus/shared/src/groupOwnershipStates';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+import { SectionHeading } from '@/components/ui/Headings';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+import { SummaryCard } from '@/components/ui/Summary';
 
 type Props = {
   uid: string;
@@ -74,6 +86,8 @@ export function GroupOwnershipTransfer({
   const [hasMore, setHasMore] = useState(false);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  const [checked, setChecked] = useState(false);
   const mounted = useRef(true);
   const generation = useRef(0);
   const identityRef = useRef({ uid, schoolId, groupId });
@@ -147,6 +161,7 @@ export function GroupOwnershipTransfer({
   function openPicker() {
     if (disabled) return;
     setPhase({ kind: 'pick' });
+    setFilter('');
     setMembers([]);
     setCursor(null);
     setHasMore(false);
@@ -162,6 +177,7 @@ export function GroupOwnershipTransfer({
       groupId,
       targetUid: member.uid,
     });
+    setChecked(false);
     setPhase({ kind: 'confirm', member, origin });
   }
 
@@ -318,117 +334,175 @@ export function GroupOwnershipTransfer({
     );
   }
 
-  if (phase.kind === 'error') {
-    return (
-      <FlowStatePanel
-        headingLevel={3}
-        title="轉讓尚未完成確認"
-        srHint="保留原接任人與操作紀錄，避免重複轉讓。"
-        status={{ status: 'error' }}
-        items={[
-          { label: '接任人', value: phase.member.displayName },
-          { label: '重試範圍', value: '同一次轉讓' },
-        ]}
-        message={phase.message}
-        messageTone="error"
-        secondary={{ label: '返回成員名單', onClick: () => setPhase({ kind: 'pick' }) }}
-        primary={{
-          label: '用同一操作重試',
-          disabled,
-          onClick: () => void runTransfer(phase.origin, phase.member),
-        }}
-      />
-    );
-  }
+  const C = GROUP_OWNERSHIP_COPY;
 
   if (phase.kind === 'done') {
     return (
-      <FlowStatePanel
-        headingLevel={3}
-        role="status"
-        title="已轉讓擁有權"
-        status={{ status: 'done' }}
-        items={[
-          { label: '群組', value: groupName },
-          { label: '接任人', value: phase.member.displayName },
-          { label: '你的角色', value: roleLabel(phase.actorNewRole) },
-        ]}
-        primary={{ label: '關閉', onClick: () => setPhase({ kind: 'closed' }) }}
-      />
+      <div role="status" className={styles.ownershipPanel}>
+        <SummaryCard
+          title={C.doneTitle}
+          headingLevel={3}
+          titleAccessory={<StatusPill status="done" />}
+          items={[
+            { label: '群組', value: groupName },
+            { label: '新擁有者', value: phase.member.displayName },
+            { label: '你的角色', value: roleLabel(phase.actorNewRole) },
+          ]}
+        />
+        <Button size="action" onClick={() => setPhase({ kind: 'closed' })}>
+          {C.backToGroup}
+        </Button>
+      </div>
     );
   }
 
-  return (
-    <div className={styles.ownershipPanel}>
-      <h3>轉讓擁有權</h3>
-      <p>
-        選擇一位仍有效的成員接收「{groupName}」的擁有權。轉讓後對方會成為唯一擁有者；你會改為一般成員。
-      </p>
-      {phase.kind === 'confirm' ? (
-        <div className={styles.confirm}>
-          <p>
-            確定將擁有權轉給「{phase.member.displayName}」？成功後你會改為一般成員，才能退出此群組。
-          </p>
-          <button
-            className="btn primary"
-            type="button"
-            disabled={disabled}
+  if (phase.kind === 'error') {
+    const kind = classifyGroupOwnershipFailure(phase.message);
+    const retry = () => void runTransfer(phase.origin, phase.member);
+    const rechoose = () => {
+      setChecked(false);
+      openPicker();
+    };
+    return (
+      <div className={styles.ownershipPanel}>
+        {kind === 'unknown' ? (
+          <StatusView
+            kind="error"
+            size="compact"
+            headingLevel={3}
+            title={C.unknownTitle}
+            description={phase.message}
+            details={[
+              { label: '群組', value: groupName },
+              { label: '原選擇接任人', value: phase.member.displayName },
+              { label: '處理狀態', value: <StatusPill status="unknown" label={C.unknownStatus} /> },
+            ]}
+            retryLabel={C.unknownAction}
+            onRetry={retry}
+            secondaryAction={{ label: C.backToGroup, onClick: () => setPhase({ kind: 'closed' }) }}
+          />
+        ) : kind === 'ineligible' ? (
+          <StatusView
+            kind="error"
+            size="compact"
+            headingLevel={3}
+            title={C.ineligibleTitle}
+            description={phase.message}
+            details={[
+              { label: '群組', value: groupName },
+              { label: '接任人', value: phase.member.displayName },
+              { label: '目前狀態', value: C.ineligibleStatus, tone: 'danger' },
+            ]}
+            retryLabel={C.rechoose}
+            onRetry={rechoose}
+            secondaryAction={{ label: C.backToGroup, onClick: () => setPhase({ kind: 'closed' }) }}
+          />
+        ) : (
+          <StatusView
+            kind="error"
+            size="compact"
+            headingLevel={3}
+            title={C.failedTitle}
+            description={phase.message}
+            details={[
+              { label: '群組', value: groupName },
+              { label: '接任人', value: phase.member.displayName },
+            ]}
+            retryLabel="用同一操作重試"
+            onRetry={retry}
+            secondaryAction={{ label: C.backToList, onClick: rechoose }}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (phase.kind === 'confirm') {
+    return (
+      <div className={styles.ownershipPanel}>
+        <SummaryCard
+          title={C.confirmTitle}
+          headingLevel={3}
+          items={[
+            { label: '群組', value: groupName },
+            { label: '接任人', value: phase.member.displayName },
+            { label: '轉讓後角色', value: groupOwnershipRoleAfter(phase.member.displayName) },
+          ]}
+        />
+        <label className={styles.ownershipCheck}>
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(event) => setChecked(event.target.checked)}
+          />
+          {C.confirmChecked}
+        </label>
+        <div className={styles.ownershipActions}>
+          <Button size="action" onClick={() => setPhase({ kind: 'pick' })}>
+            {C.backToList}
+          </Button>
+          <Button
+            variant="danger"
+            size="action"
+            disabled={disabled || !checked}
             onClick={() => void runTransfer(phase.origin, phase.member)}
           >
-            確認轉讓
-          </button>
-          <button
-            className="btn"
-            type="button"
-            onClick={() => setPhase({ kind: 'pick' })}
-          >
-            返回名單
-          </button>
+            {C.confirmAction}
+          </Button>
         </div>
+      </div>
+    );
+  }
+
+  const query = filter.trim();
+  const visible = query ? members.filter((m) => m.displayName.includes(query)) : members;
+  return (
+    <div className={styles.ownershipPanel}>
+      <SectionHeading title={C.pickTitle} headingLevel={3} />
+      <SummaryCard as="div" items={[{ label: '群組', value: groupName }]} />
+      <Input label={C.searchLabel} inputSize="xl" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      {listError ? (
+        <StatusView
+          kind="error"
+          size="compact"
+          headingLevel={4}
+          title="成員名單讀取失敗"
+          description={listError}
+          onRetry={() => void loadPage(true)}
+        />
+      ) : loadingMembers && members.length === 0 ? (
+        <StatusView kind="loading" size="compact" title="正在載入可接任的成員…" />
+      ) : visible.length === 0 ? (
+        <StatusView
+          kind="empty"
+          size="compact"
+          headingLevel={4}
+          title={query && members.length ? C.noMatchTitle : C.emptyTitle}
+          description={query ? undefined : C.emptyMessage}
+          action={query ? { label: C.clearFilter, onClick: () => setFilter('') } : undefined}
+          secondaryAction={{ label: C.backToGroup, onClick: () => setPhase({ kind: 'closed' }) }}
+        />
       ) : (
-        <>
-          {listError && (
-            <p role="alert" className={styles.notice}>
-              {listError}
-            </p>
-          )}
-          {loadingMembers && members.length === 0 ? (
-            <p className={styles.status} role="status">
-              正在載入可接收的成員…
-            </p>
-          ) : members.length === 0 ? (
-            <p className={styles.status}>目前沒有其他符合資格的成員可接收擁有權。</p>
-          ) : (
-            <ul className={styles.ownershipList}>
-              {members.map((member) => (
-                <li key={member.uid}>
-                  <button
-                    className="btn"
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => chooseMember(member)}
-                  >
-                    {member.displayName}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {hasMore && (
-            <button
-              className="btn"
-              type="button"
-              disabled={loadingMembers || disabled}
-              onClick={() => void loadPage(false)}
-            >
-              {loadingMembers ? '載入中…' : '載入更多成員'}
-            </button>
-          )}
-          <button className="btn" type="button" onClick={() => setPhase({ kind: 'closed' })}>
-            取消
-          </button>
-        </>
+        <EntryGroup label="可接任的成員">
+          {visible.map((member) => (
+            <EntryRow
+              key={member.uid}
+              name={member.displayName}
+              srHint="可接任，有效成員"
+              disabled={disabled}
+              onClick={() => chooseMember(member)}
+            />
+          ))}
+        </EntryGroup>
       )}
+      {hasMore && (
+        <Button size="action" disabled={loadingMembers || disabled} onClick={() => void loadPage(false)}>
+          {loadingMembers ? '載入中…' : '載入更多成員'}
+        </Button>
+      )}
+      <Button size="action" onClick={() => setPhase({ kind: 'closed' })}>
+        {C.backToGroup}
+      </Button>
     </div>
   );
 }

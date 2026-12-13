@@ -48,18 +48,19 @@ test('credit audit switches views and keeps the course draft when returning from
   expect(scrollTo.mock.calls).toEqual(Array(4).fill([{ y: 0, animated: false }]));
 });
 
-test('menu subscriptions can move from the empty state through settings and back to the list', async () => {
+test('menu reminders move from the empty state through create and settings and back to the list', async () => {
   const view = render(<MenuSubscriptionScreen />);
-  const add = await view.findByRole('button', { name: '新增訂閱' });
-  const scrollTo = jest.spyOn(view.UNSAFE_getByType(ScrollView).instance, 'scrollTo');
-  fireEvent.press(add);
-  expect(view.getByRole('tab', { name: '新增訂閱' })).toHaveAccessibilityState({ selected: true });
-  expect(view.getByText('選擇餐廳')).toBeVisible();
-  fireEvent.press(view.getByRole('tab', { name: '設定' }));
-  expect(view.getByText('通知設定')).toBeVisible();
-  fireEvent.press(view.getByRole('tab', { name: '我的訂閱' }));
-  expect(view.getByRole('button', { name: '新增訂閱' })).toBeVisible();
-  expect(scrollTo.mock.calls).toEqual(Array(3).fill([{ y: 0, animated: false }]));
+  expect(await view.findByText('尚未設定菜單提醒')).toBeVisible();
+  // Segmented tabs were replaced by one list with create / settings screens.
+  expect(view.queryByRole('tab', { name: '我的訂閱' })).toBeNull();
+  fireEvent.press(view.getAllByRole('button', { name: '新增提醒' })[0]);
+  // No cafeteria came back from the data source: say so instead of an empty picker.
+  expect(view.getByText('目前沒有可用餐廳')).toBeVisible();
+  fireEvent.press(view.getByRole('button', { name: '返回我的提醒' }));
+  fireEvent.press(view.getByRole('button', { name: '提醒設定' }));
+  expect(view.getByText('菜單提醒設定')).toBeVisible();
+  fireEvent.press(view.getByRole('button', { name: '返回我的提醒' }));
+  expect(view.getByText('尚未設定菜單提醒')).toBeVisible();
 });
 
 test('widget preview and instructions both open from the shared control', () => {

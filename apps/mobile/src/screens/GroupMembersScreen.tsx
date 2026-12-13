@@ -51,6 +51,10 @@ import {
   GroupOwnershipStatePage,
   type GroupOwnershipView,
 } from '../components/groups/GroupOwnershipStatePage';
+import {
+  classifyGroupOwnershipFailure,
+  groupOwnershipRoleAfter,
+} from '@campus/shared/src/groupOwnershipStates';
 
 type MemberRole = 'admin' | 'owner' | 'instructor' | 'moderator' | 'member';
 
@@ -373,12 +377,16 @@ export function GroupMembersScreen(props: any) {
         });
         return;
       }
-      setOwnershipView({
-        kind: 'failed',
-        targetName: displayName,
-        origin,
-        message: transferGroupOwnershipErrorMessage(error),
-      });
+      const rawMessage = error instanceof Error ? error.message : '';
+      const code =
+        error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code ?? '') : '';
+      const failure = code.includes('deadline-exceeded') ? 'unknown' : classifyGroupOwnershipFailure(rawMessage);
+      const message = transferGroupOwnershipErrorMessage(error);
+      if (failure === 'ineligible') {
+        setOwnershipView({ kind: 'ineligible', targetName: displayName, message });
+        return;
+      }
+      setOwnershipView({ kind: failure === 'unknown' ? 'unknown' : 'failed', targetName: displayName, origin, message });
     } finally {
       if (ownershipOriginLive(origin)) {
         ownershipInFlight.current = false;
@@ -407,7 +415,7 @@ export function GroupMembersScreen(props: any) {
 
     Alert.alert(
       '確認轉讓擁有權',
-      `確定將此群組的擁有權轉給「${displayName}」？\n\n轉讓成功後，對方會成為唯一擁有者；你會改為一般成員，之後才能退出此群組。`,
+      `接任人：${displayName}\n轉讓後角色：${groupOwnershipRoleAfter(displayName)}`,
       [
         { text: '取消', style: 'cancel' },
         {
@@ -453,6 +461,11 @@ export function GroupMembersScreen(props: any) {
           reload();
           reloadGroup();
           reloadMyMembership();
+        }}
+        onRechoose={() => {
+          backToOwnershipList();
+          setManagingMember(null);
+          reload();
         }}
       />,
     );

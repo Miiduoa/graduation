@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { Button } from '@/components/ui/Button';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+import { TaskCard } from '@/components/ui/Rows';
+import { LmsCreateFlow, taipeiLocalToIso } from '../LmsCreateFlow';
+import flowStyles from '../LmsCreateFlow.module.css';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 import { CourseSurveysPanel } from '@/features/lms-surveys/CourseSurveysPanel';
 import { CourseGroupsPanel, type CourseGroup, type CourseGroupsApi } from './CourseGroupsPanel';
@@ -53,6 +59,7 @@ export default function Wave5Page() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creatingEvent, setCreatingEvent] = useState(false);
 
   const loadCourses = useCallback(async () => {
     const supabase = getBrowserSupabase();
@@ -96,20 +103,14 @@ export default function Wave5Page() {
     void reload();
   }, [reload]);
 
-  async function createCalendarEvent() {
-    const title = window.prompt('行事曆事件標題');
-    if (!title) return;
-    const when = window.prompt('日期時間（ISO 格式，例 2026-06-01T10:00:00+08:00）');
-    if (!when) return;
-    setBusy(true);
+  async function createCalendarEvent(values: Record<string, string>): Promise<string | null> {
+    const startsAt = taipeiLocalToIso(values.startsAt);
+    if (!startsAt) return '開始日期時間格式不正確。';
     const supabase = getBrowserSupabase();
     const { error: ie } = await supabase.from('calendar_events').insert({
-      course_id: courseId, scope: 'course', title, starts_at: when, source_kind: 'manual',
+      course_id: courseId, scope: 'course', title: values.title.trim(), starts_at: startsAt, source_kind: 'manual',
     });
-    setBusy(false);
-    if (ie) { window.alert(ie.message); return; }
-    setInfo('建立成功');
-    void reload();
+    return ie ? ie.message : null;
   }
 
   async function createBadge() {
@@ -185,22 +186,57 @@ export default function Wave5Page() {
       ) : (
         <div style={{ marginTop: 16, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 16 }}>
           {tab === 'calendar' ? (
-            <>
-              <button type="button" onClick={() => void createCalendarEvent()} disabled={busy} style={primaryBtn}>
-                新增事件
-              </button>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {events.map((e) => (
-                  <li key={e.id} style={listItem}>
-                    <strong>{e.title}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                      {new Date(e.starts_at).toLocaleString()}
-                      {e.source_kind ? `｜來源：${e.source_kind}` : ''}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            creatingEvent ? (
+              <LmsCreateFlow
+                key={courseId}
+                copy={{
+                  title: '新增課程行事曆活動',
+                  doneTitle: '課程行事曆活動已建立',
+                  failedTitle: '新增課程行事曆活動未完成',
+                  submitLabel: '建立活動',
+                }}
+                courseTitle={subtitle}
+                fields={[
+                  { key: 'title', label: '活動標題', required: true },
+                  { key: 'startsAt', label: '開始日期時間', type: 'datetime-local', required: true },
+                ]}
+                submit={createCalendarEvent}
+                onClose={() => {
+                  setCreatingEvent(false);
+                  void reload();
+                }}
+              />
+            ) : (
+              <>
+                <Button variant="primary" size="action" onClick={() => setCreatingEvent(true)}>
+                  新增行事曆活動
+                </Button>
+                {events.length ? (
+                  <ul className={flowStyles.list} aria-label="課程行事曆">
+                    {events.map((e) => (
+                      <li key={e.id}>
+                        <TaskCard
+                          title={e.title}
+                          status={
+                            Date.parse(e.starts_at) > Date.now() ? (
+                              <StatusPill status="pending" label="已排程" />
+                            ) : (
+                              <StatusPill tone="neutral" label="已過開始時間" />
+                            )
+                          }
+                          meta={[
+                            new Date(e.starts_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }),
+                            e.source_kind === 'manual' ? '手動建立' : e.source_kind,
+                          ].filter(Boolean).join(' · ')}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <StatusView kind="empty" size="compact" headingLevel={3} title="這門課目前沒有行事曆活動" />
+                )}
+              </>
+            )
           ) : tab === 'surveys' ? (
             <CourseSurveysPanel key={courseId} courseId={courseId} courseTitle={subtitle} />
           ) : tab === 'groups' ? (

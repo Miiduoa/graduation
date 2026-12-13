@@ -1,12 +1,25 @@
 /* eslint-disable */
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, Pressable, ScrollView, Alert, Switch, RefreshControl } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, Pressable, ScrollView, Switch, RefreshControl } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Screen, Button, AnimatedCard, SegmentedControl, Spinner } from '../ui/components';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
-import { useTabPanelScroll } from '../hooks/useTabPanelScroll';
 import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import {
+  ActionButton,
+  ButtonPair,
+  EntryGroup,
+  EntryRow,
+  FieldPicker,
+  PageTitle,
+  SectionHeading,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+  TaskCard,
+  kitSize,
+  kitType,
+} from '../ui/kit';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { useDataSource } from '../hooks/useDataSource';
@@ -87,11 +100,20 @@ export function menuReminderTrigger(
 // Cafeterias are loaded from DataSource only
 const DEFAULT_CAFETERIAS: CafeteriaSub[] = [];
 
-const SUBSCRIPTION_TABS = [
-  { id: 'subscriptions', label: '我的訂閱' },
-  { id: 'add', label: '新增訂閱' },
-  { id: 'settings', label: '設定' },
-] as const;
+const LEAD_TIMES = [15, 30, 60] as const;
+
+/**
+ * Figma SV946–SV960: one list, then create / manage / settings screens. Every write
+ * (device schedule + local save) reports its own result; nothing claims success early.
+ */
+type MenuView =
+  | { kind: 'list' }
+  | { kind: 'create'; problem?: 'required' | 'scope' }
+  | { kind: 'created'; sub: Subscription }
+  | { kind: 'manage'; subId: string }
+  | { kind: 'deleteConfirm'; subId: string }
+  | { kind: 'mutationError'; sub?: Subscription }
+  | { kind: 'settings'; result?: 'saved' | 'partial' | 'failed' };
 
 export function MenuSubscriptionScreen() {
   const uid = useAuth().user?.uid ?? 'guest';
@@ -104,9 +126,9 @@ function MenuSubscriptions({ uid }: { uid: string }) {
   const { school } = useSchool();
   const ds = useDataSource();
 
-  const [selectedTab, setSelectedTab] =
-    useState<(typeof SUBSCRIPTION_TABS)[number]['id']>('subscriptions');
-  const panelScroll = useTabPanelScroll(selectedTab);
+  useThemeVersion();
+  const [view, setView] = useState<MenuView>({ kind: 'list' });
+  const [lastSettings, setLastSettings] = useState<SubscriptionSettings | null>(null);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [notifyTime, setNotifyTime] = useState(30);
   const [pushEnabled, setPushEnabled] = useState(true);
@@ -114,6 +136,8 @@ function MenuSubscriptions({ uid }: { uid: string }) {
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [cafeterias, setCafeterias] = useState<CafeteriaSub[]>(DEFAULT_CAFETERIAS);
+  /** A failed cafeteria read is not the same as a campus with no cafeterias. */
+  const [cafeteriaError, setCafeteriaError] = useState(false);
 
   const [newSubCafeteria, setNewSubCafeteria] = useState<string>('');
   const [newSubDays, setNewSubDays] = useState<SubscriptionDay[]>([]);
@@ -127,6 +151,7 @@ function MenuSubscriptions({ uid }: { uid: string }) {
 
     try {
       const menus = await ds.listMenus(school.id);
+      setCafeteriaError(false);
       if (menus && menus.length > 0) {
         const converted: CafeteriaSub[] = Array.from(
           new Map(
@@ -150,6 +175,7 @@ function MenuSubscriptions({ uid }: { uid: string }) {
     } catch (error) {
       console.warn('Failed to load cafeterias:', error);
       setCafeterias([]);
+      setCafeteriaError(true);
     }
   }, [ds, school?.id]);
 
@@ -259,66 +285,51 @@ function MenuSubscriptions({ uid }: { uid: string }) {
         subscription_id: subId,
         enabled: !sub.enabled,
       });
+      setView({ kind: 'manage', subId });
     } catch (error) {
       console.warn('Failed to toggle subscription:', error);
-      Alert.alert('錯誤', '無法更新訂閱狀態，請稍後再試');
+      setView({ kind: 'mutationError', sub });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeleteSubscription = (subId: string) => {
+  const handleDeleteSubscription = async (subId: string) => {
     const sub = subscriptions.find((s) => s.id === subId);
     if (!sub) return;
+    setSaving(true);
+    try {
+      await cancelNotificationsForSubscription(sub);
+      const updated = subscriptions.filter((s) => s.id !== subId);
+      await saveSubscriptions(updated);
 
-    Alert.alert('刪除訂閱', '確定要刪除此訂閱嗎？', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '刪除',
-        style: 'destructive',
-        onPress: async () => {
-          setSaving(true);
-          try {
-            await cancelNotificationsForSubscription(sub);
-            const updated = subscriptions.filter((s) => s.id !== subId);
-            await saveSubscriptions(updated);
-
-            analytics.logEvent('delete_menu_subscription', {
-              subscription_id: subId,
-              cafeteria: sub.cafeteriaName,
-            });
-          } catch (error) {
-            console.warn('Failed to delete subscription:', error);
-            Alert.alert('錯誤', '無法刪除訂閱，請稍後再試');
-          } finally {
-            setSaving(false);
-          }
-        },
-      },
-    ]);
+      analytics.logEvent('delete_menu_subscription', {
+        subscription_id: subId,
+        cafeteria: sub.cafeteriaName,
+      });
+      setView({ kind: 'list' });
+    } catch (error) {
+      console.warn('Failed to delete subscription:', error);
+      setView({ kind: 'mutationError', sub });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCreateSubscription = async () => {
-    if (!newSubCafeteria) {
-      Alert.alert('請選擇餐廳', '請選擇要訂閱的餐廳');
-      return;
-    }
-    if (newSubDays.length === 0) {
-      Alert.alert('請選擇日期', '請至少選擇一天');
-      return;
-    }
-    if (newSubTimes.length === 0) {
-      Alert.alert('請選擇時段', '請至少選擇一個時段');
+    if (!newSubCafeteria || newSubDays.length === 0 || newSubTimes.length === 0) {
+      setView({ kind: 'create', problem: 'required' });
       return;
     }
 
+    const cafeteria = cafeterias.find((c) => c.id === newSubCafeteria);
+    if (!cafeteria || cafeteria.schoolId !== school?.id) {
+      setNewSubCafeteria('');
+      setView({ kind: 'create', problem: 'scope' });
+      return;
+    }
     setSaving(true);
     try {
-      const cafeteria = cafeterias.find((c) => c.id === newSubCafeteria);
-      if (!cafeteria || cafeteria.schoolId !== school?.id) {
-        Alert.alert('請重新選擇餐廳', '請從目前校園的餐廳清單選擇。');
-        return;
-      }
       const newSub: Subscription = {
         id: `s${Date.now()}`,
         cafeteriaId: newSubCafeteria,
@@ -344,38 +355,28 @@ function MenuSubscriptions({ uid }: { uid: string }) {
       setNewSubCafeteria('');
       setNewSubDays([]);
       setNewSubTimes([]);
-      setSelectedTab('subscriptions');
 
       analytics.logEvent('create_menu_subscription', {
         cafeteria_id: newSubCafeteria,
-        cafeteria_name: cafeteria?.name,
+        cafeteria_name: cafeteria.name,
         days_count: newSubDays.length,
         times_count: newSubTimes.length,
       });
-
-      Alert.alert('訂閱成功', `已新增 ${cafeteria?.name} 的菜單訂閱`);
+      setView({ kind: 'created', sub: newSub });
     } catch (error) {
       console.warn('Failed to create subscription:', error);
-      Alert.alert('錯誤', '無法建立訂閱，請稍後再試');
+      setView({ kind: 'mutationError' });
     } finally {
       setSaving(false);
     }
   };
 
   const toggleDay = (day: SubscriptionDay) => {
-    if (newSubDays.includes(day)) {
-      setNewSubDays(newSubDays.filter((d) => d !== day));
-    } else {
-      setNewSubDays([...newSubDays, day]);
-    }
+    setNewSubDays((old) => (old.includes(day) ? old.filter((d) => d !== day) : [...old, day]));
   };
 
   const toggleTime = (time: SubscriptionTime) => {
-    if (newSubTimes.includes(time)) {
-      setNewSubTimes(newSubTimes.filter((t) => t !== time));
-    } else {
-      setNewSubTimes([...newSubTimes, time]);
-    }
+    setNewSubTimes((old) => (old.includes(time) ? old.filter((t) => t !== time) : [...old, time]));
   };
 
   const formatDays = (days: SubscriptionDay[]): string => {
@@ -389,16 +390,20 @@ function MenuSubscriptions({ uid }: { uid: string }) {
     if (days.length === 2 && ['sat', 'sun'].every((d) => days.includes(d as SubscriptionDay))) {
       return '週末';
     }
-    return days.map((d) => DAYS.find((day) => day.key === d)?.short).join('、');
+    return DAYS.filter((day) => days.includes(day.key)).map((day) => day.label).join('、');
   };
 
   const formatTimes = (times: SubscriptionTime[]): string => {
-    return times.map((t) => TIMES.find((time) => time.key === t)?.label).join('、');
+    return TIMES.filter((time) => times.includes(time.key))
+      .map((time) => `${time.label} ${time.time}`)
+      .join('、');
   };
 
   const updateSettings = async (settings: SubscriptionSettings) => {
     setSaving(true);
+    setLastSettings(settings);
     const staged: string[] = [];
+    let cancellationFailed = false;
     try {
       const updated: (Subscription & { notificationIds: string[] })[] = [];
       for (const sub of subscriptions) {
@@ -417,7 +422,6 @@ function MenuSubscriptions({ uid }: { uid: string }) {
       }));
       await saveSubscriptions(tracked);
       staged.length = 0;
-      let cancellationFailed = false;
       for (const [index, sub] of subscriptions.entries()) {
         const oldIds = sub.notificationIds ?? [];
         const results = await Promise.allSettled(oldIds.map((id) => cancelNotification(id)));
@@ -438,11 +442,14 @@ function MenuSubscriptions({ uid }: { uid: string }) {
       setSubscriptions(updated);
       setNotifyTime(settings.notifyTime);
       setPushEnabled(settings.pushEnabled);
+      setView({ kind: 'settings', result: 'saved' });
       return true;
     } catch (error) {
       await Promise.allSettled(staged.map((id) => cancelNotification(id)));
       console.warn('Failed to update menu reminders:', error);
-      Alert.alert('提醒尚未更新完成', '請稍後重試，以套用所有餐點提醒。');
+      // Only a failed cancellation of old reminders leaves a partial update; any other
+      // failure means the new settings were not applied at all.
+      setView({ kind: 'settings', result: cancellationFailed ? 'partial' : 'failed' });
       return false;
     } finally {
       setSaving(false);
@@ -451,526 +458,392 @@ function MenuSubscriptions({ uid }: { uid: string }) {
 
   const handlePushToggle = async (value: boolean) => {
     if (!(await updateSettings({ pushEnabled: value, notifyTime }))) return;
-    Alert.alert(
-      value ? '已開啟' : '已關閉',
-      value ? '已重新啟用菜單推播通知' : '已停用所有菜單推播通知',
-    );
     analytics.logEvent('toggle_menu_push_notifications', { enabled: value });
   };
 
   const handleNotifyTimeChange = (mins: number) =>
     updateSettings({ pushEnabled, notifyTime: mins });
 
+  const pad = theme.layout?.screenHorizontalPadding ?? 20;
+  const scrollProps = {
+    style: { flex: 1, backgroundColor: theme.colors.bg },
+    contentContainerStyle: { gap: 20, paddingHorizontal: pad, paddingTop: 8, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24 },
+    keyboardShouldPersistTaps: 'handled' as const,
+  };
+  const reminderRows = (sub: Subscription) => [
+    { label: '餐廳', value: sub.cafeteriaName },
+    { label: '星期與時段', value: `${formatDays(sub.days)} · ${formatTimes(sub.times)}` },
+  ];
+  const backToList = () => setView({ kind: 'list' });
+  const openCreate = () => setView({ kind: 'create' });
+
   if (loading) {
     return (
-      <Screen>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <Spinner size={32} />
-          <Text style={{ color: theme.colors.muted, marginTop: 12 }}>載入中...</Text>
+      <ScrollView {...scrollProps}>
+        <PageTitle title="我的菜單提醒" />
+        <StatePanel kind="loading" title="正在讀取菜單提醒" />
+      </ScrollView>
+    );
+  }
+
+  if (view.kind === 'created') {
+    return (
+      <ScrollView {...scrollProps}>
+        <StatePanel
+          kind="done"
+          title="菜單提醒已建立"
+          rows={[
+            ...reminderRows(view.sub),
+            {
+              label: '提前通知',
+              value: pushEnabled ? `${notifyTime} 分鐘` : '菜單通知已關閉',
+              tone: pushEnabled ? 'default' : 'warning',
+            },
+          ]}
+          primaryAction={{ label: '返回我的提醒', onPress: backToList }}
+          secondaryAction={{ label: '提醒設定', onPress: () => setView({ kind: 'settings' }) }}
+          testID="menu-reminder-created"
+        />
+      </ScrollView>
+    );
+  }
+
+  if (view.kind === 'mutationError') {
+    return (
+      <ScrollView {...scrollProps}>
+        <StatePanel
+          kind="error"
+          title="菜單提醒尚未變更"
+          message="未能完成建立、停用或刪除，請重新讀取後再試。"
+          rows={view.sub ? reminderRows(view.sub) : undefined}
+          primaryAction={{
+            label: '重新讀取提醒',
+            onPress: () => {
+              void handleRefresh();
+              backToList();
+            },
+          }}
+          testID="menu-reminder-mutation-error"
+        />
+      </ScrollView>
+    );
+  }
+
+  if (view.kind === 'manage' || view.kind === 'deleteConfirm') {
+    const sub = subscriptions.find((s) => s.id === view.subId);
+    if (!sub) {
+      return (
+        <ScrollView {...scrollProps}>
+          <StatePanel
+            kind="empty"
+            title="找不到這則菜單提醒"
+            primaryAction={{ label: '返回我的提醒', onPress: backToList }}
+          />
+        </ScrollView>
+      );
+    }
+    if (view.kind === 'deleteConfirm') {
+      return (
+        <ScrollView {...scrollProps}>
+          <PageTitle title="刪除這則菜單提醒" />
+          <SummaryCard rows={reminderRows(sub)} />
+          <ButtonPair>
+            <ActionButton label="保留提醒" variant="ghost" disabled={saving} onPress={() => setView({ kind: 'manage', subId: sub.id })} />
+            <ActionButton
+              label="確認刪除"
+              variant="danger"
+              loading={saving}
+              disabled={saving}
+              accessibilityHint="刪除後會取消這則提醒在此裝置上的通知"
+              onPress={() => void handleDeleteSubscription(sub.id)}
+            />
+          </ButtonPair>
+        </ScrollView>
+      );
+    }
+    return (
+      <ScrollView {...scrollProps}>
+        <PageTitle title={sub.enabled ? '管理菜單提醒' : '菜單提醒已停用'} />
+        <SummaryCard
+          rows={reminderRows(sub)}
+          titleAccessory={
+            sub.enabled ? <StatusPill status="done" label="已啟用" /> : <StatusPill status="cancelled" label="已停用" />
+          }
+          title={sub.cafeteriaName}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: kitSize.entryRow }}>
+            <Text style={{ ...kitType.label, color: theme.colors.text, flex: 1 }}>啟用此提醒</Text>
+            <Switch
+              accessibilityLabel="啟用此提醒"
+              value={sub.enabled}
+              disabled={saving}
+              onValueChange={() => void handleToggleSubscription(sub.id)}
+              trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
+            />
+          </View>
+        </SummaryCard>
+        <ActionButton
+          label={sub.enabled ? '停用提醒' : '重新啟用'}
+          variant="secondary"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleToggleSubscription(sub.id)}
+        />
+        <ButtonPair>
+          <ActionButton label="返回名單" variant="ghost" onPress={backToList} />
+          <ActionButton label="刪除提醒" variant="danger" onPress={() => setView({ kind: 'deleteConfirm', subId: sub.id })} />
+        </ButtonPair>
+      </ScrollView>
+    );
+  }
+
+  if (view.kind === 'settings') {
+    const activeCount = subscriptions.filter((s) => s.enabled).length;
+    const result = view.result;
+    return (
+      <ScrollView {...scrollProps}>
+        <PageTitle title="菜單提醒設定" />
+        {result === 'saved' ? (
+          pushEnabled ? (
+            <StatePanel kind="done" title="菜單提醒設定已套用" rows={[{ label: '提前通知時間', value: `${notifyTime} 分鐘` }]} />
+          ) : (
+            <StatePanel
+              kind="unavailable"
+              title="菜單通知已關閉"
+              primaryAction={{ label: '開啟菜單通知', onPress: () => void handlePushToggle(true) }}
+            />
+          )
+        ) : result === 'partial' ? (
+          <StatePanel
+            kind="error"
+            title="提醒尚未全部更新"
+            message="部分舊提醒尚未取消，請重新套用。"
+            primaryAction={{
+              label: '重新套用',
+              onPress: () => void updateSettings(lastSettings ?? { pushEnabled, notifyTime }),
+            }}
+            testID="menu-reminder-settings-partial"
+          />
+        ) : result === 'failed' ? (
+          <StatePanel
+            kind="error"
+            title="菜單提醒設定未套用"
+            message="這次變更沒有完成，請重新套用。"
+            primaryAction={{
+              label: '重新套用',
+              onPress: () => void updateSettings(lastSettings ?? { pushEnabled, notifyTime }),
+            }}
+            testID="menu-reminder-settings-failed"
+          />
+        ) : null}
+        <SummaryCard>
+          <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: kitSize.entryRow }}>
+            <Text style={{ ...kitType.label, color: theme.colors.text, flex: 1 }}>啟用菜單通知</Text>
+            <Switch
+              accessibilityLabel="啟用菜單通知"
+              value={pushEnabled}
+              disabled={saving}
+              onValueChange={(value) => void handlePushToggle(value)}
+              trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
+            />
+          </View>
+        </SummaryCard>
+        {pushEnabled ? (
+          <View style={{ gap: 12 }}>
+            <SectionHeading title="提前通知時間" />
+            <EntryGroup>
+              {LEAD_TIMES.map((mins) => (
+                <EntryRow
+                  key={mins}
+                  name={`${mins} 分鐘`}
+                  selected={notifyTime === mins}
+                  disabled={saving}
+                  onPress={() => void handleNotifyTimeChange(mins)}
+                />
+              ))}
+            </EntryGroup>
+          </View>
+        ) : null}
+        <SummaryCard
+          rows={[
+            { label: '啟用中的訂閱', value: `${activeCount} 則` },
+            { label: '全部訂閱', value: `${subscriptions.length} 則` },
+          ]}
+        />
+        <ActionButton label="返回我的提醒" variant="ghost" onPress={backToList} />
+      </ScrollView>
+    );
+  }
+
+  if (view.kind === 'create') {
+    const scopeCafeterias = cafeterias.filter((c) => c.schoolId === school?.id);
+    if (!scopeCafeterias.length && cafeteriaError) {
+      return (
+        <ScrollView {...scrollProps}>
+          <PageTitle title="新增菜單提醒" />
+          <StatePanel
+            kind="error"
+            title="無法讀取餐廳清單"
+            primaryAction={{ label: '重新讀取', onPress: () => void handleRefresh() }}
+            secondaryAction={{ label: '返回我的提醒', onPress: backToList }}
+            testID="menu-reminder-cafeteria-error"
+          />
+        </ScrollView>
+      );
+    }
+    if (!scopeCafeterias.length) {
+      return (
+        <ScrollView {...scrollProps}>
+          <PageTitle title="新增菜單提醒" />
+          <StatePanel
+            kind="empty"
+            title="目前沒有可用餐廳"
+            message="請重新整理目前校園的餐廳清單。"
+            primaryAction={{ label: '重新整理', onPress: () => void handleRefresh() }}
+            secondaryAction={{ label: '返回我的提醒', onPress: backToList }}
+          />
+        </ScrollView>
+      );
+    }
+    const missingDays = view.problem === 'required' && newSubDays.length === 0;
+    const missingTimes = view.problem === 'required' && newSubTimes.length === 0;
+    const missingCafeteria = (view.problem === 'required' || view.problem === 'scope') && !newSubCafeteria;
+    const chip = (label: string, selected: boolean, onPress: () => void) => (
+      <Pressable
+        key={label}
+        accessibilityRole="checkbox"
+        accessibilityLabel={label}
+        accessibilityState={{ checked: selected }}
+        onPress={onPress}
+        style={{
+          minHeight: kitSize.touch,
+          minWidth: 64,
+          paddingHorizontal: 14,
+          borderRadius: kitSize.controlRadius,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: 1,
+          borderColor: selected ? theme.colors.accent : theme.colors.border,
+          backgroundColor: selected ? theme.colors.accentSoft : theme.colors.surface,
+        }}
+      >
+        <Text style={{ ...kitType.small, fontWeight: '500', color: selected ? theme.colors.accent : theme.colors.text }}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+    const problemLine = (show: boolean) =>
+      show ? (
+        <Text accessibilityRole="alert" style={{ ...kitType.small, color: theme.colors.danger }}>
+          請完成選擇
+        </Text>
+      ) : null;
+    return (
+      <ScrollView {...scrollProps}>
+        <PageTitle
+          title={
+            view.problem === 'required'
+              ? '請選擇餐廳、星期與時段'
+              : view.problem === 'scope'
+                ? '重新選擇目前校園餐廳'
+                : '新增菜單提醒'
+          }
+        />
+        <View style={{ gap: 12 }}>
+          <SectionHeading title="餐廳 *" />
+          <EntryGroup>
+            {scopeCafeterias.map((c) => (
+              <EntryRow
+                key={c.id}
+                name={c.name}
+                icon="restaurant-outline"
+                selected={newSubCafeteria === c.id}
+                onPress={() => setNewSubCafeteria(c.id)}
+              />
+            ))}
+          </EntryGroup>
+          {problemLine(missingCafeteria)}
         </View>
-      </Screen>
+        <View style={{ gap: 12 }}>
+          <SectionHeading title="星期 *" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {DAYS.map((day) => chip(day.label, newSubDays.includes(day.key), () => toggleDay(day.key)))}
+          </View>
+          <ButtonPair>
+            <ActionButton label="選擇平日" variant="ghost" onPress={() => setNewSubDays(['mon', 'tue', 'wed', 'thu', 'fri'])} />
+            <ActionButton label="選擇週末" variant="ghost" onPress={() => setNewSubDays(['sat', 'sun'])} />
+          </ButtonPair>
+          <ActionButton label="選擇每天" variant="ghost" onPress={() => setNewSubDays(DAYS.map((d) => d.key))} />
+          {problemLine(missingDays)}
+        </View>
+        <View style={{ gap: 12 }}>
+          <SectionHeading title="餐點時段 *" />
+          <EntryGroup>
+            {TIMES.map((time) => (
+              <EntryRow
+                key={time.key}
+                name={`${time.label} ${time.time}`}
+                selected={newSubTimes.includes(time.key)}
+                onPress={() => toggleTime(time.key)}
+              />
+            ))}
+          </EntryGroup>
+          {problemLine(missingTimes)}
+        </View>
+        <ButtonPair>
+          <ActionButton label="取消" variant="ghost" disabled={saving} onPress={backToList} />
+          <ActionButton label="建立提醒" loading={saving} disabled={saving} onPress={() => void handleCreateSubscription()} />
+        </ButtonPair>
+      </ScrollView>
     );
   }
 
   return (
-    <Screen>
-      <View style={{ flex: 1 }}>
-        <SegmentedControl
-          options={SUBSCRIPTION_TABS}
-          selected={selectedTab}
-          onChange={setSelectedTab}
+    <ScrollView
+      {...scrollProps}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.colors.accent} />
+      }
+    >
+      <PageTitle title="我的菜單提醒" />
+      {school?.name ? <FieldPicker label="校園" value={school.name} /> : null}
+      {subscriptions.length === 0 ? (
+        <StatePanel
+          kind="empty"
+          title="尚未設定菜單提醒"
+          primaryAction={{ label: '新增提醒', onPress: openCreate }}
+          testID="menu-reminder-empty"
         />
-
-        <ScrollView
-          ref={panelScroll}
-          style={{ flex: 1, marginTop: 12 }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              tintColor={theme.colors.accent}
+      ) : (
+        <>
+          {!pushEnabled ? (
+            <StatePanel
+              kind="unavailable"
+              title="菜單通知已關閉"
+              primaryAction={{ label: '開啟菜單通知', onPress: () => void handlePushToggle(true) }}
             />
-          }
-        >
-          {selectedTab === 'subscriptions' && (
-            <View style={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}>
-              {subscriptions.length === 0 ? (
-                <AnimatedCard>
-                  <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-                    <Ionicons
-                      name="notifications-off-outline"
-                      size={64}
-                      color={theme.colors.muted}
-                    />
-                    <Text style={{ color: theme.colors.muted, marginTop: 16, fontSize: 16 }}>
-                      尚無訂閱
-                    </Text>
-                    <Text
-                      style={{
-                        color: theme.colors.muted,
-                        fontSize: 13,
-                        marginTop: 4,
-                        textAlign: 'center',
-                      }}
-                    >
-                      訂閱餐廳菜單，每天自動收到最新菜色
-                    </Text>
-                    <Button
-                      text="新增訂閱"
-                      onPress={() => setSelectedTab('add')}
-                      style={{ marginTop: 20 }}
-                    />
-                  </View>
-                </AnimatedCard>
-              ) : (
-                subscriptions.map((sub, idx) => (
-                  <AnimatedCard key={sub.id} delay={idx * 50}>
-                    <View style={{ gap: 12 }}>
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                          <View
-                            style={{
-                              width: 44,
-                              height: 44,
-                              borderRadius: 22,
-                              backgroundColor: sub.enabled
-                                ? theme.colors.accentSoft
-                                : theme.colors.surface2,
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            <Ionicons
-                              name="restaurant"
-                              size={22}
-                              color={sub.enabled ? theme.colors.accent : theme.colors.muted}
-                            />
-                          </View>
-                          <View>
-                            <Text
-                              style={{
-                                color: sub.enabled ? theme.colors.text : theme.colors.muted,
-                                fontWeight: '700',
-                                fontSize: 16,
-                              }}
-                            >
-                              {sub.cafeteriaName}
-                            </Text>
-                            <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 2 }}>
-                              {formatDays(sub.days)} · {formatTimes(sub.times)}
-                            </Text>
-                          </View>
-                        </View>
-                        <Switch
-                          value={sub.enabled}
-                          disabled={saving}
-                          onValueChange={() => handleToggleSubscription(sub.id)}
-                          trackColor={{ true: theme.colors.accent, false: theme.colors.border }}
-                        />
-                      </View>
-
-                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                        {sub.days.map((day) => (
-                          <View
-                            key={day}
-                            style={{
-                              paddingHorizontal: 10,
-                              paddingVertical: 4,
-                              borderRadius: theme.radius.full,
-                              backgroundColor: sub.enabled
-                                ? theme.colors.accentSoft
-                                : theme.colors.surface2,
-                            }}
-                          >
-                            <Text
-                              style={{
-                                color: sub.enabled ? theme.colors.accent : theme.colors.muted,
-                                fontSize: 12,
-                                fontWeight: '600',
-                              }}
-                            >
-                              {DAYS.find((d) => d.key === day)?.label}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
-
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          justifyContent: 'flex-end',
-                          gap: 8,
-                          paddingTop: 8,
-                          borderTopWidth: 1,
-                          borderTopColor: theme.colors.border,
-                        }}
-                      >
-                        <Pressable
-                          onPress={() => handleDeleteSubscription(sub.id)}
-                          disabled={saving}
-                          style={{
-                            padding: 8,
-                            borderRadius: theme.radius.md,
-                            opacity: saving ? 0.5 : 1,
-                          }}
-                        >
-                          <Text style={{ color: theme.colors.danger, fontWeight: '600' }}>
-                            刪除
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  </AnimatedCard>
-                ))
-              )}
-
-              {subscriptions.length > 0 && (
-                <Button text="新增訂閱" onPress={() => setSelectedTab('add')} />
-              )}
-            </View>
-          )}
-
-          {selectedTab === 'add' && (
-            <View style={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}>
-              <AnimatedCard title="選擇餐廳">
-                {cafeterias.length === 0 ? (
-                  <View style={{ alignItems: 'center', paddingVertical: 32 }}>
-                    <Ionicons name="restaurant-outline" size={48} color={theme.colors.muted} />
-                    <Text
-                      style={{
-                        color: theme.colors.muted,
-                        marginTop: 16,
-                        fontSize: 14,
-                        textAlign: 'center',
-                      }}
-                    >
-                      目前沒有可用的餐廳
-                    </Text>
-                    <Text
-                      style={{
-                        color: theme.colors.muted,
-                        fontSize: 12,
-                        marginTop: 8,
-                        textAlign: 'center',
-                      }}
-                    >
-                      請稍後再試
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={{ gap: 8 }}>
-                    {cafeterias.map((cafe) => (
-                      <Pressable
-                        key={cafe.id}
-                        onPress={() => setNewSubCafeteria(cafe.id)}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          padding: 14,
-                          borderRadius: theme.radius.md,
-                          backgroundColor:
-                            newSubCafeteria === cafe.id
-                              ? theme.colors.accentSoft
-                              : theme.colors.surface2,
-                          gap: 12,
-                        }}
-                      >
-                        <View
-                          style={{
-                            width: 36,
-                            height: 36,
-                            borderRadius: 18,
-                            backgroundColor:
-                              newSubCafeteria === cafe.id
-                                ? theme.colors.accent
-                                : theme.colors.surface,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <Ionicons
-                            name="restaurant"
-                            size={18}
-                            color={newSubCafeteria === cafe.id ? '#fff' : theme.colors.muted}
-                          />
-                        </View>
-                        <Text
-                          style={{
-                            color:
-                              newSubCafeteria === cafe.id ? theme.colors.accent : theme.colors.text,
-                            fontWeight: '600',
-                            flex: 1,
-                          }}
-                        >
-                          {cafe.name}
-                        </Text>
-                        {newSubCafeteria === cafe.id && (
-                          <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
-                        )}
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
-              </AnimatedCard>
-
-              <AnimatedCard title="選擇日期" delay={50}>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  {DAYS.map((day) => (
-                    <Pressable
-                      key={day.key}
-                      onPress={() => toggleDay(day.key)}
-                      style={{
-                        paddingHorizontal: 16,
-                        paddingVertical: 10,
-                        borderRadius: theme.radius.md,
-                        backgroundColor: newSubDays.includes(day.key)
-                          ? theme.colors.accent
-                          : theme.colors.surface2,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: newSubDays.includes(day.key) ? '#fff' : theme.colors.text,
-                          fontWeight: '600',
-                        }}
-                      >
-                        {day.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-                  <Pressable
-                    onPress={() => setNewSubDays(['mon', 'tue', 'wed', 'thu', 'fri'])}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: theme.radius.full,
-                      backgroundColor: theme.colors.surface,
-                    }}
-                  >
-                    <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: '600' }}>
-                      平日
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setNewSubDays(['sat', 'sun'])}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: theme.radius.full,
-                      backgroundColor: theme.colors.surface,
-                    }}
-                  >
-                    <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: '600' }}>
-                      週末
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setNewSubDays(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: theme.radius.full,
-                      backgroundColor: theme.colors.surface,
-                    }}
-                  >
-                    <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: '600' }}>
-                      每天
-                    </Text>
-                  </Pressable>
-                </View>
-              </AnimatedCard>
-
-              <AnimatedCard title="選擇時段" delay={100}>
-                <View style={{ gap: 8 }}>
-                  {TIMES.map((time) => (
-                    <Pressable
-                      key={time.key}
-                      onPress={() => toggleTime(time.key)}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        padding: 14,
-                        borderRadius: theme.radius.md,
-                        backgroundColor: newSubTimes.includes(time.key)
-                          ? theme.colors.accentSoft
-                          : theme.colors.surface2,
-                        gap: 12,
-                      }}
-                    >
-                      <Ionicons
-                        name={time.icon as any}
-                        size={22}
-                        color={
-                          newSubTimes.includes(time.key) ? theme.colors.accent : theme.colors.muted
-                        }
-                      />
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={{
-                            color: newSubTimes.includes(time.key)
-                              ? theme.colors.accent
-                              : theme.colors.text,
-                            fontWeight: '600',
-                          }}
-                        >
-                          {time.label}
-                        </Text>
-                        <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 2 }}>
-                          每天 {time.time} 推播
-                        </Text>
-                      </View>
-                      {newSubTimes.includes(time.key) && (
-                        <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
-                      )}
-                    </Pressable>
-                  ))}
-                </View>
-              </AnimatedCard>
-
-              <Button
-                text={saving ? '建立中...' : '建立訂閱'}
-                kind="primary"
-                onPress={handleCreateSubscription}
-                disabled={saving}
+          ) : null}
+          <View style={{ gap: 12 }}>
+            {subscriptions.map((sub) => (
+              <TaskCard
+                key={sub.id}
+                title={sub.cafeteriaName}
+                status={
+                  sub.enabled ? <StatusPill status="done" label="已啟用" /> : <StatusPill status="cancelled" label="已停用" />
+                }
+                meta={`${formatDays(sub.days)} · ${formatTimes(sub.times)}`}
+                onPress={() => setView({ kind: 'manage', subId: sub.id })}
+                accessibilityHint="管理這則菜單提醒"
               />
-            </View>
-          )}
-
-          {selectedTab === 'settings' && (
-            <View style={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}>
-              <AnimatedCard title="通知設定">
-                <View style={{ gap: 16 }}>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <Ionicons name="notifications" size={22} color={theme.colors.accent} />
-                      <Text style={{ color: theme.colors.text, fontWeight: '600' }}>推播通知</Text>
-                    </View>
-                    <Switch
-                      value={pushEnabled}
-                      onValueChange={handlePushToggle}
-                      disabled={saving}
-                      trackColor={{ true: theme.colors.accent, false: theme.colors.border }}
-                    />
-                  </View>
-
-                  <View>
-                    <Text style={{ color: theme.colors.muted, fontSize: 12, marginBottom: 8 }}>
-                      提前通知時間
-                    </Text>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      {[15, 30, 60].map((mins) => (
-                        <Pressable
-                          key={mins}
-                          onPress={() => handleNotifyTimeChange(mins)}
-                          disabled={saving || !pushEnabled}
-                          style={{
-                            flex: 1,
-                            paddingVertical: 12,
-                            borderRadius: theme.radius.md,
-                            backgroundColor:
-                              notifyTime === mins ? theme.colors.accent : theme.colors.surface2,
-                            alignItems: 'center',
-                            opacity: saving || !pushEnabled ? 0.5 : 1,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              color: notifyTime === mins ? '#fff' : theme.colors.text,
-                              fontWeight: '600',
-                            }}
-                          >
-                            {mins} 分鐘
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-                </View>
-              </AnimatedCard>
-
-              <AnimatedCard title="訂閱統計" delay={50}>
-                <View style={{ gap: 12 }}>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Text style={{ color: theme.colors.muted }}>啟用中的訂閱</Text>
-                    <Text style={{ color: theme.colors.accent, fontWeight: '700', fontSize: 18 }}>
-                      {subscriptions.filter((s) => s.enabled).length}
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Text style={{ color: theme.colors.muted }}>已排程的通知</Text>
-                    <Text style={{ color: theme.colors.text, fontWeight: '600' }}>
-                      {subscriptions.reduce((sum, s) => sum + (s.notificationIds?.length ?? 0), 0)}{' '}
-                      個
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Text style={{ color: theme.colors.muted }}>訂閱的餐廳</Text>
-                    <Text style={{ color: theme.colors.text, fontWeight: '600' }}>
-                      {new Set(subscriptions.map((s) => s.cafeteriaId)).size} 間
-                    </Text>
-                  </View>
-                </View>
-              </AnimatedCard>
-
-              <AnimatedCard title="訂閱說明" delay={50}>
-                <View style={{ gap: 12 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                    <Ionicons name="information-circle" size={20} color={theme.colors.accent} />
-                    <Text style={{ color: theme.colors.muted, flex: 1, lineHeight: 20 }}>
-                      訂閱後，系統會在指定時間自動推播當日菜單給您
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                    <Ionicons name="heart" size={20} color={theme.colors.danger} />
-                    <Text style={{ color: theme.colors.muted, flex: 1, lineHeight: 20 }}>
-                      可根據喜好設定多個餐廳和時段的訂閱
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                    <Ionicons name="battery-full" size={20} color={theme.colors.success} />
-                    <Text style={{ color: theme.colors.muted, flex: 1, lineHeight: 20 }}>
-                      智慧推播不會過度消耗電量
-                    </Text>
-                  </View>
-                </View>
-              </AnimatedCard>
-            </View>
-          )}
-        </ScrollView>
-      </View>
-    </Screen>
+            ))}
+          </View>
+          <ActionButton label="新增提醒" icon="add" onPress={openCreate} />
+        </>
+      )}
+      <ButtonPair>
+        <ActionButton label="提醒設定" variant="secondary" onPress={() => setView({ kind: 'settings' })} />
+        <ActionButton label="重新整理" variant="ghost" loading={refreshing} onPress={() => void handleRefresh()} />
+      </ButtonPair>
+    </ScrollView>
   );
 }

@@ -259,6 +259,43 @@ test('a reply without a re-read role stays unconfirmed and offers no second tran
   expect(mockTransfer).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  ['接收對象必須是此群組中仍有效的成員。', '群組轉讓未完成', '重新選擇成員', 1],
+  ['未能確認轉讓結果，請更新列表後再決定是否重試。', '確認原轉讓結果', '確認原操作結果', 2],
+])('classifies %s instead of a generic failure', async (message, title, action, calls) => {
+  mockTransfer.mockReset();
+  mockTransfer.mockRejectedValueOnce(new Error(message)).mockImplementationOnce(async () => {
+    membershipState.aliceRole = 'member';
+    membershipState.bobRole = 'owner';
+    return {
+      success: true,
+      reused: true,
+      groupId: 'g1',
+      schoolId: 'pu',
+      fromUid: 'alice',
+      toUid: 'bob',
+      actorNewRole: 'member',
+      operationId: 'op-check',
+    };
+  });
+  const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+  await openManageBob(view);
+  fireEvent.press(view.getByText('轉讓擁有權'));
+  await act(async () => {
+    confirmTransfer()?.();
+  });
+  await waitFor(() => expect(view.getByText(title)).toBeTruthy());
+  expect(view.queryByText('轉讓尚未完成確認')).toBeNull();
+  expect(view.queryByText('已轉讓擁有權')).toBeNull();
+  await act(async () => {
+    fireEvent.press(view.getByText(action));
+  });
+  await waitFor(() => expect(mockTransfer).toHaveBeenCalledTimes(calls));
+  if (calls === 2) {
+    expect(mockTransfer.mock.calls[1][0].operationId).toBe(mockTransfer.mock.calls[0][0].operationId);
+  }
+});
+
 test('stale confirm callback after identity switch does not dispatch transfer', async () => {
   const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
   await openManageBob(view);
