@@ -87,6 +87,65 @@ it('一個搜尋也找得到只在完整目錄裡的入口', () => {
   expect(screen.getAllByRole('link', { name: '宿舍' })).toHaveLength(1);
 });
 
+it.each([
+  ['請假', '/leave'],
+  ['全部服務', '/life/services'],
+  ['校園餐飲', '/cafeteria'],
+  ['職涯與實習', '/career'],
+] as const)('這一頁看得到的「%s」用完整名稱也搜得到，連結保留已選校園', (name, path) => {
+  selectedSchool.mockReturnValue({ selectedSchool: { id: 'pu' }, loading: false, catalogStatus: 'ready' });
+  navigation.search = 'campus=pu';
+  render(<LifePage />);
+  fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), { target: { value: name } });
+  const link = screen.getByRole('link', { name });
+  expect(link.querySelector('h3, h4')?.textContent).toBe(name);
+  const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+  expect(href.pathname).toBe(path);
+  expect(href.searchParams.get('campus')).toBe('pu');
+  expect(href.searchParams.has('q')).toBe(false);
+  expect(screen.getAllByRole('link', { name })).toHaveLength(1);
+});
+
+it('舊名稱也找得到同一列，結果用這一頁的名稱', () => {
+  render(<LifePage />);
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
+  for (const [old, name, path] of [
+    ['附近餐廳', '校園餐飲', '/cafeteria'],
+    ['地圖', '校園地圖', '/map'],
+    ['校園活動', '活動', '/events'],
+    ['查看所有服務', '全部服務', '/life/services'],
+    ['搜尋校園服務', '全部服務', '/life/services'],
+  ] as const) {
+    fireEvent.change(search, { target: { value: old } });
+    expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(path);
+  }
+});
+
+it('補充的搜尋結果保留原本的帳號需求，免登入篩選只留不必登入的入口', () => {
+  const view = render(<LifePage />);
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
+  fireEvent.change(search, { target: { value: '請假' } });
+  const leave = screen.getByRole('link', { name: '請假' });
+  const leaveAccess = document.getElementById(leave.getAttribute('aria-describedby')!);
+  expect(leaveAccess?.textContent).toBe('TronClass 帳號');
+  expect(leaveAccess?.className).toMatch(/srOnly/);
+  fireEvent.change(search, { target: { value: '全部服務' } });
+  const all = screen.getByRole('link', { name: '全部服務' });
+  expect(document.getElementById(all.getAttribute('aria-describedby')!)?.textContent).toBe('可直接瀏覽');
+  view.unmount();
+
+  // An older link with the visitor-only filter keeps signed-in services out of the extra rows.
+  navigation.search = 'access=public';
+  render(<LifePage />);
+  const publicSearch = screen.getByRole('searchbox', { name: '快速找服務' });
+  fireEvent.change(publicSearch, { target: { value: '請假' } });
+  expect(screen.queryByRole('link', { name: '請假' })).toBeNull();
+  fireEvent.change(publicSearch, { target: { value: '取餐號碼' } });
+  expect(document.querySelector('a[data-service-href="/orders?source=campus"]')).toBeNull();
+  fireEvent.change(publicSearch, { target: { value: '全部服務' } });
+  expect(screen.getByRole('link', { name: '全部服務' }).getAttribute('href')).toBe('/life/services');
+});
+
 it('校園餐飲可直接瀏覽，點餐與取餐保留原限制', () => {
   const idle = render(<LifePage />);
   expect(screen.getByRole('link', { name: '校園餐飲' }).getAttribute('href')).toBe('/cafeteria');
@@ -103,7 +162,7 @@ it('校園餐飲可直接瀏覽，點餐與取餐保留原限制', () => {
   expect(foodAccess?.className).toMatch(/srOnly/);
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
   fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
-  expect(screen.getByRole('link', { name: '餐廳' }).getAttribute('href')).toBe('/cafeteria');
+  expect(screen.getByRole('link', { name: '校園餐飲' }).getAttribute('href')).toBe('/cafeteria');
 });
 
 it('點餐開啟後可由同一主入口展開餐廳訂單，搜尋也能直達', () => {
@@ -120,6 +179,19 @@ it('點餐開啟後可由同一主入口展開餐廳訂單，搜尋也能直達'
   });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link', { name: 'App 餐廳訂單' }).getAttribute('href')).toBe('/orders');
+  cleanup();
+  // Without a category, the full catalog's campus order row is found too and
+  // keeps the order list's account need.
+  navigation.search = '';
+  render(<LifePage />);
+  fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
+    target: { value: '取餐號碼' },
+  });
+  const campusOrders = screen.getByRole('link', { name: '我的校園餐廳訂單' });
+  expect(campusOrders.getAttribute('href')).toBe('/orders?source=campus');
+  expect(document.getElementById(campusOrders.getAttribute('aria-describedby')!)?.textContent).toBe(
+    'TronClass 帳號',
+  );
 });
 
 it('可以用需求找服務，並接受全形英文與前後空白', () => {
@@ -178,8 +250,11 @@ it('搜尋不繞過點餐開關，仍可找到菜單與個人宿舍備忘', () =
   const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.change(search, { target: { value: '訂單紀錄' } });
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
+  // The full catalog's order history row stays out too while ordering is off.
+  fireEvent.change(search, { target: { value: '取餐號碼' } });
+  expect(document.querySelector('a[data-service-href="/orders?source=campus"]')).toBeNull();
   fireEvent.change(search, { target: { value: '菜單' } });
-  expect(screen.getByRole('link', { name: '餐廳' }).getAttribute('href')).toBe('/cafeteria');
+  expect(screen.getByRole('link', { name: '校園餐飲' }).getAttribute('href')).toBe('/cafeteria');
   fireEvent.change(search, { target: { value: '維修' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   const dorm = screen.getByRole('link', { name: '宿舍' });
@@ -214,7 +289,7 @@ it('搜尋連結保留已選校園，篩選字詞不會傳到目的地', () => {
     target: { value: '講座' },
   });
   const href = new URL(
-    screen.getByRole('link', { name: '校園活動' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '活動' }).getAttribute('href')!,
     'https://campus.example',
   );
   expect(href.pathname).toBe('/events');
@@ -382,8 +457,8 @@ it('校園資源可以找到免登入職涯頁，搜尋保留學校且不轉送�
   fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '校內工讀' },
   });
-  const link = screen.getByRole('link', { name: '職涯' });
-  expect(link.querySelector('h3, h4')?.textContent).toBe('職涯');
+  const link = screen.getByRole('link', { name: '職涯與實習' });
+  expect(link.querySelector('h3, h4')?.textContent).toBe('職涯與實習');
   const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
   expect(href.pathname).toBe('/career');
   expect(href.searchParams.get('schoolId')).toBe('pu');

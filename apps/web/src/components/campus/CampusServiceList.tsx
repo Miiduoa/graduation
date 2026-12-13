@@ -5,7 +5,8 @@ import { CampusIcon, type CampusIconName } from '@/components/CampusIcon';
 import { campusServiceHref } from '@/lib/campusNavigation';
 import styles from './CampusServiceList.module.css';
 
-type CampusServiceLink = { name: string; href: string; icon: CampusIconName };
+/** aliases：舊名稱和常見說法，讓同一頁的搜尋也找得到這一列。 */
+type CampusServiceLink = { name: string; href: string; icon: CampusIconName; aliases?: string };
 type CampusServiceSection = { id: string; title: string; services: readonly CampusServiceLink[] };
 
 /**
@@ -17,9 +18,9 @@ export const CAMPUS_HOME_SECTIONS: readonly CampusServiceSection[] = [
     id: 'life',
     title: '生活',
     services: [
-      { name: '校園餐飲', href: '/cafeteria', icon: 'cafeteria' },
+      { name: '校園餐飲', href: '/cafeteria', icon: 'cafeteria', aliases: '附近餐廳 餐廳 餐飲 吃飯' },
       { name: '圖書館', href: '/library', icon: 'library' },
-      { name: '校園地圖', href: '/map', icon: 'map' },
+      { name: '校園地圖', href: '/map', icon: 'map', aliases: '地圖' },
       { name: '公車', href: '/bus', icon: 'bus' },
       { name: '宿舍', href: '/dormitory', icon: 'home' },
       { name: '失物招領', href: '/lost-found', icon: 'lost-found' },
@@ -29,15 +30,30 @@ export const CAMPUS_HOME_SECTIONS: readonly CampusServiceSection[] = [
     id: 'school',
     title: '校務',
     services: [
-      { name: '活動', href: '/events', icon: 'calendar' },
-      { name: '請假', href: '/leave', icon: 'course' },
-      { name: '社團', href: '/clubs', icon: 'people' },
-      { name: '職涯與實習', href: '/career', icon: 'course' },
+      { name: '活動', href: '/events', icon: 'calendar', aliases: '校園活動' },
+      { name: '請假', href: '/leave', icon: 'course', aliases: '假單 病假 事假' },
+      { name: '社團', href: '/clubs', icon: 'people', aliases: '社團活動' },
+      { name: '職涯與實習', href: '/career', icon: 'course', aliases: '職涯 實習 工讀' },
       { name: '學校資訊', href: '/school-info', icon: 'services' },
-      { name: '全部服務', href: '/life/services', icon: 'search' },
+      { name: '全部服務', href: '/life/services', icon: 'search', aliases: '所有服務 查看所有服務 搜尋校園服務' },
     ],
   },
 ];
+
+/** 這一頁每一列的名稱（依網址），搜尋結果用同一個名字。 */
+export const CAMPUS_HOME_NAMES: Readonly<Record<string, string>> = Object.fromEntries(
+  CAMPUS_HOME_SECTIONS.flatMap((section) => section.services.map((service) => [service.href, service.name])),
+);
+
+/** 用名稱和舊名稱找這一頁的入口；每個詞都要出現。 */
+export function searchCampusHome(query: string) {
+  const terms = query.normalize('NFKC').trim().toLocaleLowerCase('zh-TW').split(/\s+/u).filter(Boolean);
+  if (!terms.length) return [];
+  return CAMPUS_HOME_SECTIONS.flatMap((section) => section.services).filter((service) => {
+    const searchable = `${service.name} ${service.aliases ?? ''}`.toLocaleLowerCase('zh-TW');
+    return terms.every((term) => searchable.includes(term));
+  });
+}
 
 export function CampusServiceList({ scope, label = '校園服務' }: { scope: string; label?: string }) {
   return (

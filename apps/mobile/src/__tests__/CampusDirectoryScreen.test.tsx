@@ -77,6 +77,16 @@ test('the earlier tile names still find their rows', () => {
   }
 });
 
+test.each([false, true])('every row name finds its own row in the one search (guest: %s)', (guest) => {
+  const navigation = nav(guest ? GUEST_ROUTES : SCHOOL_ROUTES);
+  const view = render(<CampusDirectoryScreen navigation={navigation} guest={guest} />);
+  const search = view.getByLabelText('找服務、地點或店家');
+  for (const name of ['請假', '全部服務', '校園餐飲', '職涯與實習', '校園地圖', '活動']) {
+    fireEvent.changeText(search, name);
+    expect(view.getByRole('button', { name: `開啟${name}` })).toBeTruthy();
+  }
+});
+
 test('a guest sees every row; school-only services lead to the school connection page', () => {
   const navigation = nav(GUEST_ROUTES);
   const view = render(<CampusDirectoryScreen navigation={navigation} guest />);

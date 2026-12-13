@@ -483,3 +483,30 @@ it('the all-services journey preserves its filter, campus and exact return focus
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('個人資料申請');
   expect(screen.getByRole('button', { name: '帳號與協助' }).getAttribute('aria-pressed')).toBe('true');
 });
+
+it('an extra search row keeps the campus, its access note, the visitor filter and exact return focus', () => {
+  const extras = () => [
+    { name: '請假', href: '/leave' },
+    { name: '全部服務', href: '/life/services', access: 'public' as const },
+  ];
+  const names = { '/leave': '請假', '/life/services': '全部服務' };
+  const url = '/life?campus=pu&q=請假';
+  location(url);
+  const view = render(<ServiceDirectory journey="life" supplementalResults={extras} serviceNames={names} />);
+  const row = screen.getByRole('link', { name: '請假' });
+  expect(row.getAttribute('href')).toBe('/leave?campus=pu');
+  expect(document.getElementById(row.getAttribute('aria-describedby')!)?.textContent).toBe('TronClass 帳號');
+  fireEvent.click(row);
+  const state = window.history.state;
+  view.unmount();
+  location('/leave?campus=pu');
+  pop(url, state);
+  const back = render(<ServiceDirectory journey="life" supplementalResults={extras} serviceNames={names} />);
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: '請假' }));
+  back.unmount();
+
+  location('/life?campus=pu&access=public&q=請假');
+  render(<ServiceDirectory journey="life" supplementalResults={extras} serviceNames={names} />);
+  expect(screen.queryByRole('link', { name: '請假' })).toBeNull();
+  expect(screen.getByRole('link', { name: '全部服務' }).getAttribute('href')).toBe('/life/services?campus=pu');
+});
