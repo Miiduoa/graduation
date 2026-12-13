@@ -16,6 +16,7 @@ const course = (patch: Partial<TronClassCourseSummary>): TronClassCourseSummary 
   semester: '115-1',
   status: 'ongoing',
   href: 'https://tronclass.pu.edu.tw/course/1/content',
+  courseRole: 'student',
   ...patch,
 });
 
@@ -116,5 +117,21 @@ describe('tronClassTimetableDrafts', () => {
 
   it('leaves out courses the student teaches or assists', () => {
     expect(tronClassTimetableDrafts([course({ courseRole: 'teacher' })], options)).toEqual([]);
+  });
+
+  it('does not import a course with a missing or unknown role as a student course', () => {
+    const missing = { ...course({ scheduleText: '星期五 09:10-12:00 資訊館302' }) };
+    delete missing.courseRole;
+    expect(tronClassTimetableDrafts([missing], options)).toEqual([]);
+    expect(tronClassTimetableDrafts([course({ courseRole: 'unknown' })], options)).toEqual([]);
+  });
+
+  it('still imports a course that is explicitly a student course', () => {
+    const drafts = tronClassTimetableDrafts(
+      [course({ courseRole: 'student', scheduleText: '星期五 09:10-12:00 資訊館302' })],
+      options,
+    );
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0].row.title).toBe('資料庫管理');
   });
 });
