@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { FoodCounterEnabledProvider } from '@/components/FoodCounterEnabledProvider';
 import { NuniError } from '@campus/shared/src/nuni';
 import MerchantApplyPage from '@/app/merchant/apply/page';
 import MerchantLocationsPage from '@/app/merchant/workspace/page';
@@ -19,8 +20,6 @@ const mocks = vi.hoisted(() => ({
   },
   request: vi.fn(),
 }));
-// 接單入口另有測試（src/features/foodCounter）。
-vi.mock('@/features/foodCounter/CounterMerchantEntry', () => ({ CounterMerchantEntry: () => null }));
 vi.mock('@/features/nuni/Session', () => ({
   useNuniSession: () => mocks.auth,
   useOptionalNuniSession: () => mocks.auth,
@@ -100,7 +99,35 @@ it('returns new and existing accounts to the merchant task without self-assignin
   expect(screen.getByRole('link', { name: '登入或建立帳號' }).getAttribute('href')).toBe(
     '/login?returnUrl=%2Fmerchant',
   );
+  expect(screen.queryByRole('link', { name: '接單' })).toBeNull();
   expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it('does not show the pay-at-store counter entry when the food-counter flag is off', () => {
+  render(<MerchantWorkspace />);
+  expect(screen.queryByRole('link', { name: '接單' })).toBeNull();
+  expect(mocks.request.mock.calls.some(([path]) => String(path).startsWith('food-counter'))).toBe(
+    false,
+  );
+});
+
+it('shows the pay-at-store counter entry when the food-counter flag is on', async () => {
+  mocks.request.mockImplementation((path: string, context?: string, input?: unknown) => {
+    if (path === 'food-counter/merchant') {
+      return Promise.resolve({
+        stores: [{ tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting: true }],
+      });
+    }
+    return respond(path, context, input);
+  });
+  render(
+    <FoodCounterEnabledProvider enabled>
+      <MerchantWorkspace />
+    </FoodCounterEnabledProvider>,
+  );
+  expect((await screen.findByRole('link', { name: '接單' })).getAttribute('href')).toBe(
+    '/merchant/counter',
+  );
 });
 it.each([
   [MerchantApplyPage, '/merchant/apply'],

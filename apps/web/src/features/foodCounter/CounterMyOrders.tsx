@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { FOOD_COUNTER_ACTIVE_STATES, type FoodCounterOrder } from '@/lib/foodCounter/types';
 import { cancelCounterOrder, foodCounterMessage, listMyCounterOrders } from './client';
 import { CounterOrderCard } from './CounterOrderCard';
@@ -10,6 +11,7 @@ import styles from './FoodCounter.module.css';
 
 /** 到店付款的訂單。沒有任何訂單時不顯示。 */
 export function CounterMyOrders({ context }: { context: string }) {
+  const enabled = useFoodCounterEnabled();
   const [orders, setOrders] = useState<FoodCounterOrder[] | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
@@ -21,8 +23,12 @@ export function CounterMyOrders({ context }: { context: string }) {
     }
   }, [context]);
   useEffect(() => {
+    if (!enabled) {
+      setOrders(null);
+      return;
+    }
     void load();
-  }, [load]);
+  }, [enabled, load]);
   const hasActive = !!orders?.some((order) => FOOD_COUNTER_ACTIVE_STATES.includes(order.state));
   useEffect(() => {
     if (!hasActive) return;
@@ -32,7 +38,7 @@ export function CounterMyOrders({ context }: { context: string }) {
     return () => window.clearInterval(timer);
   }, [hasActive, load]);
   const notice = useReadyNotice(orders ?? []);
-  if (!orders?.length) return null;
+  if (!enabled || !orders?.length) return null;
   return (
     <section className={styles.stack} aria-labelledby="counter-orders-heading">
       <h2 id="counter-orders-heading">到店取餐</h2>

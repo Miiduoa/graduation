@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FoodCounterEnabledProvider } from '@/components/FoodCounterEnabledProvider';
 import { AdminWorkspace } from './AdminWorkspace';
 import { AdminLogin } from './AdminLogin';
 
@@ -1682,7 +1683,11 @@ it('does not read management data while logout confirmation is pending', () => {
 });
 
 it('keeps a flat five-item sidebar and opens grouped sections as tabs, with old hashes intact', async () => {
-  render(<AdminWorkspace />);
+  render(
+    <FoodCounterEnabledProvider enabled>
+      <AdminWorkspace />
+    </FoodCounterEnabledProvider>,
+  );
   const nav = within(screen.getByRole('navigation', { name: '平台管理項目' }));
   expect(nav.getAllByRole('button').map((button) => button.textContent)).toEqual([
     '營運總覽',

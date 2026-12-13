@@ -1,4 +1,6 @@
 import { AssistantEnabledProvider } from '@/components/AssistantEnabledProvider';
+import { FoodCounterEnabledProvider } from '@/components/FoodCounterEnabledProvider';
+import { isFoodCounterEnabled } from '@/lib/foodCounter/enabled';
 import { nuniEnabled } from '@/lib/nuni/server';
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { isTronClassIntegrationEnabled } from '@/lib/tronClassIntegrationEnabled';
@@ -98,10 +100,12 @@ export default function RootLayout({
               <AssistantEnabledProvider
                 enabled={nuniEnabled() && process.env.CAMPUS_ASSISTANT_ENABLED === 'true'}
               >
-                <CampusProviders>
-                  {children}
-                  <CookieConsentNotice />
-                </CampusProviders>
+                <FoodCounterEnabledProvider enabled={isFoodCounterEnabled()}>
+                  <CampusProviders>
+                    {children}
+                    <CookieConsentNotice />
+                  </CampusProviders>
+                </FoodCounterEnabledProvider>
               </AssistantEnabledProvider>
             </SchoolLmsReadonlyProvider>
           </ToastProvider>
