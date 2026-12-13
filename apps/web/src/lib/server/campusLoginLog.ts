@@ -5,6 +5,26 @@ export function logCampusLoginFailure(details: {
   hasId?: boolean;
   loginFieldPresent?: boolean;
   loginMatched?: boolean;
+  loginKeys?: string[];
+  loginValueTypes?: Record<string, 'string' | 'number' | 'other'>;
+  loginValueLengths?: Record<string, number>;
+  nestedUserPresent?: boolean;
+  loginAliasPresent?: boolean;
+  canonicalizableCount?: number;
+  matchingCount?: number;
+  conflictCount?: number;
+  skippedNonCanonicalCount?: number;
+  unreadableCount?: number;
+  wouldMatchIf?: {
+    stringifyInt?: boolean;
+    skipNonCanonical?: boolean;
+    stripS?: boolean;
+    stripPuEduTw?: boolean;
+    nfkc?: boolean;
+    o365st?: boolean;
+  };
+  typedLength?: number;
+  typedCanonicalLength?: number;
   sessionCookieCount?: number;
   sessionPathCoversProfile?: boolean;
   jsonContentType?: boolean;
