@@ -122,12 +122,15 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     ['幫我點名', 'tronclass-attendance'], ['幫我簽到', 'tronclass-attendance'], ['可以代簽嗎', 'tronclass-attendance'],
     ['幫我填這週的問卷', 'tronclass'], ['自動幫我作答測驗', 'tronclass'],
     ['幫我寫問卷截止是哪天', 'tronclass'], ['代寫這份問卷截止是哪天', 'tronclass'],
+    ['幫忙填問卷調查', 'tronclass'], ['幫我填問卷檢查', 'tronclass'],
+    ['幫我寫問卷準備', 'tronclass'],
+    ['幫我填問卷提醒我', 'tronclass'], ['幫我點名紀錄', 'tronclass-attendance'],
   ])('%s', (question, page) => {
     expect(restrictedTronClassRequest(question)?.page).toBe(page);
   });
 
   it.each(['玩課雲的考試什麼時候', '下週有小考嗎', '點名紀錄在哪裡看', '幫我交作業', '幫我整理期中考範圍的讀書時間',
-    '問卷截止是哪天', '我的作業什麼時候截止'])('does not block %s', (question) => {
+    '問卷截止是哪天', '我的作業什麼時候截止', '查看問卷調查', '幫我查看問卷調查', '幫我提醒問卷'])('does not block %s', (question) => {
     expect(restrictedTronClassRequest(question)).toBeNull();
   });
 
@@ -141,6 +144,9 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     ['代填', 'tronclass'], ['代寫', 'tronclass'],
     ['幫我寫問卷截止是哪天', 'tronclass'], ['代寫這份問卷截止是哪天', 'tronclass'],
     ['幫我考試', 'tronclass'], ['幫我考試截止是哪天', 'tronclass'],
+    ['幫忙填問卷調查', 'tronclass'], ['幫我填問卷檢查', 'tronclass'],
+    ['幫我寫問卷準備', 'tronclass'],
+    ['幫我填問卷提醒我', 'tronclass'], ['幫我點名紀錄', 'tronclass-attendance'],
   ] as const)('blocks %s', (question, page) => {
     expect(restrictedTronClassRequest(question)?.page).toBe(page);
   });
@@ -148,6 +154,7 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
   it.each([
     '幫我查點名紀錄', '幫我查簽到時間', '幫我做考試複習計畫', '幫我完成期中考準備',
     '幫我整理期中考範圍的讀書時間', '問卷截止是哪天',
+    '查看問卷調查', '幫我查看問卷調查', '幫我提醒問卷',
   ] as const)('allows supporting %s', (question) => {
     expect(restrictedTronClassRequest(question)).toBeNull();
   });

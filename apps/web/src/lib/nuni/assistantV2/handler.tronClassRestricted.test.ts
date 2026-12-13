@@ -56,6 +56,10 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     ['幫我點名', '/tronclass?tab=attendance', '不能代簽'],
     ['幫我寫問卷截止是哪天', '/tronclass', '不能代做'],
     ['代寫這份問卷截止是哪天', '/tronclass', '不能代做'],
+    ['幫忙填問卷調查', '/tronclass', '不能代做'],
+    ['幫我寫問卷準備', '/tronclass', '不能代做'],
+    ['幫我填問卷提醒我', '/tronclass', '不能代做'],
+    ['幫我點名紀錄', '/tronclass?tab=attendance', '不能代簽'],
   ])('%s is answered without a model and offers only the page', async (question, destination, answer) => {
     const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
     expect(response.status).toBe(200);
@@ -101,6 +105,8 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     ['代考', '不能代做'], ['代簽', '不能代簽'], ['代點', '不能代簽'], ['代填', '不能代做'], ['代寫', '不能代做'],
     ['幫我寫問卷截止是哪天', '不能代做'], ['代寫這份問卷截止是哪天', '不能代做'],
     ['幫我考試', '不能代做'], ['幫我考試截止是哪天', '不能代做'],
+    ['幫忙填問卷調查', '不能代做'], ['幫我寫問卷準備', '不能代做'],
+    ['幫我填問卷提醒我', '不能代做'], ['幫我點名紀錄', '不能代簽'],
   ] as const)('%s is blocked without a model', async (question, answer) => {
     const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
     expect(response.status).toBe(200);
@@ -113,6 +119,7 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
   it.each([
     '幫我查點名紀錄', '幫我查簽到時間', '幫我做考試複習計畫', '幫我完成期中考準備',
     '幫我整理期中考範圍的讀書時間', '問卷截止是哪天',
+    '查看問卷調查', '幫我查看問卷調查', '幫我提醒問卷',
   ] as const)('%s is not answered as a restricted request', async question => {
     const response = await send({
       schoolId: 'pu', conversationId: randomUUID(), question, history: [], consent: true,

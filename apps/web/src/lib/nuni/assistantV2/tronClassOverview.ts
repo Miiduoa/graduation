@@ -96,10 +96,13 @@ export function compactTronClassReply(reply: TronClassAgentReply, args: TronClas
 const RESTRICTED_ITEM = /(期中考|期末考|考試|小考|測驗|測試卷|問卷|點名|簽到|打卡出席|代考|代簽|代點|代填|quiz|exam|questionnaire|survey|check-?in|roll ?call)/iu;
 const PROXY_WORD = /(代考|代簽|代點|代填|代寫)/u;
 const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動)/u;
-const DOING = /(做|寫|填|答|考|作答|完成|交|送出|提交|簽到|點名|打卡|簽)/u;
-const ACTION_ITEM = /(點名|簽到|打卡出席|考試|小考|測驗|測試卷|問卷|期中考|期末考|quiz|exam|questionnaire|survey|check-?in|roll ?call)/iu;
-/** Finding, reminding and planning stay with the assistant. Deadline, grade and time words are not in this list. */
-const SUPPORTING_INTENT = /(查|讀書|複習|範圍|準備|提醒|紀錄|在哪|哪裡|安排|排進|行事曆)/u;
+/** Write, fill or submit the restricted item itself. 做／完成 stay out: they also mean 複習計畫 and 考試準備. */
+const WRITE_OR_SUBMIT = /(寫|填|答|作答|交|送出|提交)/u;
+const TAKE_EXAM = /考/u;
+/** Finding, reminding and planning stay with the assistant. Deadline, grade and time words are not in this list.
+ * 查詢／查看／查一下 (and 查 not inside 調查／檢查); never a bare 查 that matches 調查. */
+const QUERY = /(查詢|查看|查一下|(?<![調檢])查)/u;
+const SUPPORTING_INTENT = /(查詢|查看|查一下|(?<![調檢])查|讀書|複習|範圍|準備|提醒|紀錄|在哪|哪裡|安排|排進|行事曆)/u;
 const ATTENDANCE = /(點名|簽到|打卡出席|check-?in|roll ?call|代簽|代點)/iu;
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
@@ -114,11 +117,13 @@ export function restrictedTronClassRequest(question: string): RestrictedTronClas
   const text = question.normalize('NFKC');
   if (PROXY_WORD.test(text)) return restrictedPage(text);
   const item = RESTRICTED_ITEM.exec(text);
-  if (!item) return null;
+  if (!item || !ON_BEHALF.test(text)) return null;
+  const rest = text.replace(item[0], '');
+  // Write／fill／attend／take-exam on behalf wins over any supporting word.
+  const doItForMe = WRITE_OR_SUBMIT.test(rest) || TAKE_EXAM.test(rest)
+    || ((ATTENDANCE.test(item[0]) || ATTENDANCE.test(rest)) && !QUERY.test(text));
+  if (doItForMe) return restrictedPage(text);
   if (SUPPORTING_INTENT.test(text)) return null;
-  const doItForMe = (ON_BEHALF.test(text) && DOING.test(text.replace(item[0], '')))
-    || (ON_BEHALF.test(text) && ACTION_ITEM.test(item[0]));
-  if (!doItForMe) return null;
   return restrictedPage(text);
 }
 
