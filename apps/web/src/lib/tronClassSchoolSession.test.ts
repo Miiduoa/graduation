@@ -801,6 +801,130 @@ describe('TronClass school session bridge', () => {
     expect(f.current()?.uid).toBe('school-a');
   });
 
+  it('does not reuse an in-flight exchange when connectionChanged omits the revision', async () => {
+    const f = fixture();
+    const late = deferred<unknown>();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(() => late.promise);
+    f.controller.setScope(scope);
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(1));
+    f.controller.connectionChanged();
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(2));
+    late.resolve(receipt());
+    await f.controller.refresh();
+    expect(f.signIn).toHaveBeenCalledTimes(1);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('does not reuse an in-flight check when the binding revision is not known yet', async () => {
+    const f = fixture();
+    const lateStatus = deferred<{ connected: boolean; revision: string | null; account: string | null; expiresAt: string | null }>();
+    const scope = f.scope('a');
+    const connected = { connected: true, revision, account: 'account-a', expiresAt: new Date(Date.now() + 10_000).toISOString() };
+    scope.status = vi.fn()
+      .mockImplementationOnce(() => lateStatus.promise)
+      .mockResolvedValue(connected);
+    f.controller.setScope(scope);
+    await vi.waitFor(() => expect(scope.status).toHaveBeenCalledTimes(1));
+    f.controller.connectionChanged(revision);
+    await vi.waitFor(() => expect(scope.status).toHaveBeenCalledTimes(2));
+    lateStatus.resolve(connected);
+    await f.controller.refresh();
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('withdraws an in-flight exchange when connectionChanged reports a disconnect', async () => {
+    const f = fixture();
+    const late = deferred<unknown>();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(() => late.promise);
+    f.controller.setScope(scope);
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(1));
+    f.controller.connectionChanged(null);
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(2));
+    late.resolve(receipt());
+    await f.controller.refresh();
+    expect(f.signIn).toHaveBeenCalledTimes(1);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('does not sign in a receipt that arrives after an unknown connection event', async () => {
+    const f = fixture();
+    const lateExchange = deferred<unknown>();
+    const lateSignIn = deferred<SchoolSessionUser>();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(() => lateExchange.promise);
+    f.signIn.mockImplementation(async () => {
+      const issued = await lateSignIn.promise;
+      f.setCurrent(issued);
+      return issued;
+    });
+    f.controller.setScope(scope);
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(1));
+    lateExchange.resolve(receipt());
+    await vi.waitFor(() => expect(f.signIn).toHaveBeenCalledTimes(1));
+    f.controller.connectionChanged();
+    lateSignIn.resolve(user());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(f.signOut).toHaveBeenCalled();
+    expect(f.current()).toBeNull();
+    await f.controller.refresh();
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('does not sign in a receipt after the binding revision changes during exchange', async () => {
+    const f = fixture();
+    const late = deferred<unknown>();
+    const scope = f.scope('a');
+    const nextRevision = 'b'.repeat(32);
+    scope.exchange = vi.fn(() => late.promise);
+    f.controller.setScope(scope);
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(1));
+    scope.status = vi.fn(async () => ({
+      connected: true, revision: nextRevision, account: 'account-a', expiresAt: new Date(Date.now() + 10_000).toISOString(),
+    }));
+    scope.exchange = vi.fn(async () => ({ ...receipt(), bindingRevision: nextRevision }));
+    f.signIn.mockImplementation(async (token: string) => {
+      const issued = user();
+      issued.getIdTokenResult = vi.fn(async () => ({ claims: {
+        schoolId: 'pu', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2',
+        tronClassOwnerKey: 'platform:a', tronClassGrantId: sha256('platform:a'),
+        bindingRevision: nextRevision, role: 'student', schoolIdentityExpiresAt: String(expiresAt),
+      } }));
+      f.setCurrent(issued);
+      expect(token).toContain('school-a');
+      return issued;
+    });
+    f.controller.connectionChanged(nextRevision);
+    late.resolve(receipt());
+    await f.controller.refresh();
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('keeps Retry-After after an unknown connection event and does not send immediately', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 60_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.controller.connectionChanged();
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    expect(readSchoolSessionPending()).toBe(false);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
   it('does not auto-retry TRONCLASS_RATE_LIMITED before Retry-After, even on the 5s schedule', async () => {
     vi.useFakeTimers();
     const f = fixture();

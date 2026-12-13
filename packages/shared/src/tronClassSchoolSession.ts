@@ -357,7 +357,8 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   connectionChanged(revision?: string | null) {
     if (this.pending) {
       const known = this.exchangingRevision ?? this.accepted?.revision ?? null;
-      if (revision === undefined || (typeof revision === 'string' && (!known || revision === known))) {
+      // Web and cross-tab events omit revision and cannot prove the same binding.
+      if (typeof revision === 'string' && known !== null && revision === known) {
         return this.pending;
       }
     }

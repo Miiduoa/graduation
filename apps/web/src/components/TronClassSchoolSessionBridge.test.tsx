@@ -60,7 +60,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', vi.fn(async () => Response.json(receipt())));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('restores a bound campus identity on startup and refreshes existing Firebase readers', async () => {
   render(<Bridge />);
@@ -70,6 +70,57 @@ it('restores a bound campus identity on startup and refreshes existing Firebase 
     headers: expect.objectContaining({ 'X-Campus-Session': 'context-a' }),
   }));
   expect(fixture.firebase.currentUser?.uid).toBe('school-a');
+});
+
+it('does not keep an in-flight school login after a connection-settled event with no revision', async () => {
+  let release!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+    .mockResolvedValueOnce(Response.json(receipt()));
+  render(<Bridge />);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  await act(async () => { fixture.settled?.(); });
+  await waitFor(() => expect(fixture.status).toHaveBeenCalledTimes(2));
+  await act(async () => { release(Response.json(receipt())); });
+  await waitFor(() => expect(fixture.refresh).toHaveBeenCalledTimes(1));
+  expect(fixture.signIn).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('rechecks after a connection-settled event that arrives while status is pending', async () => {
+  let releaseStatus!: (value: unknown) => void;
+  fixture.status.mockImplementationOnce(() => new Promise(resolve => { releaseStatus = resolve; }));
+  render(<Bridge />);
+  await waitFor(() => expect(fixture.status).toHaveBeenCalledTimes(1));
+  await act(async () => { fixture.settled?.(); });
+  await waitFor(() => expect(fixture.status).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    releaseStatus({ connected: true, revision, account: 'account-a', expiresAt: new Date(expiresAt).toISOString() });
+  });
+  await waitFor(() => expect(fixture.refresh).toHaveBeenCalledTimes(1));
+  expect(fixture.signIn).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps Retry-After after a connection-settled event and does not send immediately', async () => {
+  vi.useFakeTimers();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'TRONCLASS_RATE_LIMITED' }, {
+    status: 429, headers: { 'Retry-After': '60' },
+  })).mockResolvedValueOnce(Response.json(receipt()));
+  render(<Bridge />);
+  await act(async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => { fixture.settled?.(); });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(59_999); });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  await act(async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fixture.signIn).toHaveBeenCalledTimes(1);
 });
 
 it('picks up a new binding without a second school login', async () => {
