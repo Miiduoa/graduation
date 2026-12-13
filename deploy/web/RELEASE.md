@@ -1,6 +1,6 @@
 # 正式 Web 發布
 
-`Web release` 工作流程只在 `main` 手動啟動時發布，push / PR 僅跑檢查。輸入 `expected_revision` 完整 SHA、`confirm_app=nuni-web` 與 `transit_profile`。同一版本最新的 push CI 必須全部成功；主線在建置期間前進，或既有正式映像改變，都會停止而不覆蓋其他發布。
+`Web release` 工作流程只在 `main` 手動啟動時發布，push / PR 僅跑檢查。輸入 `expected_revision` 完整 SHA、`confirm_app=nuni-web` 與 `transit_profile`。同一版本最新一次 push CI 中，網頁發布需要的工作必須全部成功：Security Gates、Lint & Type Check、Web Tests（四個分片與彙整）、Assistant Integration Tests、Functions Tests、Firestore Rules Tests、Build Web。Mobile Tests、Build Mobile 及等待它們的 CI Summary 不擋網頁發布，手機仍照常在 CI 檢查。清單在 `release-check.mjs` 的 `WEB_RELEASE_CI_JOBS` / `NON_WEB_CI_JOBS`，`ci.yml` 新增工作時必須歸入其中一邊，否則發布檢查測試會失敗。主線在建置期間前進，或既有正式映像改變，都會停止而不覆蓋其他發布。
 
 發布需要 repository Actions secret `FLY_NUNI_WEB_DEPLOY_TOKEN`，使用只限 `nuni-web` 的短效 deploy token，不用個人或整個組織 token。不能把 token 貼進程式、issue、輸出或建置參數。過期後須以新的短效部署憑證替換這個專用 secret。
 

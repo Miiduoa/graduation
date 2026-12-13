@@ -65,12 +65,18 @@ tags:
 - tapOn:
     id: me-achievements
     retryTapIfNoChange: true
-# The 我的 row is also named 成就紀錄, so wait for the page's own section.
+# The 我的 row is also named 成就紀錄, so wait for the page's own container,
+# then for a settled signed-in state: the record list, the empty state or the
+# retryable error (never the signed-out prompt or an endless loading card).
 - extendedWaitUntil:
-    visible: '^我的成就$'
+    visible:
+      id: achievements-screen
     timeout: 15000
 - assertNotVisible:
     id: me-home
+- extendedWaitUntil:
+    visible: '^我的成就紀錄$|^目前沒有可顯示的成就紀錄$|^成就紀錄暫時無法讀取$'
+    timeout: 20000
 - takeScreenshot: achievements_screen
 - tapOn: '^返回$'
 - extendedWaitUntil:
@@ -99,6 +105,10 @@ tags:
     env:
       CAMPUS_LINK: campus://achievements
 - extendedWaitUntil:
-    visible: '^我的成就$'
+    visible:
+      id: achievements-screen
     timeout: 30000
+- extendedWaitUntil:
+    visible: '^我的成就紀錄$|^目前沒有可顯示的成就紀錄$|^成就紀錄暫時無法讀取$'
+    timeout: 20000
 - tapOn: '^返回$'

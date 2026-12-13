@@ -1,0 +1,45 @@
+appId: ${APP_ID}
+---
+# Switch the oral-exam demo to ROLE and prove the switch happened.
+#
+# The role chips sit at the top of oral-exam-role-scroll, under the fixed
+# nuni top bar and 口試示範工作區 header. Scrolling UP until a chip is
+# "visible" stops as soon as it enters the screen, which can leave it under
+# those bars (CI: oral-exam-role-teacher at y 13–57, the tap hit the top bar
+# and the student role stayed active). iOS still reports the clipped chip as
+# visible, so pull the content down with short, slow swipes until the chip's
+# top edge is inside the scroll viewport (`below:` compares element tops),
+# then tap it and wait for that role's heading.
+- retry:
+    maxRetries: 2
+    commands:
+      - repeat:
+          times: 10
+          commands:
+            - runFlow:
+                when:
+                  notVisible:
+                    id: oral-exam-role-${ROLE}
+                    below:
+                      id: oral-exam-role-scroll
+                commands:
+                  - swipe:
+                      start: 50%, 40%
+                      end: 50%, 60%
+                      duration: 1500
+                  - waitForAnimationToEnd:
+                      timeout: 2500
+      - extendedWaitUntil:
+          visible:
+            id: oral-exam-role-${ROLE}
+            below:
+              id: oral-exam-role-scroll
+          timeout: 5000
+      - tapOn:
+          id: oral-exam-role-${ROLE}
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - extendedWaitUntil:
+          visible:
+            id: oral-exam-active-role-${ROLE}
+          timeout: 15000
