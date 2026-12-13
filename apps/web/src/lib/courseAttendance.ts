@@ -1,5 +1,9 @@
 import { attendanceReceiptTime, awaitAttendanceReceipt } from '@campus/shared/src/attendanceReliability';
 import {
+  ATTENDANCE_CONFIRMABLE_SESSION_WINDOW,
+  attendanceStartPrecondition,
+} from '@campus/shared/src/attendanceStartContract';
+import {
   collection,
   doc,
   getDocFromServer,
@@ -129,7 +133,8 @@ export async function loadCourseAttendance(
         collection(db, 'groups', courseId, 'attendanceSessions'),
         where('schemaVersion', '==', 2),
         orderBy('startedAt', 'desc'),
-        limit(50),
+        // 伺服器比對教師確認的場次時用同一個範圍。
+        limit(ATTENDANCE_CONFIRMABLE_SESSION_WINDOW),
       ),
     ),
   ]);
@@ -230,12 +235,25 @@ async function call<T>(
     expectedUid,
   });
 }
-export function startCourseAttendance(groupId: string, requestId: string) {
+/**
+ * `expectedActiveSessionIds` 是教師確認當下看到的完整進行中場次（[] 代表沒有）。
+ * 伺服器在同一筆交易中比對；不一致時不寫入並回傳 aborted。重送必須沿用同一組識別碼與場次。
+ */
+export function startCourseAttendance(
+  groupId: string,
+  requestId: string,
+  expectedActiveSessionIds?: readonly string[],
+) {
   return call<StartAttendanceResult>('startLiveSession', {
     groupId,
     requestId,
     qrExpiryMinutes: 10,
+    ...(expectedActiveSessionIds ? attendanceStartPrecondition(expectedActiveSessionIds) : {}),
   });
+}
+export const ACTIVE_SESSIONS_CHANGED = '進行中的場次已變更，請重新確認';
+export function isActiveSessionsChanged(error: unknown): boolean {
+  return (error as { code?: string })?.code === 'functions/aborted';
 }
 export function endCourseAttendance(groupId: string, sessionId: string) {
   return call('endLiveSession', { groupId, sessionId });

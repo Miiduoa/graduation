@@ -42,7 +42,10 @@ it.each([
   expect(screen.getByRole('link', { name: '查看全部校園服務' }).getAttribute('href')).toBe(
     '/search?schoolId=pu&campus=pu',
   );
-  expect(screen.queryByRole('button', { name: '重新載入' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新讀取' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '聯絡支援' })).toBeNull();
+  expect(screen.getByText('連結可能已變更或內容已移除。')).toBeTruthy();
+  expect(screen.queryByText('連結無法使用')).toBeNull();
 });
 
 it.each([
@@ -54,8 +57,13 @@ it.each([
   const retry = vi.fn();
   render(<PageRecovery kind="error" onRetry={retry} />);
   expect(retry).not.toHaveBeenCalled();
-  expect(screen.getByRole('heading', { name: '這個頁面暫時打不開' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
+  expect(screen.getByRole('heading', { name: '頁面暫時無法載入' })).toBeTruthy();
+  expect(screen.queryByText('頁面載入中斷')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toBe('這次讀取失敗，請再試一次。');
+  expect(screen.getByRole('link', { name: '聯絡支援' }).getAttribute('href')).toBe(
+    '/support?schoolId=pu&campus=pu',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
   expect(retry).toHaveBeenCalledOnce();
   expect(screen.getByRole('link', { name: `返回${label}` }).getAttribute('href')).toBe(
     `${href}?schoolId=pu&campus=pu`,
@@ -91,7 +99,10 @@ it('offers a different destination even when the home page itself has failed', (
   expect(screen.getByRole('link', { name: '返回校園服務' }).getAttribute('href')).toBe(
     '/search?schoolId=pu&campus=pu',
   );
-  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    '返回校園服務',
+    '聯絡支援',
+  ]);
 });
 
 it.each(['missing', 'error'] as const)(

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { SummaryList } from '@/components/ui/Summary';
 import { adminError, adminRequest } from './api';
 import { parseSchoolApplication } from './reviewApi';
 import styles from './Admin.module.css';
@@ -61,6 +62,10 @@ export function AdminSchoolCreate({
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // R188 edit → R189 review (「我已核對內容」) → send. R193: the answer could not be confirmed.
+  const [step, setStep] = useState<'edit' | 'review'>('edit');
+  const [reviewed, setReviewed] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   // Filed but not yet approved: retry only the approval, never file a second copy.
   const [filed, setFiled] = useState<{ id: string; signature: string } | null>(null);
   const pending = useRef(false);
@@ -110,12 +115,22 @@ export function AdminSchoolCreate({
     };
   }
 
+  function review() {
+    setTouched(true);
+    if (!valid || disabled) return;
+    setError('');
+    setUnconfirmed(false);
+    setReviewed(false);
+    setStep('review');
+  }
+
   async function submit() {
     setTouched(true);
-    if (!valid || pending.current || disabled) return;
+    if (!valid || !reviewed || step !== 'review' || pending.current || disabled) return;
     pending.current = true;
     setBusy(true);
     setError('');
+    setUnconfirmed(false);
     if (keys.current.signature !== signature)
       keys.current = {
         submit: `web-school-${crypto.randomUUID()}`,
@@ -157,10 +172,10 @@ export function AdminSchoolCreate({
       onCreated(approved.tenantId, approved.displayName);
     } catch (failure) {
       if (!live.current) return;
+      const unknown = failure instanceof Error && failure.message === 'Unexpected school response';
+      setUnconfirmed(unknown);
       setError(
-        failure instanceof Error && failure.message === 'Unexpected school response'
-          ? '無法確認學校是否建立完成，請到「學校」列表重新讀取。'
-          : adminError(failure),
+        unknown ? '無法確認學校是否建立完成，請到「學校」列表重新讀取。' : adminError(failure),
       );
     } finally {
       pending.current = false;
@@ -169,6 +184,14 @@ export function AdminSchoolCreate({
   }
 
   const stuck = !!filed && filed.signature === signature && !!error;
+  const invalid = touched && !valid;
+  const summary = [
+    { label: '學校名稱', value: draft.displayName.trim() },
+    { label: '學校代號', value: tenantId },
+    { label: '學校信箱網域', value: emailDomain },
+    { label: '校方聯絡人', value: draft.contactName.trim() },
+    { label: '聯絡信箱', value: contactEmail },
+  ];
 
   return (
     <section className={styles.panel} aria-labelledby="school-create-heading">
@@ -177,69 +200,131 @@ export function AdminSchoolCreate({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          if (step === 'edit') review();
+          else void submit();
         }}
       >
-        <div className={styles.sectionIntro}>
-          <h2 id="school-create-heading">新增學校</h2>
-          <p className={styles.muted}>
-            建立後學校會先是「待開通」，學生還看不到。接著在該校頁面指派學校管理員，再開通。
-          </p>
-        </div>
-        <div className={styles.formGrid}>
-          <Input label="學校名稱" required maxLength={100} {...field('displayName')} />
-          <Input
-            label="學校代號"
-            required
-            maxLength={64}
-            autoCapitalize="none"
-            spellCheck={false}
-            hint="系統用來識別這所學校，建立後不能更改。"
-            {...field('tenantId')}
-          />
-          <Input
-            label="學校信箱網域"
-            required
-            maxLength={200}
-            autoCapitalize="none"
-            spellCheck={false}
-            hint="學校配發信箱 @ 後面的部分，用來判斷誰屬於這所學校。"
-            {...field('emailDomain')}
-          />
-          <Input label="校方聯絡人" required maxLength={100} {...field('contactName')} />
-          <Input
-            label="聯絡信箱"
-            required
-            type="text"
-            inputMode="email"
-            maxLength={200}
-            hint="只作為聯絡紀錄，不會自動成為學校管理員。"
-            {...field('contactEmail')}
-          />
-        </div>
-        {error && (
-          <div className={styles.stack}>
-            <p role="alert" className={styles.error}>
-              {error}
-            </p>
-            {stuck && (
-              <p className={styles.notice}>
-                學校申請已經送出，但還沒核准。可以再按一次「建立學校」，或到「學校申請」處理。
-              </p>
+        <h2 id="school-create-heading">
+          {unconfirmed
+            ? '確認學校建立結果'
+            : stuck
+              ? '申請已送出，尚未核准'
+              : error
+                ? '新增學校未完成'
+                : step === 'review'
+                  ? '確認新增學校'
+                  : invalid
+                    ? '請修正學校資料'
+                    : '新增學校'}
+        </h2>
+        {step === 'edit' ? (
+          <div className={styles.formGrid}>
+            <Input label="學校名稱" required maxLength={100} {...field('displayName')} />
+            <Input
+              label="學校代號"
+              required
+              maxLength={64}
+              autoCapitalize="none"
+              spellCheck={false}
+              {...field('tenantId')}
+            />
+            <Input
+              label="學校信箱網域"
+              required
+              maxLength={200}
+              autoCapitalize="none"
+              spellCheck={false}
+              {...field('emailDomain')}
+            />
+            <Input label="校方聯絡人" required maxLength={100} {...field('contactName')} />
+            <Input
+              label="聯絡信箱"
+              required
+              type="text"
+              inputMode="email"
+              maxLength={200}
+              {...field('contactEmail')}
+            />
+          </div>
+        ) : (
+          <div className={styles.stack} data-testid="school-create-review">
+            <SummaryList items={unconfirmed ? summary.slice(0, 2) : summary} />
+            {unconfirmed ? (
+              <SummaryList items={[{ label: '處理狀態', value: '結果尚未確認', tone: 'warning' }]} />
+            ) : stuck ? (
+              <SummaryList
+                items={[
+                  { label: '已確認', value: '學校申請已送出' },
+                  { label: '待完成', value: '核准申請並建立待開通學校', tone: 'warning' },
+                ]}
+              />
+            ) : error ? (
+              <SummaryList
+                items={[
+                  {
+                    label: '處理狀態',
+                    value: '資料未確認儲存，已保留本次填寫內容。',
+                    tone: 'danger',
+                  },
+                ]}
+              />
+            ) : (
+              <SummaryList
+                items={[
+                  {
+                    label: '建立後的限制',
+                    value: '學校代號建立後無法修改。填寫聯絡人資料不會授予學校管理權限。',
+                  },
+                ]}
+              />
+            )}
+            {!unconfirmed && (
+              <label className={styles.checkbox}>
+                <input
+                  type="checkbox"
+                  checked={reviewed}
+                  disabled={busy || disabled}
+                  onChange={(event) => setReviewed(event.target.checked)}
+                />
+                我已核對內容
+              </label>
             )}
           </div>
         )}
+        {error && (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        )}
         <div className={styles.actions}>
-          <Button type="submit" variant="primary" disabled={busy || disabled}>
-            {busy ? '建立中…' : '建立學校'}
-          </Button>
+          {step === 'edit' ? (
+            <Button type="submit" variant="primary" disabled={busy || disabled}>
+              核對內容
+            </Button>
+          ) : unconfirmed ? null : (
+            <Button type="submit" variant="primary" disabled={busy || disabled || !reviewed}>
+              {busy ? '建立中…' : '建立學校'}
+            </Button>
+          )}
           {stuck && onReview && (
             <Button type="button" disabled={busy} onClick={() => onReview(filed.id)}>
               到學校申請處理
             </Button>
           )}
+          {step === 'review' && !busy && !stuck && !unconfirmed && (
+            <Button
+              type="button"
+              onClick={() => {
+                setStep('edit');
+                setReviewed(false);
+                setError('');
+              }}
+            >
+              返回修改
+            </Button>
+          )}
           <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
-            取消
+            {unconfirmed ? '返回學校列表' : '取消'}
           </Button>
         </div>
       </form>

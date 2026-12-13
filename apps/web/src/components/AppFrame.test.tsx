@@ -3,7 +3,10 @@ import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppFrame } from './AppFrame';
 import { OfflineBanner } from './OfflineBanner';
-import { SchoolSessionNoticeProvider, useSchoolSessionNoticePublisher } from './SchoolSessionNotice';
+import {
+  SchoolSessionNoticeProvider,
+  useSchoolSessionNoticePublisher,
+} from './SchoolSessionNotice';
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }));
 vi.mock('next/navigation', () => ({
@@ -68,10 +71,14 @@ it('presents school identity failures inside the shell after the header without 
     useLayoutEffect(() => publish({ message, retry }), [message, publish]);
     return null;
   }
-  const page = (message: string) => <SchoolSessionNoticeProvider>
-    <Publisher message={message} />
-    <AppFrame><input aria-label="草稿" defaultValue="保留我的內容" /></AppFrame>
-  </SchoolSessionNoticeProvider>;
+  const page = (message: string) => (
+    <SchoolSessionNoticeProvider>
+      <Publisher message={message} />
+      <AppFrame>
+        <input aria-label="草稿" defaultValue="保留我的內容" />
+      </AppFrame>
+    </SchoolSessionNoticeProvider>
+  );
   const view = render(page('學校帳號已連結，目前尚未取得學生或教師身分。'));
   const alert = screen.getByRole('alert', { name: '校園身分同步' });
   const header = screen.getByRole('banner');
@@ -135,7 +142,11 @@ it('offers a waiting update without reloading or discarding the active task', as
       </AppFrame>,
     );
     expect(await screen.findByRole('region', { name: '版本更新' })).toBeTruthy();
-    expect(screen.getByText('儲存正在編輯的內容後，再重新載入。')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '新版本已準備完成' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: '更新並重新載入' }).getAttribute('aria-describedby'),
+    ).toBe('update-banner-hint');
+    expect(screen.getByText('儲存正在編輯的內容後，再重新載入。').className).not.toMatch(/srOnly/);
     expect((screen.getByRole('textbox', { name: '草稿' }) as HTMLInputElement).value).toBe(
       '保留我的內容',
     );
@@ -172,17 +183,17 @@ it('keeps installation unobtrusive during a task and dismissible on the life pag
       window.dispatchEvent(event);
     });
     expect(event.defaultPrevented).toBe(true);
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     expect(document.activeElement).toBe(field);
     expect((field as HTMLInputElement).value).toBe('下週小組報告');
     expect(prompt).not.toHaveBeenCalled();
 
     navigation.pathname = '/life';
     page.rerender(content());
-    expect(screen.getByRole('region', { name: '加入主畫面' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '安裝 nuni' })).toBeTruthy();
     expect(document.activeElement).toBe(field);
-    fireEvent.click(screen.getByRole('button', { name: '暫時不用' }));
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '稍後' }));
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     expect(screen.getByRole('heading', { name: '今天的課程' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: '尚未送出的內容' })).toBe(field);
     expect((field as HTMLInputElement).value).toBe('下週小組報告');

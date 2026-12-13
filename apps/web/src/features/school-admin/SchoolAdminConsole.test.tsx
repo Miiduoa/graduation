@@ -405,6 +405,8 @@ it('falls back to the account’s own school when a link names one it does not w
     '/api/school-admin/workspace',
   ]);
   expect(screen.queryByText('目前讀不到學校資料')).toBeNull();
+  expect(screen.getByRole('heading', { name: '無法管理其他學校' })).toBeTruthy();
+  expect(screen.getByText('此帳號僅獲授權管理第一學校')).toBeTruthy();
 });
 
 it('ignores a school code in the link that could not be a real one', async () => {
@@ -531,7 +533,7 @@ it('lets the school’s own administrator change what students see about the sch
   fireEvent.change(name, { target: { value: ' 第一學校（新） ' } });
   fireEvent.change(screen.getByLabelText('學校說明'), { target: { value: '新的說明' } });
   fireEvent.click(screen.getByRole('button', { name: '儲存學校資料' }));
-  expect(await screen.findByText('學校資料已儲存。')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '本校資料已儲存' })).toBeTruthy();
   const [profileUrl, profile] = posts()[0];
   expect(profileUrl).toBe('/api/school-admin/school/profile');
   expect(JSON.parse(profile.body)).toMatchObject({
@@ -545,7 +547,14 @@ it('lets the school’s own administrator change what students see about the sch
 
   fireEvent.click(screen.getByLabelText('證件'));
   fireEvent.click(screen.getByRole('button', { name: '儲存服務設定' }));
-  expect(await screen.findByText('服務設定已儲存。')).toBeTruthy();
+  // The change is reviewed before anything is sent.
+  expect(await screen.findByRole('heading', { name: '確認本校服務設定' })).toBeTruthy();
+  expect(posts()).toHaveLength(1);
+  const confirm = screen.getByRole('button', { name: '確認儲存' });
+  expect(confirm).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(confirm);
+  expect(await screen.findByRole('heading', { name: '本校服務設定已儲存' })).toBeTruthy();
   const [modulesUrl, modules] = posts()[1];
   expect(modulesUrl).toBe('/api/school-admin/school/modules');
   expect(JSON.parse(modules.body)).toMatchObject({
@@ -562,13 +571,24 @@ it('keeps unsaved school settings from being lost by accident, and can discard t
   render(<SchoolAdminConsole page="settings" />);
   const name = (await screen.findByLabelText('學校名稱')) as HTMLInputElement;
   fireEvent.change(name, { target: { value: '打錯的名稱' } });
-  expect(screen.getByText('有尚未儲存的變更，離開前請先儲存或捨棄。')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '保留尚未儲存的變更' })).toBeTruthy();
   const leaving = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(leaving);
   expect(leaving.defaultPrevented).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '捨棄學校資料變更' }));
   expect(name.value).toBe('第一學校');
-  expect(screen.queryByText('有尚未儲存的變更，離開前請先儲存或捨棄。')).toBeNull();
+  expect(screen.queryByRole('heading', { name: '保留尚未儲存的變更' })).toBeNull();
+  expect(posts()).toHaveLength(0);
+});
+
+it('discards every unsaved school change from the unsaved-changes card', async () => {
+  capableSchool(['school-detail']);
+  render(<SchoolAdminConsole page="settings" />);
+  const name = (await screen.findByLabelText('學校名稱')) as HTMLInputElement;
+  fireEvent.change(name, { target: { value: '打錯的名稱' } });
+  fireEvent.click(screen.getByRole('button', { name: '捨棄變更' }));
+  expect(name.value).toBe('第一學校');
+  expect(screen.queryByRole('heading', { name: '保留尚未儲存的變更' })).toBeNull();
   expect(posts()).toHaveLength(0);
 });
 
@@ -578,8 +598,10 @@ it('explains a refused school change and keeps what was typed', async () => {
   fireEvent.change(await screen.findByLabelText('學校名稱'), { target: { value: '新名稱' } });
   fireEvent.click(screen.getByRole('button', { name: '儲存學校資料' }));
   expect(await screen.findByText('只有學校管理員可以管理校方人員。')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '本校基本資料未完成' })).toBeTruthy();
+  expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
   expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('新名稱');
-  expect(screen.queryByText('學校資料已儲存。')).toBeNull();
+  expect(screen.queryByRole('heading', { name: '本校資料已儲存' })).toBeNull();
 });
 
 it('lets the school’s own administrator list and unlist its stores', async () => {
@@ -604,17 +626,28 @@ it('lets the school’s own administrator list and unlist its stores', async () 
   expect(reads()).toContain('/api/school-admin/merchants?tenantId=school-one');
   expect(screen.queryByRole('heading', { name: '學校資料與服務' })).toBeNull();
 
-  fireEvent.click(stores.getByRole('button', { name: '下架青禾便當' }));
+  const confirmAdjust = () => {
+    fireEvent.click(stores.getByRole('button', { name: '確認內容' }));
+    fireEvent.click(stores.getByLabelText('我已核對內容'));
+    fireEvent.click(stores.getByRole('button', { name: '確認調整' }));
+  };
+  fireEvent.click(stores.getByRole('button', { name: '調整青禾便當的服務方式' }));
+  fireEvent.click(stores.getByRole('switch', { name: '青禾便當公開於店家目錄' }));
+  confirmAdjust();
   expect(await stores.findByText('「青禾便當」已下架，學生暫時看不到。')).toBeTruthy();
   const [publishUrl, publish] = posts()[0];
   expect(publishUrl).toBe('/api/school-admin/merchants/loc-1/publish');
   expect(JSON.parse(publish.body)).toEqual({ tenantId: 'school-one', published: false });
-  expect(stores.getByRole('button', { name: '公開青禾便當' })).toBeTruthy();
+  fireEvent.click(await stores.findByRole('button', { name: '返回店家目錄' }));
 
+  fireEvent.click(stores.getByRole('button', { name: '調整青禾便當的服務方式' }));
   fireEvent.change(stores.getByLabelText('青禾便當的服務方式'), {
     target: { value: 'info_only' },
   });
+  confirmAdjust();
   expect(await stores.findByText('已更新「青禾便當」的服務方式。')).toBeTruthy();
+  fireEvent.click(await stores.findByRole('button', { name: '返回店家目錄' }));
+  fireEvent.click(stores.getByRole('button', { name: '調整青禾便當的服務方式' }));
   expect((stores.getByLabelText('青禾便當的服務方式') as HTMLSelectElement).value).toBe('info_only');
   expect(posts()[1][0]).toBe('/api/school-admin/merchants/loc-1/mode');
   expect(JSON.parse(posts()[1][1].body)).toEqual({
@@ -798,7 +831,9 @@ it('keeps draft changes separate from server-confirmed school service settings',
   fireEvent.click(identity);
   expect(services.getByText('未啟用')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '儲存服務設定' }));
-  await screen.findByText('服務設定已儲存。');
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認儲存' }));
+  await screen.findByRole('heading', { name: '本校服務設定已儲存' });
   expect(services.queryByText('未啟用')).toBeNull();
   expect(services.getAllByText('已啟用')).toHaveLength(3);
 });

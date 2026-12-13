@@ -1,6 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  TRANSIT_LOCATING_TITLE,
+  TRANSIT_LOCATION_ACCURACY_LIMIT,
+  TRANSIT_LOCATION_COPY,
+  type TransitLocationProblem,
+} from '@campus/shared/src/transitLocationStates';
+import { StatusView } from '@/components/ui/StatusView';
 import { revealStopResult } from '@/lib/revealStopResult';
 import {
   CAMPUS_TRANSIT, TRANSIT_CITIES, TRANSIT_MESSAGES, arrivalKind, arrivalLabel, arrivalMatchesCampusGroup,
@@ -314,6 +321,7 @@ function TransitExplorerContent({ schoolId, schoolName, legacy }: { schoolId: st
   const [saved, setSaved] = useState<TransitStop[]>([]);
   const [message, setMessage] = useState('');
   const [locating, setLocating] = useState(false);
+  const [locationProblem, setLocationProblem] = useState<TransitLocationProblem | null>(null);
   const generation = useRef(0);
   useEffect(() => {
     const restore = () => { try { setSaved(readSavedStops(localStorage.getItem(SAVED_KEY))); } catch { setSaved([]); } };
@@ -325,6 +333,7 @@ function TransitExplorerContent({ schoolId, schoolName, legacy }: { schoolId: st
   function switchMode(next: Mode) {
     generation.current += 1;
     setLocating(false);
+    setLocationProblem(null);
     setMessage('');
     setMode(next);
     if (next === 'campus' && campus) setCity(campus.city);
@@ -333,6 +342,7 @@ function TransitExplorerContent({ schoolId, schoolName, legacy }: { schoolId: st
   function locate() {
     const current = ++generation.current;
     setMessage('');
+    setLocationProblem(null);
     const queryCity = city;
     if (!isCity(queryCity)) {
       setMessage('請先選擇要查詢的縣市，再尋找附近站牌。');
@@ -348,13 +358,13 @@ function TransitExplorerContent({ schoolId, schoolName, legacy }: { schoolId: st
       if (current !== generation.current) return;
       setLocating(false);
       const point = { lat: position.coords.latitude, lon: position.coords.longitude };
-      if (!isPosition(point)) { setMessage('無法確認目前位置，請改用站名搜尋。'); return; }
-      if (position.coords.accuracy > 500) setMessage('定位誤差較大，站牌距離僅供參考；建議確認站名或重新定位。');
+      if (!isPosition(point)) { setLocationProblem('failed'); return; }
+      if (position.coords.accuracy > TRANSIT_LOCATION_ACCURACY_LIMIT) setLocationProblem('inaccurate');
       search({ action: 'nearby', city: queryCity, ...point, radius });
     }, (error) => {
       if (current !== generation.current) return;
       setLocating(false);
-      setMessage(error.code === 1 ? '你尚未允許定位。可直接使用學校站牌，或搜尋站名；不影響其他功能。' : error.code === 3 ? '定位逾時，請移到訊號較好的地方重試，或改用站名搜尋。' : '暫時無法取得位置，請重新定位或改用站名搜尋。');
+      setLocationProblem(error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'failed');
     }, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 });
   }
   function toggleSaved(stop: TransitStop) {
@@ -385,12 +395,16 @@ function TransitExplorerContent({ schoolId, schoolName, legacy }: { schoolId: st
           if (!isCity(event.target.value)) return;
           generation.current += 1; setLocating(false); setCity(event.target.value); setMessage(''); search(null);
         }}><option value="" disabled>請先選擇縣市</option>{Object.entries(TRANSIT_CITIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
-        {mode === 'nearby' && <><label>搜尋半徑<select value={radius} onChange={(event) => { generation.current += 1; setLocating(false); setRadius(Number(event.target.value)); search(null); }}><option value={300}>300 公尺</option><option value={600}>600 公尺</option><option value={1000}>1 公里</option></select></label><button type="button" className={css.primary} disabled={locating} onClick={locate}>{locating ? '正在取得位置…' : '使用我的位置'}</button></>}
+        {mode === 'nearby' && <><label>搜尋半徑<select value={radius} onChange={(event) => { generation.current += 1; setLocating(false); setRadius(Number(event.target.value)); search(null); }}><option value={300}>300 公尺</option><option value={600}>600 公尺</option><option value={1000}>1 公里</option></select></label><button type="button" className={css.primary} disabled={locating} onClick={locate}>{locating ? '正在取得位置…' : '使用我的位置'}</button>{locating && <button type="button" onClick={() => { generation.current += 1; setLocating(false); setLocationProblem('cancelled'); }}>取消定位</button>}</>}
         {mode === 'search' && <form className={css.searchForm} onSubmit={(event) => { event.preventDefault(); if (term.trim().length < 2) { setMessage('請輸入至少兩個字的站名。'); return; } if (!isCity(city)) { setMessage('請先選擇要查詢的縣市。'); return; } setMessage(''); search({ action: 'search', city, text: term.trim() }); }}><label>站名或學校名稱<input type="search" value={term} maxLength={40} minLength={2} required placeholder="例如 靜宜大學、臺中車站" onChange={(event) => setTerm(event.target.value)} /></label><button type="submit" className={css.primary}>尋找站牌</button></form>}
         {mode === 'saved' && <p className={css.scope}>收藏只保存在目前瀏覽器。清除瀏覽器資料後，收藏也會移除。</p>}
       </div>
       {(mode === 'nearby' || mode === 'search') && <p className={css.privacy}>縣市僅決定查詢範圍；同一大學若有跨縣市校區，請切換到實際搭車地點的縣市。</p>}
       {mode === 'nearby' && <p className={css.privacy}>只查詢所選縣市。定位僅在你按下按鈕後使用，不會寫入個人檔案；不會持續追蹤。跨縣市旅行時請切換查詢縣市。</p>}
+      {mode === 'nearby' && locating && <StatusView kind="loading" size="inline" title={TRANSIT_LOCATING_TITLE} />}
+      {mode === 'nearby' && locationProblem === 'denied' && <StatusView kind="unavailable" size="compact" headingLevel={3} title={TRANSIT_LOCATION_COPY.denied.title} description={TRANSIT_LOCATION_COPY.denied.message} action={{ label: '改用站名搜尋', onClick: () => switchMode('search') }} />}
+      {mode === 'nearby' && locationProblem === 'inaccurate' && <StatusView kind="unavailable" size="compact" headingLevel={3} title={TRANSIT_LOCATION_COPY.inaccurate.title} description={TRANSIT_LOCATION_COPY.inaccurate.message} action={{ label: '重新定位', onClick: locate }} />}
+      {mode === 'nearby' && (locationProblem === 'timeout' || locationProblem === 'cancelled' || locationProblem === 'failed') && <StatusView kind="error" size="compact" headingLevel={3} title={TRANSIT_LOCATION_COPY[locationProblem].title} description={TRANSIT_LOCATION_COPY[locationProblem].message} retryLabel="重新定位" onRetry={locate} secondaryAction={{ label: '改用站名搜尋', onClick: () => switchMode('search') }} />}
       {message && <p className={css.message} role="status">{message}</p>}
       {lookup.query || mode === 'saved' ? <StopResults key={`${mode}:${lookup.revision}`} query={lookup.query} saved={saved} toggleSaved={toggleSaved} onFindStops={() => {
         switchMode('search');

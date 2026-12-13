@@ -63,6 +63,7 @@ import {
   markAccountNotificationRead,
   markLoadedNotificationsRead,
   notificationDestination,
+  notificationDestinationMissing,
   type MessagingSession,
   type MessagingFailure,
   type AccountNotification,
@@ -1212,6 +1213,9 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                         </p>
                         {/* With nowhere to open, the card is the only place its content can be read. */}
                         {!target && notification.body ? <p>{notification.body}</p> : null}
+                        {notificationDestinationMissing(notification) ? (
+                          <p className={styles.feedback}>通知缺少目的地資料</p>
+                        ) : null}
                         {(target || !notification.read) && (
                           <div className={styles.actions}>
                             {target && (

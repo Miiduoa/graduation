@@ -100,6 +100,13 @@ import {
   type CourseListFilter,
 } from '../../services/nuniActivityTasks';
 import { StudyAgenda } from './StudyAgenda';
+import {
+  CheckRow,
+  WriteConfirmPanel,
+  WriteResultPanel,
+  type WriteOutcome,
+} from '../../components/WriteStepPanels';
+import { ActionButton as KitActionButton, StatePanel, SummaryCard } from '../../ui/kit';
 import { NavigationContext } from '@react-navigation/native';
 import { CrossCourseMaterialSearch, useCourseSearchState } from './CrossCourseMaterialSearch';
 import { createNuniClassroom } from '@campus/shared/src/nuniClassroom';
@@ -324,10 +331,24 @@ function MutationForm({
   onUseSavedContent,
   onKeepDraft,
   validate,
+  states,
+  confirm,
 }: {
   draftKey: string;
   fields: Field[];
   label: string;
+  /** Named receipt / not-done titles (R065/R066, R617/R618). */
+  states?: { done: string; failed: string };
+  /**
+   * Edit → confirm → receipt (Figma 發布課程作業 R028–R031). The edit button reads
+   * 確認內容; `label` becomes the confirm button behind 我已核對內容.
+   */
+  confirm?: {
+    title: string;
+    doneTitle: string;
+    failedTitle: string;
+    rows(values: Record<string, string>): { label: string; value: string }[];
+  };
   /** 新送出前的額外檢查；回傳錯誤說明時不送出。重試未確認的送出時不再檢查。 */
   validate?(values: Record<string, string>): string | undefined;
   /** Optional second action (e.g. save feedback and open next awaiting review). */
@@ -369,6 +390,11 @@ function MutationForm({
   const [uncertain, setUncertain] = useState(!!storedIntent);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [receipt, setReceipt] = useState<{
+    outcome: WriteOutcome;
+    values: Record<string, string>;
+  } | null>(null);
   const mounted = useRef(true);
   const lock = useRef(false);
   const intent = useRef<{
@@ -383,7 +409,7 @@ function MutationForm({
       mounted.current = false;
     };
   }, []);
-  const send = async (action: MutationIntent) => {
+  const send = async (action: MutationIntent, review = false) => {
     if (lock.current || !mounted.current) return;
     if (changed && !uncertain) {
       setError('請先選擇使用最新內容，或保留草稿後再儲存。');
@@ -410,6 +436,11 @@ function MutationForm({
     const invalid = uncertain ? undefined : validate?.(payload);
     if (invalid) {
       setError(invalid);
+      return;
+    }
+    if (confirm && !uncertain && !review) {
+      setError('');
+      setConfirming(true);
       return;
     }
     const signature = JSON.stringify({ payload, action });
@@ -444,7 +475,12 @@ function MutationForm({
             setDraftRevision(null);
           }
           setNotice(typeof confirmed === 'string' ? confirmed : '已確認儲存。');
+          if (confirm && submittedValues) {
+            setReceipt({ outcome: { kind: 'done' }, values: submittedValues });
+            setValues({});
+          }
         }
+        setConfirming(false);
       }
     } catch (failure) {
       if (mounted.current) {
@@ -461,6 +497,15 @@ function MutationForm({
           setStoredIntent(null);
         }
         setUncertain(unknown);
+        setConfirming(false);
+        if (confirm && !unknown)
+          setReceipt({
+            outcome:
+              failure instanceof NuniError && failure.status === 403
+                ? { kind: 'denied' }
+                : { kind: 'failed', message: nuniErrorMessage(failure) },
+            values: payload,
+          });
         setError(
           unknown
             ? '尚未確認這次送出結果。內容已保留，重試會確認同一次送出。'
@@ -472,6 +517,43 @@ function MutationForm({
       if (mounted.current) setBusy(false);
     }
   };
+  if (confirm && receipt)
+    return (
+      <WriteResultPanel
+        outcome={receipt.outcome}
+        doneTitle={confirm.doneTitle}
+        failedTitle={confirm.failedTitle}
+        rows={confirm.rows(receipt.values)}
+        onBack={() => {
+          setReceipt(null);
+          setError('');
+          if (receipt.outcome.kind === 'done') setNotice('');
+        }}
+        onDone={
+          receipt.outcome.kind === 'done'
+            ? () => {
+                setReceipt(null);
+                setNotice('');
+              }
+            : undefined
+        }
+      />
+    );
+  if (confirm && confirming && !uncertain) {
+    const payload = Object.fromEntries(
+      fields.map((field) => [field.name, (editingValues[field.name] ?? '').trim()]),
+    );
+    return (
+      <WriteConfirmPanel
+        title={confirm.title}
+        rows={confirm.rows(payload)}
+        confirmLabel={label}
+        busy={busy}
+        onConfirm={() => void send('primary', true)}
+        onBack={() => setConfirming(false)}
+      />
+    );
+  }
   return (
     <View style={{ gap: 10 }}>
       {changed && !uncertain ? (
@@ -568,7 +650,28 @@ function MutationForm({
           </View>
         );
       })}
+      {error && states ? (
+        <StatePanel
+          kind={uncertain ? 'pending' : 'error'}
+          title={uncertain ? '確認送出結果' : states.failed}
+          variant="plain"
+          rows={[
+            {
+              label: '處理狀態',
+              value: uncertain ? '結果尚未確認' : '資料未確認儲存，已保留本次填寫內容。',
+            },
+          ]}
+        />
+      ) : null}
       {error ? <Copy alert>{error}</Copy> : null}
+      {notice && states ? (
+        <StatePanel
+          kind="done"
+          title={states.done}
+          variant="plain"
+          rows={[{ label: '處理狀態', value: states.done }]}
+        />
+      ) : null}
       {notice ? <Copy>{notice}</Copy> : null}
       <Button
         label={
@@ -578,7 +681,9 @@ function MutationForm({
               ? '重試確認這次送出'
               : intent.current?.action === 'secondary' && uncertain
                 ? '重試確認這次送出'
-                : label
+                : confirm
+                  ? '確認內容'
+                  : label
         }
         disabled={busy}
         onPress={() => void send(uncertain && intent.current ? intent.current.action : 'primary')}
@@ -2577,7 +2682,12 @@ const isUncertainFailure = (failure: unknown) =>
   failure.status === 408 ||
   failure.status >= 500;
 
-/** 停止收件需要確認；結果未知時以伺服器重新讀取的狀態為準，不在未確認時顯示成功。 */
+/**
+ * 停止作業收件 (Figma R047–R050): 停止作業收件 (我了解…) → 確認停止作業收件 (我已核對內容)
+ * → 已停止作業收件 only after the server (or a fresh server read) shows it closed;
+ * otherwise 停止作業收件未完成 with 查詢目前狀態 / 返回修改. A 403 is shown as a
+ * permission state, not a failed write.
+ */
 function CloseActivity({
   classes,
   course,
@@ -2590,10 +2700,12 @@ function CloseActivity({
   saved(item: Activity): void;
 }) {
   const assignment = 'instructions' in item;
-  const [confirming, setConfirming] = useState(false);
+  const noun = assignment ? '作業' : '測驗';
+  const ackLabel = assignment ? '我了解學生將無法新增或修改繳交' : '我了解學生將無法再送出或修改作答';
+  const [step, setStep] = useState<'idle' | 'review' | 'confirm'>('idle');
+  const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [outcome, setOutcome] = useState<WriteOutcome | null>(null);
   const mounted = useRef(true);
   const lock = useRef(false);
   useEffect(() => {
@@ -2602,6 +2714,13 @@ function CloseActivity({
       mounted.current = false;
     };
   }, []);
+  const rows = [
+    { label: noun, value: item.title },
+    {
+      label: assignment ? '已收作業' : '已收作答',
+      value: `${'submissionCount' in item ? item.submissionCount : item.responseCount} 份`,
+    },
+  ];
   const confirmedClosed = async (): Promise<Activity | null> => {
     const latest: Activity[] = assignment
       ? await classes.assignments(course.id)
@@ -2613,8 +2732,6 @@ function CloseActivity({
     if (lock.current || !mounted.current) return;
     lock.current = true;
     setBusy(true);
-    setError('');
-    setNotice('');
     try {
       let result: Activity;
       try {
@@ -2631,67 +2748,107 @@ function CloseActivity({
       }
       if (!mounted.current) return;
       saved(result);
-      setConfirming(false);
-      setNotice(
-        assignment
-          ? '目前已停止收件，已繳交的內容與老師回饋仍會保留。'
-          : '目前已停止收件，已送出的作答與老師回饋仍會保留。',
-      );
+      setStep('idle');
+      setOutcome({ kind: 'done' });
     } catch (failure) {
       if (!mounted.current) return;
-      setError(
-        isUncertainFailure(failure)
-          ? '尚未確認是否已停止收件。請確認網路後再按一次「確認停止收件」，或按「更新內容」查看目前狀態。'
-          : nuniErrorMessage(failure),
+      setStep('idle');
+      setOutcome(
+        failure instanceof NuniError && failure.status === 403
+          ? { kind: 'denied' }
+          : isUncertainFailure(failure)
+            ? { kind: 'failed', uncertain: true }
+            : { kind: 'failed', message: nuniErrorMessage(failure) },
       );
     } finally {
       lock.current = false;
       if (mounted.current) setBusy(false);
     }
   };
-  return (
-    <View style={{ gap: 8 }}>
-      {notice ? (
-        <View accessibilityLiveRegion="polite">
-          <Copy>{notice}</Copy>
-        </View>
+  const recheck = async () => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const closed = await confirmedClosed();
+      if (!mounted.current) return;
+      if (closed) {
+        saved(closed);
+        setOutcome({ kind: 'done' });
+      } else setOutcome({ kind: 'failed', message: '目前仍開放收件。' });
+    } catch (failure) {
+      if (mounted.current) setOutcome({ kind: 'failed', message: nuniErrorMessage(failure) });
+    } finally {
+      lock.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  const reset = () => {
+    setOutcome(null);
+    setStep('idle');
+    setAck(false);
+  };
+  if (outcome)
+    return (
+      <View style={{ gap: 12 }}>
+      {outcome.kind === 'done' ? (
+        <Copy>
+          {assignment
+            ? '目前已停止收件，已繳交的內容與老師回饋仍會保留。'
+            : '目前已停止收件，已送出的作答與老師回饋仍會保留。'}
+        </Copy>
       ) : null}
-      {item.state === 'open' && !confirming ? (
-        <Button
-          label={`停止收件：${item.title}`}
-          onPress={() => {
-            setError('');
-            setNotice('');
-            setConfirming(true);
-          }}
-        />
-      ) : null}
-      {item.state === 'open' && confirming ? (
-        <View accessibilityLabel="確認停止收件" style={{ gap: 8 }}>
-          <Copy title>{assignment ? '停止收取這份作業？' : '停止收取這份測驗？'}</Copy>
-          <Copy>
-            {assignment
-              ? '學生將無法新增或修改繳交內容。已收的作業會保留，你仍可以留下回饋；目前不提供重新開放收件。'
-              : '學生將無法再送出或修改作答。已送出的作答會保留，你仍可以留下回饋；目前不提供重新開放收件。'}
-          </Copy>
-          <Button
-            label={busy ? '正在確認…' : '確認停止收件'}
-            disabled={busy}
-            onPress={() => void close()}
-          />
-          <Button
-            label="取消"
-            disabled={busy}
-            onPress={() => {
-              setConfirming(false);
-              setError('');
-            }}
-          />
-        </View>
-      ) : null}
-      {error ? <Copy alert>{error}</Copy> : null}
-    </View>
-  );
+      <WriteResultPanel
+        outcome={outcome}
+        doneTitle={`已停止${noun}收件`}
+        failedTitle={`停止${noun}收件未完成`}
+        uncertainTitle="尚未確認是否已停止收件"
+        rows={[...rows, { label: ackLabel, value: '開啟' }]}
+        onBack={() => {
+          if (outcome.kind === 'done') reset();
+          else {
+            setOutcome(null);
+            setStep('confirm');
+          }
+        }}
+        onCheck={outcome.kind === 'failed' ? () => void recheck() : undefined}
+        onDone={outcome.kind === 'done' ? reset : undefined}
+      />
+      </View>
+    );
+  if (item.state !== 'open') return null;
+  if (step === 'confirm')
+    return (
+      <WriteConfirmPanel
+        title={`確認停止${noun}收件`}
+        rows={[
+          ...rows,
+          { label: ackLabel, value: '開啟' },
+          {
+            label: '停止收件後',
+            value: assignment
+              ? '已繳內容與教師回饋會保留。學生無法新增或修改繳交，目前無法重新開放收件'
+              : '已送出的作答與教師回饋會保留。學生無法再送出或修改作答，目前無法重新開放收件',
+          },
+        ]}
+        confirmLabel="確認停止收件"
+        busy={busy}
+        onConfirm={() => void close()}
+        onBack={() => setStep('review')}
+        testID={`close-confirm-${item.id}`}
+      />
+    );
+  if (step === 'review')
+    return (
+      <View style={{ gap: 16 }}>
+        <SummaryCard title={`停止${noun}收件`} rows={rows}>
+          <CheckRow label={ackLabel} checked={ack} onChange={setAck} />
+        </SummaryCard>
+        <KitActionButton label="確認內容" disabled={!ack} onPress={() => setStep('confirm')} />
+        <KitActionButton label="取消" variant="ghost" onPress={reset} />
+      </View>
+    );
+  return <Button label={`停止收件：${item.title}`} onPress={() => setStep('review')} />;
 }
 
 function TeacherReceipts({
@@ -3114,6 +3271,22 @@ function CoursePublishing({
         {!units.loading && !units.error && units.data && !units.data.length ? (
           <Copy>這門課目前沒有單元，發布的內容會列在未分類。</Copy>
         ) : null}
+        {tab === 'materials' ? (
+          <View style={{ gap: 10 }} testID="course-unit-create">
+            <Copy title>建立課程章節</Copy>
+            <MutationForm
+              draftKey={`course:${course.id}:${course.memberRole}:${course.state}:create-unit`}
+              fields={[{ name: 'title', label: '章節名稱', max: 80 }]}
+              label="建立章節"
+              states={{ done: '課程章節已建立', failed: '建立課程章節未完成' }}
+              submit={async ({ title: name }, idempotencyKey, active) => {
+                await classes.createUnit(course.id, { title: name, idempotencyKey });
+                if (active()) void units.refresh();
+                return '章節已建立，現在可以將新內容歸入這個章節。';
+              }}
+            />
+          </View>
+        ) : null}
         {(['materials', 'assignments', 'quizzes'] as const).map((target) => {
           const title =
             target === 'materials' ? '教材' : target === 'assignments' ? '作業' : '測驗';
@@ -3149,6 +3322,29 @@ function CoursePublishing({
                 draftKey={`course:${course.id}:${course.memberRole}:${course.state}:publish:${target}`}
                 fields={fields}
                 label={`發布${title}`}
+                states={{ done: `${title}已發布`, failed: `發布${title}未完成` }}
+                confirm={
+                  target === 'assignments'
+                    ? {
+                        title: '確認發布課程作業',
+                        doneTitle: '課程作業已發布',
+                        failedTitle: '發布課程作業未完成',
+                        rows: ({ title: name, body, unitId, dueAt }) => [
+                          { label: '課程', value: course.title },
+                          { label: '來源', value: 'nuni 課程' },
+                          { label: '作業標題', value: name || '—' },
+                          { label: '作業內容', value: body || '—' },
+                          {
+                            label: '章節',
+                            value: unitId
+                              ? (units.data?.find((unit) => unit.id === unitId)?.title ?? '—')
+                              : '未分類',
+                          },
+                          ...(dueAt ? [{ label: '參考期限', value: dueAt }] : []),
+                        ],
+                      }
+                    : undefined
+                }
                 validate={({ unitId, dueAt }) => {
                   if (unitId && !units.data?.some((unit) => unit.id === unitId))
                     return '所選單元已不在這門課的單元清單，請重新選擇或改為未分類。';

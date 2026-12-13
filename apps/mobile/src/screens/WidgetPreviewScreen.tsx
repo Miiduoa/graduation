@@ -6,13 +6,13 @@ import {
   Text,
   Pressable,
   ScrollView,
-  Alert,
   Platform,
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, SegmentedControl } from '../ui/components';
+import { StatePanel } from '../ui/kit';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { useTabPanelScroll } from '../hooks/useTabPanelScroll';
 import { isFeatureEnabled } from '../services/release';
@@ -128,6 +128,8 @@ function WidgetStatusLabel({ status }: { status: WidgetStatus }) {
         color={color}
       />
       <Text style={[s.statusText, { color }]}>{isNative ? '已整合' : '預覽中'}</Text>
+      {/* The numbers inside a preview are sample content, never the user's data. */}
+      <Text style={[s.statusText, { color: theme.colors.textSecondary }]}> · 預覽資料</Text>
     </View>
   );
 }
@@ -411,34 +413,32 @@ export function WidgetPreviewScreen() {
   );
   const previewWidgets = useMemo(() => WIDGETS.filter((widget) => widget.status === 'preview'), []);
 
+  // NX067 / NX215 / NX217: adding is explained in the page, never in a system alert.
+  const [addInfo, setAddInfo] = useState<{
+    widget: Widget;
+    kind: 'native' | 'preview' | 'missing';
+  } | null>(null);
+  const addSteps =
+    Platform.OS === 'ios'
+      ? '長按主畫面空白處 → 點擊左上角「+」→ 搜尋「校園助手」→ 選擇尺寸後加入。'
+      : Platform.OS === 'android'
+        ? '長按主畫面空白處 → 選擇「小工具」→ 找到「校園助手」→ 長按拖曳到主畫面。'
+        : 'iOS 與 Android 都可從主畫面的小工具列表加入。';
   const handleAddWidget = (widget: Widget) => {
-    const addSteps =
-      Platform.OS === 'ios'
-        ? '長按主畫面空白處 → 點擊左上角「+」→ 搜尋「校園助手」→ 選擇尺寸後加入。'
-        : Platform.OS === 'android'
-          ? '長按主畫面空白處 → 選擇「小工具」→ 找到「校園助手」→ 長按拖曳到主畫面。'
-          : 'iOS 與 Android 都可從主畫面的小工具列表加入。';
-
-    Alert.alert(
-      widget.status === 'native' ? '加入小工具' : '預覽說明',
-      widget.status === 'native'
-        ? `${widget.name} 已有原生小工具版型與資料供應流程。\n\n${addSteps}\n\n若目前安裝包看不到小工具，請先完成 README 中的 iOS Widget Extension / Android Widget Provider 設定。`
-        : `${widget.name} 目前可在 App 內預覽版型與資訊密度，原生主畫面版仍待接上。\n\n你可以先用本頁確認內容呈現，再安排原生 widget 整合。`,
-      [{ text: '好的' }],
-    );
+    setAddInfo({ widget, kind: widget.status === 'native' ? 'native' : 'preview' });
+    panelScroll.current?.scrollTo?.({ y: 0, animated: true });
   };
 
   if (!widgetsEnabled) {
     return (
       <Screen>
         <View style={[s.disabledWrap, { paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }]}>
-          <Text accessibilityRole="header" style={s.sectionTitle}>
-            小工具尚未上線
-          </Text>
-          <Text style={s.sectionSub}>正式版目前未開通此功能</Text>
-          <Text style={s.bodyText}>
-            只有完成原生 Widget 驗收與商店送審準備的學校，才會在正式版顯示小工具入口。
-          </Text>
+          <StatePanel
+            kind="unavailable"
+            title="小工具尚未上線"
+            message="目前版本未開放小工具。"
+            testID="widgets-disabled"
+          />
         </View>
       </Screen>
     );
@@ -453,6 +453,43 @@ export function WidgetPreviewScreen() {
           <NextClassLiveActivitySetting />
           {selectedTab === 'preview' ? (
             <View style={[s.panel, { paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }]}>
+              {addInfo ? (
+                addInfo.kind === 'native' ? (
+                  <StatePanel
+                    kind="pending"
+                    title="加入主畫面小工具"
+                    message="請到手機主畫面手動加入。"
+                    rows={[{ label: '小工具', value: addInfo.widget.name }]}
+                    primaryAction={{
+                      label: '完成',
+                      onPress: () => setAddInfo(null),
+                      accessibilityHint: addSteps,
+                    }}
+                    secondaryAction={{
+                      label: '手機上找不到小工具',
+                      onPress: () => setAddInfo({ ...addInfo, kind: 'missing' }),
+                    }}
+                    testID="widget-add-native"
+                  />
+                ) : addInfo.kind === 'missing' ? (
+                  <StatePanel
+                    kind="unavailable"
+                    title="手機上找不到小工具"
+                    message="請確認 App 已更新為支援小工具的版本，再到手機主畫面搜尋。"
+                    primaryAction={{ label: '完成', onPress: () => setAddInfo(null) }}
+                    testID="widget-add-missing"
+                  />
+                ) : (
+                  <StatePanel
+                    kind="unavailable"
+                    title="這個小工具目前提供預覽"
+                    message="你可以在 App 內查看樣式；這個小工具目前還不能加入手機主畫面。"
+                    rows={[{ label: '小工具', value: addInfo.widget.name }]}
+                    primaryAction={{ label: '完成', onPress: () => setAddInfo(null) }}
+                    testID="widget-add-preview"
+                  />
+                )
+              ) : null}
               <View style={s.section}>
                 <Text accessibilityRole="header" style={s.sectionTitle}>
                   小工具尺寸

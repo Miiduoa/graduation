@@ -307,7 +307,7 @@ export function CourseLearningPath({
         <details className={`${shared.panel} ${shared.compose}`}>
           <summary>建立新章節</summary>
           <p className={shared.muted}>建立章節後，在發布教材、作業或測驗時選擇所屬章節；已發布的內容不會被自動搬動。</p>
-          <MutationForm label="建立章節" success="章節已建立，現在可以將新內容歸入這個章節。" submit={async (form, key) => {
+          <MutationForm label="建立章節" states={{ done: '課程章節已建立', failed: '建立課程章節未完成' }} success="章節已建立，現在可以將新內容歸入這個章節。" submit={async (form, key) => {
             const title = String(form.get('title') || '').trim();
             const created = await courseApi.current.createUnit(workspace.id, { title, idempotencyKey: key });
             onUnitCreated(created);

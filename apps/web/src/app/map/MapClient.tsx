@@ -929,7 +929,7 @@ function MapContent({
       />
       {placeState.source === 'error' && (
         <div className={styles.notice} role="alert">
-          <p>校方地點資料暫時讀不到，先顯示目前可用的靜宜地點，收藏與部分地點可能缺少。</p>
+          <p>校方地點暫時無法同步，先顯示目前可用的靜宜地點，收藏與部分地點可能缺少。</p>
           <button className="btn" onClick={retry}>
             重新讀取地點資料
           </button>

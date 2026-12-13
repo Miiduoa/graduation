@@ -1,0 +1,38 @@
+.panel {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 720px;
+}
+
+.message {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  color: var(--text);
+}
+
+.message[data-tone='error'] {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.actions > * {
+  min-width: 180px;
+}
+
+@media (max-width: 767px) {
+  .actions {
+    flex-direction: column-reverse;
+  }
+
+  .actions > * {
+    width: 100%;
+  }
+}

@@ -16,7 +16,6 @@ import {
   dormTicketOverdue,
   formatDormWorkflowTime,
   deliverDormAnnouncementBatches,
-  dormAnnouncementDraftError,
   dormAnnouncementPublishedTime,
   dormAnnouncementReceipt,
   parseDormResidentsCsv,
@@ -27,9 +26,11 @@ import {
   type DormLeave,
   type DormTicketStatus,
 } from '@campus/shared/src/dormWorkflow';
+import { DORM_REPAIR_RESIDENT_COPY, dormRepairResidentState } from '@campus/shared/src/dormRepairSteps';
 import { getAuth } from '@/lib/firebase';
 import { DormWorkflowRequestError, invokeDormWorkflow } from '@/lib/dormWorkflowClient';
 import { ExternalMark } from '@/components/ExternalMark';
+import { DormAnnouncementComposer, type DormAnnounceOutcome } from './DormAnnouncementComposer';
 type FocusTarget = HTMLInputElement;
 const READ_FAILED = '讀取失敗，請重試。';
 /** 伺服器拒絕（403 permission-denied）是資格問題，不是服務中斷；重試不會改變結果。 */
@@ -254,7 +255,7 @@ export function DormWorkflow({
   const [images, setImages] = useState<string[]>([]);
   const pendingWrites = useRef(new Map<string, string>());
   const [pendingAnnouncement, setPendingAnnouncement] = useState<string | null>(null);
-  const [preview, setPreview] = useState(false);
+  const [, setPreview] = useState(false);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
@@ -459,20 +460,21 @@ export function DormWorkflow({
       setNotice(error instanceof Error ? error.message : '請確認資料後再試。');
     }
   }
-  async function act(data: Record<string, unknown>, done?: () => void) {
-    if (busy || denied.current) return;
+  async function act(data: Record<string, unknown>, done?: () => void): Promise<DormAnnounceOutcome> {
+    if (busy || denied.current) return 'stale';
     if (
       data.action === 'registerPackage' &&
       (!selectedStudentId.current ||
         data.studentId !== selectedStudentId.current ||
         !residentCandidates.some((r) => r.id === selectedStudentId.current))
     )
-      return;
+      return 'stale';
     setBusy(true);
     setNotice('');
     const token = generation.current;
     const changingLeave = data.action === 'withdrawLeave' || data.action === 'decideLeave';
     let writeConfirmed = false;
+    let confirmedOutcome: DormAnnounceOutcome = 'done';
     let publicationConfirmed = false;
     try {
       const request = prepareDormWrite(pendingWrites.current, capabilityKey, data);
@@ -489,7 +491,7 @@ export function DormWorkflow({
             },
           )
         : await send();
-      if (!isCurrent()) return;
+      if (!isCurrent()) return 'stale';
       writeConfirmed = result.success;
       if (result.success && !result.pendingRecipients) {
         request.clear();
@@ -508,20 +510,28 @@ export function DormWorkflow({
                 : '已登錄，學生開啟 nuni 宿舍頁即可看到。'
               : dormSuccess(data),
       );
-      if (result.success) await refresh();
+      if (!result.success) return 'failed';
+      confirmedOutcome = result.pendingRecipients ? 'pushPending' : 'done';
+      await refresh();
+      return confirmedOutcome;
     } catch (error) {
-      if (token !== generation.current) return;
-      if (accessDenied(error) && staffMode) return revokeAccess();
+      if (token !== generation.current) return 'stale';
+      if (accessDenied(error) && staffMode) {
+        revokeAccess();
+        return 'failed';
+      }
       if (writeConfirmed) {
         setNotice((previous) => changingLeave
           ? '外宿紀錄已更新，請重新整理以讀取最新狀態。'
           : previous + ' 請重新整理以讀取最新狀態。');
-      } else {
-        setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
-          : error instanceof Error ? error.message : '操作失敗，請重試。');
-        // A resident and reviewer can act on the same pending request from different screens.
-        if (changingLeave) await refresh().catch(() => {});
+        // The write is confirmed; only the follow-up read failed.
+        return confirmedOutcome;
       }
+      setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
+        : error instanceof Error ? error.message : '操作失敗，請重試。');
+      // A resident and reviewer can act on the same pending request from different screens.
+      if (changingLeave) await refresh().catch(() => {});
+      return publicationConfirmed ? 'pushPending' : 'failed';
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -581,9 +591,6 @@ export function DormWorkflow({
     title: get('announceTitle'),
     body: get('announceBody'),
   };
-  const announcementError = preview
-    ? dormAnnouncementDraftError(get('announceBuilding'), get('announceTitle'), get('announceBody'))
-    : null;
   const button = (title: string, data: Record<string, unknown>, done?: () => void) => (
     <Btn
       label={title}
@@ -602,6 +609,9 @@ export function DormWorkflow({
       </Label>
       <Label>{r.description}</Label>
       <Label strong>{DORM_TICKET_LABELS[r.dormStatus]}</Label>
+      {staff && dormRepairResidentState(r) ? (
+        <Label strong accent>{DORM_REPAIR_RESIDENT_COPY[dormRepairResidentState(r)!]}</Label>
+      ) : null}
       {dormTicketOverdue(r, now) && (
         <Label strong accent>
           超過 3 天
@@ -899,12 +909,15 @@ export function DormWorkflow({
         <>
           {config.admin && (
             <Box>
-              <Label strong>住服組總覽</Label>
+              <Label strong>{summaryReady ? '完整宿舍統計' : '尚未載入完整宿舍統計'}</Label>
               <Label>
                 {summaryReady
                   ? dormWorkflowSummary(rows)
                   : '請先載入全部紀錄，再查看或匯出完整統計。'}
               </Label>
+              {rowsLoaded && !summaryReady && (
+                <Btn label="載入剩餘紀錄" disabled={busy} onPress={() => void loadMore()} />
+              )}
               <Btn
                 label="匯出宿舍統計"
                 disabled={busy || !summaryReady}
@@ -1137,32 +1150,24 @@ export function DormWorkflow({
                   {button('移出住宿名冊', { action: 'deactivateResident', studentId: r.id })}
                 </Box>
               ))}
-              <Label strong>本棟公告</Label>
-              {f('announceBuilding', '公告棟別')}
-              {f('announceTitle', '公告標題')}
-              {f('announceBody', '公告內容', '', true)}
-              <Btn label="預覽公告" disabled={busy} onPress={() => setPreview(true)} />
-              {announcementError && <p role="alert">{announcementError}</p>}
-              {preview && !announcementError && (
-                <Box>
-                  <Label strong>{get('announceTitle')}</Label>
-                  <Label>{get('announceBody')}</Label>
-                  <Label>發布棟別：{get('announceBuilding')}</Label>
-                  {button(
-                    pendingAnnouncement === JSON.stringify(announcement) ? '繼續傳送待處理的推播' : '確認發布本棟公告',
-                    announcement,
-                    () => {
-                      setPendingAnnouncement(null);
-                      setValues((old) => (
-                        old.announceTitle === get('announceTitle') && old.announceBody === get('announceBody')
-                          && old.announceBuilding === get('announceBuilding')
-                          ? { ...old, announceTitle: '', announceBody: '' } : old
-                      ));
-                      setPreview(false);
-                    },
-                  )}
-                </Box>
-              )}
+              <DormAnnouncementComposer
+                building={get('announceBuilding')}
+                title={get('announceTitle')}
+                body={get('announceBody')}
+                onChange={set}
+                busy={busy}
+                pushPending={pendingAnnouncement === JSON.stringify(announcement)}
+                onRefresh={() => void refresh().catch(() => setNotice(READ_FAILED))}
+                publish={() => act(announcement)}
+                onFinished={() => {
+                  setPendingAnnouncement(null);
+                  setValues((old) => (
+                    old.announceTitle === get('announceTitle') && old.announceBody === get('announceBody')
+                      && old.announceBuilding === get('announceBuilding')
+                      ? { ...old, announceTitle: '', announceBody: '' } : old
+                  ));
+                }}
+              />
             </>
           )}
         </>

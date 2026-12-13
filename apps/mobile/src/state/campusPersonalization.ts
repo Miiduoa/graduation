@@ -19,6 +19,8 @@ type Snapshot = {
   epoch: object;
   preferences: CampusPersonalizationPreferences | null;
   error: string;
+  /** Which step failed: reading, saving, or resetting the stored preferences. */
+  errorKind: '' | 'load' | 'save' | 'reset';
   events: PersonalImportRecord[];
   eventsError: string;
 };
@@ -71,6 +73,7 @@ export function useCampusPersonalization(scope: PersonalImportScope | null, enab
         epoch,
         preferences: preferences.status === 'fulfilled' ? preferences.value : null,
         error: preferences.status === 'fulfilled' ? '' : '目前無法讀取首頁偏好，請重試。',
+        errorKind: preferences.status === 'fulfilled' ? '' : 'load',
         events:
           imports.status === 'fulfilled'
             ? imports.value.records.filter((row) => row.kind === 'events')
@@ -123,7 +126,9 @@ export function useCampusPersonalization(scope: PersonalImportScope | null, enab
           : await saveCampusPreferences({ owner, schoolId }, preferences, isCurrent);
         if (!isCurrent()) return false;
         setSnapshot((previous) =>
-          previous?.epoch === epoch ? { ...previous, preferences: saved, error: '' } : previous,
+          previous?.epoch === epoch
+            ? { ...previous, preferences: saved, error: '', errorKind: '' }
+            : previous,
         );
         return true;
       } catch {
@@ -135,6 +140,7 @@ export function useCampusPersonalization(scope: PersonalImportScope | null, enab
                   error: resetting
                     ? '這次未能重新設定首頁偏好，請確認裝置儲存空間後再試。'
                     : '這次沒有存成，請確認裝置儲存空間後再試。你的選擇還在。',
+                  errorKind: resetting ? 'reset' : 'save',
                 }
               : previous,
           );
@@ -158,6 +164,7 @@ export function useCampusPersonalization(scope: PersonalImportScope | null, enab
     preferences: visible?.preferences ?? null,
     events: visible?.events ?? [],
     error: visible?.error ?? '',
+    errorKind: visible?.errorKind ?? '',
     eventsError: visible?.eventsError ?? '',
     saving: savingEpoch === epoch,
     save,

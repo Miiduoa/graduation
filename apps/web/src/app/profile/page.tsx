@@ -313,6 +313,13 @@ export default function ProfilePage() {
               icon={<CampusIcon name="orders" />}
             />
           ) : null}
+          {user ? (
+            <EntryRow
+              href={href('/achievements')}
+              name="成就紀錄"
+              icon={<CampusIcon name="course" />}
+            />
+          ) : null}
           {signedIn && choices.length > 1 ? (
             <EntryRow
               href={href('/me/workspaces')}

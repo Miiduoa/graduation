@@ -66,6 +66,13 @@ function fill(values: Partial<Record<string, string>> = {}) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
+/** R188 → R189: check the summary, confirm 「我已核對內容」, then create. */
+function confirmCreate() {
+  fireEvent.click(screen.getByRole('button', { name: '核對內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
+}
+
 beforeEach(() => {
   fetcher.mockReset();
   vi.stubGlobal('fetch', fetcher);
@@ -93,14 +100,18 @@ it('creates a school in one step and hands over its identity', async () => {
       onDraftChange={onDraftChange}
     />,
   );
-  expect(
-    screen.getByText(
-      '建立後學校會先是「待開通」，學生還看不到。接著在該校頁面指派學校管理員，再開通。',
-    ),
-  ).toBeTruthy();
+  // No page intro (AGENTS.md); the limits are shown on the review step instead.
+  expect(screen.queryByText(/建立後學校會先是「待開通」/)).toBeNull();
   // People paste whatever they have: a whole address, mixed case, stray spaces.
   fill({ 學校代號: ' Mountain ', 學校信箱網域: 'https://www.Mountain.edu.tw/about' });
   expect(onDraftChange).toHaveBeenLastCalledWith(true);
+  fireEvent.click(screen.getByRole('button', { name: '核對內容' }));
+  expect(screen.getByRole('heading', { name: '確認新增學校' })).toBeTruthy();
+  expect(screen.getByText('mountain.edu.tw')).toBeTruthy();
+  // Nothing is sent before 「我已核對內容」.
+  expect(screen.getByRole('button', { name: '建立學校' })).toHaveProperty('disabled', true);
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith('mountain', '山川大學'));
   expect(posts().map(([url]) => url)).toEqual([
@@ -135,7 +146,8 @@ it('points at each field that still needs fixing and sends nothing', () => {
   expect(screen.queryByText('學校名稱至少 2 個字。')).toBeNull();
   fill({ 學校名稱: '山', 學校代號: 'Has Space', 學校信箱網域: 'not-a-domain', 聯絡信箱: 'nope' });
   fireEvent.change(screen.getByLabelText('校方聯絡人'), { target: { value: '  ' } });
-  fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
+  fireEvent.click(screen.getByRole('button', { name: '核對內容' }));
+  expect(screen.getByRole('heading', { name: '請修正學校資料' })).toBeTruthy();
   for (const message of [
     '學校名稱至少 2 個字。',
     '用 2 到 64 個小寫英文、數字或連字號，例如 pu。',
@@ -170,8 +182,10 @@ it.each([
     />,
   );
   fill();
-  fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
+  confirmCreate();
   expect((await screen.findByRole('alert')).textContent).toBe(message);
+  expect(screen.getByRole('heading', { name: '新增學校未完成' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
   expect((screen.getByLabelText('學校代號') as HTMLInputElement).value).toBe('mountain');
   // Nothing was filed, so there is no half-finished application to chase.
   expect(screen.queryByRole('button', { name: '到學校申請處理' })).toBeNull();
@@ -196,13 +210,11 @@ it('never files a second copy when only the approval needs another try', async (
     />,
   );
   fill();
-  fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
+  confirmCreate();
   await screen.findByRole('alert');
-  expect(
-    screen.getByText(
-      '學校申請已經送出，但還沒核准。可以再按一次「建立學校」，或到「學校申請」處理。',
-    ),
-  ).toBeTruthy();
+  // R636: filed but not approved is its own state, never a success.
+  expect(screen.getByRole('heading', { name: '申請已送出，尚未核准' })).toBeTruthy();
+  expect(screen.getByText('核准申請並建立待開通學校')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '到學校申請處理' }));
   expect(onReview).toHaveBeenCalledWith('application-a');
   fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
@@ -229,7 +241,9 @@ it('sends once however many times the button is pressed', async () => {
     />,
   );
   fill();
-  const form = screen.getByLabelText('學校名稱').closest('form')!;
+  fireEvent.click(screen.getByRole('button', { name: '核對內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  const form = screen.getByLabelText('我已核對內容').closest('form')!;
   act(() => {
     fireEvent.submit(form);
     fireEvent.submit(form);
@@ -260,10 +274,13 @@ it('does not claim a school exists when the answer cannot be confirmed', async (
     />,
   );
   fill();
-  fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
+  confirmCreate();
   expect((await screen.findByRole('alert')).textContent).toBe(
     '無法確認學校是否建立完成，請到「學校」列表重新讀取。',
   );
+  // R193: the result is unconfirmed, so no retry button pretends to know.
+  expect(screen.getByRole('heading', { name: '確認學校建立結果' })).toBeTruthy();
+  expect(screen.getByText('結果尚未確認')).toBeTruthy();
   expect(onCreated).not.toHaveBeenCalled();
 });
 
@@ -288,7 +305,7 @@ it('stays quiet while the session is being revalidated and can be cancelled', ()
   const onCancel = vi.fn();
   render(<AdminSchoolCreate context={context} disabled onCreated={vi.fn()} onCancel={onCancel} />);
   expect(screen.getByLabelText('學校名稱')).toHaveProperty('disabled', true);
-  expect(screen.getByRole('button', { name: '建立學校' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: '核對內容' })).toHaveProperty('disabled', true);
   fireEvent.submit(screen.getByLabelText('學校名稱').closest('form')!);
   expect(fetcher).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));

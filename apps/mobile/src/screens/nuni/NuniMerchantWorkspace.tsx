@@ -14,6 +14,16 @@ import {
   type NuniMerchantSettingsInput,
   type NuniMerchantWorkspaceDetail,
 } from '@campus/shared/src/nuniMerchantOperations';
+import {
+  MERCHANT_AVAILABILITY_COPY,
+  MERCHANT_BLOCKED_TITLE,
+  merchantAvailabilityConfirmed,
+  merchantPrerequisiteRows,
+  type MerchantAvailabilityChange,
+} from '@campus/shared/src/merchantAvailabilityFlow';
+import { WRITE_FLOW_COPY } from '@campus/shared/src/writeFlow';
+import { StatePanel, StatusPill, SummaryCard } from '../../ui/kit';
+import { WriteResultPanel } from '../../components/WriteFlowPanels';
 import { useNuniSession } from '../../state/nuniSession';
 import { useNuniDraftState } from '../../state/nuniDrafts';
 import { useTheme } from '../../state/theme';
@@ -151,6 +161,15 @@ export function NuniMerchantWorkspace({
   const [confirmMenu, setConfirmMenu] = useState(false);
   const [menuReview, setMenuReview] = useState<NuniMerchantInitialMenuInput | null>(null);
   const [activationReview, setActivationReview] = useState(false);
+  const [activationChecked, setActivationChecked] = useState(false);
+  // 暫停接單的核對步驟（R127/R128）。
+  const [pauseReview, setPauseReview] = useState(false);
+  const [pauseChecked, setPauseChecked] = useState(false);
+  // 伺服器回覆後的結果（R124/R129/R132）或未完成（R125/R130/R133）。
+  const [flowResult, setFlowResult] = useState<{
+    change: MerchantAvailabilityChange;
+    phase: 'done' | 'failed';
+  } | null>(null);
   const mounted = useRef(false);
   const epoch = useRef(0);
   const lock = useRef(false);
@@ -177,6 +196,9 @@ export function NuniMerchantWorkspace({
     setLoadError('');
     setMenuReview(null);
     setActivationReview(false);
+    setActivationChecked(false);
+    setPauseReview(false);
+    setPauseChecked(false);
     setAgree(false);
     try {
       const value = await operations.get(tenantId, locationId);
@@ -220,12 +242,14 @@ export function NuniMerchantWorkspace({
   async function mutate(
     kind: 'settings' | 'menu' | 'activate' | 'availability',
     action: () => Promise<NuniMerchantWorkspaceDetail | unknown>,
+    change?: MerchantAvailabilityChange,
   ) {
     if (unavailable || lock.current) return;
     lock.current = true;
     const run = invalidate();
     setBusy(true);
     setMessage('');
+    setFlowResult(null);
     setReconcile(true);
     if (kind === 'menu') setMenuAttempted(true);
     let menuReceived = false;
@@ -251,12 +275,20 @@ export function NuniMerchantWorkspace({
           setAgree(false);
         }
         setActivationReview(false);
+        setActivationChecked(false);
+        setPauseReview(false);
+        setPauseChecked(false);
+        // 只有伺服器回傳的門市狀態符合這次變更時才顯示「門市已…接單」；
+        // 其他結果照實寫出伺服器回傳的狀態。
+        const receipt = result as NuniMerchantWorkspaceDetail;
+        const confirmed = !!change && merchantAvailabilityConfirmed(change, receipt);
+        if (confirmed && change) setFlowResult({ change, phase: 'done' });
         setMessage(
           kind === 'settings'
             ? '營運設定已儲存。'
-            : kind === 'activate'
-              ? '門市已啟用，接單狀態以目前門市資料為準。'
-              : '接單狀態已更新。',
+            : confirmed
+              ? ''
+              : `門市狀態已更新：${merchantWorkspaceStateLabel(receipt)}。`,
         );
       }
     } catch (error) {
@@ -275,7 +307,11 @@ export function NuniMerchantWorkspace({
       }
       setMenuReview(null);
       setActivationReview(false);
+      setActivationChecked(false);
+      setPauseReview(false);
+      setPauseChecked(false);
       setAgree(false);
+      if (change) setFlowResult({ change, phase: 'failed' });
       setMessage(
         menuReceived
           ? '菜單建立回執已收到，但目前無法核對門市狀態。請重新載入，不要重複建立。'
@@ -364,6 +400,38 @@ export function NuniMerchantWorkspace({
       />
     </View>
   );
+  const prerequisites = workspace
+    ? merchantPrerequisiteRows({
+        missingRequirements: workspace.missingRequirements,
+        unsavedSettings: !!settingsDraft,
+      })
+    : [];
+  const availabilityRows = (change: MerchantAvailabilityChange) => {
+    if (!workspace) return [];
+    const copy = MERCHANT_AVAILABILITY_COPY[change];
+    const store = { label: '門市', value: workspace.locationName || workspace.locationId };
+    if (change === 'activate') {
+      return [
+        store,
+        {
+          label: '服務方式',
+          value: workspace.serviceModes
+            .map((mode) => modes.find(([value]) => value === mode)?.[1] ?? mode)
+            .join('、'),
+        },
+        {
+          label: '付款方式',
+          value: workspace.paymentMode === 'counter-only' ? '現場櫃檯付款' : '線上付款與櫃檯付款',
+        },
+        { label: '菜單', value: `${workspace.publishedMenuItems} 項有庫存的上架餐點` },
+      ];
+    }
+    return [
+      store,
+      { label: '變更', value: copy.change ?? '' },
+      ...(change === 'pause' ? [{ label: '未完成訂單', value: '原有訂單仍需處理' }] : []),
+    ];
+  };
   const section = { borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: 20, gap: 12 };
   if (showMenu && workspace && !unavailable && isMerchantWorkspaceOperational(workspace))
     return (
@@ -602,10 +670,45 @@ export function NuniMerchantWorkspace({
               )}
             </View>
           ) : null}
+          {flowResult ? (
+            <WriteResultPanel
+              testID="merchant-availability-result"
+              phase={flowResult.phase}
+              action={MERCHANT_AVAILABILITY_COPY[flowResult.change].action}
+              title={MERCHANT_AVAILABILITY_COPY[flowResult.change].doneTitle}
+              rows={availabilityRows(flowResult.change)}
+              onCheckStatus={() => {
+                setFlowResult(null);
+                void load();
+              }}
+              onBack={() => setFlowResult(null)}
+              doneAction={
+                flowResult.phase === 'done'
+                  ? { label: '返回工作台', onPress: () => setFlowResult(null) }
+                  : undefined
+              }
+            />
+          ) : null}
           {!workspace.activated ? (
             <View style={section}>
-              <Copy title>3. 啟用門市</Copy>
+              <Copy title>{MERCHANT_AVAILABILITY_COPY.activate.action}</Copy>
               <Copy>{`已儲存服務：${workspace.serviceModes.map((mode) => modes.find(([value]) => value === mode)?.[1] ?? mode).join('、')}\n已儲存收款：${workspace.paymentMode === 'counter-only' ? '現場櫃檯付款' : '線上付款與櫃檯付款'}`}</Copy>
+              {prerequisites.length ? (
+                <StatePanel
+                  testID="merchant-prerequisites"
+                  kind="unavailable"
+                  title={MERCHANT_BLOCKED_TITLE}
+                  rows={prerequisites.map((row) => ({
+                    label: row.label,
+                    value: (
+                      <StatusPill
+                        status="pending"
+                        label={row.detail ? `${row.value}・${row.detail}` : row.value}
+                      />
+                    ),
+                  }))}
+                />
+              ) : null}
               {settingsDraft ? (
                 <>
                   <Copy alert>營運設定還有未儲存的草稿，請先儲存或改用最新設定，再啟用門市。</Copy>
@@ -623,25 +726,41 @@ export function NuniMerchantWorkspace({
                   ) : null}
                 </>
               ) : null}
-              {workspace.missingRequirements?.length ? (
-                <Copy>請先完成營運設定、有庫存的菜單與收款資格。</Copy>
-              ) : null}
               {!activationReview ? (
                 <Action
                   disabled={
                     unavailable || !!settingsDraft || (workspace.missingRequirements?.length ?? 0) > 0
                   }
-                  onPress={() => setActivationReview(true)}
+                  onPress={() => {
+                    setActivationChecked(false);
+                    setActivationReview(true);
+                  }}
                 >
                   檢查並啟用門市
                 </Action>
               ) : (
                 <>
-                  <Copy>現在要公開這間門市並開始接單嗎？</Copy>
+                  <SummaryCard
+                    testID="merchant-activate-confirm"
+                    title={MERCHANT_AVAILABILITY_COPY.activate.confirmTitle ?? undefined}
+                    rows={availabilityRows('activate')}
+                  >
+                    <Check
+                      checked={activationChecked}
+                      disabled={unavailable}
+                      onPress={() => setActivationChecked(!activationChecked)}
+                    >
+                      {WRITE_FLOW_COPY.confirmCheck}
+                    </Check>
+                  </SummaryCard>
                   <Action
-                    disabled={unavailable || !!settingsDraft}
+                    disabled={unavailable || !!settingsDraft || !activationChecked}
                     onPress={() =>
-                      void mutate('activate', () => operations.activate(tenantId, locationId))
+                      void mutate(
+                        'activate',
+                        () => operations.activate(tenantId, locationId),
+                        'activate',
+                      )
                     }
                   >
                     確認啟用並開始接單
@@ -656,20 +775,63 @@ export function NuniMerchantWorkspace({
             ['open', 'closed'].includes(workspace.locationStatus) ? (
             <View style={section}>
               <Copy title>接單狀態</Copy>
-              <Action
-                disabled={unavailable}
-                onPress={() =>
-                  void mutate('availability', () =>
-                    operations.setAvailability(
-                      tenantId,
-                      locationId,
-                      workspace.locationStatus !== 'open',
-                    ),
-                  )
-                }
-              >
-                {workspace.locationStatus === 'open' ? '暫停接單' : '恢復接單'}
-              </Action>
+              {workspace.locationStatus === 'open' && pauseReview ? (
+                <>
+                  <SummaryCard
+                    testID="merchant-pause-confirm"
+                    title={MERCHANT_AVAILABILITY_COPY.pause.confirmTitle ?? undefined}
+                    rows={availabilityRows('pause')}
+                  >
+                    <Check
+                      checked={pauseChecked}
+                      disabled={unavailable}
+                      onPress={() => setPauseChecked(!pauseChecked)}
+                    >
+                      {WRITE_FLOW_COPY.confirmCheck}
+                    </Check>
+                  </SummaryCard>
+                  <Action
+                    disabled={unavailable || !pauseChecked}
+                    onPress={() =>
+                      void mutate(
+                        'availability',
+                        () => operations.setAvailability(tenantId, locationId, false),
+                        'pause',
+                      )
+                    }
+                  >
+                    {MERCHANT_AVAILABILITY_COPY.pause.confirmLabel}
+                  </Action>
+                  <Action
+                    disabled={unavailable}
+                    onPress={() => {
+                      setPauseReview(false);
+                      setPauseChecked(false);
+                    }}
+                  >
+                    {WRITE_FLOW_COPY.backToEdit}
+                  </Action>
+                </>
+              ) : (
+                <Action
+                  disabled={unavailable}
+                  onPress={() => {
+                    if (workspace.locationStatus === 'open') {
+                      setFlowResult(null);
+                      setPauseChecked(false);
+                      setPauseReview(true);
+                      return;
+                    }
+                    void mutate(
+                      'availability',
+                      () => operations.setAvailability(tenantId, locationId, true),
+                      'resume',
+                    );
+                  }}
+                >
+                  {workspace.locationStatus === 'open' ? '暫停接單' : '恢復接單'}
+                </Action>
+              )}
             </View>
           ) : (
             <Copy>門市目前由場域管理者停權，請聯絡管理者確認。</Copy>

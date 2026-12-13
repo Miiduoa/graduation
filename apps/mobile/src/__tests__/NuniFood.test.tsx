@@ -563,6 +563,25 @@ test('menu customization and basket navigation preserve chosen options and notes
   expect(view.getByLabelText('雞腿飯備註').props.value).toBe('醬汁另外放');
   expect(writes()).toHaveLength(0);
 });
+test('clearing the basket asks first and only empties the local basket (SV013/SV014)', async () => {
+  const view = render(ui());
+  await openMenu(view);
+  fireEvent.press(view.getByRole('button', { name: '選擇雞腿飯' }));
+  fireEvent.changeText(view.getByLabelText('雞腿飯數量'), '2');
+  fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 2 份' }));
+  fireEvent.press(view.getByRole('button', { name: '清空購物車' }));
+  expect(view.getByTestId('food-clear-cart-confirm')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '保留餐點' }));
+  expect(view.queryByTestId('food-clear-cart-confirm')).toBeNull();
+  expect(view.getByLabelText('雞腿飯數量').props.value).toBe('2');
+  fireEvent.press(view.getByRole('button', { name: '清空購物車' }));
+  fireEvent.press(view.getByRole('button', { name: '確認清空' }));
+  expect(view.getByText('購物車是空的')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '清空購物車' })).toBeNull();
+  expect(writes()).toHaveLength(0);
+});
 test('returning from a new customization keeps a draft without putting an unfinished dish in the basket', async () => {
   const view = render(ui());
   await openMenu(view);
@@ -1398,8 +1417,13 @@ test('denied camera permission does not mount camera or submit', async () => {
   const view = render(staffUi());
   fireEvent.press(await view.findByRole('button', { name: '掃描取餐 QR：A001' }));
   fireEvent.press(view.getByRole('button', { name: '開啟相機掃描' }));
-  await view.findByText(/尚未取得相機權限/);
+  await view.findByText(/尚未取得相機權限。請在裝置設定開啟/);
   expect(mockPermission).toHaveBeenCalledTimes(1);
+  expect(view.getByText('無法使用取餐掃描器')).toBeTruthy();
+  expect(view.getByText('尚未取得相機權限')).toBeTruthy();
+  expect(view.getByText('A001')).toBeTruthy();
+  expect(view.getByRole('button', { name: '重試掃描' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '手動輸入憑證' })).toBeTruthy();
   expect(view.queryByTestId('food-pickup-camera')).toBeNull();
   expect(writes()).toHaveLength(0);
 });

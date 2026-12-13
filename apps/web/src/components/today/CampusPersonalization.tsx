@@ -326,7 +326,7 @@ export function CampusPersonalization({
   const editButton = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const previousEditing = useRef(editing);
-  const saveError = useRef<HTMLParagraphElement>(null);
+  const saveError = useRef<HTMLDivElement>(null);
   const stage = CAMPUS_STAGE_OPTIONS.find((option) => option.value === preferences.stage)?.label;
   const focus = CAMPUS_FOCUS_OPTIONS.find((option) => option.value === preferences.focus)?.label;
   const summary = [preferences.stage === 'unspecified' ? null : stage, focus, schoolName]
@@ -366,7 +366,7 @@ export function CampusPersonalization({
       <div className={styles.heading}>
         <div>
           <h2 id={`${id}-title`}>
-            {editing || !preferences.configured ? '首頁偏好' : '依偏好推薦的服務'}
+            {editing || !preferences.configured ? '讓今天更適合你' : '接下來可以做'}
           </h2>
           {!editing && preferences.configured && summary && <p className={styles.intro}>{summary}</p>}
         </div>
@@ -386,9 +386,12 @@ export function CampusPersonalization({
         ) : null}
       </div>
       {storageError || failed ? (
-        <p ref={saveError} className={styles.error} role="alert" tabIndex={-1}>
-          {storageError || '這次未能儲存。你的選擇還在，請稍後再試。'}
-        </p>
+        <div ref={saveError} role="alert" tabIndex={-1}>
+          <h3>{failed ? '這次偏好沒有存成' : '首頁偏好暫時讀不到'}</h3>
+          <p className={styles.error}>
+            {storageError || '這次未能儲存。你的選擇還在，請稍後再試。'}
+          </p>
+        </div>
       ) : null}
       {message ? (
         <p className={styles.hint} role="status">
@@ -420,9 +423,13 @@ export function CampusPersonalization({
               <p>{recommendations.phase.reason}</p>
             ) : null}
             {expired ? (
-              <p className={styles.hint}>
-                先前設定的{phaseLabel(override.kind)}已在 {override.endDate} 結束。
-              </p>
+              <div>
+                <h4>設定的期間已結束</h4>
+                {/* ui-gate: allow-helper-copy 期間結束日期 */}
+                <p className={styles.hint}>
+                  先前設定的{phaseLabel(override.kind)}已在 {override.endDate} 結束。
+                </p>
+              </div>
             ) : future ? (
               <p className={styles.hint}>
                 你設定的{phaseLabel(override.kind)}將於 {override.startDate} 開始。
