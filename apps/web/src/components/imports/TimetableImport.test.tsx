@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PersonalImportRecord } from '@campus/shared';
@@ -11,7 +12,7 @@ const state = vi.hoisted(() => ({
   nuni: {
     session: null as null | { platformAccountId: string; context: string; courseworkRevision?: string },
     loading: false,
-    error: '',
+    error: '' as string,
     pendingLogout: false,
     refresh: vi.fn(),
   },
@@ -96,6 +97,7 @@ function installLocks() {
 beforeEach(() => {
   state.nuni.session = { platformAccountId: 'pa_1', context: 'c'.repeat(43), courseworkRevision: revision };
   state.nuni.loading = false;
+  state.nuni.error = '';
   state.nuni.pendingLogout = false;
   state.connect = true;
   state.scope = { owner: 'platform:pa_1', schoolId: 'pu' };
@@ -409,4 +411,92 @@ it('undoes when the scope stays the same while the lock is held', async () => {
   release();
   await screen.findByRole('heading', { name: '已復原這次匯入' });
   expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeTruthy();
+});
+
+it('saves after StrictMode replays mount effects', async () => {
+  render(
+    <StrictMode>
+      <TimetableImport />
+    </StrictMode>,
+  );
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await screen.findByRole('heading', { name: /^已加入 \d 堂課$/ });
+  expect(state.save).toHaveBeenCalled();
+});
+
+it('saves a pasted timetable after StrictMode replays mount effects', async () => {
+  state.connect = false;
+  state.nuni.session = null;
+  render(
+    <StrictMode>
+      <TimetableImport />
+    </StrictMode>,
+  );
+  fireEvent.change(await screen.findByLabelText('從校務系統複製的課表'), {
+    target: { value: '星期一 第2-4節 程式設計 / 張老師 / 資訊館301' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '讀取' }));
+  await screen.findByRole('heading', { name: '貼上的課表' });
+  await waitFor(() => expect((screen.getByRole('button', { name: '加入 1 堂課' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await screen.findByRole('heading', { name: /^已加入 \d 堂課$/ });
+});
+
+it('rejects a save after the same account rotates session context', async () => {
+  const { release } = holdSave();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  const rotated = 'd'.repeat(43);
+  state.nuni.session = { ...state.nuni.session!, context: rotated };
+  view.rerender(<TimetableImport />);
+  release();
+  await expect(state.save.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeNull();
+  expect(document.body.textContent).not.toContain(rotated);
+});
+
+it('rejects a save after the session enters an error state', async () => {
+  const { release } = holdSave();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  state.nuni.error = '無法確認登入狀態，請重新連線後再試。';
+  view.rerender(<TimetableImport />);
+  release();
+  await expect(state.save.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeNull();
+});
+
+it('rejects a save after only the review workspace remounts', async () => {
+  state.api.courses.mockResolvedValue({
+    kind: 'course-index',
+    revision,
+    fetchedAt: new Date().toISOString(),
+    courses: [
+      ...courses,
+      course({
+        id: 3,
+        name: '微積分',
+        code: 'MA101',
+        semester: '115-2',
+        scheduleText: '星期一 09:10-12:00 資訊館201',
+      }),
+    ],
+    errors: [],
+    partial: false,
+  });
+  const { release } = holdSave();
+  render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  fireEvent.change(screen.getByLabelText('學期'), { target: { value: '115-1' } });
+  await waitFor(() => expect((screen.getByLabelText('學期') as HTMLSelectElement).value).toBe('115-1'));
+  release();
+  await expect(state.save.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeNull();
 });

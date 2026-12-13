@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   parsePersonalImport,
   periodProfileForSchool,
@@ -28,8 +28,10 @@ import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { savePersonalImportBatch, undoPersonalImports } from '@/lib/personalImports';
 import {
+  createTimetableImportReviewLease,
   createTimetableImportScopeGuard,
   timetableImportScopeIdentity,
+  timetableImportSessionKey,
   type TimetableImportScopeGuard,
 } from '@/lib/timetableImportScope';
 import {
@@ -142,25 +144,22 @@ export function TimetableImport() {
   const nuni = useOptionalNuniSession();
   const connectEnabled = useTronClassConnectEnabled();
   const { scope } = context;
-  const sessionReady = !!nuni && !nuni.loading && !nuni.pendingLogout;
+  const sessionReady = !!nuni && !nuni.loading && !nuni.pendingLogout && !nuni.error;
   const committed = {
     owner: scope.owner,
     schoolId: scope.schoolId,
     ready: sessionReady && !context.loading,
+    sessionKey: timetableImportSessionKey(nuni?.session?.context),
   };
   const identity = timetableImportScopeIdentity(committed);
   const [guard] = useState(() => createTimetableImportScopeGuard(committed));
-  const [seenIdentity, setSeenIdentity] = useState(identity);
-  if (seenIdentity !== identity) {
-    setSeenIdentity(identity);
+  useLayoutEffect(() => {
     guard.commit(committed);
-  }
-  useEffect(
-    () => () => {
+    return () => {
       guard.dispose();
-    },
-    [guard],
-  );
+    };
+    // identity is the committed fingerprint; a new object each render must not dispose the lease.
+  }, [guard, identity]); // eslint-disable-line react-hooks/exhaustive-deps -- committed tracked via identity
   const profile = periodProfileForSchool(scope.schoolId);
   const ledger = usePersonalImports(scope, !context.loading);
   const [attempt, setAttempt] = useState(0);
@@ -498,27 +497,25 @@ function ReviewWorkspace({
   onReload?: () => void;
   onBack?: () => void;
 }) {
-  const [reviewActive] = useState(() => guard.capture());
+  const [lease] = useState(() => createTimetableImportReviewLease());
   const mounted = useRef(true);
   const [items, setItems] = useState<Item[]>(() => toItems(initial, profile));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [done, setDone] = useState<{ batchId: string; added: number } | null>(null);
   const [undone, setUndone] = useState(false);
+  useLayoutEffect(() => {
+    lease.enter();
+    return () => {
+      lease.leave();
+    };
+  }, [lease]);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
-    if (reviewActive()) return;
-    setItems([]);
-    setDone(null);
-    setUndone(false);
-    setSaveError('');
-    onBack?.();
-  }, [scope.owner, scope.schoolId, reviewActive, onBack]);
   const slots = periodSlots(profile ?? 'pu');
   const savedIds = useMemo(
     () => new Set(items.filter((item) => isSaved(item.row, records, profile)).map((item) => item.row.id)),
@@ -548,6 +545,7 @@ function ReviewWorkspace({
 
   const save = async () => {
     if (!chosen.length || saving) return;
+    const reviewActive = guard.bindActive(lease);
     setSaving(true);
     setSaveError('');
     try {
@@ -568,6 +566,7 @@ function ReviewWorkspace({
 
   const undo = async () => {
     if (!done || saving) return;
+    const reviewActive = guard.bindActive(lease);
     setSaving(true);
     try {
       await undoPersonalImports(scope, done.batchId, reviewActive);
