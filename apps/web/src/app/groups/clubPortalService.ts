@@ -1,7 +1,7 @@
 import { getAuth, getCloudFunctionUrl } from '@/lib/firebase';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
-function accessError(message: string) {
-  const error = new Error(message);
+function accessError(message: string, code?: string) {
+  const error = Object.assign(new Error(message), code ? { code } : {});
   error.name = 'ClubAccessDenied';
   return error;
 }
@@ -21,12 +21,19 @@ export async function callClubPortal(
     cache: 'no-store',
     signal: AbortSignal.timeout(20000),
   });
-  if ([401, 403].includes(response.status)) throw accessError('社團權限已變更，請重新讀取社團資料。');
+  if ([401, 403].includes(response.status))
+    throw accessError(
+      '社團權限已變更，請重新讀取社團資料。',
+      response.status === 403 ? 'permission-denied' : 'unauthenticated',
+    );
   const payload = await response.json();
   if (getAuth()?.currentUser !== user) throw accessError('帳號已變更');
   if (!response.ok || payload.error) {
     if (['PERMISSION_DENIED', 'UNAUTHENTICATED'].includes(payload.error?.status)) {
-      throw accessError('社團權限已變更，請重新讀取社團資料。');
+      throw accessError(
+        '社團權限已變更，請重新讀取社團資料。',
+        payload.error?.status === 'PERMISSION_DENIED' ? 'permission-denied' : 'unauthenticated',
+      );
     }
     throw new Error(payload.error?.message || '伺服器尚未確認，請重試');
   }
