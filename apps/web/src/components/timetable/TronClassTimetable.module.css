@@ -103,6 +103,7 @@
 .tableWrap {
   overflow-x: auto;
   min-width: 0;
+  max-width: 100%;
 }
 .weekTable {
   width: 100%;
