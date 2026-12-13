@@ -79,3 +79,19 @@ it('cleans up listeners and ignores a late registration lookup after leaving the
   await waitFor(() => expect(getRegistration).toHaveBeenCalledTimes(1));
   expect(screen.queryByRole('region')).toBeNull();
 });
+
+it('lets the person postpone a ready update without activating it', async () => {
+  render(<UpdateBanner />);
+  expect(await screen.findByRole('heading', { name: '新版本已準備完成' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '稍後更新' }));
+  expect(screen.queryByRole('region', { name: '版本更新' })).toBeNull();
+  expect(activateServiceWorkerUpdate).not.toHaveBeenCalled();
+});
+
+it('shows the updating state while the new version is applied', async () => {
+  vi.mocked(activateServiceWorkerUpdate).mockImplementation(() => new Promise(() => {}));
+  render(<UpdateBanner />);
+  fireEvent.click(await screen.findByRole('button', { name: '更新並重新載入' }));
+  expect(screen.getByRole('heading', { name: '正在更新' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '稍後更新' }).hasAttribute('disabled')).toBe(true);
+});

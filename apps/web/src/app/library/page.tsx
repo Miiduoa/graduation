@@ -26,6 +26,7 @@ import styles from './library.module.css';
 import { LibraryLoanNotice } from './LibraryLoanNotice';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 import { ExternalMark } from '@/components/ExternalMark';
+import { StatusPill } from '@/components/ui/StatusPill';
 
 export default function LibraryPage(props: {
   searchParams?: Promise<{
@@ -101,7 +102,8 @@ function LibraryContent({
   const queryInput = useRef<HTMLInputElement>(null);
   const [keyword, setKeyword] = useState('');
   const [field, setField] = useState('FullText');
-  const [copyMessage, setCopyMessage] = useState('');
+  /** SV147 copied / SV148 clipboard unavailable (the query is shown for manual copy). */
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const library = getOfficialLibrary(schoolId, schoolName);
   const providence = library?.catalogSearch === 'pu-webpac';
   const verifiedSearch = providence || hasVerifiedCatalogSearch(library);
@@ -119,11 +121,11 @@ function LibraryContent({
     try {
       await navigator.clipboard.writeText(query);
       if (request !== copyRequest.current) return;
-      setCopyMessage('查詢字詞已複製');
+      setCopyState('copied');
     } catch {
       if (request !== copyRequest.current) return;
       queryInput.current?.select();
-      setCopyMessage('請手動複製查詢字詞');
+      setCopyState('failed');
     }
   }
 
@@ -133,7 +135,7 @@ function LibraryContent({
     return (
       <SiteShell title="圖書館">
         <section className="card" role="status">
-          <h2>{loading ? '正在讀取所選校園…' : failed ? '暫時無法確認校園' : '先選擇一所學校'}</h2>
+          <h2>{loading ? '正在讀取所選校園…' : failed ? '暫時無法確認校園' : '選擇圖書館所屬學校'}</h2>
         </section>
         {status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
@@ -146,6 +148,7 @@ function LibraryContent({
         <section className="card">
           <h2>館藏入口尚未提供</h2>
         </section>
+        <SchoolQuickPicker label="更換學校" />
       </SiteShell>
     );
   }
@@ -220,7 +223,7 @@ function LibraryContent({
                 onChange={(event) => {
                   copyRequest.current += 1;
                   setKeyword(event.target.value);
-                  setCopyMessage('');
+                  setCopyState('idle');
                 }}
                 maxLength={queryMaxLength}
                 required={verifiedSearch}
@@ -244,10 +247,17 @@ function LibraryContent({
               <Button type="button" disabled={!keyword.trim()} onClick={copyKeyword}>
                 {verifiedSearch ? '複製查詢字詞' : '複製關鍵字'}
               </Button>
-              {copyMessage && (
-                <p className={styles.copyMessage} role="status">
-                  {copyMessage}
-                </p>
+              <div role="status" aria-live="polite">
+                {copyState === 'copied' && <StatusPill status="done" label="查詢字詞已複製" />}
+              </div>
+              {copyState === 'failed' && (
+                <section className={styles.manualCopy} aria-labelledby="library-manual-copy">
+                  <h3 id="library-manual-copy">目前無法自動複製</h3>
+                  <p role="alert" className={styles.copyMessage}>請手動複製查詢字詞</p>
+                  <output className={styles.manualQuery} aria-label="查詢字詞">
+                    {keyword.trim()}
+                  </output>
+                </section>
               )}
               {inlineCatalog && (
                 <ProvidenceCatalog

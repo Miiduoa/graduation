@@ -55,20 +55,20 @@ describe('home screen installation', () => {
       navigation.pathname = pathname;
       render(<PWAInstallBanner />);
       installEvent();
-      expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+      expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     },
   );
 
   it('hides a visible suggestion immediately when the route changes', () => {
     browser(true);
     const page = render(<PWAInstallBanner />);
-    expect(screen.getByRole('region', { name: '加入主畫面' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '安裝 nuni' })).toBeTruthy();
     navigation.pathname = '/bus';
     page.rerender(<PWAInstallBanner />);
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     navigation.pathname = '/life';
     page.rerender(<PWAInstallBanner />);
-    expect(screen.getByRole('region', { name: '加入主畫面' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '安裝 nuni' })).toBeTruthy();
   });
 
   it('keeps server rendering independent of iOS and blocked storage', () => {
@@ -79,8 +79,8 @@ describe('home screen installation', () => {
     expect(renderToString(<PWAInstallObserver />)).toBe('');
     expect(renderToString(<PWAInstallBanner />)).not.toContain('加入主畫面');
     render(<PWAInstallBanner />);
-    expect(screen.getByRole('region', { name: '加入主畫面' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: '查看加入方式' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('region', { name: '安裝 nuni' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '查看安裝步驟' }).getAttribute('href')).toBe(
       '/settings?section=general',
     );
   });
@@ -94,7 +94,7 @@ describe('home screen installation', () => {
         <PWAInstallSettings />
       </>,
     );
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     const help = screen.getByRole('button', { name: '查看加入方式' });
     help.focus();
     fireEvent.click(help);
@@ -104,7 +104,7 @@ describe('home screen installation', () => {
     expect(localStorage.getItem('pwa-install-dismissed')).toBe('true');
     installEvent();
     expect(screen.getByRole('button', { name: '加入主畫面' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
   });
 
   it('keeps dismissal through remounts even when storage is blocked', () => {
@@ -113,7 +113,7 @@ describe('home screen installation', () => {
       throw new Error('blocked');
     });
     const page = render(<PWAInstallBanner />);
-    fireEvent.click(screen.getByRole('button', { name: '暫時不用' }));
+    fireEvent.click(screen.getByRole('button', { name: '稍後' }));
     page.unmount();
     render(
       <>
@@ -122,7 +122,7 @@ describe('home screen installation', () => {
       </>,
     );
     installEvent();
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     expect(screen.getByRole('button', { name: '加入主畫面' })).toBeTruthy();
   });
 
@@ -158,7 +158,7 @@ describe('home screen installation', () => {
     expect(buttons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
     expect(buttons.every((button) => button.getAttribute('aria-busy') === 'true')).toBe(true);
     await act(async () => finish({ outcome: 'dismissed' }));
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     expect(screen.getByRole('button', { name: '查看加入方式' })).toBeTruthy();
     act(() => window.dispatchEvent(event));
     expect(screen.queryByRole('button', { name: '加入主畫面' })).toBeNull();
@@ -238,7 +238,7 @@ describe('home screen installation', () => {
       </>,
     );
     installEvent();
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('nuni 已加入主畫面。');
     expect(screen.queryByRole('button', { name: '查看加入方式' })).toBeNull();
   });
@@ -259,7 +259,7 @@ describe('home screen installation', () => {
         }),
       ),
     );
-    expect(screen.queryByRole('region', { name: '加入主畫面' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '安裝 nuni' })).toBeNull();
     const settings = screen.getByRole('region', { name: '把 nuni 放在主畫面' });
     expect(within(settings).getByRole('button', { name: '加入主畫面' })).toBeTruthy();
   });
@@ -298,7 +298,7 @@ it('opens the general settings entry with the current campus and no unrelated qu
   navigation.search = 'school=NTU&schoolId=ntu&campus=ntu&q=private-search&section=privacy';
   render(<PWAInstallBanner />);
   const destination = new URL(
-    screen.getByRole('link', { name: '查看加入方式' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '查看安裝步驟' }).getAttribute('href')!,
     'https://fixture.invalid',
   );
   expect(destination.pathname).toBe('/settings');

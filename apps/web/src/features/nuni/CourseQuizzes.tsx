@@ -396,6 +396,19 @@ function QuizList({
           <MutationForm
             label="發布測驗"
             success="測驗已發布。"
+            failureTitle="發布文字測驗未完成"
+            review={{
+              title: '確認發布文字測驗',
+              rows: (form) => [
+                { label: '課程', value: workspace.title },
+                { label: '測驗名稱', value: String(form.get('title') || '').trim() },
+                { label: '題目', value: String(form.get('prompt') || '').trim() },
+                {
+                  label: '建議完成時間',
+                  value: String(form.get('dueAt') || '').replace('T', ' ') || '未設定',
+                },
+              ],
+            }}
             submit={async (form, key) => {
               const due = String(form.get('dueAt') || '');
               if (due && !Number.isFinite(Date.parse(due)))
@@ -850,6 +863,8 @@ function Quiz({
               <summary>結束測驗</summary>
               <MutationForm
                 label="確認結束測驗"
+                success="測驗已結束。"
+                failureTitle="結束文字測驗未完成"
                 submit={async (form, key) => {
                   if (form.get('confirmClose') !== 'yes')
                     throw new NuniError(422, 'CONFIRMATION_REQUIRED');
