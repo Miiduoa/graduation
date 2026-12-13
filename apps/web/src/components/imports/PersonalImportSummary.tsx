@@ -18,7 +18,7 @@ export function PersonalImportSummary({ kind }: { kind: PersonalImportKind }) {
         </Link>
       </div>
       <p className={styles.note}>
-        不用連線 TronClass。自行匯入的內容是個人參考資料，存在這台裝置，與學校正式紀錄分開。
+        不用連線 TronClass。自行匯入的內容是個人參考資料，與學校正式紀錄分開。
       </p>
       {error && <p role="alert">{error}</p>}
       {!context.loading && rows.length > 0 && (
