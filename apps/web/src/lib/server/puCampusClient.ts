@@ -12,10 +12,8 @@ import {
 } from '../schoolLoginTimeouts';
 import { createPuRelayFetch, normalizeRelayHostname, normalizeRelayTarget } from './puEdgeRelay';
 import {
-  campusIdentityEvidenceLogFields,
-  inspectTronClassCampusIdentityEvidence, inspectTronClassStudentIdentityEvidence,
-  matchesTronClassCampusProfileLogin, parseTronClassCampusIdentityEvidence,
-  parseTronClassStudentIdentityEvidence, type TronClassProfileEvidence,
+  campusIdentityEvidenceLogFields, inspectTronClassProfileIdentity, parseTronClassProfileIdentity,
+  readTronClassUserId, type TronClassProfileEvidence,
 } from './tronClassIdentityEvidence';
 import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
 import { logCampusLoginFailure } from './campusLoginLog';
@@ -565,11 +563,6 @@ function looksLikeHtml(body: string): boolean {
   return body.trimStart().startsWith('<');
 }
 
-function userIdFrom(data: Record<string, unknown>): number | null {
-  const nested = asRecord(data.user);
-  return positiveId(data.user_id ?? data.id ?? data.userId ?? nested.id ?? nested.user_id);
-}
-
 function displayNameFrom(data: Record<string, unknown>, fallback: string): string {
   const nested = asRecord(data.user);
   return (
@@ -586,35 +579,6 @@ function roleFrom(data: Record<string, unknown>): string {
   return readTrimmed(data.role ?? nested.role).toLowerCase();
 }
 
-function accountIdentifiers(data: Record<string, unknown>): string[] {
-  const nested = asRecord(data.user);
-  const emails = [data.email, nested.email].map((value) => readTrimmed(value).toLowerCase());
-  const locals = emails.map((email) => (email.includes('@') ? email.slice(0, email.indexOf('@')) : email));
-  return [
-    data.login_name,
-    data.user_name,
-    data.userName,
-    nested.login_name,
-    nested.user_name,
-    nested.userName,
-    ...emails,
-    ...locals,
-  ]
-    .map((value) => readTrimmed(value).toLowerCase())
-    .filter(Boolean);
-}
-
-function identityBelongsToAccount(account: string, data: Record<string, unknown>): boolean {
-  const wanted = account.trim().toLowerCase();
-  if (!wanted) return false;
-  const nested = asRecord(data.user);
-  if ([data, nested].some(source => source.user_no != null && source.user_no !== '')) {
-    // Never allow email or another alias to override a conflicting user_no.
-    return matchesTronClassCampusProfileLogin(data, account);
-  }
-  return accountIdentifiers(data).includes(wanted);
-}
-
 function authenticatedJson(page: SentPage): Record<string, unknown> | null {
   if (page.status === 401 || page.status === 403 || page.status === 302) return null;
   if (page.status !== 200 || looksLikeHtml(page.html) || !page.json || typeof page.json !== 'object') {
@@ -623,56 +587,18 @@ function authenticatedJson(page: SentPage): Record<string, unknown> | null {
   return asRecord(page.json);
 }
 
-function parsePinnedProfileEvidence(
-  profileData: Record<string, unknown> | null,
-  account: string,
-  identityEvidence: 'student' | 'campus',
-): TronClassProfileEvidence | null {
-  switch (identityEvidence) {
-    case 'student':
-      return parseTronClassStudentIdentityEvidence(profileData, account);
-    case 'campus':
-      return parseTronClassCampusIdentityEvidence(profileData, account);
-    default: {
-      const exhaustive: never = identityEvidence;
-      throw exhaustive;
-    }
-  }
-}
-
-function inspectPinnedProfileEvidence(
-  profileData: Record<string, unknown> | null,
-  account: string,
-  identityEvidence: 'student' | 'campus',
-) {
-  switch (identityEvidence) {
-    case 'student':
-      return inspectTronClassStudentIdentityEvidence(profileData, account);
-    case 'campus':
-      return inspectTronClassCampusIdentityEvidence(profileData, account);
-    default: {
-      const exhaustive: never = identityEvidence;
-      throw exhaustive;
-    }
-  }
-}
-
-function inspectStrictProfilePage(
-  page: SentPage,
-  account: string,
-  identityEvidence: 'student' | 'campus',
-) {
+function inspectStrictProfilePage(page: SentPage) {
   const sessionCookieCount = Object.keys(page.cookies)
     .filter(key => key.toLowerCase() === 'session').length;
   const jsonContentType = /^application\/json(?:\s*;|$)/i.test(page.contentType ?? '');
   const profileUrlPinned = page.url === TRONCLASS_PROFILE_URL;
   const profileData = authenticatedJson(page);
-  const inspection = inspectPinnedProfileEvidence(profileData, account, identityEvidence);
+  const inspection = inspectTronClassProfileIdentity(profileData);
   const session = page.cookies.session;
   const evidence = page.status === 200 && profileUrlPinned && jsonContentType &&
     sessionCookieCount === 1 &&
     typeof session === 'string' && /^[\x21-\x3a\x3c-\x7e]+$/u.test(session)
-    ? parsePinnedProfileEvidence(profileData, account, identityEvidence)
+    ? parseTronClassProfileIdentity(profileData)
     : null;
   return { evidence, inspection, sessionCookieCount, jsonContentType, profileUrlPinned, profileData };
 }
@@ -1022,7 +948,6 @@ export function createPuCampusGateway(
   async function readTronClassProfile(
     cookies: CookieJar,
     account: string,
-    loginData: Record<string, unknown>,
     route: CampusLoginRoute,
     timeoutMsRemaining: number,
     unauthorized: 'credentials' | 'missing' = 'missing',
@@ -1058,7 +983,7 @@ export function createPuCampusGateway(
     if (identityEvidence) {
       // The general compatibility parser may recover IDs from the login response or HTML.
       // That is not sufficient evidence for a new account identity.
-      const first = inspectStrictProfilePage(profilePage, account, identityEvidence);
+      const first = inspectStrictProfilePage(profilePage);
       if (!first.evidence) {
         logCampusLoginFailure({
           code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
@@ -1099,7 +1024,7 @@ export function createPuCampusGateway(
           });
           return null;
         }
-        const confirm = inspectStrictProfilePage(confirmPage, account, identityEvidence);
+        const confirm = inspectStrictProfilePage(confirmPage);
         const sessionRotatedAgain = confirmPage.cookies.session !== persistedSession;
         const identityMatched = Boolean(
           confirm.evidence &&
@@ -1138,18 +1063,19 @@ export function createPuCampusGateway(
         identityEvidence: first.evidence,
       };
     }
-    if (profileData && identityBelongsToAccount(account, profileData)) {
+    // Who signed in is TronClass's own profile id for this fresh session, never
+    // a comparison between the typed account and profile fields.
+    // The login response is never identity evidence; only the profile names the person.
+    const profileUser = readTronClassUserId(profileData);
+    if (profileData && profileUser.id !== null) {
       return {
         // The authenticated profile response may rotate the session or issue
         // the XSRF token needed by later LMS requests. Keep that latest jar.
         cookies: profilePage.cookies,
-        userId: userIdFrom(profileData) ?? userIdFrom(loginData),
+        userId: profileUser.id,
         userName: displayNameFrom(profileData, account),
         role: roleFrom(profileData),
       };
-    }
-    if (profileData) {
-      throw new PuCampusError('credentials', '學號或密碼錯誤', { route, stage: 'verify' });
     }
     return null;
   }
@@ -1362,11 +1288,9 @@ export function createPuCampusGateway(
           if (strict && leftover() <= 0) throw new PuCampusError('timeout', '學校系統無回應', {
             route, stage: 'verify', code: 'DEADLINE',
           });
-          const loginData = asRecord(posted.json);
           const session = await readTronClassProfile(
             posted.cookies,
             account,
-            loginData,
             route,
             remaining('verify'),
             'credentials',
@@ -1496,7 +1420,6 @@ export function createPuCampusGateway(
           const verified = await readTronClassProfile(
             {},
             account,
-            {},
             route,
             remaining('verify'),
             'missing',
@@ -1516,7 +1439,6 @@ export function createPuCampusGateway(
             const verified = await readTronClassProfile(
               lmsCookies,
               account,
-              {},
               route,
               Math.min(LMS_PROFILE_TIMEOUT_MS, profileWait),
               'missing',
