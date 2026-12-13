@@ -230,7 +230,6 @@ async function invokeHostedCallable(
   }
   if (
     name === 'startLiveSession' ||
-    name === 'listActiveAttendanceSessions' ||
     name === 'endLiveSession' ||
     name === 'joinLiveSession' ||
     name === 'correctAttendanceRecord'
