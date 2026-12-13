@@ -374,7 +374,7 @@ export function Conversation({
       </>
     );
   return (
-    <section aria-label="公開校園助理">
+    <section aria-label="問 nuni">
       <V2Conversation
         context={context}
         schoolId={schoolId}
@@ -544,6 +544,8 @@ function V2Conversation({
   useEffect(() => {
     if (workContexts.settled && requestedTaskProfile !== taskProfile) setTaskProfile(taskProfile);
   }, [workContexts.settled, requestedTaskProfile, taskProfile]);
+  // One agreement for this visit: a new conversation does not ask again. A reload,
+  // another account or school, or cloud answers being switched off starts unticked.
   const [consent, setConsent] = useState(false);
   const [localQuestion, setLocalQuestion] = useState(initialDraft);
   const question = inlineDraft?.text ?? localQuestion;
@@ -591,7 +593,7 @@ function V2Conversation({
   const [conversationKey, setConversationKey] = useState<string>(() => crypto.randomUUID());
   const [savedConversations, setSavedConversations] = useState<ConversationSnapshot[]>([]);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
-  const revisionConsent = useRef(false);
+  const revisionConsent = useRef(consent);
   const revisionTurns = useRef(new Set<V2Turn>());
   const preciseRevisionTurns = useRef(new Set<V2Turn>());
   const selectionRevisionTurns = useRef(new Set<V2Turn>());
@@ -3260,8 +3262,7 @@ function V2Conversation({
     const nextProfile = next?.requestedTaskProfile ?? initialTaskProfile;
     setTaskProfile(nextProfile);
     appliedTaskProfile.current = assistantTaskProfileWithin(nextProfile, workContexts.contexts);
-    revisionConsent.current = next?.consent ?? false;
-    setConsent(next?.consent ?? false);
+    // Cloud consent belongs to this visit, not to one conversation.
     setError(next?.error ?? '');
     setRecoverableQuestion(next?.recoverableQuestion ?? '');
     setInitialTurn(turnIndex);
@@ -3663,7 +3664,7 @@ function AssistantRoute({ cloudEnabled, schoolUid }: { cloudEnabled: boolean; sc
   if (!auth.session) {
     const returnTo = '/ai-assistant' + (search.size ? `?${search.toString()}` : '');
     return (
-      <Link href={'/login?returnTo=' + encodeURIComponent(returnTo)}>請先登入以使用校園助理</Link>
+      <Link href={'/login?returnTo=' + encodeURIComponent(returnTo)}>登入後就能問 nuni</Link>
     );
   }
   if (campus.status !== 'ready' || !campus.schoolId) return <p role="status">請先選擇學校。</p>;

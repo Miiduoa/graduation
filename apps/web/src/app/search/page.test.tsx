@@ -188,7 +188,7 @@ it('offers a recovery action when a query has no matching service', () => {
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '無此服务' } });
   // No service matches, so the only way onward is to ask the question itself.
   expect(screen.getAllByRole('link')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: '問校園助理' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '問 nuni' }).getAttribute('href')).toBe(
     `/ai-assistant?q=${encodeURIComponent('無此服务')}`,
   );
   expect(screen.getByRole('heading', { name: '沒有符合的服務' })).toBeTruthy();
@@ -612,7 +612,7 @@ it('sends a Google account search to the full assistant with its original reques
   expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
   expect(screen.queryByText(/登入者會自動使用 AI/)).toBeNull();
   const url = new URL(
-    screen.getByRole('link', { name: '交給校園助理' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '交給 nuni' }).getAttribute('href')!,
     'https://campus.example',
   );
   expect(url.pathname).toBe('/ai-assistant');
@@ -628,14 +628,14 @@ it('describes guest voice input as service search and does not run school analys
   render(<SearchPage />);
   fireEvent.click(screen.getByRole('button', { name: '模擬語音輸入' }));
   expect(interpretCampusRequest).not.toHaveBeenCalled();
-  expect(screen.queryByRole('link', { name: '交給校園助理' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '交給 nuni' })).toBeNull();
   expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
   expect(screen.queryByRole('button', { name: '用 AI 理解需求' })).toBeNull();
   expect(screen.queryByText(/登入 Google 或 TronClass 帳號後，可使用校園助理/)).toBeNull();
-  expect(screen.getByText(/找不到時可以把整句問題交給校園助理，不用登入/)).toBeTruthy();
+  expect(screen.getByText(/找不到時可以把整句問題交給 nuni，不用登入/)).toBeTruthy();
   // A spoken sentence matches no service name; the visitor can still ask it as a question.
   const url = new URL(
-    screen.getByRole('link', { name: '問校園助理' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '問 nuni' }).getAttribute('href')!,
     'https://campus.example',
   );
   expect(url.pathname).toBe('/ai-assistant');
@@ -649,13 +649,14 @@ it('keeps a visitor keyword search to its results and offers the assistant only 
   render(<SearchPage />);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '公車' } });
   expect(screen.getByRole('link', { name: /^公車/ })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '問校園助理' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '問 nuni' })).toBeNull();
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '公車幾點來' } });
-  expect(screen.getByRole('link', { name: '問校園助理' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '問 nuni' }).getAttribute('href')).toBe(
     `/ai-assistant?q=${encodeURIComponent('公車幾點來')}`,
   );
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
-  expect(screen.queryByRole('link', { name: '問校園助理' })).toBeNull();
+  // The full list includes the 問 nuni row itself; the question hand-off is gone.
+  expect(document.querySelector('[data-search-return-kind="assistant"]')).toBeNull();
 });
 
 it.each(['school-loading', 'school-error', 'platform-loading', 'platform-error', 'signing-out'])(
@@ -674,7 +675,7 @@ it.each(['school-loading', 'school-error', 'platform-loading', 'platform-error',
     render(<SearchPage />);
     fireEvent.click(screen.getByRole('button', { name: '模擬語音輸入' }));
     expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
-    expect(screen.queryByRole('link', { name: '交給校園助理' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '交給 nuni' })).toBeNull();
     expect(interpretCampusRequest).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '公車' } });
     expect(screen.getByRole('link', { name: /^公車/ })).toBeTruthy();
@@ -1183,7 +1184,7 @@ it('clears only the search phrase and returns focus to the input while keeping i
 describe.each(directoryStorageFailures)('search navigation with storage %s', (failure) => {
   it.each([
     [/^圖書館/, '/library'],
-    ['交給校園助理', '/ai-assistant'],
+    ['交給 nuni', '/ai-assistant'],
   ] as const)('follows %s', (name, path) => {
     userState.uid = 'alice';
     render(<SearchPage />);
@@ -2282,7 +2283,7 @@ describe('continuing a search after opening a service', () => {
     userState.uid = 'alice';
     move(librarySearch);
     const view = renderAfterFrame();
-    const link = screen.getByRole('link', { name: '交給校園助理' });
+    const link = screen.getByRole('link', { name: '交給 nuni' });
     const destination = link.getAttribute('href')!;
     fireEvent.click(link);
     const entry = window.history.state;
@@ -2290,7 +2291,7 @@ describe('continuing a search after opening a service', () => {
     commitNavigation(destination);
     traverse(librarySearch, entry);
     renderAfterFrame();
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: '交給校園助理' }));
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: '交給 nuni' }));
     expect(interpretCampusRequest).not.toHaveBeenCalled();
   });
 

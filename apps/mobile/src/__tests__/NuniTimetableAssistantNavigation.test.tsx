@@ -231,7 +231,7 @@ test('from the signed-in public landing to the exact saved class and back, using
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  fireEvent.press(await screen.findByRole('button', { name: '問 nuni' }));
   await screen.findByText('資料庫管理');
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
   fireEvent.press(screen.getByText('現在有課嗎？'));
@@ -279,7 +279,7 @@ test.each([
       </NuniSessionProvider>,
     );
     await screen.findByRole('button', { name: signInLabel });
-    expect(screen.queryByRole('button', { name: '開啟課表助理' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '問 nuni' })).toBeNull();
     act(() => navigation.navigate('NuniTimetableAssistant'));
     await screen.findByRole('button', { name: '前往 nuni 帳號' });
     expect(screen.queryByText('資料庫管理')).toBeNull();
@@ -306,7 +306,7 @@ test('platform service discovery reaches the real calendar and course workspace 
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  await screen.findByRole('button', { name: '開啟課表助理' });
+  await screen.findByRole('button', { name: '問 nuni' });
   // 「可以請 nuni 做的事」 left Explore; the landing's own example list fills the same draft
   // and hands it to the verified assistant.
   fireEvent.press(screen.getByRole('button', { name: '問題範例' }));
@@ -379,7 +379,7 @@ test('a platform academic answer reads its saved grades and opens the grade revi
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  fireEvent.press(await screen.findByRole('button', { name: '問 nuni' }));
   fireEvent.changeText(await screen.findByLabelText('詢問校園助理'), '查我的匯入成績');
   fireEvent.press(screen.getByRole('button', { name: '送出問題' }));
   const answer = await screen.findByText(/資料探勘[\s\S]*成績：A-/);
@@ -406,7 +406,7 @@ test('a signed-in student can enter the same assistant directly from the workspa
   );
   fireEvent.press(await screen.findByRole('button', { name: '回到我的課程' }));
   expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
-  fireEvent.press(await screen.findByRole('button', { name: '問課表' }));
+  fireEvent.press(await screen.findByRole('button', { name: '問 nuni' }));
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
   await screen.findByText('資料庫管理');
 });
@@ -425,7 +425,7 @@ test('returning to the foreground keeps an unexpired conversation', async () => 
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  fireEvent.press(await screen.findByRole('button', { name: '問 nuni' }));
   fireEvent.press(await screen.findByText('現在有課嗎？'));
   await screen.findByRole('button', { name: /在課表中查看資料庫管理/ });
   let accept!: (value: unknown) => void;
@@ -463,7 +463,7 @@ test('a conversation left open at session expiry hides the previous class and ca
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  fireEvent.press(await screen.findByRole('button', { name: '問 nuni' }));
   fireEvent.press(await screen.findByText('現在有課嗎？'));
   await screen.findByRole('button', { name: /在課表中查看資料庫管理/ });
   expect(expire).toBeDefined();
@@ -597,7 +597,7 @@ async function openPlatformWeekPlan() {
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  await fireEventAsync.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  await fireEventAsync.press(await screen.findByRole('button', { name: '問 nuni' }));
   await fireEventAsync.press(await screen.findByRole('button', { name: '更多用法' }));
   await fireEventAsync.press(await screen.findByRole('button', { name: '規劃未來七天' }));
   await screen.findByText('接下來七天的學習行動');
@@ -744,7 +744,7 @@ test('returning through two workspace routes keeps the latest draft and ignores 
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  await screen.findByRole('button', { name: '開啟課表助理' });
+  await screen.findByRole('button', { name: '問 nuni' });
   await act(async () =>
     navigation.navigate('NuniWorkspace', {
       tab: 'courses',
@@ -758,7 +758,7 @@ test('returning through two workspace routes keeps the latest draft and ignores 
   const firstInput = await screen.findByLabelText(inputLabel);
   const oldChangeText = firstInput.props.onChangeText as (value: string) => void;
   fireEvent.changeText(firstInput, '從課程頁開始的草稿');
-  await fireEventAsync.press(screen.getByRole('button', { name: '問課表' }));
+  await fireEventAsync.press(screen.getByRole('button', { name: '問 nuni' }));
   await fireEventAsync.press(await screen.findByRole('button', { name: '更多用法' }));
   await fireEventAsync.press(await screen.findByRole('button', { name: '規劃未來七天' }));
   await fireEventAsync.press((await screen.findAllByRole('button', { name: '查看這份作業' }))[0]);
@@ -1487,7 +1487,7 @@ test('the assistant opens the exact assignment in the linked workspace even when
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  fireEvent.press(await screen.findByRole('button', { name: '問 nuni' }));
   fireEvent.press(await screen.findByText('現在有課嗎？'));
   const ask = await screen.findByRole('button', { name: '查這堂課的作業' });
   expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
@@ -1600,7 +1600,7 @@ test.each([
     expect(order.indexOf(entry)).toBeLessThan(
       order.indexOf(screen.getByLabelText('想交給 nuni 的事')),
     );
-    expect(screen.getByRole('button', { name: '開啟課表助理' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '問 nuni' })).toBeTruthy();
     await fireEventAsync.press(entry);
     expect(navigation.getCurrentRoute()).toMatchObject({
       name: 'NuniTimetableAssistant',
@@ -1662,7 +1662,7 @@ test('simultaneous saved classes get no targeted landing entry, while the genera
   );
   await screen.findAllByText('上課時間重疊，請核對課表。');
   expect(screen.queryByText('nuni 課堂提醒')).toBeNull();
-  await screen.findByRole('button', { name: '開啟課表助理' });
+  await screen.findByRole('button', { name: '問 nuni' });
   expect(screen.queryByRole('button', { name: '問 nuni 這堂課的作業' })).toBeNull();
   expect(screen.queryByRole('button', { name: '問 nuni 下一堂課的作業' })).toBeNull();
   expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
@@ -1677,7 +1677,7 @@ test('opening an assistant link from another account drops the previous course a
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  await screen.findByRole('button', { name: '開啟課表助理' });
+  await screen.findByRole('button', { name: '問 nuni' });
   const previousCourse = 'cw_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   act(() =>
     navigation.navigate('NuniWorkspace', {
@@ -1738,7 +1738,7 @@ test('a confirmed submission and withdrawal invalidate the chat receipt until th
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  fireEvent.press(await screen.findByRole('button', { name: '問 nuni' }));
   fireEvent.press(await screen.findByText('現在有課嗎？'));
   fireEvent.press(await screen.findByRole('button', { name: '查這堂課的作業' }));
   fireEvent.press(await screen.findByRole('button', { name: /查看作業.*小考報告/ }));
@@ -1797,7 +1797,7 @@ test('after opening a namesake from an older list, a spoken receipt question fol
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  fireEvent.press(await screen.findByRole('button', { name: '問 nuni' }));
   fireEvent.press(await screen.findByText('現在有課嗎？'));
   fireEvent.press(await screen.findByRole('button', { name: '查這堂課的作業' }));
   fireEvent.press(await screen.findByRole('button', { name: '哪個最急？' }));
@@ -1848,7 +1848,7 @@ test('a confirmed reminder survives a cold start and takes the student to the ex
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  await fireEventAsync.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  await fireEventAsync.press(await screen.findByRole('button', { name: '問 nuni' }));
   await fireEventAsync.press(await screen.findByText('現在有課嗎？'));
   await fireEventAsync.press(await screen.findByRole('button', { name: '查這堂課的作業' }));
   await fireEventAsync.press(await screen.findByRole('button', { name: '提醒我交這份' }));
@@ -1901,7 +1901,7 @@ test('a confirmed reminder survives a cold start and takes the student to the ex
   );
   const restored = await renderAsync(app());
   try {
-    await restored.findByRole('button', { name: '開啟課表助理' });
+    await restored.findByRole('button', { name: '問 nuni' });
     expect(publicNavigationRef.getCurrentRoute()?.name).toBe('LoginLanding');
     expect(Notifications.clearLastNotificationResponseAsync).not.toHaveBeenCalled();
     mockSchoolSelectionReady = true;
@@ -1948,14 +1948,17 @@ test('campus me stack opens the same verified timetable assistant', async () => 
   fireEvent.press(screen.getByRole('button', { name: '設定' }));
   fireEvent.press(await screen.findByTestId('settings-privacy'));
   fireEvent.press(await screen.findByTestId('privacy-school-connection'));
-  fireEvent.press(
-    within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getByRole('button', { name: '問課表' }),
-  );
+  // One way in: the top bar's 「問 nuni」, with no second assistant button beside it.
+  const topBar = (await screen.findAllByTestId('app-top-bar')).at(-1)!;
+  expect(within(topBar).getAllByRole('button', { name: '問 nuni' })).toHaveLength(1);
+  expect(within(topBar).queryByRole('button', { name: /問課表|課表助理/ })).toBeNull();
+  // Older links to the timetable assistant still open the same verified conversation.
+  act(() => navigation.navigate('NuniTimetableAssistant' as never));
   await screen.findByText('資料庫管理');
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
 });
 
-test('campus me stack account connection opens the assistant and returns to the same account page', async () => {
+test('campus me stack account page keeps one 問 nuni entry and returns from the assistant to the same account page', async () => {
   mockAuthUser = { uid: 'firebase-a', displayName: '同學' };
   const navigation = createNavigationContainerRef();
   const screen = render(
@@ -1974,13 +1977,13 @@ test('campus me stack account connection opens the assistant and returns to the 
     name: 'NuniWorkspace',
     params: { tab: 'account' },
   });
-  // headerRight renders in the shared top bar; the hidden native header config keeps a
-  // second, invisible copy in the test tree, so press the one inside the top bar.
-  const topBarAction = async () =>
-    within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getByRole('button', {
-      name: '問課表',
+  // The shared top bar has the one 「問 nuni」; the account page adds no second copy.
+  const topBarAsk = async () =>
+    within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getAllByRole('button', {
+      name: '問 nuni',
     });
-  fireEvent.press(await topBarAction());
+  expect(await topBarAsk()).toHaveLength(1);
+  act(() => navigation.navigate('NuniTimetableAssistant' as never));
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
   await screen.findByText('資料庫管理');
   act(() => navigation.goBack());
@@ -1988,7 +1991,7 @@ test('campus me stack account connection opens the assistant and returns to the 
     name: 'NuniWorkspace',
     params: { tab: 'account' },
   });
-  expect(await topBarAction()).toBeTruthy();
+  expect(await topBarAsk()).toHaveLength(1);
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('PrivacyData');
   expect(await screen.findByTestId('privacy-school-connection')).toBeTruthy();
@@ -2111,7 +2114,7 @@ test('asking about class and calendar overlap opens only the matching personal e
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  await fireEventAsync.press(await screen.findByRole('button', { name: '開啟課表助理' }));
+  await fireEventAsync.press(await screen.findByRole('button', { name: '問 nuni' }));
   await fireEventAsync.changeText(
     await screen.findByLabelText('詢問校園助理'),
     '今天的課表和行程有衝突嗎？',

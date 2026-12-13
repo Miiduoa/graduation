@@ -124,6 +124,32 @@ test('pending assignments use real scoped transports and receipts, including wor
   expect(mockCallable).not.toHaveBeenCalled();
 });
 
+test.each(['我的作業交了嗎？', '資料模型作業 2 交了沒？', '我已經交了哪些作業？'])(
+  '%s reads this account\'s own submission records in the one assistant, read only', async (question) => {
+    const submitted = assignment(2);
+    submitted.mySubmission = { assignmentId: submitted.id, platformAccountId: accountId, displayName: '學生',
+      body: '繳交內容不得輸出', state: 'submitted', submittedAt: checkedAt, teacherFeedback: null, reviewedAt: null };
+    bffRequest.mockResolvedValue({ assignments: [submitted, assignment(1)] });
+    expect(nuniAssistantDataIntent(question)).toBe('receipts');
+    const result = await askCampusAssistant(input(question));
+    expect(result.tool).toBe('platform-data');
+    expect(result.content).toContain('資料模型作業 2（資料庫管理）｜已交');
+    expect(result.content).not.toMatch(/繳交內容|作業全文|匯入原文/);
+    expect(bffRequest).toHaveBeenCalledWith(`class-workspaces/${workspaceId}/assignments`);
+    expect(bffRequest.mock.calls.every(([path]) => !/submit/.test(String(path)))).toBe(true);
+    expect(mockCallable).not.toHaveBeenCalled();
+  },
+);
+
+test('a submission question without a course or assignment name asks which one, instead of guessing', async () => {
+  const result = await askCampusAssistant(input('這份交了嗎？'));
+  expect(result.content).toContain('請提供課程或作業名稱');
+});
+
+test.each(['幫我交作業', '我要交作業'])('%s is not a receipt lookup', (question) => {
+  expect(nuniAssistantDataIntent(question)).not.toBe('receipts');
+});
+
 test('a deadline lookup filters the authorized data by the requested Taiwan date', async () => {
   bffRequest.mockResolvedValue({ assignments: [
     assignment(1, { title: '明天截止' }),

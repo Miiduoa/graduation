@@ -9,7 +9,8 @@
 | ------------------------ | ------------------------------------------------------------ | ----------------------------------------------- |
 | 回到某個主要區域         | 側欄／底部分頁：今天、探索、課務、交流、我的                 | `packages/shared/src/primaryDestinations.ts`    |
 | 問助理（當下這頁）       | 頁首「問 nuni」                                              | `apps/web/src/components/AppHeader.tsx`         |
-| 完整助理工作區頁面       | 頁首「問 nuni」；沒有共用工作區時，從助理面板內的「助理工作區」進入完整頁面 | `apps/web/src/components/AppHeader.tsx`         |
+| 完整對話頁面             | 頁首「問 nuni」；對話面板右上的「展開」進入完整頁面（`/ai-assistant`） | `apps/web/src/components/AppHeader.tsx`         |
+| 回到沒做完的事、看助理注意到的事 | 同一個頁首「問 nuni」：按鈕上的數字就是待處理件數；過去的任務在完整頁面左側「最近的任務」 | `apps/web/src/components/AppHeader.tsx`、`apps/web/src/features/nuni/assistant/AssistantConversationLayout.tsx` |
 | 找服務（搜尋與分類瀏覽） | 頁首「搜尋與所有服務」選單；選單內的「尋找校園服務」連到 `/search` | `apps/web/src/components/CampusServiceMenu.tsx` |
 | 切換校園                 | 頁首校園選擇器                                               | `apps/web/src/components/SchoolSelector.tsx`    |
 | 帳號、登入、登出         | 頁首帳號選單或「登入」                                       | `apps/web/src/components/AppHeader.tsx`         |
@@ -64,3 +65,15 @@
 
 畫面上若要合併顯示兩個來源的課程或待辦，必須保留各筆資料的來源，
 失敗時也要分開說明是哪一個來源沒有讀到。
+
+## 2026-12-13 助理只留一個入口
+
+ku 的回饋：「問 nuni」和「課業助理」分開反而更亂，「接續任務」也是。決定：
+
+| 原本的重複 | 決定 | 實作位置 |
+| --- | --- | --- |
+| 課務分頁列第一格「課業助理」，連到同一個助理（只多帶 `taskProfile=student`） | 拿掉；課業問題直接問 nuni，舊連結 `/ai-assistant?taskProfile=student&q=…` 仍然有效 | `apps/web/src/components/academic/AcademicNavigation.tsx` |
+| 面板收起後右下角浮動「接續任務」／「nuni 注意到 N 件事」／「N 件事需留意」按鈕，和頁首「問 nuni」上的數字重複 | 拿掉浮動按鈕；數字只在頁首「問 nuni」，按一下回到同一段對話 | `apps/web/src/components/AssistantWorkspaceProvider.tsx` |
+| 同一個助理在不同地方叫「校園助理」「助理工作區」「nuni 助理」 | 一律叫「問 nuni」；完整頁面標題也是「問 nuni」 | 各入口元件 |
+
+完整設計與流程說明：`/mnt/project-files/assistant-merge/flow.md`（專案共用資料夾）。

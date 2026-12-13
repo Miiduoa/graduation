@@ -268,6 +268,14 @@
 
 .entryTitle { margin: 0; font-size: var(--font-h2-size); color: var(--text); }
 
+/* While the conversation is open, the panel's 展開 and 收合 share this row. */
+.entry[data-answering] .entryTitle {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline-end: 168px;
+}
+
 .inlineHost {
   min-width: 0;
 }

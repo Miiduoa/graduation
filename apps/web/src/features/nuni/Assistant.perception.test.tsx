@@ -406,7 +406,7 @@ it('closes a question this device left open when a plan is revised, so a time ty
   }));
   const device = devicePerception(noticedMind());
   renderAssistant(device);
-  fireEvent.click(await screen.findByRole('checkbox', { name: /同意在本次對話/ }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }));
   await send('幫我排一項讀書安排');
   await screen.findByRole('button', { name: '修改時間或條件' });
   // The device asks when, and leaves its question open.

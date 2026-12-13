@@ -92,7 +92,7 @@ const callsFor = (calls: Call[], action: string) => calls.filter(call => call.ac
 const instruction = '把未保留的程式練習改到 21:00–22:00';
 async function start() {
   const composer = await screen.findByLabelText('問題') as HTMLTextAreaElement;
-  fireEvent.click(screen.getByRole('checkbox', { name: /^同意在本次對話/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }));
   fireEvent.change(composer, { target: { value: '幫我安排讀書時間' } });
   fireEvent.click(screen.getByRole('button', { name: '送出' }));
   fireEvent.click(await screen.findByRole('button', { name: '修改時間或條件' }));
@@ -120,7 +120,7 @@ function seedDraft() {
 }
 async function askFresh() {
   const composer = await screen.findByLabelText('問題');
-  fireEvent.click(screen.getByRole('checkbox', { name: /^同意在本次對話/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }));
   fireEvent.change(composer, { target: { value: '重新提供兩項讀書安排' } });
   fireEvent.click(screen.getByRole('button', { name: '送出' }));
   await screen.findByRole('button', { name: '修改時間或條件' });
@@ -180,7 +180,7 @@ it('restores input after a real unmount without authority, then explicitly appli
   expect(screen.queryByRole('article', { name: '行程確認卡' })).toBeNull();
   expect(screen.queryByDisplayValue(instruction)).toBeNull();
   expect(within(recovery()).queryByText('英文閱讀')).toBeNull();
-  expect((screen.getByRole('checkbox', { name: /^同意在本次對話/ }) as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }) as HTMLInputElement).checked).toBe(false);
   expect(calls.map(call => call.action)).toEqual(['ask']);
   restore();
   expect((screen.getByLabelText('已恢復的修改條件') as HTMLTextAreaElement).value).toBe(instruction);
