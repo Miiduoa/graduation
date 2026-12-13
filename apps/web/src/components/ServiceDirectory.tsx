@@ -356,6 +356,13 @@ function SupplementalServiceRow({
   );
 }
 
+type ServiceVisit = (event: MouseEvent<HTMLAnchorElement>, serviceHref: string) => void;
+
+/** Renders a page's idle lists with the directory's visit handler, so its rows keep the Back return. */
+function IdleContent({ render, onVisit }: { render: (onVisit: ServiceVisit) => ReactNode; onVisit: ServiceVisit }) {
+  return render(onVisit);
+}
+
 export function ServiceDirectory({
   journey,
   idleContent,
@@ -368,8 +375,9 @@ export function ServiceDirectory({
   /**
    * Shown instead of the grouped directory while no search or filter is active
    * (the 校園 tab shows its service lists here). Omit to keep the grouped list.
+   * A function receives the visit handler, so its links keep the Back-to-row return.
    */
-  idleContent?: ReactNode;
+  idleContent?: ReactNode | ((onVisit: ServiceVisit) => ReactNode);
   /** How many entries `idleContent` shows, for the screen-reader total. */
   idleCount?: number;
   /**
@@ -858,7 +866,7 @@ export function ServiceDirectory({
             )}
           </>
         ) : idleContent ? (
-          idleContent
+          typeof idleContent === 'function' ? <IdleContent render={idleContent} onVisit={rememberReturn} /> : idleContent
         ) : campusGrid ? (
           renderServices([...matches].sort((a, b) => campusPosition(a) - campusPosition(b)))
         ) : (

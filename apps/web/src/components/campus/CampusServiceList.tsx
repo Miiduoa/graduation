@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { MouseEvent } from 'react';
 import { CampusIcon, type CampusIconName } from '@/components/CampusIcon';
 import { campusServiceHref } from '@/lib/campusNavigation';
 import styles from './CampusServiceList.module.css';
@@ -55,7 +56,18 @@ export function searchCampusHome(query: string) {
   });
 }
 
-export function CampusServiceList({ scope, label = '校園服務' }: { scope: string; label?: string }) {
+export type CampusServiceVisit = (event: MouseEvent<HTMLAnchorElement>, serviceHref: string) => void;
+
+/** `onVisit` lets the 校園 directory remember the row so browser Back returns focus to it. */
+export function CampusServiceList({
+  scope,
+  label = '校園服務',
+  onVisit,
+}: {
+  scope: string;
+  label?: string;
+  onVisit?: CampusServiceVisit;
+}) {
   return (
     <nav className={styles.sections} aria-label={label}>
       {CAMPUS_HOME_SECTIONS.map((section) => (
@@ -70,6 +82,7 @@ export function CampusServiceList({ scope, label = '校園服務' }: { scope: st
                   className={styles.row}
                   href={campusServiceHref(service.href, scope)}
                   data-service-href={service.href}
+                  onClick={onVisit ? (event) => onVisit(event, service.href) : undefined}
                 >
                   <span className={styles.icon} aria-hidden="true">
                     <CampusIcon name={service.icon} size={24} />

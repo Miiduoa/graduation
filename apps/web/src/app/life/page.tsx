@@ -42,7 +42,7 @@ function CampusDirectory({ school }: { school: string | null | undefined }) {
   return (
     <ServiceDirectory
       journey="life"
-      idleContent={<CampusServiceList scope={scope} />}
+      idleContent={(onVisit) => <CampusServiceList scope={scope} onVisit={onVisit} />}
       idleCount={campusEntryCount}
       supplementalResults={(query) => campusSearchExtras(schoolId, query)}
       serviceNames={CAMPUS_HOME_NAMES}

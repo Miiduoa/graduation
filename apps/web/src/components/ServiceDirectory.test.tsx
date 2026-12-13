@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { AnchorHTMLAttributes, MouseEvent } from 'react';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ServiceDirectory } from './ServiceDirectory';
+import { CampusServiceList } from './campus/CampusServiceList';
 
 const navigation = vi.hoisted(() => ({ search: '' }));
 const selectedSchool = vi.hoisted(() => vi.fn());
@@ -509,4 +510,35 @@ it('an extra search row keeps the campus, its access note, the visitor filter an
   render(<ServiceDirectory journey="life" supplementalResults={extras} serviceNames={names} />);
   expect(screen.queryByRole('link', { name: '請假' })).toBeNull();
   expect(screen.getByRole('link', { name: '全部服務' }).getAttribute('href')).toBe('/life/services?campus=pu');
+});
+
+it('the 校園 home lists keep the Back-to-row return, ignore modified clicks and do not steal focus on a fresh visit', () => {
+  const campusHome = () => (
+    <ServiceDirectory
+      journey="life"
+      idleContent={(onVisit) => <CampusServiceList scope="campus=pu" onVisit={onVisit} />}
+    />
+  );
+  const url = '/life?campus=pu';
+  location(url);
+  const view = render(campusHome());
+  const before = window.history.state;
+  fireEvent.click(screen.getByRole('link', { name: '校園地圖' }), { ctrlKey: true });
+  expect(window.history.state).toBe(before);
+
+  fireEvent.click(screen.getByRole('link', { name: '校園地圖' }));
+  const entry = window.history.state;
+  expect(entry).not.toBe(before);
+  view.unmount();
+  location('/map?campus=pu', { __NA: true });
+
+  location(url, entry);
+  const fresh = render(campusHome());
+  expect(document.activeElement).not.toBe(screen.getByRole('link', { name: '校園地圖' }));
+  fresh.unmount();
+
+  location('/map?campus=pu', { __NA: true });
+  pop(url, entry);
+  render(campusHome());
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: '校園地圖' }));
 });
