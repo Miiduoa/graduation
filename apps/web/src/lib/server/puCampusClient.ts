@@ -622,6 +622,60 @@ function authenticatedJson(page: SentPage): Record<string, unknown> | null {
   return asRecord(page.json);
 }
 
+function parsePinnedProfileEvidence(
+  profileData: Record<string, unknown> | null,
+  account: string,
+  identityEvidence: 'student' | 'campus',
+): TronClassProfileEvidence | null {
+  switch (identityEvidence) {
+    case 'student':
+      return parseTronClassStudentIdentityEvidence(profileData, account);
+    case 'campus':
+      return parseTronClassCampusIdentityEvidence(profileData, account);
+    default: {
+      const exhaustive: never = identityEvidence;
+      throw exhaustive;
+    }
+  }
+}
+
+function inspectPinnedProfileEvidence(
+  profileData: Record<string, unknown> | null,
+  account: string,
+  identityEvidence: 'student' | 'campus',
+) {
+  switch (identityEvidence) {
+    case 'student':
+      return inspectTronClassStudentIdentityEvidence(profileData, account);
+    case 'campus':
+      return inspectTronClassCampusIdentityEvidence(profileData, account);
+    default: {
+      const exhaustive: never = identityEvidence;
+      throw exhaustive;
+    }
+  }
+}
+
+function inspectStrictProfilePage(
+  page: SentPage,
+  account: string,
+  identityEvidence: 'student' | 'campus',
+) {
+  const sessionCookieCount = Object.keys(page.cookies)
+    .filter(key => key.toLowerCase() === 'session').length;
+  const jsonContentType = /^application\/json(?:\s*;|$)/i.test(page.contentType ?? '');
+  const profileUrlPinned = page.url === TRONCLASS_PROFILE_URL;
+  const profileData = authenticatedJson(page);
+  const inspection = inspectPinnedProfileEvidence(profileData, account, identityEvidence);
+  const session = page.cookies.session;
+  const evidence = page.status === 200 && profileUrlPinned && jsonContentType &&
+    sessionCookieCount === 1 &&
+    typeof session === 'string' && /^[\x21-\x3a\x3c-\x7e]+$/u.test(session)
+    ? parsePinnedProfileEvidence(profileData, account, identityEvidence)
+    : null;
+  return { evidence, inspection, sessionCookieCount, jsonContentType, profileUrlPinned, profileData };
+}
+
 export function isTransientCampusError(error: unknown): boolean {
   if (error instanceof PuCampusError) {
     return error.kind === 'timeout' || error.kind === 'unavailable';
@@ -976,13 +1030,17 @@ export function createPuCampusGateway(
     identityEvidence: 'student' | 'campus' | null = null,
     strictCookies?: StrictTronClassCookies,
   ): Promise<TronClassSession | null> {
+    const profileHeaders = {
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      Referer: `${lmsOrigin}/user/index`,
+    };
+    const sentSession = strictCookies
+      ? strictCookieValues(strictCookies, TRONCLASS_PROFILE_URL).session
+      : cookies.session;
     const profilePage = await send(`${lmsOrigin}/api/profile`, {
       cookies,
-      headers: {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        Referer: `${lmsOrigin}/user/index`,
-      },
+      headers: profileHeaders,
       timeoutMs: timeoutMsRemaining,
       deadline,
       signal,
@@ -999,38 +1057,88 @@ export function createPuCampusGateway(
     if (identityEvidence) {
       // The general compatibility parser may recover IDs from the login response or HTML.
       // That is not sufficient evidence for a new account identity.
-      const sessionCookieCount = Object.keys(profilePage.cookies)
-        .filter(key => key.toLowerCase() === 'session').length;
-      const jsonContentType = /^application\/json(?:\s*;|$)/i.test(profilePage.contentType ?? '');
-      const profileUrlPinned = profilePage.url === TRONCLASS_PROFILE_URL;
-      const inspection = identityEvidence === 'student'
-        ? inspectTronClassStudentIdentityEvidence(profileData, account)
-        : inspectTronClassCampusIdentityEvidence(profileData, account);
-      const evidence = profilePage.status === 200 && profileUrlPinned && jsonContentType &&
-        sessionCookieCount === 1 &&
-        typeof profilePage.cookies.session === 'string' && /^[\x21-\x3a\x3c-\x7e]+$/u.test(profilePage.cookies.session)
-        ? (identityEvidence === 'student'
-          ? parseTronClassStudentIdentityEvidence(profileData, account)
-          : parseTronClassCampusIdentityEvidence(profileData, account)) : null;
-      if (!evidence) {
+      const first = inspectStrictProfilePage(profilePage, account, identityEvidence);
+      if (!first.evidence) {
         logCampusLoginFailure({
           code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
           stage: 'verify',
-          hasId: inspection.hasId,
-          loginFieldPresent: inspection.loginFieldPresent,
-          loginMatched: inspection.loginMatched,
-          sessionCookieCount,
-          jsonContentType,
-          profileUrlPinned,
+          hasId: first.inspection.hasId,
+          loginFieldPresent: first.inspection.loginFieldPresent,
+          loginMatched: first.inspection.loginMatched,
+          sessionCookieCount: first.sessionCookieCount,
+          jsonContentType: first.jsonContentType,
+          profileUrlPinned: first.profileUrlPinned,
         });
         return null;
       }
+      const persistedSession = profilePage.cookies.session;
+      if (persistedSession !== sentSession) {
+        const confirmTimeoutMs = deadline !== undefined
+          ? Math.min(timeoutMsRemaining, Math.max(0, deadline - Date.now()))
+          : timeoutMsRemaining;
+        if (deadline !== undefined && Date.now() >= deadline) {
+          throw new PuCampusError('timeout', '學校系統無回應', {
+            route, stage: 'verify', code: 'DEADLINE',
+          });
+        }
+        const confirmPage = await send(`${lmsOrigin}/api/profile`, {
+          cookies: {},
+          headers: profileHeaders,
+          timeoutMs: confirmTimeoutMs,
+          deadline,
+          signal,
+          context: { route, stage: 'verify' },
+          strictCookies,
+        });
+        // A 401 after rotation is missing persisted-cookie evidence, not a wrong password.
+        if (confirmPage.status === 401 || confirmPage.status === 403 || confirmPage.status === 302) {
+          logCampusLoginFailure({
+            code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+            stage: 'verify',
+            sessionRotated: true,
+            identityMatched: false,
+          });
+          return null;
+        }
+        const confirm = inspectStrictProfilePage(confirmPage, account, identityEvidence);
+        const sessionRotatedAgain = confirmPage.cookies.session !== persistedSession;
+        const identityMatched = Boolean(
+          confirm.evidence &&
+          confirm.evidence.schoolId === first.evidence.schoolId &&
+          confirm.evidence.source === first.evidence.source &&
+          confirm.evidence.issuer === first.evidence.issuer &&
+          confirm.evidence.subject === first.evidence.subject,
+        );
+        if (!confirm.evidence || sessionRotatedAgain || !identityMatched) {
+          logCampusLoginFailure({
+            code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+            stage: 'verify',
+            hasId: confirm.inspection.hasId,
+            loginFieldPresent: confirm.inspection.loginFieldPresent,
+            loginMatched: confirm.inspection.loginMatched,
+            sessionCookieCount: confirm.sessionCookieCount,
+            jsonContentType: confirm.jsonContentType,
+            profileUrlPinned: confirm.profileUrlPinned,
+            sessionRotated: true,
+            identityMatched,
+            sessionRotatedAgain,
+          });
+          return null;
+        }
+        return {
+          cookies: confirmPage.cookies,
+          userId: Number(confirm.evidence.subject),
+          userName: displayNameFrom(confirm.profileData!, account),
+          role: '', // LMS profile evidence does not establish school membership or any role.
+          identityEvidence: confirm.evidence,
+        };
+      }
       return {
         cookies: profilePage.cookies,
-        userId: Number(evidence.subject),
-        userName: displayNameFrom(profileData!, account),
+        userId: Number(first.evidence.subject),
+        userName: displayNameFrom(first.profileData!, account),
         role: '', // LMS profile evidence does not establish school membership or any role.
-        identityEvidence: evidence,
+        identityEvidence: first.evidence,
       };
     }
     if (profileData && identityBelongsToAccount(account, profileData)) {

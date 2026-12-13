@@ -9,6 +9,9 @@ export function logCampusLoginFailure(details: {
   sessionPathCoversProfile?: boolean;
   jsonContentType?: boolean;
   profileUrlPinned?: boolean;
+  sessionRotated?: boolean;
+  identityMatched?: boolean;
+  sessionRotatedAgain?: boolean;
 }): void {
   console.info(JSON.stringify({ msg: 'campus_login_failure', ...details }));
 }
