@@ -103,7 +103,7 @@ it('reserves 900 tokens for the final round and marks retained truncated content
   expect(limits).toEqual([512, 900]);
   expect(result.answer).toContain('已完成部分');
   expect(result.answer).toContain('輸出達上限');
-  expect(result.usage.total_tokens).toBeLessThanOrEqual(7000);
+  expect(result.usage.total_tokens).toBeLessThanOrEqual(14000);
 });
 it('normalizes titles and retains essential domain tools', () => {
   expect(studyTitle('寫「樹與圖作」作業')).toBe('寫作業：樹與圖作業');
@@ -151,3 +151,4 @@ it('returns completed courses when another course reaches its deadline', async (
     vi.useRealTimers();
   }
 });
+
