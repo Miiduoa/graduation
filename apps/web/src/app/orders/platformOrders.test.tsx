@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { FoodCounterEnabledProvider } from '@/components/FoodCounterEnabledProvider';
 import { NuniError } from '@campus/shared/src/nuni';
 import { orderFixture, orderSummary, readyOrder } from '@/features/food/foodTestFixtures';
 import { loadFoodPending, saveFoodPending } from '@/features/food/foodPersistence';
@@ -72,8 +73,6 @@ vi.mock('@/lib/myOrders', () => ({
   watchMyOrders: (...args: unknown[]) => harness.legacyRead(...args),
   watchMyOrder: vi.fn(),
 }));
-// 到店付款訂單另有自己的測試（src/features/foodCounter）。
-vi.mock('@/features/foodCounter/CounterMyOrders', () => ({ CounterMyOrders: () => null }));
 vi.mock('qrcode', () => ({
   default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,AA==') },
 }));
@@ -133,6 +132,7 @@ beforeEach(() => {
 
 it('Google-only accounts read real platform orders and receipts on /orders while public ordering stays off', async () => {
   render(<OrdersPage />);
+  expect(screen.queryByRole('heading', { name: '到店取餐' })).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: '查看訂單：order-1' }));
   const receipt = await screen.findByRole('region', { name: '訂單紙本明細' });
   expect(within(receipt).getByText('蔬菜便當')).toBeTruthy();
@@ -153,12 +153,48 @@ it('Google-only accounts read real platform orders and receipts on /orders while
   );
   expect(harness.legacyRead).not.toHaveBeenCalled();
   expect(harness.request.mock.calls.every(([path]) => !String(path).includes('demo'))).toBe(true);
+  expect(harness.request.mock.calls.every(([path]) => !String(path).startsWith('food-counter'))).toBe(
+    true,
+  );
   expect(screen.queryByRole('button', { name: '我要點餐' })).toBeNull();
   expect(window.location.pathname).toBe('/orders');
   expect(new URLSearchParams(window.location.search).get('order')).toBe('order-1');
   fireEvent.click(screen.getByRole('button', { name: '返回訂單列表' }));
   expect(window.location.pathname).toBe('/orders');
   expect(new URLSearchParams(window.location.search).has('order')).toBe(false);
+});
+
+it('shows pay-at-store pickup numbers when the food-counter flag is on', async () => {
+  const previous = harness.request.getMockImplementation();
+  harness.request.mockImplementation(async (path: string, ...rest: unknown[]) => {
+    if (path === 'food-counter/orders') {
+      return {
+        orders: [
+          {
+            id: '00000000-0000-4000-8000-0000000000aa',
+            tenantId: 'pu',
+            locationId: 'pu-yami',
+            storeName: 'YAMI快餐',
+            items: [{ id: 'item-1', name: '雞腿飯', price: 90, quantity: 1 }],
+            total: 90,
+            note: '',
+            state: 'ready',
+            pickupNumber: 12,
+            createdAt: '2026-12-12T03:00:00Z',
+            updatedAt: '2026-12-12T03:10:00Z',
+          },
+        ],
+      };
+    }
+    return previous?.(path, ...rest);
+  });
+  render(
+    <FoodCounterEnabledProvider enabled>
+      <OrdersPage />
+    </FoodCounterEnabledProvider>,
+  );
+  expect(await screen.findByRole('heading', { name: '到店取餐' })).toBeTruthy();
+  expect(screen.getByLabelText('取餐號碼 12，可以取餐')).toBeTruthy();
 });
 
 it('keeps Firebase-only history visible and lets an account with both sessions choose its order source', async () => {

@@ -169,6 +169,19 @@ describe('campus account browser entry', () => {
   });
 
   it.each([
+    ['CAMPUS_SCHOOL_UNAVAILABLE', 503],
+    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', 502],
+    ['CAMPUS_LOGIN_INVALID_CREDENTIALS', 401],
+  ] as const)('returns JSON %s when school verification fails before complete', async (code, status) => {
+    const f = fixture();
+    f.deps.signIn.mockRejectedValueOnce(new NuniError(status, code));
+    const result = await f.start(request('start', body()));
+    expect(result.status).toBe(status);
+    expect(await result.json()).toEqual({ error: code });
+    expect(result.headers.has('set-cookie')).toBe(false);
+  });
+
+  it.each([
     { origin: 'https://elsewhere.invalid' }, { site: 'cross-site' }, { query: '?mode=sign-in' },
     { contentType: 'application/x-www-form-urlencoded' },
   ])('rejects untrusted or malformed request metadata before credential verification: %j', async (options) => {
@@ -372,6 +385,18 @@ describe('campus account browser entry', () => {
     expect(await finish.json()).toMatchObject({ returnUrl: '/classroom' });
   });
 
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('preserves school-task returnUrl %s through start and complete', async (returnUrl) => {
+    const f = fixture();
+    const start = await f.start(request('start', { ...body(), returnUrl }));
+    expect(start.status).toBe(200);
+    const finish = await f.complete(request('complete', { state }, { cookies: pending(start) }));
+    expect(finish.status).toBe(200);
+    expect(await finish.json()).toMatchObject({ returnUrl });
+  });
+
   it('does not consume, clear or revoke a mismatching pending login', async () => {
     const f = fixture(); const start = await f.start(request('start', body()));
     const result = await f.complete(request('complete', { state: 'z'.repeat(43) }, { cookies: pending(start) }));
@@ -447,6 +472,7 @@ describe('campus account browser entry', () => {
     f.deps.deliverSession.mockResolvedValueOnce({ ...session(), sessionHandle: 'ps_' + 'x'.repeat(43) });
     const result = await f.complete(request('complete', { state }, { cookies: pending(start) }));
     expect(result.status).toBe(502);
+    expect(await result.json()).toEqual({ error: 'CAMPUS_LOGIN_INVALID_RESPONSE' });
     expect(result.headers.has('set-cookie')).toBe(false);
     expect(f.deps.revoke).toHaveBeenCalledWith(expect.objectContaining({ sessionHandle: handle }));
   });

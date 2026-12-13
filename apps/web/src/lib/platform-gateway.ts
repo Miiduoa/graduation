@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
 import { validateMerchantApplicationInput } from '@campus/shared/src/nuniMerchant';
 import { readOpsCapabilities } from './opsCapabilitiesServer';
+import { isFoodCounterEnabled } from './foodCounter/enabled';
 import { handleFoodCounterAdmin } from './foodCounter/routes';
 import {
   HANDLE,
@@ -121,6 +122,7 @@ async function passwordLogin(request: NextRequest) {
 export async function handlePlatformAdmin(request: NextRequest, segments: string[]) {
   try {
     if (!nuniEnabled()) throw new NuniError(503, 'SERVICE_UNAVAILABLE');
+    if (segments[0] === 'store-staff' && !isFoodCounterEnabled()) throw new NuniError(404, 'NOT_FOUND');
     const path = segments.join('/');
     if (path === 'login') {
       query(request, {});

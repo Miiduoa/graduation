@@ -657,3 +657,114 @@ describe('TronClass verified school session', () => {
     expect(test.verifyIdentity).not.toHaveBeenCalled();
   });
 });
+
+describe('TronClass school session when the connection expires during the write', () => {
+  const CONNECTION_EXPIRES_AT = NOW + 60_000;
+
+  /** A clock the test moves, used for both the proof time and the commit-time check. */
+  function controlledClock(test: ReturnType<typeof setup>) {
+    const clock = { now: NOW };
+    test.dependencies.now = () => clock.now;
+    return clock;
+  }
+
+  /** Runs the real store transaction and moves the clock when a document is read inside it. */
+  function moveClockOnRead(test: ReturnType<typeof setup>, clock: { now: number }, path: string, to: number) {
+    const runTransaction = test.store.db.runTransaction.bind(test.store.db);
+    test.dependencies.db = {
+      ...test.store.db,
+      runTransaction: async callback => runTransaction(async tx => callback({
+        ...tx,
+        get: async (reference: { path: string }) => {
+          const snapshot = await tx.get(reference);
+          if (reference.path === path) clock.now = to;
+          return snapshot;
+        },
+      })),
+    };
+  }
+
+  /**
+   * The identity transaction's first attempt loses its commit race: its writes are
+   * discarded and the callback runs again. Other transactions run once as usual.
+   */
+  function retryOnce(test: ReturnType<typeof setup>, between: () => void) {
+    const runTransaction = test.store.db.runTransaction.bind(test.store.db);
+    let attempts = 0;
+    let retried = false;
+    test.dependencies.db = {
+      ...test.store.db,
+      runTransaction: async callback => {
+        if (retried) return runTransaction(callback);
+        let identityTransaction = false;
+        await runTransaction(async tx => callback({
+          ...tx, set: () => {}, update: () => {}, create: () => {},
+          get: async (reference: { path: string }) => {
+            if (reference.path === IDENTITY_PATH) { identityTransaction = true; attempts += 1; }
+            return tx.get(reference);
+          },
+        }));
+        if (!identityTransaction) return runTransaction(callback);
+        retried = true;
+        between();
+        attempts += 1;
+        return runTransaction(callback);
+      },
+    };
+    return () => attempts;
+  }
+
+  async function expectNothingCommitted(test: ReturnType<typeof setup>, response: Response) {
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'TRONCLASS_BINDING_CHANGED' });
+    // Only the connection row from the fixture: no profile, membership, identity, source or grant.
+    expect([...test.store.docs.keys()]).toEqual([BINDING_PATH]);
+    expect(test.mint).not.toHaveBeenCalled();
+  }
+
+  it.each([
+    ['the connection itself is read', BINDING_PATH],
+    ['the profile writer reads the account', `users/${UID}`],
+    ['the profile writer reads the school membership', `schools/pu/members/${UID}`],
+  ])('commits nothing when the connection expires while %s', async (_case, path) => {
+    const test = setup();
+    const clock = controlledClock(test);
+    moveClockOnRead(test, clock, path, CONNECTION_EXPIRES_AT);
+    await expectNothingCommitted(test, await test.request());
+  });
+
+  it('commits nothing when a retried attempt runs after the connection expired', async () => {
+    const test = setup();
+    const clock = controlledClock(test);
+    const attempts = retryOnce(test, () => { clock.now = CONNECTION_EXPIRES_AT; });
+    await expectNothingCommitted(test, await test.request());
+    expect(attempts()).toBe(2);
+  });
+
+  it('keeps a retried attempt inside the connection lifetime, with the original proof window', async () => {
+    const test = setup();
+    const clock = controlledClock(test);
+    const attempts = retryOnce(test, () => { clock.now = CONNECTION_EXPIRES_AT - 1; });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(attempts()).toBe(2);
+    expect(await response.json()).toMatchObject({ verifiedAt: NOW, expiresAt: NOW + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS });
+    expect(test.store.docs.get(GRANT_PATH)).toMatchObject({
+      state: 'active', verifiedAt: new Date(NOW), expiresAt: new Date(NOW + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS),
+    });
+    expect(test.mint).toHaveBeenCalledTimes(1);
+  });
+
+  it('still commits one millisecond before expiry and never lengthens the proof from the later time', async () => {
+    const test = setup();
+    const clock = controlledClock(test);
+    moveClockOnRead(test, clock, `schools/pu/members/${UID}`, CONNECTION_EXPIRES_AT - 1);
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ verifiedAt: NOW, expiresAt: NOW + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS });
+    expect(test.store.docs.get(GRANT_PATH)).toMatchObject({ verifiedAt: new Date(NOW) });
+    expect(test.store.docs.has(`users/${UID}`)).toBe(true);
+    expect(test.store.docs.has(IDENTITY_PATH)).toBe(true);
+    expect(test.store.docs.has(SOURCE_PATH)).toBe(true);
+  });
+});

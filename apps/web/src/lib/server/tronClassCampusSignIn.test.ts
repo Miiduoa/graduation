@@ -235,7 +235,7 @@ describe('authenticated profile to the existing platform identity', () => {
   ])('never signs insufficient or altered server profile evidence (%o)', async (override) => {
     const f = fixture();
     f.login.mockResolvedValue({ ...source(), ...override } as TronClassSession);
-    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED' });
     expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
     expect(f.createBinding).not.toHaveBeenCalled();
   });
@@ -255,7 +255,7 @@ describe('authenticated profile to the existing platform identity', () => {
     const signIn = createTronClassCampusSignIn({
       ...f.dependencies, login: createPuCampusGateway({ fetch: fetchMock }).loginTronClass,
     });
-    await expect(signIn(input())).rejects.toMatchObject({ status: 503, code: 'CAMPUS_LOGIN_UNAVAILABLE' });
+    await expect(signIn(input())).rejects.toMatchObject({ status: 503, code: 'CAMPUS_SCHOOL_UNAVAILABLE' });
     expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
     expect(JSON.stringify(f.request.mock.calls)).not.toContain(PASSWORD);
   });
@@ -308,6 +308,71 @@ describe('authenticated profile to the existing platform identity', () => {
     expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/complete', 'sessions/current']);
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/login'))).toBe(true);
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('identity.pu.edu.tw'))).toBe(true);
+  });
+
+  it('completes campus sign-in when CAS profile login is nested and the session path rotates', async () => {
+    const f = fixture();
+    const casHtml = '<form action="https://identity.pu.edu.tw/auth/realms/pu/login-actions/authenticate"><input type="hidden" name="credentialId" value=""></form>';
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      const href = String(url);
+      const method = String(init?.method || 'GET').toUpperCase();
+      if (href.endsWith('/api/login') && method === 'POST') {
+        return new Response(JSON.stringify({ error: 'native login disabled' }), {
+          status: 400, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (href.startsWith('https://tronclass.pu.edu.tw/login')) {
+        return new Response('', {
+          status: 302,
+          headers: { Location: 'https://identity.pu.edu.tw/auth/realms/pu/protocol/cas/login' },
+        });
+      }
+      if (href.includes('identity.pu.edu.tw') && method !== 'POST') {
+        return new Response(casHtml, { status: 200, headers: { 'Content-Type': 'text/html' } });
+      }
+      if (href.includes('/login-actions/authenticate') && method === 'POST') {
+        return new Response('', {
+          status: 302,
+          headers: { Location: 'https://tronclass.pu.edu.tw/user/index?ticket=ST-fixture' },
+        });
+      }
+      if (href.startsWith('https://tronclass.pu.edu.tw/user/index')) {
+        return new Response('<html></html>', {
+          status: 200, headers: { 'Content-Type': 'text/html', 'set-cookie': 'session=tc-cas; Path=/' },
+        });
+      }
+      if (href.endsWith('/api/profile')) {
+        return new Response(JSON.stringify({ id: 57, user: { login_name: 's1234567@pu.edu.tw' } }), {
+          status: 200, headers: { 'Content-Type': 'application/json', 'set-cookie': 'session=api-scope; Path=/api' },
+        });
+      }
+      throw new Error(`unexpected ${method} ${href}`);
+    });
+    const signIn = createTronClassCampusSignIn({
+      ...f.dependencies, login: createPuCampusGateway({ fetch: fetchMock }).loginTronClass,
+    });
+    await expect(signIn(input())).resolves.toMatchObject({ platformAccountId: ACCOUNT, created: true });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/complete', 'sessions/current']);
+  });
+
+  it('maps a school identity miss before complete without using a generic unavailable code', async () => {
+    const f = fixture();
+    f.login.mockRejectedValue(new PuCampusError('unverified', '目前無法驗證校園帳號', {
+      route: 'student', stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+    }));
+    await expect(f.signIn(input())).rejects.toMatchObject({ status: 502, code: 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED' });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
+  });
+
+  it('does not relabel a generic failure after complete as a school-only miss', async () => {
+    const f = fixture();
+    f.request.mockImplementation(async (path) => {
+      if (path === 'campus-login/start') return TRANSACTION;
+      if (path === 'campus-login/complete') throw new Error('socket hang up');
+      return {};
+    });
+    await expect(f.signIn(input())).rejects.toMatchObject({ status: 503, code: 'CAMPUS_LOGIN_UNAVAILABLE' });
+    expect(f.request.mock.calls.filter(([path]) => path === 'campus-login/complete')).toHaveLength(1);
   });
 
   it('cleans up a completed session that resolves to a different canonical owner', async () => {

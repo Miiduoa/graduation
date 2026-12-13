@@ -17,6 +17,7 @@ import {
   studentCafeteriaAction,
 } from '@campus/shared/src/merchantMode';
 import type { Cafeteria } from '@/lib/firebase';
+import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { CounterOrderPanel } from '@/features/foodCounter/CounterOrderPanel';
 import type { FoodCounterStore } from '@/lib/foodCounter/types';
 import styles from '../storefront.module.css';
@@ -46,11 +47,12 @@ function OrderContent({
   context: ReturnType<typeof useBrowsingSchoolPageContext>;
 }) {
   const { user } = useAuth();
+  const foodCounter = useFoodCounterEnabled();
   const [shop, setShop] = useState<Cafeteria | null | undefined>(undefined);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [counter, setCounter] = useState<FoodCounterStore | null | undefined>(undefined);
+  const [counter, setCounter] = useState<FoodCounterStore | null | undefined>(foodCounter ? undefined : null);
   useEffect(() => {
     let active = true;
     void loadStorefront(context.schoolId, id).then(
@@ -91,12 +93,14 @@ function OrderContent({
           <CampusIcon name="arrow" size={18} />
           返回店面
         </Link>
-        <CounterOrderPanel
-          tenantId={context.schoolId}
-          locationId={id}
-          returnPath={`/cafeteria/${encodeURIComponent(id)}/order?schoolId=${encodeURIComponent(context.schoolId)}`}
-          onLoaded={setCounter}
-        />
+        {foodCounter ? (
+          <CounterOrderPanel
+            tenantId={context.schoolId}
+            locationId={id}
+            returnPath={`/cafeteria/${encodeURIComponent(id)}/order?schoolId=${encodeURIComponent(context.schoolId)}`}
+            onLoaded={setCounter}
+          />
+        ) : null}
         {counter !== null ? null : shop === undefined ? (
           <p role="status" className={styles.muted}>
             正在確認店家連結…

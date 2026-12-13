@@ -42,6 +42,7 @@ import {
   safeStorefrontUrl,
   studentCafeteriaAction,
 } from '@campus/shared/src/merchantMode';
+import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { CounterOrderPanel } from '@/features/foodCounter/CounterOrderPanel';
 import type { FoodCounterStore } from '@/lib/foodCounter/types';
 import styles from './storefront.module.css';
@@ -71,6 +72,7 @@ function StorefrontContent({
   context: ReturnType<typeof useBrowsingSchoolPageContext>;
 }) {
   const { user, loading: authLoading } = useAuth();
+  const foodCounter = useFoodCounterEnabled();
   const [shop, setShop] = useState<CatalogCafeteria | null | undefined>(undefined);
   const [menus, setMenus] = useState<MenuItem[]>([]);
   const [error, setError] = useState('');
@@ -166,15 +168,21 @@ function StorefrontContent({
               ) : null}
             </div>
             <div className={styles.layout}>
-              <div id={counter ? 'shop-menu' : undefined} className={counter ? styles.menuPanel : undefined} hidden={!counter}>
-                <CounterOrderPanel
-                  tenantId={context.schoolId}
-                  locationId={id}
-                  returnPath={`/cafeteria/${encodeURIComponent(id)}?schoolId=${encodeURIComponent(context.schoolId)}`}
-                  onLoaded={setCounter}
-                />
-              </div>
-              {counter === null ? <StorefrontMenu menus={menus} shop={shop} /> : null}
+              {foodCounter ? (
+                <>
+                  <div id={counter ? 'shop-menu' : undefined} className={counter ? styles.menuPanel : undefined} hidden={!counter}>
+                    <CounterOrderPanel
+                      tenantId={context.schoolId}
+                      locationId={id}
+                      returnPath={`/cafeteria/${encodeURIComponent(id)}?schoolId=${encodeURIComponent(context.schoolId)}`}
+                      onLoaded={setCounter}
+                    />
+                  </div>
+                  {counter === null ? <StorefrontMenu menus={menus} shop={shop} /> : null}
+                </>
+              ) : (
+                <StorefrontMenu menus={menus} shop={shop} />
+              )}
               <aside id="shop-info" className={styles.infoPanel} aria-labelledby="shop-info-title">
                 <div className={styles.sectionHeading}>
                   <CampusIcon name="cafeteria" size={20} />

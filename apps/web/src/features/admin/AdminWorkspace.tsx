@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SiteShell } from '@/components/SiteShell';
+import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { Button } from '@/components/ui/Button';
 import { useNuniSession } from '@/features/nuni/Session';
 import { adminLoginHref, currentPageReturnPath } from '@/features/platform/constants';
@@ -258,8 +259,13 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
     draftRef.current = { tenantId, dirty };
   }, []);
 
+  const foodCounter = useFoodCounterEnabled();
   const meta = sectionMeta[location.section];
-  const group = sectionGroup(location.section);
+  const grouped = sectionGroup(location.section);
+  const group = {
+    ...grouped,
+    sections: grouped.sections.filter((section) => foodCounter || section !== 'store-staff'),
+  };
 
   return (
     <OpsCapabilitiesContext.Provider value={capabilities}>
@@ -444,7 +450,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 }
               />
             ) : location.section === 'store-staff' ? (
-              <AdminStoreStaff context={context} suspended={suspended} />
+              foodCounter ? <AdminStoreStaff context={context} suspended={suspended} /> : null
             ) : location.section === 'affiliation' ? (
               !suspended && (
                 <AdminAffiliationReview

@@ -1,14 +1,20 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { listCounterStores } from './client';
 
 const EMPTY = new Set<string>();
 
-/** 這所學校目前正在接單的店家（location ID）。讀取失敗時視為沒有。 */
+/** 這所學校目前正在接單的店家（location ID）。旗標關閉或讀取失敗時視為沒有。 */
 export function useCounterAccepting(schoolId: string): Set<string> {
+  const enabled = useFoodCounterEnabled();
   const [accepting, setAccepting] = useState<{ schoolId: string; ids: Set<string> } | null>(null);
   useEffect(() => {
+    if (!enabled) {
+      setAccepting(null);
+      return;
+    }
     let active = true;
     listCounterStores(schoolId).then(
       (stores) => {
@@ -22,6 +28,7 @@ export function useCounterAccepting(schoolId: string): Set<string> {
     return () => {
       active = false;
     };
-  }, [schoolId]);
+  }, [enabled, schoolId]);
+  if (!enabled) return EMPTY;
   return accepting?.schoolId === schoolId ? accepting.ids : EMPTY;
 }

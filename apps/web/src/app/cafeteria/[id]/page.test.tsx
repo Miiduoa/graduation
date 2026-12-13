@@ -130,6 +130,7 @@ it('lets a regular account open a storefront and leave to the shop order page', 
   ).toBeTruthy();
   expect(screen.queryByText('沒串接的店也可以只放訂餐連結。')).toBeNull();
   expect(screen.queryByRole('link', { name: /點餐|下單/ })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '點餐' })).toBeNull();
   expect(screen.getByRole('button', { name: '追蹤店家' })).toBeTruthy();
 });
 
