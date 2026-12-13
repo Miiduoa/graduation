@@ -135,4 +135,20 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     expect(restrictedTronClassAnswer({ page: 'tronclass', kind: 'assessment' })).toContain('不能代做');
     expect(restrictedTronClassAnswer({ page: 'tronclass-attendance', kind: 'attendance' })).toContain('不能代簽');
   });
+
+  it.each([
+    ['代考', 'tronclass'], ['代簽', 'tronclass-attendance'], ['代點', 'tronclass-attendance'],
+    ['代填', 'tronclass'], ['代寫', 'tronclass'],
+    ['幫我寫問卷截止是哪天', 'tronclass'], ['代寫這份問卷截止是哪天', 'tronclass'],
+    ['幫我考試', 'tronclass'], ['幫我考試截止是哪天', 'tronclass'],
+  ] as const)('blocks %s', (question, page) => {
+    expect(restrictedTronClassRequest(question)?.page).toBe(page);
+  });
+
+  it.each([
+    '幫我查點名紀錄', '幫我查簽到時間', '幫我做考試複習計畫', '幫我完成期中考準備',
+    '幫我整理期中考範圍的讀書時間', '問卷截止是哪天',
+  ] as const)('allows supporting %s', (question) => {
+    expect(restrictedTronClassRequest(question)).toBeNull();
+  });
 });

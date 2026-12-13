@@ -97,21 +97,29 @@ const RESTRICTED_ITEM = /(期中考|期末考|考試|小考|測驗|測試卷|問
 const PROXY_WORD = /(代考|代簽|代點|代填|代寫)/u;
 const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動)/u;
 const DOING = /(做|寫|填|答|考|作答|完成|交|送出|提交|簽到|點名|打卡|簽)/u;
+const ACTION_ITEM = /(點名|簽到|打卡出席|考試|小考|測驗|測試卷|問卷|期中考|期末考|quiz|exam|questionnaire|survey|check-?in|roll ?call)/iu;
+/** Finding, reminding and planning stay with the assistant. Deadline, grade and time words are not in this list. */
+const SUPPORTING_INTENT = /(查|讀書|複習|範圍|準備|提醒|紀錄|在哪|哪裡|安排|排進|行事曆)/u;
+const ATTENDANCE = /(點名|簽到|打卡出席|check-?in|roll ?call|代簽|代點)/iu;
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
 
+function restrictedPage(text: string): RestrictedTronClassRequest {
+  return ATTENDANCE.test(text)
+    ? { page: 'tronclass-attendance', kind: 'attendance' }
+    : { page: 'tronclass', kind: 'assessment' };
+}
+
 export function restrictedTronClassRequest(question: string): RestrictedTronClassRequest | null {
   const text = question.normalize('NFKC');
+  if (PROXY_WORD.test(text)) return restrictedPage(text);
   const item = RESTRICTED_ITEM.exec(text);
   if (!item) return null;
-  const proxy = PROXY_WORD.test(text);
-  const doItForMe = proxy
-    || (ON_BEHALF.test(text) && DOING.test(text.replace(item[0], '')))
-    || (ON_BEHALF.test(text) && /(點名|簽到|打卡出席)/u.test(item[0]));
-  // Deadline, grade and time words do not cancel a do-it-for-me request.
+  if (SUPPORTING_INTENT.test(text)) return null;
+  const doItForMe = (ON_BEHALF.test(text) && DOING.test(text.replace(item[0], '')))
+    || (ON_BEHALF.test(text) && ACTION_ITEM.test(item[0]));
   if (!doItForMe) return null;
-  const attendance = /(點名|簽到|打卡出席|check-?in|roll ?call|代簽|代點)/iu.test(text);
-  return attendance ? { page: 'tronclass-attendance', kind: 'attendance' } : { page: 'tronclass', kind: 'assessment' };
+  return restrictedPage(text);
 }
 
 export function restrictedTronClassAnswer(request: RestrictedTronClassRequest): string {

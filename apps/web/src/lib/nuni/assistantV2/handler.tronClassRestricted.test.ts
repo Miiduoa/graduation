@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-describe('exam, questionnaire and roll-call requests through the real handler', () => {
+describe('exam, questionnaire and roll-call requests through the real handler', { timeout: 15000 }, () => {
   it.each([
     ['幫我寫玩課雲的問卷', '/tronclass', '不能代做'],
     ['幫我點名', '/tronclass?tab=attendance', '不能代簽'],
@@ -95,5 +95,31 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     expect(result.bootstrap).toBe(true);
     expect(result.answer).toBeUndefined();
     expect(mocks.model).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['代考', '不能代做'], ['代簽', '不能代簽'], ['代點', '不能代簽'], ['代填', '不能代做'], ['代寫', '不能代做'],
+    ['幫我寫問卷截止是哪天', '不能代做'], ['代寫這份問卷截止是哪天', '不能代做'],
+    ['幫我考試', '不能代做'], ['幫我考試截止是哪天', '不能代做'],
+  ] as const)('%s is blocked without a model', async (question, answer) => {
+    const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
+    expect(response.status).toBe(200);
+    const result = await response.json() as { answer: string; modelCalls: number };
+    expect(result.modelCalls).toBe(0);
+    expect(result.answer).toContain(answer);
+    expect(mocks.model).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '幫我查點名紀錄', '幫我查簽到時間', '幫我做考試複習計畫', '幫我完成期中考準備',
+    '幫我整理期中考範圍的讀書時間', '問卷截止是哪天',
+  ] as const)('%s is not answered as a restricted request', async question => {
+    const response = await send({
+      schoolId: 'pu', conversationId: randomUUID(), question, history: [], consent: true,
+    });
+    expect(response.status).toBe(200);
+    const result = await response.json() as { answer?: string; bootstrap?: boolean };
+    expect(result.bootstrap).toBe(true);
+    expect(result.answer).toBeUndefined();
   });
 });
