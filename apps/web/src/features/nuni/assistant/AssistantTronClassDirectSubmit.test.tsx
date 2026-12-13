@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TronClassAgentClient } from '@/lib/tronClassAgentClient';
 import type { TronClassAgentReply } from '@/lib/tronClassAgentTypes';
@@ -40,21 +40,33 @@ function grant(submitTronClassHomework: boolean) {
       submitTronClassHomework } };
 }
 
-function fixture(siteWrites = true) {
+function fixture(siteWrites = true, receiptHomeworkId = 51) {
   const submissionClient = {
     prepare: vi.fn<AssistantTronClassSubmissionClient['prepare']>(async () => preparation),
     submit: vi.fn<AssistantTronClassSubmissionClient['submit']>(async input => ({ status: 'submitted',
-      operationId: input.operationId, receipt: { id: 'receipt-1', source: 'tronclass', courseId: 12, homeworkId: 51,
+      operationId: input.operationId, receipt: { id: 'receipt-1', source: 'tronclass', courseId: 12, homeworkId: receiptHomeworkId,
         status: 'submitted', submittedAt: '2026-11-30T03:00:00.000Z', content: input.content, attachments: [] } })),
     reconcile: vi.fn<AssistantTronClassSubmissionClient['reconcile']>(),
     recoverOperation: vi.fn<AssistantTronClassSubmissionClient['recoverOperation']>(),
     cancelPreparation: vi.fn<AssistantTronClassSubmissionClient['cancelPreparation']>(),
   };
   const agentPrepare = vi.fn(async () => preparation);
-  render(<AssistantTronClassResult data={{ result }} question="幫我交作業"
+  const element = (reply: TronClassAgentReply) => <AssistantTronClassResult data={{ result: reply }} question="幫我交作業"
     client={{ prepare: agentPrepare } as unknown as TronClassAgentClient} submissionClient={siteWrites ? submissionClient : undefined}
-    owner={owner} context={context} pending={false} onAsk={vi.fn()} onGrantRead={vi.fn()} onAuthorityChanged={vi.fn()} />);
-  return { submissionClient, agentPrepare };
+    owner={owner} context={context} pending={false} onAsk={vi.fn()} onGrantRead={vi.fn()} onAuthorityChanged={vi.fn()} />;
+  const view = render(element(result));
+  return { submissionClient, agentPrepare, rerender: (reply: TronClassAgentReply) => view.rerender(element(reply)) };
+}
+
+const list = () => within(screen.getByRole('list', { name: 'TronClass 作業' }));
+
+async function submitText() {
+  const answer = await screen.findByRole('textbox', { name: '作業內容' });
+  await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
+  fireEvent.change(answer, { target: { value: '我的心得' } });
+  fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
+  fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
+  fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
 }
 
 beforeEach(() => { session.browserRequest.mockReset(); sessionStorage.clear(); });
@@ -99,10 +111,35 @@ describe('assistant direct TronClass submission', () => {
     expect(s.submissionClient.submit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
     fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+    expect(list().getByText('尚未繳交')).toBeTruthy();
     await screen.findByText('TronClass 已確認收到');
+    // The list above agrees with the confirmed receipt shown in the editor.
+    expect(list().getByText('已繳交')).toBeTruthy();
+    expect(list().queryByText('尚未繳交')).toBeNull();
     expect(s.submissionClient.submit).toHaveBeenCalledOnce();
     expect(s.submissionClient.submit.mock.calls[0][0]).toMatchObject({ content: '我的心得', attachments: [], via: 'assistant',
       courseId: 12, homeworkId: 51 });
     expect(s.agentPrepare).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list as not submitted when the receipt cannot be matched to this homework', async () => {
+    session.browserRequest.mockResolvedValue(grant(true));
+    fixture(true, 99);
+    await submitText();
+    await waitFor(() => expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull());
+    expect(screen.queryByText('TronClass 已確認收到')).toBeNull();
+    expect(list().getByText('尚未繳交')).toBeTruthy();
+    expect(list().queryByText('已繳交')).toBeNull();
+  });
+
+  it('does not carry a confirmed submission over to a newer reply', async () => {
+    session.browserRequest.mockResolvedValue(grant(true));
+    const s = fixture();
+    await submitText();
+    await screen.findByText('TronClass 已確認收到');
+    expect(list().getByText('已繳交')).toBeTruthy();
+    s.rerender({ ...result, requestId: '22222222-2222-4222-8222-222222222222' });
+    expect(await screen.findByText('連接或權限已更新，請重新查詢以使用目前的設定。')).toBeTruthy();
+    expect(screen.queryByText('已繳交')).toBeNull();
   });
 });

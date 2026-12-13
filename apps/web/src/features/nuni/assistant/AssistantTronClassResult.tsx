@@ -89,6 +89,19 @@ export function AssistantTronClassResult({ data, question, composer, client, sub
   const [sourceScope, setSourceScope] = useState({ key: scopeKey, retired: false });
   if (!sourceScope.retired && (sourceScope.key !== scopeKey || data.inactive)) setSourceScope({ ...sourceScope, retired: true });
   const inactive = changed || !!data.inactive || sourceScope.retired || sourceScope.key !== scopeKey;
+  // Homework the editor below has confirmed as submitted (a verified TronClass
+  // receipt, a trusted readback, or the student's own submission seen on the
+  // school site). Only that callback marks an item; unknown or pending stays as
+  // the snapshot says. Scoped to this card's source so another account,
+  // context or revision never inherits it.
+  const [confirmedSubmitted, setConfirmedSubmitted] = useState<{ scope: string; keys: ReadonlySet<string> }>(
+    () => ({ scope: scopeKey, keys: new Set() }));
+  const submittedHere = confirmedSubmitted.scope === scopeKey ? confirmedSubmitted.keys : null;
+  const markSubmitted = useCallback((courseId: number, homeworkId: number) => setConfirmedSubmitted(old => {
+    const keys = new Set(old.scope === scopeKey ? old.keys : []);
+    keys.add(`${courseId}:${homeworkId}`);
+    return { scope: scopeKey, keys };
+  }), [scopeKey]);
   const showAccess = access !== null;
   useEffect(() => {
     if (!handoffFlight.current || (!inactive && selectedCourseRole === 'student')) return;
@@ -226,7 +239,8 @@ export function AssistantTronClassResult({ data, question, composer, client, sub
           return <li key={`${homework.courseId}:${homework.id}`}>
             <h4>{homework.title}</h4>
             <p className={styles.meta}>{homework.courseName} · {homework.deadline ? `${tronClassTime(homework.deadline)} 截止` : homework.deadlineLabel || '未提供截止時間'}</p>
-            <p className={styles.meta}>{homework.submitted === true ? '已繳交' : homework.submitted === false ? '尚未繳交' : '尚未確認繳交狀態'}</p>
+            <p className={styles.meta}>{homework.submitted === true || submittedHere?.has(`${homework.courseId}:${homework.id}`)
+              ? '已繳交' : homework.submitted === false ? '尚未繳交' : '尚未確認繳交狀態'}</p>
             {homework.description && <details><summary>作業要求</summary><p className={styles.literal}>{homework.description}</p></details>}
             {!inactive && <Link prefetch={false} aria-label={`查看作業：${homework.title}`}
               href={schoolCourseHref(homework.courseId, snapshot.courses.find(course => course.id === homework.courseId)?.courseRole === 'student'
@@ -267,7 +281,7 @@ export function AssistantTronClassResult({ data, question, composer, client, sub
         <p className={styles.meta}>你已開啟「繳交 TronClass 作業」。送出前會再請你核對課程、作業與完整內容，按下確認才會送到 TronClass。</p>
         <TronClassAssignment key={`direct:${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
           client={directClient} revision={result.revision} owner={owner} homework={selected} textOnly
-          onClose={() => setSelected(null)} onBusy={() => undefined} onSubmitted={() => undefined}
+          onClose={() => setSelected(null)} onBusy={() => undefined} onSubmitted={() => markSubmitted(selected.courseId, selected.id)}
           onConnectionChanged={invalidate} />
       </>}
       {selected && selectedCourseRole === 'student' && !inactive && submissionClient && directSubmitState === 'unknown' &&
@@ -285,7 +299,7 @@ export function AssistantTronClassResult({ data, question, composer, client, sub
           if (handoffFlight.current) discardTronClassDraftHandoff(handoffFlight.current.id);
           handoffFlight.current = null;
           setSelected(null);
-        }} onBusy={() => undefined} onSubmitted={() => undefined}
+        }} onBusy={() => undefined} onSubmitted={() => markSubmitted(selected.courseId, selected.id)}
         onConnectionChanged={invalidate} />}
       {selected && selectedCourseRole === 'student' && !inactive && continuing && <div className={styles.actions}>
         <p role="status" className={styles.meta}>正在開啟這份作業，文字與附件已保留。</p>
