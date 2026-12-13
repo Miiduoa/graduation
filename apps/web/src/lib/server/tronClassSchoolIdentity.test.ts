@@ -117,20 +117,28 @@ describe('authenticated TronClass school profile', () => {
     null, [], 'profile',
     { ...profile, id: 58 },
     { ...profile, id: '57' },
+    { ...profile, id: undefined },
     { ...profile, user_id: 58 },
     { ...profile, user: { id: 58 } },
+    { ...profile, user: 'someone' },
+  ])('rejects a profile that is not the bound TronClass user (%j)', async body => {
+    await expect(run(body).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+  });
+
+  it.each([
     { ...profile, login_name: 's7654321' },
     { ...profile, user: { user_name: 's7654321' } },
     { ...profile, login_name: 's1234567@evil.example' },
     { id: 57, email: 's1234567@pu.edu.tw', role: 'student' },
     { id: 57, user: { login_name: 's7654321' }, role: 'student' },
+    { id: 57, user_no: '410123456', email: 's1098765@pu.edu.tw', role: 'student' },
     { ...profile, student_id: '7654321' },
     { ...profile, studentId: ['1234567'] },
     { ...profile, student_number: {} },
     { ...profile, student_no: 7654321 },
     { ...profile, user: { studentId: '7654321' } },
-  ])('rejects insufficient or conflicting identity evidence (%j)', async body => {
-    await expect(run(body).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+  ])('takes the bound TronClass user without comparing profile account fields to the typed account (%j)', async body => {
+    expect(await run(body).result).toMatchObject({ schoolId: 'pu', subject: '57', role: 'student', studentId: '1234567' });
   });
 
   it('takes a cleaned name from the school response and never uses an old binding name', async () => {
