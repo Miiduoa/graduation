@@ -1,6 +1,6 @@
-/** Structured campus-login failures. Never include account, password, cookies, tokens, names or IDs. */
-export function logCampusLoginFailure(details: {
-  code: string;
+/** Structured campus-login logs. Never include account, password, cookies, tokens, names or IDs. */
+type CampusLoginLogDetails = {
+  code?: string;
   stage: string;
   hasId?: boolean;
   loginFieldPresent?: boolean;
@@ -21,6 +21,12 @@ export function logCampusLoginFailure(details: {
     | 'policy_version_mismatch'
     | 'terms_accepted'
     | 'adult_confirmed';
-}): void {
+};
+
+export function logCampusLoginFailure(details: CampusLoginLogDetails & { code: string }): void {
   console.info(JSON.stringify({ msg: 'campus_login_failure', ...details }));
+}
+
+export function logCampusLoginInfo(details: CampusLoginLogDetails): void {
+  console.info(JSON.stringify({ msg: 'campus_login', ...details }));
 }

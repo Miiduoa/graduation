@@ -123,6 +123,10 @@ export function schoolSessionErrorMessage(code: unknown): string {
     case 'READ_TIMEOUT':
     case 'TRONCLASS_READ_TIMEOUT':
       return '確認校園身分逾時，請確認網路後重新確認。';
+    case 'IDENTITY_EVIDENCE_UNAVAILABLE':
+    case 'CAMPUS_IDENTITY_UNVERIFIED':
+    case 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED':
+      return '暫時無法確認校園身分，請重新確認。';
     default:
       return '暫時無法確認校園身分，請重新確認。';
   }
