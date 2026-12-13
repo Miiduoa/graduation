@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: route.push }),
 
 const revision = 'a'.repeat(32);
 const scope = { owner: 'platform:alice', context: 'c'.repeat(43), campus: 'pu' as const, revision, courseId: 12, homeworkId: 51 };
-const course = { id: 12, name: '資料庫管理', code: 'DB101', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student' as const, href: 'https://tronclass.pu.edu.tw/course/12' };
+const course = { id: 12, name: '資料庫管理', code: 'DB101', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student' as const, studentAuthorized: true, href: 'https://tronclass.pu.edu.tw/course/12' };
 const homework = { id: 51, courseId: 12, courseName: course.name, title: '期末報告', deadline: null,
   deadlineLabel: '', submitted: false, description: '', href: 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51' };
 const preparation: TronClassPreparation = { source: 'tronclass', schoolId: 'pu', courseId: 12, homeworkId: 51,

@@ -8,7 +8,7 @@ import { createTronClassCourseGradesReader, createTronClassCourseIndexReader, cr
 import { preparationForHistoryClient } from './tronClassSubmissionHistory';
 import { getDefaultTronClassSubmissionService, TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 import type { TronClassPublicSubmissionService } from './tronClassPublicSubmissionService';
-import { createUidRateLimiter } from './uidRateLimit';
+import { createUidRateLimiter, type UidRateLimiter } from './uidRateLimit';
 import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
 
 import type { createTronClassAttendanceService } from './tronClassAttendance';
@@ -87,16 +87,41 @@ const ERROR_MESSAGES: Record<string, string> = {
   TRONCLASS_ATTENDANCE_UNAVAILABLE: '暫時無法確認校方點名狀態，請稍後重新查詢。',
 };
 
-function response(status: number, value: unknown): Response {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store, private',
-      Vary: 'Cookie, X-Campus-Session, Authorization',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+function retryAfterMsFromError(error: unknown): number | undefined {
+  if (error instanceof NuniError) return error.retryAfterMs;
+  if (!error || typeof error !== 'object' || !('details' in error)) return undefined;
+  const details = (error as { details?: unknown }).details;
+  if (!details || typeof details !== 'object' || Array.isArray(details) || !('retryAfterMs' in details)) return undefined;
+  const value = (details as { retryAfterMs?: unknown }).retryAfterMs;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.ceil(value) : undefined;
+}
+
+function isResourceExhausted(error: unknown): boolean {
+  return !!error && typeof error === 'object' && 'code' in error && error.code === 'resource-exhausted';
+}
+
+function checkOwnerLimit(limiter: UidRateLimiter, ownerKey: string): void {
+  try {
+    limiter.check(ownerKey);
+  } catch (error) {
+    if (isResourceExhausted(error)) {
+      throw new NuniError(429, 'TRONCLASS_RATE_LIMITED', limiter.remainingPerMinuteMs(ownerKey));
+    }
+    throw error;
+  }
+}
+
+function response(status: number, value: unknown, retryAfterMs?: number): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store, private',
+    Vary: 'Cookie, X-Campus-Session, Authorization',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+    headers['Retry-After'] = String(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+  }
+  return new Response(JSON.stringify(value), { status, headers });
 }
 
 function inputRecord(value: unknown): Record<string, unknown> {
@@ -147,13 +172,16 @@ function courseContextVersion(value: unknown): 1 | undefined {
 }
 
 function courseContextResponse<T extends { courses: TronClassCourseSummary[] }>(value: T, version: 1 | undefined): T {
-  if (version === 1 || !Array.isArray(value?.courses)) return value;
-  // Released native clients reject extra course-index fields. Opt in to the
-  // additive context contract; an unknown version keeps the legacy shape.
+  if (!Array.isArray(value?.courses)) return value;
   return { ...value, courses: value.courses.map(row => {
     const course = { ...row };
-    delete course.courseRole;
-    delete course.schedule;
+    // Released native clients reject extra course-index fields. Opt in to the
+    // additive context contract; an unknown version keeps the legacy shape.
+    if (version !== 1) {
+      delete course.studentAuthorized;
+      delete course.courseRole;
+      delete course.schedule;
+    }
     return course;
   }) };
 }
@@ -167,7 +195,8 @@ export async function handleTronClassIntegration(
     if (!['POST', 'PUT'].includes(request.method)) return response(405, { error: 'METHOD_NOT_ALLOWED' });
     const authenticate = dependencies.authenticate ?? authenticateTronClassActor;
     const actor = await authenticate(request);
-    (dependencies.rateLimit ?? requestLimiter.check)(actor.ownerKey);
+    if (dependencies.rateLimit) dependencies.rateLimit(actor.ownerKey);
+    else checkOwnerLimit(requestLimiter, actor.ownerKey);
     const bindings = dependencies.bindings ?? createTronClassBindingService();
     const getSubmissions = dependencies.submissions ?? getDefaultTronClassSubmissionService;
     let result: unknown;
@@ -221,7 +250,7 @@ export async function handleTronClassIntegration(
               ? typeof input.numberCode !== 'string' || !/^\d{4}$/.test(input.numberCode)
               : input.numberCode !== undefined))) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
           const rollcallId = writing ? id(input.rollcallId) : undefined;
-          if (!dependencies.rateLimit) attendanceLimiter.check(actor.ownerKey);
+          if (!dependencies.rateLimit) checkOwnerLimit(attendanceLimiter, actor.ownerKey);
           const attendance = dependencies.attendance ?? (await import('./tronClassAttendance')).createTronClassAttendanceService({
             bindings,
             assertActor: async () => {
@@ -260,7 +289,7 @@ export async function handleTronClassIntegration(
           if (input.overviewContents !== undefined &&
               (input.overviewContents !== true || input.courseId !== undefined || !input.revision))
             throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-          if (!dependencies.rateLimit) syncLimiter.check(actor.ownerKey);
+          if (!dependencies.rateLimit) checkOwnerLimit(syncLimiter, actor.ownerKey);
           const snapshot = await (dependencies.read ?? createTronClassIntegrationReader({ bindings }))(actor.ownerKey,
             { ...(input.overviewContents === true ? { overviewContents: true } : {}), ...(coursePeriod ? { coursePeriod } : {}),
               ...(input.courseId === undefined ? {} : { courseId: id(input.courseId) }),
@@ -273,7 +302,7 @@ export async function handleTronClassIntegration(
           only(input, ['action', 'courseId', 'revision', 'courseContextVersion', 'coursePeriod']);
           courseContextVersion(input.courseContextVersion);
           const coursePeriod = readCoursePeriod(input);
-          if (!dependencies.rateLimit) examReadLimiter.check(actor.ownerKey);
+          if (!dependencies.rateLimit) checkOwnerLimit(examReadLimiter, actor.ownerKey);
           result = await (dependencies.courseGrades ?? createTronClassCourseGradesReader({ bindings }))(
             actor.ownerKey, id(input.courseId), revision(input.revision), request.signal, coursePeriod);
           break;
@@ -284,7 +313,7 @@ export async function handleTronClassIntegration(
             throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
           const version = courseContextVersion(input.courseContextVersion);
           const coursePeriod = readCoursePeriod(input);
-          if (!dependencies.rateLimit) courseIndexLimiter.check(actor.ownerKey);
+          if (!dependencies.rateLimit) checkOwnerLimit(courseIndexLimiter, actor.ownerKey);
           const index = await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
             input.revision === undefined ? undefined : revision(input.revision),
             coursePeriod ?? (input.includeSchedule === true));
@@ -297,9 +326,9 @@ export async function handleTronClassIntegration(
           courseContextVersion(input.courseContextVersion);
           const coursePeriod = readCoursePeriod(input);
           if (!dependencies.rateLimit) {
-            examLimiter.check(actor.ownerKey);
+            checkOwnerLimit(examLimiter, actor.ownerKey);
             // Exam attempts and scores share the personal-results quota with course grades.
-            examReadLimiter.check(actor.ownerKey);
+            checkOwnerLimit(examReadLimiter, actor.ownerKey);
           }
           result = await (dependencies.exams ?? createTronClassExamReader({ bindings }))(actor.ownerKey,
             { courseId: id(input.courseId), revision: revision(input.revision), ...(coursePeriod ? { coursePeriod } : {}) }, request.signal);
@@ -364,6 +393,11 @@ export async function handleTronClassIntegration(
       : status === 403 ? '目前無法存取這份課程資料。'
       : status === 422 || status === 400 ? '請重新確認輸入的資料。'
       : 'TronClass 暫時無法完成這次操作，請稍後再試。');
-    return response(status, { error: code, message });
+    const retryAfterMs = retryAfterMsFromError(error);
+    return response(status, {
+      error: code,
+      message,
+      ...(retryAfterMs ? { retryAfterMs } : {}),
+    }, retryAfterMs);
   }
 }

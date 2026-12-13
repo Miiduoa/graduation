@@ -89,12 +89,13 @@ it.each(['sync', 'courses'])('preserves legacy %s responses and explicitly negot
   const legacyBody = await legacy.json();
   expect(legacyBody.courses[0]).not.toHaveProperty('courseRole');
   expect(legacyBody.courses[0]).not.toHaveProperty('schedule');
+  expect(legacyBody.courses[0]).not.toHaveProperty('studentAuthorized');
   expect(bindings.assertCurrent).toHaveBeenLastCalledWith(ownerKey, revision);
   const current = await request({ action, courseContextVersion: 1 });
   expect(current.status).toBe(200);
   const currentBody = await current.json();
   expect(currentBody).toEqual({ ...legacyBody,
-    courses: [{ ...legacyBody.courses[0], courseRole: 'student', schedule: '星期三下午' }] });
+    courses: [{ ...legacyBody.courses[0], courseRole: 'student', schedule: '星期三下午', studentAuthorized: true }] });
   expect(bindings.assertCurrent).toHaveBeenLastCalledWith(ownerKey, revision);
 });
 
@@ -416,6 +417,26 @@ it('passes the optional schedule flag only for a validated course request', asyn
   expect(courses).not.toHaveBeenCalled();
   expect((await request({ action: 'courses', revision, includeSchedule: true })).status).toBe(200);
   expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, expect.anything(), revision, true);
+});
+
+it('returns Retry-After from the uid limiter window on 429', async () => {
+  const { request, dependencies, authenticate, courses } = setup();
+  delete dependencies.rateLimit;
+  authenticate.mockResolvedValue({ ownerKey: 'platform:pa_retry_after_window_fixture', provider: 'platform' });
+  for (let attempt = 0; attempt < 6; attempt++) {
+    expect((await request({ action: 'courses' })).status).toBe(200);
+  }
+  const limited = await request({ action: 'courses' });
+  expect(limited.status).toBe(429);
+  const body = await limited.json();
+  expect(body).toMatchObject({ error: 'TRONCLASS_RATE_LIMITED' });
+  expect(typeof body.retryAfterMs).toBe('number');
+  expect(body.retryAfterMs).toBeGreaterThan(0);
+  expect(body.retryAfterMs).toBeLessThanOrEqual(60_000);
+  const retryAfter = limited.headers.get('Retry-After');
+  expect(retryAfter).toMatch(/^[1-9]\d*$/);
+  expect(Number(retryAfter)).toBe(Math.max(1, Math.ceil(body.retryAfterMs / 1000)));
+  expect(courses).toHaveBeenCalledTimes(6);
 });
 
 it('requires authentication before loading a course index', async () => {

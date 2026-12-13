@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
 import { matchTronClassCourses } from './tronClassCourseMatching';
+import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
 import { createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 
@@ -105,7 +106,7 @@ describe('independent TronClass source', () => {
     [{ role: 'student', enroll_role: 'teacher' }, 'unknown'],
     [{ role: null, enroll_role: 'teacher' }, 'unknown'],
     [{ role: 'ta' }, 'unknown'],
-    [{}, 'unknown'],
+    [{}, 'student'],
   ])('preserves course-scoped context without granting membership: %j', async (fields, courseRole) => {
     const { source, bindings, reader } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
@@ -113,6 +114,7 @@ describe('independent TronClass source', () => {
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(index.courses[0]).toMatchObject({ id: course.id, courseRole });
     expect(index.courses[0]).not.toHaveProperty('enroll_role');
+    expect(index.courses[0].studentAuthorized).toBe(courseRole === 'student' ? true : undefined);
     const snapshot = await reader('platform:pa_fixture', { include: {} });
     expect(snapshot.courses[0]).toMatchObject({ id: course.id, courseRole });
     expect(snapshot.courses[0]).not.toHaveProperty('role');
@@ -125,6 +127,8 @@ describe('independent TronClass source', () => {
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(index.courses).toHaveLength(1);
     expect(index.courses[0]).toMatchObject({ id: course.id, courseRole: 'unknown' });
+    expect(index.courses[0]).not.toHaveProperty('studentAuthorized');
+    expect(authorizedTronClassStudentCourse(index.courses[0])).toBe(false);
   });
 
   it.each([
@@ -138,9 +142,9 @@ describe('independent TronClass source', () => {
       ? [{ ...course, ...fields, teachers: [{ id: binding.userId, name: '林老師' }] },
         { ...course, id: 102, teachers: [{ id: 999, name: '另一位老師' }] }] : []);
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
-    expect(index.courses.map(item => item.courseRole)).toEqual([courseRole, 'unknown']);
+    expect(index.courses.map(item => item.courseRole)).toEqual([courseRole, 'student']);
     const snapshot = await reader('platform:pa_fixture', { include: {} });
-    expect(snapshot.courses.map(item => item.courseRole)).toEqual([courseRole, 'unknown']);
+    expect(snapshot.courses.map(item => item.courseRole)).toEqual([courseRole, 'student']);
   });
 
   const others = (count: number) => Array.from({ length: count }, (_, index) => ({ id: 900 + index, name: `老師${index}` }));
@@ -155,13 +159,14 @@ describe('independent TronClass source', () => {
     ['the instructor list is malformed', { instructors: 'unreadable', teachers: [] }, 'unknown', 'incomplete'],
     ['an explicit student is taught by someone else', { role: 'student', instructors: others(2), teachers: others(2) }, 'student', 'student'],
     ['an explicit teacher is not listed', { role: 'teacher', instructors: others(2), teachers: others(2) }, 'teacher', 'teacher'],
-    ['no role field and someone else teaches', { instructors: others(2), teachers: others(2) }, 'unknown', 'student'],
+    ['no role field and someone else teaches', { instructors: others(2), teachers: others(2) }, 'student', 'student'],
   ])('decides the same course role as sign-in matching when %s', async (_case, fields, courseRole, matched) => {
     const { source, bindings } = setup();
     const row = { ...course, ...fields };
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing' ? [row] : []);
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(index.courses[0].courseRole).toBe(courseRole);
+    expect(index.courses[0].studentAuthorized).toBe(courseRole === 'student' ? true : undefined);
     const result = matchTronClassCourses([row], binding.userId);
     if (matched === 'incomplete') expect(result).toEqual({ matches: [], complete: false });
     else expect(result.matches.map(match => match.role)).toEqual(matched ? [matched] : []);
@@ -169,16 +174,25 @@ describe('independent TronClass source', () => {
     expect(result.matches.some(match => match.role === 'teacher')).toBe(courseRole === 'teacher');
   });
 
+  it('does not infer student from a listed course that omits instructor aliases', async () => {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+      ? [{ id: 101, name: '資料庫管理', course_code: 'CS01', semester: { name: '115-1' }, status: 'ongoing' }] : []);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0].courseRole).toBe('unknown');
+    expect(index.courses[0]).not.toHaveProperty('studentAuthorized');
+  });
+
   it('never treats a teacher name match as teaching', async () => {
     const { source, bindings } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
       ? [{ ...course, teachers: [{ id: 999, name: binding.userName }] }] : []);
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
-    expect(index.courses[0].courseRole).toBe('unknown');
+    expect(index.courses[0].courseRole).toBe('student');
   });
 
   it.each([
-    [{ role: 'student' }, 'student'], [{ enroll_role: 'teacher' }, 'teacher'], [{}, 'unknown'],
+    [{ role: 'student' }, 'student'], [{ enroll_role: 'teacher' }, 'teacher'], [{}, 'student'],
     [{ role: 'student', enroll_role: 'teacher' }, 'unknown'], [{ role: 'assistant' }, 'unknown'],
   ])('derives the same course context from scraper-normalized rows %j', async (patch, expected) => {
     const { reader, source, bindings } = setup();
@@ -195,9 +209,48 @@ describe('independent TronClass source', () => {
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => [
       { ...course, role: options.status === 'ongoing' ? 'student' : 'teacher' },
     ]);
-    expect((await reader('platform:pa_fixture')).courses).toEqual([
+    const snapshot = await reader('platform:pa_fixture');
+    expect(snapshot.courses).toEqual([
       expect.objectContaining({ id: course.id, courseRole: 'unknown' }),
     ]);
+    expect(snapshot.courses[0]).not.toHaveProperty('studentAuthorized');
+  });
+
+  it.each([
+    ['student', 'teacher'],
+    ['teacher', 'student'],
+    ['student', 'unknown'],
+    ['unknown', 'student'],
+  ] as const)('does not inherit a homework grant when ongoing is %s and upcoming is %s', async (ongoing, upcoming) => {
+    const { reader, source, bindings } = setup();
+    const sourceRole = (value: typeof ongoing) => value === 'unknown' ? 'assistant' : value;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => [
+      { ...course, role: options.status === 'ongoing' ? sourceRole(ongoing) : sourceRole(upcoming) },
+    ]);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0]).toMatchObject({ id: course.id, courseRole: 'unknown' });
+    expect(index.courses[0]).not.toHaveProperty('studentAuthorized');
+    expect(authorizedTronClassStudentCourse(index.courses[0])).toBe(false);
+    const result = await reader('platform:pa_fixture', {
+      courseId: course.id, requireCompleteCourses: true,
+      acceptCourseIndex: selected => selected.courses.some(item =>
+        item.id === course.id && authorizedTronClassStudentCourse(item)),
+      include: { homework: true, announcements: true, materials: true },
+    });
+    expect(result.homework).toEqual([]);
+    expect(result.announcements).toEqual([]);
+    expect(result.materials).toEqual([]);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it('keeps a homework grant when both feeds still authorize the bound student', async () => {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async () => [{ ...course, role: 'student' }]);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0]).toMatchObject({ courseRole: 'student', studentAuthorized: true });
+    expect(authorizedTronClassStudentCourse(index.courses[0])).toBe(true);
   });
 
   it('rechecks the exact bound school user before the next source request', async () => {

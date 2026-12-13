@@ -24,7 +24,7 @@ const result: TronClassAgentReply = { source: 'tronclass', requestId: '11111111-
   answer: '已開啟作業準備區。', selection: null, preparation,
   snapshot: { revision, fetchedAt: '2026-11-30T02:00:00Z', homework: [homework],
     courses: [{ id: 12, name: '資訊管理', code: '', teachers: [], semester: '', status: 'ongoing', courseRole: 'student',
-      href: 'https://tronclass.pu.edu.tw/course/12' }],
+      studentAuthorized: true, href: 'https://tronclass.pu.edu.tw/course/12' }],
     announcements: [], materials: [], errors: [], partial: false },
   actions: [{ kind: 'prepare_homework', id: 'homework:12:51', courseId: 12, homeworkId: 51,
     title: homework.title, revision }],

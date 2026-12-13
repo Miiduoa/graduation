@@ -7,11 +7,12 @@ import {
 import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 import { decodeTronClassCourseGrades, type TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
-import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { consistentTronClassStudentGrant, isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { retryAfterMsFromFailure } from '@campus/shared/src/tronClassSchoolSession';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
   decodeTronClassPreparationCancellation,
@@ -37,6 +38,7 @@ export class TronClassRequestError extends Error {
     message: string,
     readonly status = 0,
     readonly sourceRevision?: string,
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'TronClassRequestError';
@@ -259,6 +261,8 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           (item.schedule === undefined || (typeof item.schedule === 'string' && item.schedule.length <= 500)) &&
           isText(item.status) &&
           (item.courseRole === undefined || isTronClassCourseRole(item.courseRole)) &&
+          (item.studentAuthorized === undefined || typeof item.studentAuthorized === 'boolean') &&
+          consistentTronClassStudentGrant(item) &&
           isText(item.href),
         1000,
       ) ||
@@ -468,6 +472,8 @@ export function createTronClassClient(identity: TronClassIdentity) {
         typeof error.error === 'string' ? error.error : 'REQUEST_FAILED',
         typeof error.message === 'string' ? error.message : '暫時無法完成，請稍後再試。',
         response.status,
+        undefined,
+        retryAfterMsFromFailure(error, response.headers.get('Retry-After')),
       );
     }
     if (!value || typeof value !== 'object')

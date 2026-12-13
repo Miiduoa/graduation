@@ -2,7 +2,7 @@ import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCo
 import { normalizeTronClassOtherActivityType, type TronClassOtherActivity } from '@campus/shared/src/tronClassOtherActivities';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
-import { tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import { authorizedTronClassStudentRole, intersectDuplicateTronClassCourse, listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
@@ -88,8 +88,11 @@ function parseCourses(
     // Some schools (PU) send no role field. The same evidence rule as sign-in matching
     // checks both instructor aliases for the bound, verified TronClass user id. Keep
     // denial evidence private to this read.
-    const { role: courseRole, denyStudent } = tronClassCourseRoleEvidence(row, boundUserId);
+    const evidence = tronClassCourseRoleEvidence(row, boundUserId);
+    const courseRole = listedTronClassCourseRole(evidence, boundUserId);
+    const denyStudent = evidence.denyStudent;
     if (denyStudent) deniedStudentRoles.add(id);
+    const studentAuthorized = authorizedTronClassStudentRole(evidence);
     const teachers = Array.isArray(row.teachers) && row.teachers.length ? row.teachers
       : Array.isArray(row.instructors) ? row.instructors : [];
     const semester = record(row.semester);
@@ -105,6 +108,7 @@ function parseCourses(
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
       status: text(row.status, 40), href: tronClassCourseHref(id),
       courseRole,
+      ...(studentAuthorized ? { studentAuthorized: true as const } : {}),
     };
   });
 }
@@ -496,8 +500,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
               if (!previous) {
                 indexed.set(item.id, item);
                 courses.push(item);
-              } else if (previous.courseRole !== item.courseRole) {
-                previous.courseRole = 'unknown';
+              } else {
+                intersectDuplicateTronClassCourse(previous, item, deniedStudentRoles);
               }
             }
           } catch (error) {
