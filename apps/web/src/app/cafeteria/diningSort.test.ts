@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { diningOpenState, sortDiningForLunch } from '@campus/shared/src/diningSort';
 import { buildDiningSections, filterDiningSections, DEFAULT_DINING_FILTERS } from './cafeteriaBrowse';
 
-// 2026-12-14 is a Monday; 12:00 Taipei = 04:00 UTC.
+// 2026-12-14 is a Monday; 12:00 Taipei = 04:00 UTC. Lunch sorting uses Taipei time.
 const mondayNoonTaipei = new Date('2026-12-14T04:00:00Z');
 
 describe('dining open state', () => {
