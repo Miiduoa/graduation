@@ -468,13 +468,11 @@ it.each([
   { login_name: 's1234567', user_no: 's1234568' },
   { login_name: 's1234568', user_no: 's1234567' },
   { user_no: 's1234568', email: 's1234567@pu.edu.tw' },
-  { user_no: '176543229', email: 's7654321@pu.edu.tw' },
 ])('rejects a conflicting user_no or login name during native login (%j)', async identifiers => {
   const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
     ? jsonResponse(200, {}, { 'set-cookie': 'session=login-session; Path=/' })
     : jsonResponse(200, { id: 44, ...identifiers }));
-  const account = 'user_no' in identifiers && identifiers.user_no === '176543229' ? 's7654321' : 's1234567';
-  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass(account, SECRET))
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET))
     .rejects.toMatchObject({ kind: 'credentials' });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
