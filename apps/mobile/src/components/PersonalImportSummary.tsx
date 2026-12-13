@@ -4,22 +4,24 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { PersonalImportKind } from '@campus/shared';
 import { usePersonalImportScope } from '../state/personalImportScope';
 import { loadPersonalImports } from '../services/personalImports';
-import { safeNavigate, type SafeNavigateOptions } from '../utils/safeNavigate';
+import { safeNavigate } from '../utils/safeNavigate';
+import { calendarScopeForRoute } from '../features/calendarScope';
+import {
+  switchCalendarScope,
+  useOptionalRouteName,
+  type ScopeNavigation,
+} from './CalendarScopeSwitch';
 import { EntryGroup, EntryRow, kitType } from '../ui/kit';
 import { theme } from '../ui/theme';
 
 /**
  * Entry to the user's own imported records (行事曆 / 課表 / 成績).
  * Name-only rows (AGENTS.md); only a read failure is shown as text.
+ * Rows open inside the current tab when it hosts the page (Back returns here).
  */
-export function PersonalImportSummary({
-  kind,
-  navigationOptions,
-}: {
-  kind: PersonalImportKind;
-  navigationOptions?: SafeNavigateOptions;
-}) {
+export function PersonalImportSummary({ kind }: { kind: PersonalImportKind }) {
   const navigation = useNavigation();
+  const calendarScope = calendarScopeForRoute(useOptionalRouteName());
   const scope = usePersonalImportScope();
   const key = scope ? JSON.stringify([scope, kind]) : '';
   const current = useRef(key);
@@ -49,19 +51,21 @@ export function PersonalImportSummary({
           <>
             <EntryRow
               icon="calendar-outline"
-              name="行事曆"
+              name="個人行事曆"
               accessibilityLabel="開啟個人行事曆"
-              onPress={() =>
-                safeNavigate(navigation, 'PersonalCalendar', undefined, navigationOptions)
-              }
+              onPress={() => {
+                // On a calendar page this is the same move as the 個人 switch.
+                const switched =
+                  !!calendarScope &&
+                  switchCalendarScope(navigation as ScopeNavigation, calendarScope, 'personal');
+                if (!switched) safeNavigate(navigation, 'PersonalCalendar');
+              }}
             />
             <EntryRow
               icon="document-attach-outline"
               name="從截圖或檔案匯入行程"
               accessibilityLabel="從截圖或檔案匯入行程"
-              onPress={() =>
-                safeNavigate(navigation, 'PersonalImport', { kind: 'events' }, navigationOptions)
-              }
+              onPress={() => safeNavigate(navigation, 'PersonalImport', { kind: 'events' })}
             />
           </>
         ) : (
@@ -69,7 +73,7 @@ export function PersonalImportSummary({
             icon="document-attach-outline"
             name="匯入紀錄"
             accessibilityLabel={`匯入${names[kind]}／查看個人紀錄`}
-            onPress={() => safeNavigate(navigation, 'PersonalImport', { kind }, navigationOptions)}
+            onPress={() => safeNavigate(navigation, 'PersonalImport', { kind })}
           />
         )}
       </EntryGroup>

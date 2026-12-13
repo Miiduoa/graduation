@@ -219,7 +219,7 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
         label: '校園行事曆',
         screen: 'SmartCalendarScreen',
         scopeNote: '校園活動與作業截止',
-        description: '校園活動與作業截止；個人行程、課表另開',
+        description: '校園活動與作業截止，可切換個人行程與課表',
         keywords: ['今天', '時間', '行程', '日曆'],
       },
     ],

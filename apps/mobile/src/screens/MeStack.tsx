@@ -29,6 +29,8 @@ import SavedScreen from './SavedScreen';
 import { NuniTimetableAssistantScreen } from './NuniTimetableAssistantScreen';
 import PersonalImportScreen from './PersonalImportScreen';
 import { StackTitledPersonalTimetable } from './PersonalTimetableScreen';
+import PersonalCalendarScreen from './PersonalCalendarScreen';
+import { UnifiedCalendarScreen } from './UnifiedCalendarScreen';
 import { DataExportScreen } from './DataExportScreen';
 import { AccountDeletionScreen } from './AccountDeletionScreen';
 import { BlockedUsersScreen } from './BlockedUsersScreen';
@@ -220,6 +222,17 @@ export function MeStack({ navigation }: {
         name="PersonalTimetable"
         component={StackTitledPersonalTimetable}
         options={{ title: '我的課表' }}
+      />
+      {/* 我的課表上方的「校園」「個人」在本分頁內切換，返回回到課表。 */}
+      <Stack.Screen
+        name="SmartCalendarScreen"
+        component={UnifiedCalendarScreen}
+        options={{ title: '行事曆', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PersonalCalendar"
+        component={PersonalCalendarScreen}
+        options={{ title: '行事曆', headerShown: false }}
       />
       <Stack.Screen
         name="NuniWorkspace"

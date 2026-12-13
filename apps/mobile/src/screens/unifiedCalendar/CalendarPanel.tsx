@@ -447,7 +447,8 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
     (e: CalendarEvent) => {
       if (e.type === 'event') {
         const eventId = e.id.replace(/^event-/, '');
-        nav?.navigate?.('Today', { screen: '活動詳情', params: { id: eventId } });
+        // Stays in this tab when it hosts the event page; otherwise opens over 今天's home.
+        safeNavigate(nav, '活動詳情', { id: eventId });
         return;
       }
       if (e.type === 'assignment' && e.groupId) {
@@ -468,10 +469,8 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
           isTeachingRole: isTeachingRole(auth.profile?.role),
         });
         if (!navigated) {
-          nav?.navigate?.('訊息', {
-            screen: 'AssignmentDetail',
-            params: { groupId: e.groupId, assignmentId },
-          });
+          // A first visit to 交流 keeps its home under the assignment so Back has a path.
+          safeNavigate(nav, 'AssignmentDetail', { groupId: e.groupId, assignmentId });
         }
       }
     },
