@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   parsePersonalImport,
   periodProfileForSchool,
@@ -27,6 +27,13 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { savePersonalImportBatch, undoPersonalImports } from '@/lib/personalImports';
+import {
+  createTimetableImportReviewLease,
+  createTimetableImportScopeGuard,
+  timetableImportScopeIdentity,
+  timetableImportSessionKey,
+  type TimetableImportScopeGuard,
+} from '@/lib/timetableImportScope';
 import {
   createTronClassClient,
   tronClassErrorMessage,
@@ -62,9 +69,15 @@ function loginHref(campus: string) {
 }
 
 /** Reads the student's own TronClass course list; never writes to TronClass. */
-function useTronClassCourses(enabled: boolean, context: string | null, attempt: number): Source {
+function useTronClassCourses(
+  enabled: boolean,
+  context: string | null,
+  attempt: number,
+  owner: string,
+  schoolId: string,
+): Source {
   const [source, setSource] = useState<{ key: string; value: Source } | null>(null);
-  const key = `${enabled}:${context}:${attempt}`;
+  const key = `${enabled}:${owner}:${schoolId}:${context}:${attempt}`;
   useEffect(() => {
     if (!enabled || !context) return;
     const controller = new AbortController();
@@ -131,10 +144,25 @@ export function TimetableImport() {
   const nuni = useOptionalNuniSession();
   const connectEnabled = useTronClassConnectEnabled();
   const { scope } = context;
+  const sessionReady = !!nuni && !nuni.loading && !nuni.pendingLogout && !nuni.error;
+  const committed = {
+    owner: scope.owner,
+    schoolId: scope.schoolId,
+    ready: sessionReady && !context.loading,
+    sessionKey: timetableImportSessionKey(nuni?.session?.context),
+  };
+  const identity = timetableImportScopeIdentity(committed);
+  const [guard] = useState(() => createTimetableImportScopeGuard(committed));
+  useLayoutEffect(() => {
+    guard.commit(committed);
+    return () => {
+      guard.dispose();
+    };
+    // identity is the committed fingerprint; a new object each render must not dispose the lease.
+  }, [guard, identity]); // eslint-disable-line react-hooks/exhaustive-deps -- committed tracked via identity
   const profile = periodProfileForSchool(scope.schoolId);
   const ledger = usePersonalImports(scope, !context.loading);
   const [attempt, setAttempt] = useState(0);
-  const sessionReady = !!nuni && !nuni.loading && !nuni.pendingLogout;
   const providence = isProvidenceSchoolId(scope.schoolId);
   // Guests do not get the connect entry; ask whether campus login is open so
   // they can sign in with TronClass instead of typing the timetable.
@@ -150,9 +178,12 @@ export function TimetableImport() {
     tronClassSchool && sessionReady && !context.loading,
     nuni?.session?.context ?? null,
     attempt,
+    scope.owner,
+    scope.schoolId,
   );
   const waiting =
     context.loading ||
+    !!nuni?.pendingLogout ||
     (providence && !sessionReady) ||
     (providence && !connectEnabled && !nuni?.session && guestOptions.loading);
   const campus = scope.schoolId === 'personal' ? '' : scope.schoolId;
@@ -195,9 +226,12 @@ export function TimetableImport() {
       )}
       {source.phase === 'ready' ? (
         <TronClassReview
+          key={identity}
           courses={source.courses}
           partial={source.partial}
           scope={scope}
+          scopeKey={identity}
+          guard={guard}
           profile={profile}
           records={ledger.records}
           ledgerReady={ledger.ready}
@@ -208,7 +242,10 @@ export function TimetableImport() {
         />
       ) : (
         <ManualImport
+          key={identity}
           scope={scope}
+          scopeKey={identity}
+          guard={guard}
           profile={profile}
           records={ledger.records}
           ledgerReady={ledger.ready}
@@ -224,6 +261,8 @@ export function TimetableImport() {
 
 type ReviewContext = {
   scope: { owner: string; schoolId: string };
+  scopeKey: string;
+  guard: TimetableImportScopeGuard;
   profile?: PeriodProfileId;
   records: PersonalImportRecord[];
   ledgerReady: boolean;
@@ -269,7 +308,7 @@ function TronClassReview({
   );
   return (
     <ReviewWorkspace
-      key={chosen}
+      key={`${review.scopeKey}:${chosen}`}
       {...review}
       heading="TronClass 課程"
       initial={drafts}
@@ -304,6 +343,10 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
   const [message, setMessage] = useState('');
   const [version, setVersion] = useState(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const leavePaste = useCallback(() => {
+    setDrafts(null);
+    requestAnimationFrame(() => textarea.current?.focus());
+  }, []);
   const read = () => {
     const parsed = parsePersonalImport(text, {
       kind: 'timetable',
@@ -359,17 +402,14 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
   if (drafts)
     return (
       <ReviewWorkspace
-        key={version}
+        key={`${review.scopeKey}:${version}`}
         {...review}
         heading="貼上的課表"
         initial={drafts.map((row) => ({ row, needsReview: false, scheduleText: row.source.rawText }))}
         emptyText=""
         warning=""
         termControl={<p className={styles.term}>{termLabel(term)}</p>}
-        onBack={() => {
-          setDrafts(null);
-          requestAnimationFrame(() => textarea.current?.focus());
-        }}
+        onBack={leavePaste}
       />
     );
   if (!open)
@@ -434,6 +474,7 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
 
 function ReviewWorkspace({
   scope,
+  guard,
   profile,
   records,
   ledgerReady,
@@ -456,11 +497,25 @@ function ReviewWorkspace({
   onReload?: () => void;
   onBack?: () => void;
 }) {
+  const [lease] = useState(() => createTimetableImportReviewLease());
+  const mounted = useRef(true);
   const [items, setItems] = useState<Item[]>(() => toItems(initial, profile));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [done, setDone] = useState<{ batchId: string; added: number } | null>(null);
   const [undone, setUndone] = useState(false);
+  useLayoutEffect(() => {
+    lease.enter();
+    return () => {
+      lease.leave();
+    };
+  }, [lease]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const slots = periodSlots(profile ?? 'pu');
   const savedIds = useMemo(
     () => new Set(items.filter((item) => isSaved(item.row, records, profile)).map((item) => item.row.id)),
@@ -490,31 +545,38 @@ function ReviewWorkspace({
 
   const save = async () => {
     if (!chosen.length || saving) return;
+    const reviewActive = guard.bindActive(lease);
     setSaving(true);
     setSaveError('');
     try {
       const result = await savePersonalImportBatch(
         scope,
         chosen.map((item) => item.row),
+        reviewActive,
       );
+      if (!mounted.current) return;
       setDone({ batchId: result.batchId, added: result.added });
     } catch (error) {
+      if (!mounted.current) return;
       setSaveError(error instanceof Error ? error.message : '這次沒有存成，請再試一次。');
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
 
   const undo = async () => {
     if (!done || saving) return;
+    const reviewActive = guard.bindActive(lease);
     setSaving(true);
     try {
-      await undoPersonalImports(scope, done.batchId);
+      await undoPersonalImports(scope, done.batchId, reviewActive);
+      if (!mounted.current) return;
       setUndone(true);
     } catch (error) {
+      if (!mounted.current) return;
       setSaveError(error instanceof Error ? error.message : '沒有復原，請再試一次。');
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
 
