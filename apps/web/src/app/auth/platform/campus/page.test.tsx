@@ -82,6 +82,9 @@ it.each([
   ['/classroom?section=latest#courses', '/classroom?section=latest&campus=pu#courses'],
   ['/calendar?schoolId=ntu', '/calendar?schoolId=ntu'],
   ['/social?campus=all', '/social?campus=all'],
+  ['/grades?tab=semester', '/grades?tab=semester&campus=pu'],
+  ['/grades?tab=semester&campus=pu', '/grades?tab=semester&campus=pu'],
+  ['/lost-found?source=school&schoolId=pu', '/lost-found?source=school&schoolId=pu'],
 ])('opens %s after PU login with its campus context', async (requested, destination) => {
   expect((await page(requested)).returnUrl).toBe(destination);
 });

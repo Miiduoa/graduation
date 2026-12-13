@@ -205,6 +205,8 @@ it.each([
   ['/appeals?schoolId=pu', '/appeals?schoolId=pu'],
   ['/school-courses?campus=pu', '/school-courses?campus=pu'],
   ['/grades?tab=semester&campus=pu', '/grades?tab=semester&campus=pu'],
+  ['/lost-found?source=school', '/lost-found?source=school'],
+  ['/lost-found?source=school&schoolId=pu', '/lost-found?source=school&schoolId=pu'],
   ['/tronclass?campus=pu', '/tronclass?campus=pu'],
   ['/merchant/workspace', '/classroom'],
   ['/admin/ops', '/classroom'],

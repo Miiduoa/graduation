@@ -9,6 +9,7 @@ import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronCl
 import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
 import { createTronClassBindingService, type TronClassBindingService } from './tronClassBinding';
 import { TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
+import { logCampusLoginFailure } from './campusLoginLog';
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { requireRateLimitSalt } from './loginRateLimit';
 
@@ -168,12 +169,25 @@ function checkedSession(value: unknown, now: number) {
 function checkedSchoolSession(session: TronClassSession): TronClassSession {
   const evidence = plainRecord(session?.identityEvidence);
   const cookies = plainRecord(session?.cookies);
+  const hasId = Number.isSafeInteger(session?.userId) && session.userId! > 0;
+  const sessionCookieCount = cookies
+    ? Object.keys(cookies).filter(key => key.toLowerCase() === 'session').length : 0;
+  const evidencePresent = evidence !== null;
+  const loginMatched = evidencePresent && evidence.schoolId === 'pu' &&
+    evidence.source === 'authenticated-profile' && evidence.issuer === TRONCLASS_IDENTITY_ORIGIN &&
+    hasId && evidence.subject === String(session.userId);
   if (!evidence || Object.keys(evidence).some(key => !['schoolId', 'source', 'issuer', 'subject'].includes(key)) ||
-      evidence.schoolId !== 'pu' || evidence.source !== 'authenticated-profile' || evidence.issuer !== TRONCLASS_IDENTITY_ORIGIN ||
-      !Number.isSafeInteger(session?.userId) || session.userId! <= 0 || evidence.subject !== String(session.userId) ||
-      session.role !== '' || !cookies || Object.keys(cookies).filter(key => key.toLowerCase() === 'session').length !== 1 ||
+      !loginMatched || session.role !== '' || !cookies || sessionCookieCount !== 1 ||
       typeof cookies.session !== 'string' || cookies.session.length > 32768 || !/^[\x21-\x3a\x3c-\x7e]+$/u.test(cookies.session)) {
-    throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
+    logCampusLoginFailure({
+      code: 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED',
+      stage: 'checkedSchoolSession',
+      hasId,
+      loginFieldPresent: evidencePresent,
+      loginMatched,
+      sessionCookieCount,
+    });
+    throw new NuniError(502, 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED');
   }
   return session;
 }
@@ -290,12 +304,22 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       } catch (error) {
         check();
         if (error instanceof PuCampusError) {
-          if (error.kind === 'credentials') throw new NuniError(401, 'CAMPUS_LOGIN_INVALID_CREDENTIALS');
-          if (error.kind === 'unverified') throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
-          throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+          if (error.kind === 'credentials') {
+            logCampusLoginFailure({ code: 'CAMPUS_LOGIN_INVALID_CREDENTIALS', stage: error.stage || 'submit' });
+            throw new NuniError(401, 'CAMPUS_LOGIN_INVALID_CREDENTIALS');
+          }
+          if (error.kind === 'unverified') {
+            logCampusLoginFailure({
+              code: 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', stage: error.stage || 'verify',
+            });
+            throw new NuniError(502, 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED');
+          }
+          logCampusLoginFailure({ code: 'CAMPUS_SCHOOL_UNAVAILABLE', stage: error.stage || 'submit' });
+          throw new NuniError(503, 'CAMPUS_SCHOOL_UNAVAILABLE');
         }
         if (error instanceof NuniError) throw error;
-        throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+        logCampusLoginFailure({ code: 'CAMPUS_SCHOOL_UNAVAILABLE', stage: 'verify' });
+        throw new NuniError(503, 'CAMPUS_SCHOOL_UNAVAILABLE');
       }
       check();
       const currentTransaction = transaction;
@@ -367,6 +391,7 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       ]);
       if (signal.aborted) throw cancelled();
       if (error instanceof NuniError) throw error;
+      logCampusLoginFailure({ code: 'CAMPUS_LOGIN_UNAVAILABLE', stage: 'complete' });
       throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
     } finally {
       if (!finished) abandoned = true;

@@ -1640,6 +1640,24 @@ it('offers TronClass sign-in for a school-only task instead of the paused studen
   expect(link.searchParams.get('returnUrl')).toBe('/friends?schoolId=pu');
 });
 
+it.each([
+  '/grades?tab=semester&campus=pu',
+  '/lost-found?source=school&schoolId=pu',
+])('sends TronClass campus login the school task %s', (returnUrl) => {
+  state.user = null;
+  state.params = new URLSearchParams({ returnUrl, campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  expect(screen.queryByTestId('platform-sign-in')).toBeNull();
+  const link = new URL(
+    screen.getByRole('link', { name: '使用靜宜 TronClass 登入' }).getAttribute('href')!,
+    'https://campus.local',
+  );
+  expect(link.pathname).toBe('/auth/platform/campus');
+  expect(link.searchParams.get('returnUrl')).toBe(returnUrl);
+});
+
 it('sends a nuni account without a school identity to connect TronClass for a school task', () => {
   state.user = null;
   state.platformSession = { platformAccountId: 'pa_1' };
