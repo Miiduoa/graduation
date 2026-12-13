@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planRollback, requireRolledBack } from './release-check.mjs';
+import { applyRollback, planRollback, requireRolledBack } from './release-check.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -192,11 +192,88 @@ const rollbackRows = (a, b = a) => [
   { id: '683e513be2d358', image: rollbackDigest(a) },
   { id: '80e447b6140178', image: rollbackDigest(b) },
 ];
+const rollbackAllowlist = (assistant) => ({
+  assistant,
+  region: 'nrt',
+  size: { cpu_kind: 'shared', cpus: 1, memory_mb: 512 },
+});
+const rollbackConfigured = (digest, assistant) => rollbackRows(digest).map((row) => ({
+  ...row,
+  ...rollbackAllowlist(assistant),
+}));
 test('rollback only restores a failed candidate present on both machines', () => {
   assert.deepEqual(planRollback(rollbackRows('a'), rollbackRows('b'), rollbackDigest('b')),
     { image: rollbackDigest('a'), needed: true });
   assert.deepEqual(planRollback(rollbackRows('a'), rollbackRows('a'), rollbackDigest('b')),
     { image: rollbackDigest('a'), needed: false });
+});
+test('rollback refuses the same candidate digest when allowlisted assistant writes or reads drifted', () => {
+  const before = rollbackConfigured('a', { reads: true, writes: false });
+  assert.deepEqual(planRollback(before, rollbackConfigured('b', { reads: true, writes: false }), rollbackDigest('b')),
+    { image: rollbackDigest('a'), needed: true });
+  assert.throws(() => planRollback(before,
+    rollbackConfigured('b', { reads: true, writes: true }), rollbackDigest('b')));
+  assert.throws(() => planRollback(before,
+    rollbackConfigured('b', { reads: false, writes: false }), rollbackDigest('b')));
+  assert.throws(() => planRollback(before,
+    rollbackConfigured('a', { reads: true, writes: true }), rollbackDigest('b')));
+});
+test('rollback records live machines then stops before deploy when allowlisted config drifted', async () => {
+  const before = rollbackConfigured('a', { reads: true, writes: false });
+  const current = rollbackConfigured('b', { reads: true, writes: true });
+  const saved = [];
+  let deployed = false;
+  await assert.rejects(() => applyRollback(before, rollbackDigest('b'), {
+    listMachines: () => current,
+    deploy: () => { deployed = true; },
+    save: async (file, data) => { saved.push({ file, data }); },
+  }));
+  assert.equal(deployed, false);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].file, 'release-evidence/rollback-before.json');
+  assert.equal(saved[0].data, current);
+});
+test('rollback deploys a matching candidate then still requires the recorded snapshot after the write', async () => {
+  const before = rollbackConfigured('a', { reads: true, writes: false });
+  const current = rollbackConfigured('b', { reads: true, writes: false });
+  const saved = [];
+  let deployed = 0;
+  let lists = 0;
+  await applyRollback(before, rollbackDigest('b'), {
+    listMachines: () => {
+      lists += 1;
+      return lists === 1 ? current : before;
+    },
+    deploy: (image) => {
+      deployed += 1;
+      assert.equal(image, rollbackDigest('a'));
+    },
+    save: async (file) => { saved.push(file); },
+  });
+  assert.equal(deployed, 1);
+  assert.deepEqual(saved, ['release-evidence/rollback-before.json', 'release-evidence/rollback.json']);
+  let wrote = false;
+  let afterLists = 0;
+  await assert.rejects(() => applyRollback(before, rollbackDigest('b'), {
+    listMachines: () => {
+      afterLists += 1;
+      return afterLists === 1 ? current : rollbackConfigured('a', { reads: true, writes: true });
+    },
+    deploy: () => { wrote = true; },
+    save: async () => {},
+  }));
+  assert.equal(wrote, true);
+});
+test('rollback skips deploy when the previous image is already present and allowlisted config matches', async () => {
+  const before = rollbackConfigured('a', { reads: true, writes: false });
+  let deployed = false;
+  const result = await applyRollback(before, rollbackDigest('b'), {
+    listMachines: () => before,
+    deploy: () => { deployed = true; },
+    save: async () => {},
+  });
+  assert.equal(deployed, false);
+  assert.deepEqual(result, { image: rollbackDigest('a'), needed: false });
 });
 test('rollback refuses third-party images, partial rollout and invalid candidate evidence', () => {
   for (const current of [rollbackRows('c'), rollbackRows('a', 'b'), rollbackRows('b', 'c')]) {

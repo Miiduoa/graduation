@@ -72,6 +72,24 @@ function requireRollbackRows(rows) {
   }
 }
 
+function rollbackAllowlist(row) {
+  return { assistant: row?.assistant, region: row?.region, size: row?.size };
+}
+
+export function requireRollbackConfig(before, intended) {
+  if (!Array.isArray(before) || !Array.isArray(intended) ||
+      before.length !== EXPECTED_MACHINES.length || intended.length !== EXPECTED_MACHINES.length) {
+    fail('Allowlisted machine config drifted from the recorded snapshot; refusing rollback.');
+  }
+  const byId = new Map(intended.map((row) => [row?.id, row]));
+  for (const row of before) {
+    const target = byId.get(row?.id);
+    if (!target || JSON.stringify(rollbackAllowlist(row)) !== JSON.stringify(rollbackAllowlist(target))) {
+      fail('Allowlisted machine config drifted from the recorded snapshot; refusing rollback.');
+    }
+  }
+}
+
 export function rollbackImage(before, currentImage) {
   requireRollbackRows(before);
   if (!IMAGE.test(currentImage ?? '')) fail('Failed release image is not immutable.');
@@ -84,10 +102,14 @@ export function rollbackImage(before, currentImage) {
 export function planRollback(before, current, candidateImage) {
   const image = rollbackImage(before, candidateImage);
   requireRollbackRows(current);
-  if (current.every((row) => row.image === image)) return { image, needed: false };
+  if (current.every((row) => row.image === image)) {
+    requireRollbackConfig(before, current);
+    return { image, needed: false };
+  }
   if (!current.every((row) => row.image === candidateImage)) {
     fail('Production no longer has the failed release on every machine; refusing an ambiguous rollback.');
   }
+  requireRollbackConfig(before, current);
   return { image, needed: true };
 }
 
@@ -102,6 +124,18 @@ export function requireRolledBack(rows, image) {
   if (!IMAGE.test(image) || !rows.every((row) => row.image === image)) {
     fail('Rollback did not restore the previous image on every Web machine.');
   }
+}
+
+export async function applyRollback(before, candidateImage, io) {
+  const current = io.listMachines();
+  await io.save('release-evidence/rollback-before.json', current);
+  const { image, needed } = planRollback(before, current, candidateImage);
+  if (needed) io.deploy(image);
+  const rows = io.listMachines();
+  requireRolledBack(rows, image);
+  requireStable(before, rows);
+  await io.save('release-evidence/rollback.json', { restoredImage: image, alreadyRestored: !needed, machines: rows });
+  return { image, needed };
 }
 
 export async function getJson(url, { fetcher = fetch, headers = {}, query } = {}) {
@@ -230,19 +264,16 @@ async function main() {
       } catch { fail('web-release-rollback-machine-read-failed'); }
       return summarizeMachines(JSON.parse(listed));
     };
-    // Refuse to overwrite a different deployment or an ambiguous partial rollout.
-    const current = listMachines();
-    const { image, needed } = planRollback(before, current, env.RELEASE_IMAGE);
-    await save('release-evidence/rollback-before.json', current);
-    if (needed) {
-      try {
-        execFileSync('flyctl', rollbackDeployArgs(image), { timeout: 600_000, stdio: 'inherit' });
-      } catch { fail('web-release-rollback-failed'); }
-    }
-    const rows = listMachines();
-    requireRolledBack(rows, image);
-    requireStable(before, rows);
-    await save('release-evidence/rollback.json', { restoredImage: image, alreadyRestored: !needed, machines: rows });
+    // Record the live snapshot before any write, then refuse drifted allowlisted config.
+    const { needed } = await applyRollback(before, env.RELEASE_IMAGE, {
+      listMachines,
+      deploy(image) {
+        try {
+          execFileSync('flyctl', rollbackDeployArgs(image), { timeout: 600_000, stdio: 'inherit' });
+        } catch { fail('web-release-rollback-failed'); }
+      },
+      save,
+    });
     console.log(needed ? 'Restored the previous Web image on every existing machine.' :
       'Previous Web image already present on every existing machine; no deploy performed.');
     return;
