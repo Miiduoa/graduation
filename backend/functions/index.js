@@ -5105,6 +5105,10 @@ const liveSessionHandlers = createLiveSessionHandlers({
 
 exports.startLiveSession = onCall({ region: REGION }, liveSessionHandlers.startLiveSession);
 exports.endLiveSession = onCall({ region: REGION }, liveSessionHandlers.endLiveSession);
+exports.listActiveAttendanceSessions = onCall(
+  { region: REGION },
+  liveSessionHandlers.listActiveAttendanceSessions,
+);
 
 exports.joinLiveSession = onCall({ region: REGION }, liveSessionHandlers.joinLiveSession);
 exports.correctAttendanceRecord = onCall({ region: REGION }, liveSessionHandlers.correctAttendanceRecord);

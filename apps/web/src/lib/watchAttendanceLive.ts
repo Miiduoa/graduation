@@ -3,7 +3,7 @@ import { getAuth, getDb, isFirebaseConfigured } from './firebase';
 import { assembleAttendanceRegister } from './attendanceRegister';
 import { startAttendanceFeed, type AttendanceFeedSource } from './attendanceLiveFeed';
 import type { AttendanceSession } from './courseAttendance';
-import { ATTENDANCE_CONFIRMABLE_SESSION_WINDOW } from '@campus/shared/src/attendanceStartContract';
+import { ATTENDANCE_HISTORY_SESSION_WINDOW } from '@campus/shared/src/attendanceStartContract';
 
 export type AttendanceLiveState = 'connecting' | 'live' | 'paused' | 'offline' | 'error';
 type SessionInfo = Omit<AttendanceSession, 'ownRecord' | 'ownStatus'>;
@@ -50,7 +50,7 @@ export function watchAttendanceLive(options: AttendanceLiveOptions): () => void 
         sessions: (next, error) => onSnapshot(query(
           collection(db, 'groups', options.courseId, 'attendanceSessions'),
           // 伺服器比對教師確認的場次時用同一個範圍。
-          where('schemaVersion', '==', 2), orderBy('startedAt', 'desc'), limit(ATTENDANCE_CONFIRMABLE_SESSION_WINDOW),
+          where('schemaVersion', '==', 2), orderBy('startedAt', 'desc'), limit(ATTENDANCE_HISTORY_SESSION_WINDOW),
         ), { includeMetadataChanges: true }, (snapshot) => {
           if (!current()) return;
           if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) { next(null); return; }

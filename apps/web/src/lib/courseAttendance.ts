@@ -1,7 +1,8 @@
 import { attendanceReceiptTime, awaitAttendanceReceipt } from '@campus/shared/src/attendanceReliability';
 import {
-  ATTENDANCE_CONFIRMABLE_SESSION_WINDOW,
+  ATTENDANCE_HISTORY_SESSION_WINDOW,
   attendanceStartPrecondition,
+  type ActiveAttendanceSessionsResult,
 } from '@campus/shared/src/attendanceStartContract';
 import {
   collection,
@@ -16,7 +17,7 @@ import {
 } from 'firebase/firestore';
 import { getAuth, getCloudFunctionUrl, getDb, isFirebaseConfigured } from './firebase';
 import { isFunctionsUnconfiguredError } from './functionsUrl';
-import { ATTENDANCE_RESULT_UNKNOWN, requestAttendance } from './attendanceRequest';
+import { ATTENDANCE_RESULT_UNKNOWN, requestAttendance, type AttendanceAction } from './attendanceRequest';
 
 export interface AttendanceRecord {
   uid: string;
@@ -134,7 +135,7 @@ export async function loadCourseAttendance(
         where('schemaVersion', '==', 2),
         orderBy('startedAt', 'desc'),
         // 伺服器比對教師確認的場次時用同一個範圍。
-        limit(ATTENDANCE_CONFIRMABLE_SESSION_WINDOW),
+        limit(ATTENDANCE_HISTORY_SESSION_WINDOW),
       ),
     ),
   ]);
@@ -224,7 +225,7 @@ export function attendanceActorUid(): string | null {
 }
 
 async function call<T>(
-  name: 'startLiveSession' | 'endLiveSession' | 'joinLiveSession' | 'correctAttendanceRecord',
+  name: AttendanceAction,
   input: Record<string, unknown>,
   expectedUid?: string,
 ): Promise<T> {
@@ -236,7 +237,13 @@ async function call<T>(
   });
 }
 /**
- * `expectedActiveSessionIds` 是教師確認當下看到的完整進行中場次（[] 代表沒有）。
+ * 伺服器端完整的進行中場次（含舊版與點名頁歷史範圍外的場次），供開場前逐一確認。
+ */
+export function listActiveAttendanceSessions(groupId: string) {
+  return call<ActiveAttendanceSessionsResult>('listActiveAttendanceSessions', { groupId });
+}
+/**
+ * `expectedActiveSessionIds` 是教師從 `listActiveAttendanceSessions` 確認過的完整進行中場次（[] 代表沒有）。
  * 伺服器在同一筆交易中比對；不一致時不寫入並回傳 aborted。重送必須沿用同一組識別碼與場次。
  */
 export function startCourseAttendance(

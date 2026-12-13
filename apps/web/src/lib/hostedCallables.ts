@@ -13,6 +13,7 @@ export const HOSTED_WEB_CALLABLES = [
   'createTimetableShare',
   'revokeTimetableShare',
   'startLiveSession',
+  'listActiveAttendanceSessions',
   'endLiveSession',
   'joinLiveSession',
   'correctAttendanceRecord',
