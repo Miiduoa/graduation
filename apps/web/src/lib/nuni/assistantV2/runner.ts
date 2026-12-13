@@ -325,6 +325,7 @@ export function toolSummary(raw: unknown, max?: number, tool?: string): string {
   }
   return JSON.stringify(truncated ? { data: value, truncated: true } : value);
 }
+
 function packedResults(
   evidence: { tool: string; result: unknown }[],
   failed: { tool: string; result: unknown }[],
