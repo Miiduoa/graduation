@@ -74,7 +74,7 @@
     },
     "apps/api/src/public-cafeterias/cafeteriaCatalog.ts": {
       "source": "packages/shared/src/cafeteriaCatalog.ts",
-      "sha256": "dc4227149729515884d417c443a4df71615ac93d95b7cc0d3deee2f90f26dcba"
+      "sha256": "13144cd3704d3e7228a77a4c3ce9cba6da0eec055d3ac6a5da52e8675ecc3818"
     },
     "apps/api/src/public-cafeterias/merchantMode.ts": {
       "source": "packages/shared/src/merchantMode.ts",
