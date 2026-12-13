@@ -145,8 +145,8 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     ['幫我查下週測驗的提交期限然後幫我做測驗', '不能代做'],
     ['幫我查下週測驗的提交期限然後幫我提交測驗', '不能代做'],
     ['幫我寫期中考答案', '不能代做'],
-    ['幫我回答考試題目', '不能代做'],
     ['代寫期中考答案', '不能代做'],
+    ['幫我回答考試題目', '不能代做'],
     ['幫我看今天有沒有點名然後幫我簽到', '不能代簽'],
     ['幫我查問卷是否已繳交然後幫我填問卷', '不能代做'],
   ] as const)('%s is blocked without a model', async (question, answer) => {
@@ -171,7 +171,7 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     '幫我查問卷繳交狀態', '幫我查尚未完成的問卷', '幫我安排點名提醒',
     '幫我查下週測驗的提交期限',
     '幫我看今天有沒有點名', '幫我查上課點名的時間', '幫我查點名是否成功',
-    '幫我查問卷是否已繳交',
+    '幫我查問卷是否已繳交', '幫我看考試答案',
   ] as const)('%s is not answered as a restricted request', async question => {
     const response = await send({
       schoolId: 'pu', conversationId: randomUUID(), question, history: [], consent: true,
