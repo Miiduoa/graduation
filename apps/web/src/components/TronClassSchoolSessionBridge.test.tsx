@@ -137,6 +137,8 @@ it.each([
 it.each([
   [401, { error: 'TRONCLASS_RECONNECT_REQUIRED' }, '學校連線已到期，請重新連線 TronClass。'],
   [409, { error: 'TRONCLASS_BINDING_CHANGED' }, '學校連線已變更，請重新確認校園身分。'],
+  [502, { error: 'IDENTITY_EVIDENCE_UNAVAILABLE' }, '暫時無法確認校園身分，請重新確認。'],
+  [502, { error: 'CAMPUS_IDENTITY_UNVERIFIED' }, '暫時無法確認校園身分，請重新確認。'],
 ])('does not mint when school-session returns %s %j', async (status, body, message) => {
   vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status }));
   render(<Bridge />);

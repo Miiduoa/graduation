@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from 'js-sha256';
 import {
   canReadSchoolSession, hasAdmittedTronClassSchoolSession, parseTronClassSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending,
-  readVerifiedTronClassSchoolAccount, subscribeVerifiedTronClassSchoolAccount,
+  readVerifiedTronClassSchoolAccount, schoolSessionErrorMessage, subscribeVerifiedTronClassSchoolAccount,
   TronClassSchoolSessionController, TronClassSchoolSessionError, type SchoolSessionScope, type SchoolSessionUser,
 } from '@campus/shared/src/tronClassSchoolSession';
 
@@ -60,6 +60,16 @@ function fixture(initial: SchoolSessionUser | null = null) {
 }
 
 describe('TronClass school session bridge', () => {
+  it.each([
+    ['TRONCLASS_RECONNECT_REQUIRED', '學校連線已到期，請重新連線 TronClass。'],
+    ['TRONCLASS_BINDING_CHANGED', '學校連線已變更，請重新確認校園身分。'],
+    ['IDENTITY_EVIDENCE_UNAVAILABLE', '暫時無法確認校園身分，請重新確認。'],
+    ['CAMPUS_IDENTITY_UNVERIFIED', '暫時無法確認校園身分，請重新確認。'],
+    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', '暫時無法確認校園身分，請重新確認。'],
+  ])('maps %s to the intended school-session notice', (code, message) => {
+    expect(schoolSessionErrorMessage(code)).toBe(message);
+  });
+
   it('never admits a newly exchanged Firebase token with legacy authority metadata', async () => {
     const f = fixture();
     f.signIn.mockImplementationOnce(async () => {
@@ -235,6 +245,21 @@ describe('TronClass school session bridge', () => {
     expect(scope.exchange).toHaveBeenCalled();
     expect(f.signOut).toHaveBeenCalledWith(initial);
     expect(f.current()).toBeNull();
+    expect(f.signIn).not.toHaveBeenCalled();
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message });
+  });
+
+  it.each([
+    [502, 'IDENTITY_EVIDENCE_UNAVAILABLE', '暫時無法確認校園身分，請重新確認。'],
+    [502, 'CAMPUS_IDENTITY_UNVERIFIED', '暫時無法確認校園身分，請重新確認。'],
+  ])('does not mint when exchange returns %s %s', async (status, code, message) => {
+    const initial = user();
+    const f = fixture(initial);
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(status, code, false); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalled();
     expect(f.signIn).not.toHaveBeenCalled();
     expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message });
   });
