@@ -181,6 +181,7 @@ it('offers grades and credits from the classroom list (Figma M05)', async () => 
   });
   render(<NuniApp />);
   expect((await screen.findByRole('link', { name: '成績與學分' })).getAttribute('href')).toBe('/grades');
+  expect(screen.getByRole('link', { name: '課業成績與回饋' }).getAttribute('href')).toBe('/grades?tab=feedback');
   // The 課程／待辦／課表 switch replaces the academic strip on this page.
   expect(screen.getByRole('navigation', { name: '課務工作區' })).toBeTruthy();
   expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
@@ -241,7 +242,7 @@ it('upgrades a homework-only home snapshot for material search and refreshes the
   const cached = {
     revision, fetchedAt: new Date(Date.now() - 1_000).toISOString(), partial: false, errors: [],
     courses: [{ id: 101, name: '資料庫設計', teachers: [], code: '', status: 'ongoing', semester: null,
-      href: '', courseRole: 'student' as const }],
+      href: '', courseRole: 'student' as const, studentAuthorized: true }],
     homework: [], materials: [], announcements: [],
   };
   expect(publishTronClassSnapshot(scope, revision, cached, 'all')).toBe(true);

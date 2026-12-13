@@ -10,6 +10,7 @@ import {
 import { newLostFoundFields } from '@campus/shared/src/lostFoundFields';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
+import { OfficialLostFound } from '@/components/lost-found/OfficialLostFound';
 import { Button } from '@/components/ui/Button';
 import { browserRequest, useOptionalNuniSession } from '@/features/nuni/Session';
 import { todayTaipeiCalendarDate } from '@/lib/lostFound';
@@ -64,6 +65,7 @@ export function PlatformLostFound({
         <SchoolScopePlaceholder />
       ) : (
         <div className={styles.stack}>
+          {mode === 'list' && <OfficialLostFound schoolId={context.schoolId} />}
           <section className={styles.panel}>
             <div className={styles.toolbar}>
               <div>

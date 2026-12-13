@@ -4,6 +4,7 @@ import { NuniError } from '@campus/shared/src/nuni';
 import {
   PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS,
   createDefaultPlatformAssistantPermissions,
+  togglePlatformAssistantPermission,
   type PlatformAssistantPermissionState,
 } from '@campus/shared/src/platformAssistantPermissions';
 import type { useOptionalNuniSession } from '../state/nuniSession';
@@ -122,7 +123,8 @@ function PlatformAssistantPermissionEditor({ scope }: { scope: PlatformAssistant
     !!snapshot &&
     (draft.createPersonalEvent !== snapshot.permissions.createPersonalEvent ||
       draft.prepareFoodOrder !== snapshot.permissions.prepareFoodOrder ||
-      draft.submitAssignment !== snapshot.permissions.submitAssignment);
+      draft.submitAssignment !== snapshot.permissions.submitAssignment ||
+      draft.submitTronClassHomework !== snapshot.permissions.submitTronClassHomework);
   const save = async () => {
     if (!snapshot || !dirty || needsReload || lock.current || !current()) return;
     lock.current = true;
@@ -166,7 +168,7 @@ function PlatformAssistantPermissionEditor({ scope }: { scope: PlatformAssistant
           disabled={disabled}
           onChange={(value) => {
             if (disabled || lock.current || !current()) return;
-            setDraft((previous) => ({ ...previous, [row.key]: value }));
+            setDraft((previous) => togglePlatformAssistantPermission(previous, row.key, value));
             setSaved(false);
           }}
         />

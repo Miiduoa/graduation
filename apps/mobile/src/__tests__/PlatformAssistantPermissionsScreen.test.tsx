@@ -39,7 +39,7 @@ function state(
     scope: 'platform-account',
     accountId,
     revision,
-    permissions: { createPersonalEvent, prepareFoodOrder, submitAssignment },
+    permissions: { createPersonalEvent, prepareFoodOrder, submitAssignment, submitTronClassHomework: false },
   };
 }
 
@@ -101,8 +101,9 @@ test('Google-only users can save two preferences without granting assignment sub
   await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
   expect(view.queryByText('請先登入')).toBeNull();
   expect(view.queryByText('學校帳號')).toBeNull();
-  expect(view.getAllByRole('switch')).toHaveLength(3);
+  expect(view.getAllByRole('switch')).toHaveLength(4);
   expect(view.getByLabelText('繳交課程作業').props.accessibilityState.checked).toBe(false);
+  expect(view.getByLabelText('繳交 TronClass 作業').props.accessibilityState.checked).toBe(false);
   expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
   expect(view.getByLabelText('整理訂餐草稿').props.accessibilityState.checked).toBe(false);
   fireEvent.press(view.getByLabelText('新增個人行程'));
@@ -110,11 +111,11 @@ test('Google-only users can save two preferences without granting assignment sub
   fireEvent.press(view.getByText('儲存代辦權限'));
   await waitFor(() => expect(view.getByText('代辦權限已儲存。')).toBeTruthy());
   expect(request.mock.calls).toEqual([
-    ['assistant-permissions/v2', 'context-a'],
+    ['assistant-permissions/v3', 'context-a'],
     [
-      'assistant-permissions/v2',
+      'assistant-permissions/v3',
       'context-a',
-      { expectedRevision: 0, permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false } },
+      { expectedRevision: 0, permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false, submitTronClassHomework: false } },
     ],
   ]);
   expect(loadSchool).not.toHaveBeenCalled();
@@ -129,7 +130,7 @@ test('dual identities show independent Google and school groups and retain the 1
   await waitFor(() => expect(view.getByLabelText('送出請假申請').props.accessibilityState.disabled).toBe(false));
   expect(view.getByText('平台帳號')).toBeTruthy();
   expect(view.getByText('學校帳號')).toBeTruthy();
-  expect(view.getAllByRole('switch')).toHaveLength(16);
+  expect(view.getAllByRole('switch')).toHaveLength(17);
   expect(view.getByLabelText('取消洗衣預約').props.accessibilityState.checked).toBe(false);
   fireEvent.press(view.getByLabelText('取消洗衣預約'));
   fireEvent.press(view.getByLabelText('預約座位'));
@@ -153,7 +154,7 @@ test('a failed read disables editing until a successful retry', async () => {
   const view = render(<AssistantPermissionsScreen />);
   await waitFor(() => expect(view.getByText('重新讀取權限')).toBeTruthy());
   expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(true);
-  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(true);
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
   fireEvent.press(view.getByText('儲存代辦權限'));
   expect(request).toHaveBeenCalledTimes(1);
   fireEvent.press(view.getByText('重新讀取權限'));
@@ -179,7 +180,7 @@ test.each([
   });
   expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
   expect(view.getByLabelText('整理訂餐草稿').props.accessibilityState.checked).toBe(true);
-  expect(second).toHaveBeenCalledWith('assistant-permissions/v2', nextContext);
+  expect(second).toHaveBeenCalledWith('assistant-permissions/v3', nextContext);
 });
 
 test.each(['resolve', 'reject'] as const)(
@@ -272,11 +273,11 @@ test.each([
     fireEvent.press(view.getByText('儲存代辦權限'));
     await waitFor(() => expect(view.getByText('代辦權限已儲存。')).toBeTruthy());
     expect(request.mock.calls[3]).toEqual([
-      'assistant-permissions/v2',
+      'assistant-permissions/v3',
       'context-a',
       {
         expectedRevision: 4,
-        permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false },
+        permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false, submitTronClassHomework: false },
       },
     ]);
   },
@@ -342,7 +343,7 @@ test('assignment permission alone marks the editor dirty and verifies all three 
   fireEvent.press(view.getByLabelText('繳交課程作業'));
   fireEvent.press(view.getByText('儲存代辦權限'));
   await waitFor(() => expect(view.getByText('代辦權限已儲存。')).toBeTruthy());
-  expect(request.mock.calls[1]).toEqual(['assistant-permissions/v2', 'context-a', {
-    expectedRevision: 3, permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: true },
+  expect(request.mock.calls[1]).toEqual(['assistant-permissions/v3', 'context-a', {
+    expectedRevision: 3, permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: true, submitTronClassHomework: false },
   }]);
 });

@@ -64,8 +64,7 @@ test('失物捷徑與平台 Google 入口一致，並支援從其他 tab 開啟'
     destination: '/lost-found',
     route: 'PlatformLostFound',
     label: '失物招領',
-    accessNote: '需登入 Google 帳號',
-    description: '使用 Google 帳號查看、刊登與管理失物',
+    description: '查看學校失物招領，登入後刊登與管理',
   });
   expect(ROUTE_TO_TAB.PlatformLostFound).toBe('校園');
   expect(ROUTE_TO_TAB.LostFound).toBe('校園');
