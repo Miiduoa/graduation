@@ -47,22 +47,10 @@ tags: [demo, oral, regression]
 - assertVisible:
     id: oral-exam-leave-status
     text: '.*待審.*'
-- scrollUntilVisible:
-    element:
-      id: oral-exam-role-teacher
-    direction: UP
-    timeout: 20000
-- tapOn:
-    id: oral-exam-role-teacher
-# Switching roles remounts the scroll view at the top. The active-role
-# heading is already above the chips; scrolling down can miss it if the
-# remount has not landed yet. Wait for the heading instead of scrolling.
-- waitForAnimationToEnd:
-    timeout: 3000
-- extendedWaitUntil:
-    visible:
-      id: oral-exam-active-role-teacher
-    timeout: 15000
+- runFlow:
+    file: ../helpers/select-oral-exam-role.yaml
+    env:
+      ROLE: teacher
 - runFlow:
     file: ../helpers/press-oral-exam-action.yaml
     env:
@@ -79,36 +67,18 @@ tags: [demo, oral, regression]
 - assertVisible:
     id: oral-exam-leave-status
     text: '.*已核准.*'
-- scrollUntilVisible:
-    element:
-      id: oral-exam-role-merchant
-    direction: UP
-    timeout: 20000
-- tapOn:
-    id: oral-exam-role-merchant
-- waitForAnimationToEnd:
-    timeout: 3000
-- extendedWaitUntil:
-    visible:
-      id: oral-exam-active-role-merchant
-    timeout: 15000
+- runFlow:
+    file: ../helpers/select-oral-exam-role.yaml
+    env:
+      ROLE: merchant
 - runFlow:
     file: ../helpers/press-oral-exam-action.yaml
     env:
       ACTION_ID: oral-exam-ready-order
-- scrollUntilVisible:
-    element:
-      id: oral-exam-role-student
-    direction: UP
-    timeout: 20000
-- tapOn:
-    id: oral-exam-role-student
-- waitForAnimationToEnd:
-    timeout: 3000
-- extendedWaitUntil:
-    visible:
-      id: oral-exam-active-role-student
-    timeout: 15000
+- runFlow:
+    file: ../helpers/select-oral-exam-role.yaml
+    env:
+      ROLE: student
 - scrollUntilVisible:
     element:
       text: '.*已繳交.*'
