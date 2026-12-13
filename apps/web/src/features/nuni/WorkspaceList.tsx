@@ -299,8 +299,8 @@ export function WorkspaceList({
                 {schoolCoursework.view.phase === 'error' ? '重新確認學校連接' : schoolSnapshot ? '重試學校課務' : '讀取學校課務'}
               </button>}
               {schoolCoursework.view.reconnect ? <>
-                <Link href="/auth/platform/campus?returnUrl=%2Fclassroom">重新登入學校帳號</Link>
-                <Link href="/tronclass?campus=pu">重新連接學校帳號</Link>
+                <Link href="/auth/platform/campus?returnUrl=%2Fclassroom">重新登入 TronClass</Link>
+                <Link href="/tronclass?campus=pu">重新連接 TronClass</Link>
               </> : schoolCoursework.view.phase === 'disconnected' && <Link href="/tronclass?campus=pu">連接玩課雲</Link>}
             </div>
           )}

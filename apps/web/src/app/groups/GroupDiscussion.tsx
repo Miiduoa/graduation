@@ -193,7 +193,7 @@ function DiscussionBoard({
             message:
               failure instanceof Error && failure.message
                 ? failure.message
-                : '暫時無法讀取討論。請確認學校帳號與成員資格後再試。',
+                : '暫時無法讀取討論。請確認 TronClass 帳號與成員資格後再試。',
           });
         },
       );
@@ -738,7 +738,7 @@ export function GroupDiscussion({
       schoolName={school.name}
       schoolCode={school.code}
       title="群組討論"
-      subtitle="僅限目前學校帳號下、仍有效的群組成員讀寫。"
+      subtitle="僅限目前 TronClass 帳號下、仍有效的群組成員讀寫。"
     >
       <nav className={styles.navigation} aria-label="校園群組">
         <Link href={`/groups?schoolId=${encodeURIComponent(school.id)}`}>我的群組</Link>
@@ -750,13 +750,13 @@ export function GroupDiscussion({
         </p>
       ) : !user ? (
         <section className={styles.status}>
-          <h2>登入學校帳號後開啟討論</h2>
-          <p>請先登入已開通的學校帳號。{ACCOUNT_TERMS.platformAccount}仍需另外取得學校與群組資格。</p>
+          <h2>登入 TronClass 後開啟討論</h2>
+          <p>請先登入已開通的 TronClass 帳號。{ACCOUNT_TERMS.platformAccount}仍需另外取得學校與群組資格。</p>
           <Link
             className="btn primary"
             href={`/login?returnUrl=${encodeURIComponent(`/groups/${encodeURIComponent(groupId)}?schoolId=${school.id}`)}`}
           >
-            登入學校帳號
+            登入 TronClass
           </Link>
         </section>
       ) : (

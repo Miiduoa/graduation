@@ -132,7 +132,7 @@ it('shows each school qualification from the authenticated account without grant
     '/classroom/account',
   );
   expect(screen.queryByRole('link', { name: '店家合作' })).toBeNull();
-  expect(screen.queryByText(/連線學校帳號/)).toBeNull();
+  expect(screen.queryByText(/連線 TronClass/)).toBeNull();
   expect(await screen.findByRole('heading', { name: '我的身分' })).toBeTruthy();
   expect(await screen.findByText(IDENTITY_NO_TEACHING_COPY)).toBeTruthy();
 });

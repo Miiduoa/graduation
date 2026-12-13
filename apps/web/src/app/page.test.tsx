@@ -833,7 +833,7 @@ it('still offers course joining when the school LMS is not connected', async () 
     phase: 'disconnected',
     connection: null,
     snapshot: null,
-    message: '連接學校帳號後，可在這裡查看校方作業。',
+    message: '連接 TronClass 後，可在這裡查看校方作業。',
     reconnect: false,
   };
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });

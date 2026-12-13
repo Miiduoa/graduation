@@ -79,7 +79,7 @@ it('waits for school identity only when that configured engine may be selected',
   state.functionsConfigured = true;
   state.schoolLoading = true;
   const view = render(<AssistantEntry cloudEnabled={false} />);
-  expect(screen.getByRole('status').textContent).toContain('正在確認學校帳號');
+  expect(screen.getByRole('status').textContent).toContain('正在確認 TronClass 帳號');
   state.functionsConfigured = false;
   view.rerender(<AssistantEntry cloudEnabled={false} />);
   expect(screen.getByTestId('platform-assistant')).toBeTruthy();

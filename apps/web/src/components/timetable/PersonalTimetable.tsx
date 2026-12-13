@@ -69,9 +69,9 @@ import { planningReadiness } from './timetableMovement';
 import movement from './timetableMovement.module.css';
 
 export const SHARE_NEEDS_SCHOOL_LOGIN_COPY =
-  '登入學校帳號後就能分享課表連結；目前課表先存在這台瀏覽器。';
+  '登入 TronClass 後就能分享課表連結；目前課表先存在這台瀏覽器。';
 export const SHARE_SCHOOL_LOGIN_UNAVAILABLE_COPY =
-  '分享課表要用學校帳號登入，網站的學校帳號登入還沒開放；課表先存在這台瀏覽器。';
+  '分享課表要用 TronClass 登入，網站的 TronClass 登入還沒開放；課表先存在這台瀏覽器。';
 
 type TimetableView = 'grid' | 'week' | 'day';
 // Focus is requested only after a confirmed change and is consumed by the next committed render.
@@ -100,7 +100,7 @@ function ShareNeedsSchoolAccountNotice({ schoolId }: { schoolId: string }) {
     <p className={styles.notice}>
       {SHARE_NEEDS_SCHOOL_LOGIN_COPY}{' '}
       <Link href={loginHref(`/timetable?campus=${encodeURIComponent(schoolId)}`)}>
-        登入學校帳號
+        登入 TronClass
       </Link>
     </p>
   );
@@ -124,12 +124,12 @@ function FriendTimetableAccessNotice({
         role={options.loading ? 'status' : options.error ? 'alert' : undefined}
       >
         {options.loading
-          ? '正在確認學校帳號登入狀態…'
+          ? '正在確認 TronClass 登入狀態…'
           : options.error
-            ? '暫時無法確認學校帳號登入方式，自己的課表與空堂仍可使用。'
+            ? '暫時無法確認 TronClass 登入方式，自己的課表與空堂仍可使用。'
             : schoolLogin
-              ? '登入學校帳號，並與好友互相開放課表後，就能比較共同空堂。'
-              : '目前尚未開放學校帳號登入，暫時無法讀取好友課表。'}
+              ? '登入 TronClass，並與好友互相開放課表後，就能比較共同空堂。'
+              : '目前尚未開放 TronClass 登入，暫時無法讀取好友課表。'}
       </p>
       <div className={`${styles.toolbar} ${movement.toolbar}`}>
         {options.error ? (
@@ -166,7 +166,7 @@ function shareFailureCopy(error: unknown): string {
   const message = error instanceof Error ? error.message.trim() : '';
   if (message === 'need-login') return '請先登入再建立分享連結。';
   if (message && /[\u4e00-\u9fff]/.test(message)) return message;
-  return '現在產生不了分享連結，登入學校帳號並連上網路後再試。';
+  return '現在產生不了分享連結，登入 TronClass 並連上網路後再試。';
 }
 
 function fromSchoolCourse(course: AcademicCourse): PersonalCourse {

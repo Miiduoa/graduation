@@ -97,8 +97,8 @@ export function GradeEditor({
   if (!scope.uid)
     return (
       <>
-        <h2>連接學校帳號後輸入個人成績</h2>
-        <Link href={schoolLoginHref(selfHref)}>連接學校帳號</Link>
+        <h2>連接 TronClass 後輸入個人成績</h2>
+        <Link href={schoolLoginHref(selfHref)}>連接 TronClass</Link>
       </>
     );
   if (grades === null || courses === null) return <h2>學習資料尚未完整讀取</h2>;

@@ -343,7 +343,7 @@ it('requires another explicit read when status discovers a different school acco
   api.sync.mockResolvedValue(snapshot({ revision: next.revision! }));
   render(element());
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-  await screen.findByText(/連接的學校帳號已變更/);
+  await screen.findByText(/連接的 TronClass 帳號已變更/);
   expect(api.sync).not.toHaveBeenCalled();
   await read();
   expect(api.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), next.revision);

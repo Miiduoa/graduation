@@ -66,7 +66,7 @@ export function CourseVerificationAdmin() {
     const path = '/admin/course-verifications' + campus.schoolSearch;
     content = (
       <>
-        <p>請以本校管理員的學校帳號登入。</p>
+        <p>請以本校管理員的 TronClass 登入。</p>
         <Link href={schoolLoginHref(path)}>前往登入</Link>
       </>
     );

@@ -138,7 +138,7 @@ function MemberDirectory({ uid, schoolId, mode }: { uid: string; schoolId: strin
     return (
       <section className={styles.status} role="alert">
         <h2>暫時無法讀取你的群組</h2>
-        <p>請確認連線與學校帳號後再試一次。</p>
+        <p>請確認連線與 TronClass 帳號後再試一次。</p>
         <button className="btn primary" onClick={refresh}>
           重新讀取
         </button>
@@ -418,7 +418,7 @@ export function GroupDirectory({
             className="btn primary"
             href={`/login?returnUrl=${encodeURIComponent(`/${mode}?schoolId=${school.id}${mode === 'clubs' ? '&tab=mine' : ''}`)}`}
           >
-            {mode === 'clubs' ? '登入與確認學校' : '登入學校帳號'}
+            {mode === 'clubs' ? '登入與確認學校' : '登入 TronClass'}
           </Link>
         </section>
       ) : mode === 'clubs' ? (

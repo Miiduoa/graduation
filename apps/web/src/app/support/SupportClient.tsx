@@ -231,7 +231,7 @@ export function SupportClient() {
               className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
               href={href('/login?reconnect=school')}
             >
-              無法登入學校帳號
+              無法登入 TronClass
             </Link>
             {user ? (
               <Link

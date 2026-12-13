@@ -805,7 +805,7 @@ test('a school membership refusal explains the missing eligibility instead of a 
   });
   const view = render(<DormWorkflow schoolId="pu" uid="student" />);
   expect(await view.findByText('這個帳號沒有這所學校的宿舍服務資格')).toBeTruthy();
-  expect(view.getByText(/請確認目前選擇的學校，並用該校的學校帳號重新登入/)).toBeTruthy();
+  expect(view.getByText(/請確認目前選擇的學校，並用該校的 TronClass 帳號重新登入/)).toBeTruthy();
   expect(view.queryByText('宿舍服務暫時無法使用，請稍後再試。')).toBeNull();
   mockCall.mockImplementation(async (data) =>
     data.action === 'config' ? { enabled: true, repairs: false, packages: false } : { repairs: [], leaves: [] });

@@ -141,7 +141,7 @@ it('returns a signed-out teacher to the notified assignment after school sign-in
       />,
     );
   });
-  const link = screen.getByRole('link', { name: '用學校帳號登入' });
+  const link = screen.getByRole('link', { name: '用 TronClass 登入' });
   const login = new URL(link.getAttribute('href')!, 'https://campus.local');
   expect(login.searchParams.get('returnUrl')).toBe(
     '/teacher/course/course-a?schoolId=pu&assignmentId=hw-1',

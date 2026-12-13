@@ -219,7 +219,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl, integrationEnabled }:
                 : `${loadFailureCopy(error, { online: navigator.onLine })}。成績與學分可從 e 校園資料頁分別查看。`}</p>
               <div className={styles.actions}>
                 {needsLogin && options.studentId ? (
-                  <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線學校帳號</Link>
+                  <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線 TronClass</Link>
                 ) : <button type="button" className="btn primary" onClick={refreshLms}>重新讀取</button>}
                 {!integrationEnabled && <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲<ExternalMark /></a>}
               </div>

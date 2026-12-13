@@ -222,7 +222,7 @@ it('tells Google-only guests honestly and preserves return target without claimi
     />,
   );
   expect(
-    await screen.findByRole('heading', { name: '報名需要學校帳號' }),
+    await screen.findByRole('heading', { name: '報名需要 TronClass 帳號' }),
   ).toBeTruthy();
   expect(screen.getByText(/Google 平台登入，學校登入尚未開放/)).toBeTruthy();
   expect(screen.queryByText(/登入即可報名/)).toBeNull();
@@ -323,7 +323,7 @@ it('guest and ready hook renders settle without repeat reads when membership obj
     />,
   );
   expect(
-    await screen.findByRole('heading', { name: '報名需要學校帳號' }),
+    await screen.findByRole('heading', { name: '報名需要 TronClass 帳號' }),
   ).toBeTruthy();
   await act(async () => {
     await Promise.resolve();
@@ -644,7 +644,7 @@ it('owner uid switch clears prior registration UI before passive reset completes
     expect(screen.queryByText('本系統報名 2 / 10 人')).toBeNull();
     expect(screen.queryByRole('region', { name: '報名票根' })).toBeNull();
   });
-  expect(screen.getByText(/正在確認學校帳號資格/)).toBeTruthy();
+  expect(screen.getByText(/正在確認 TronClass 帳號資格/)).toBeTruthy();
   expect(bobReceive).toBeTruthy();
 });
 

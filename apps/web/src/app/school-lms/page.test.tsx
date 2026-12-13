@@ -32,7 +32,7 @@ vi.mock('@/components/SelectedSchoolProvider', () => ({
     selectedSchool: { id: context.schoolId }, loading: false, catalogStatus: 'ready',
   }),
 }));
-vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>需要學校帳號</a> }));
+vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>需要 TronClass 帳號</a> }));
 vi.mock('next/navigation', async () => {
   const { useSyncExternalStore } = await vi.importActual<typeof import('react')>('react');
   const subscribe = (listener: () => void) => {
@@ -234,7 +234,7 @@ it('offers reconnect without inventing homework rows', async () => {
   vi.mocked(loadTronClassLms).mockRejectedValueOnce(new AcademicConnectionError('reconnect'));
   render(<SchoolLmsPage />);
   expect(await screen.findByRole('heading', { name: '請重新連線 WOW Class' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '重新連線學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '重新連線 TronClass' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '期末專題提案' })).toBeNull();
 });
 
@@ -287,7 +287,7 @@ it('preserves the course and tab through school sign-in without forwarding unrel
   context.uid = null;
   window.history.replaceState(null, '', '/school-lms?campus=pu&course=10001&view=materials&token=secret&returnUrl=https%3A%2F%2Foutside.example');
   render(<SchoolLmsPage />);
-  const destination = new URL(screen.getByRole('link', { name: '需要學校帳號' }).getAttribute('href')!, window.location.origin);
+  const destination = new URL(screen.getByRole('link', { name: '需要 TronClass 帳號' }).getAttribute('href')!, window.location.origin);
   expect(destination.pathname).toBe('/school-lms');
   expect(Object.fromEntries(destination.searchParams)).toEqual({ schoolId: 'pu', campus: 'pu', course: '10001', view: 'materials' });
 });
@@ -305,7 +305,7 @@ it('reconnects to the same filtered course after the school session expires', as
   window.history.replaceState(null, '', '/school-lms?campus=pu&course=10001&view=materials&action=submit');
   vi.mocked(loadTronClassLms).mockRejectedValueOnce(new AcademicConnectionError('reconnect'));
   render(<SchoolLmsPage />);
-  const login = new URL((await screen.findByRole('link', { name: '重新連線學校帳號' })).getAttribute('href')!, window.location.origin);
+  const login = new URL((await screen.findByRole('link', { name: '重新連線 TronClass' })).getAttribute('href')!, window.location.origin);
   expect(login.searchParams.get('campus')).toBe('pu');
   const destination = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   expect(Object.fromEntries(destination.searchParams)).toEqual({ schoolId: 'pu', campus: 'pu', course: '10001', view: 'materials' });

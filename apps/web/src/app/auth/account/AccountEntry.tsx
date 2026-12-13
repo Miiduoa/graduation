@@ -265,7 +265,7 @@ export function AccountEntry() {
             ) : null}
           </section>
           <a className={`btn ${styles.find}`} href="/login">
-            改用學校帳號
+            改用 TronClass
           </a>
         </main>
       </div>

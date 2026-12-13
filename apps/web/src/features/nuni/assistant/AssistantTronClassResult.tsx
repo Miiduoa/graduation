@@ -163,7 +163,7 @@ export function AssistantTronClassResult({ data, question, composer, client, own
     }
   }
   return <div className={styles.result} aria-label="TronClass 查詢結果">
-    {data.unconnected && <Link className="btn" href="/classroom?campus=pu">連接學校帳號</Link>}
+    {data.unconnected && <Link className="btn" href="/classroom?campus=pu">連接 TronClass</Link>}
     {result && !inactive && <>
       <p className={styles.meta}>來源：靜宜大學 TronClass · 查詢時間：{tronClassTime(result.fetchedAt)}</p>
       {result.selection === 'course' || result.intent === 'courses' ? <div className={styles.choices} role="group" aria-label="選擇 TronClass 課程">

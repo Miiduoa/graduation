@@ -199,7 +199,7 @@ it.each(['owner', 'context', 'revision'])('rejects the handoff under a different
   locate(handoff.href); render(<TronClassWorkspace workLanding={parseTronClassWorkLanding(navigation.params)} />);
   // A changed revision can also be rejected by the fresh coursework reader.
   await waitFor(() => expect(screen.queryByText('report.pdf')).toBeNull());
-  if (field === 'revision') await screen.findByText('TronClass 連接已變更。請確認目前的學校帳號，再繼續讀取課程。');
+  if (field === 'revision') await screen.findByText('TronClass 連接已變更。請確認目前的 TronClass 帳號，再繼續讀取課程。');
   else await waitFor(() => expect(api.calls.some(row => row.action === 'sync')).toBe(true));
   expect(api.prepare).not.toHaveBeenCalled();
   expect(screen.queryByLabelText('作業內容')).toBeNull();

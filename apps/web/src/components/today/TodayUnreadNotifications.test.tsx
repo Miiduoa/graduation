@@ -341,5 +341,5 @@ it('waits for membership and discards old notifications immediately if the campu
   expect(state.watch).toBeNull();
   act(() => previous.receive({ notifications: [notice()], unscopedCount: 0 }));
   expect(screen.queryByRole('link', { name: /作業提醒/ })).toBeNull();
-  expect(screen.getByText(/請使用已連結這個校園的學校帳號/)).toBeTruthy();
+  expect(screen.getByText(/請使用已連結這個校園的 TronClass 帳號/)).toBeTruthy();
 });

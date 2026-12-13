@@ -345,8 +345,8 @@ it.each(['guest', 'reconnect', 'unavailable'] as const)(
     else vi.mocked(loadAcademicRecords).mockRejectedValue(new AcademicConnectionError(state));
     render(<GradesPage />);
     const label = state === 'guest'
-      ? '用學校帳號登入'
-      : state === 'reconnect' ? '連線學校帳號' : '重新連線學校帳號';
+      ? '用 TronClass 登入'
+      : state === 'reconnect' ? '連線 TronClass' : '重新連線 TronClass';
     const link = await screen.findByRole('link', { name: label });
     const login = new URL(link.getAttribute('href')!, 'https://test.local');
     expect(login.pathname).toBe('/login');
@@ -366,7 +366,7 @@ it('clears private records synchronously when signing out', async () => {
   expect(screen.getByRole('heading', { name: '這個功能還沒接通' })).toBeTruthy();
   expect(screen.getByText('成績尚未開通')).toBeTruthy();
   expect(screen.queryByText('成績請先到學校的 e 校園查看。')).toBeNull();
-  expect(screen.queryByRole('link', { name: /學校帳號/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /TronClass 帳號/ })).toBeNull();
 });
 
 it('ignores an old account response even after logging out and back into the same UID', async () => {
@@ -419,7 +419,7 @@ it('hides a Providence transcript immediately when switching to NTHU and does no
   expect(screen.getByRole('heading', { name: '這所學校尚未提供官方成績來源' })).toBeTruthy();
   expect(screen.getByText(/國立清華大學/)).toBeTruthy();
   expect(screen.queryByRole('link', { name: /e 校園/ })).toBeNull();
-  expect(screen.queryByRole('link', { name: /連線學校帳號/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /連線 TronClass/ })).toBeNull();
   expect(screen.getByRole('region', { name: '自行匯入的資料' })).toBeTruthy();
   expect(vi.mocked(loadAcademicRecords).mock.calls.length).toBe(callsBefore);
 });
@@ -477,7 +477,7 @@ it('guest NTHU shows school unavailable without school login or official query',
   expect(await screen.findByRole('heading', { name: '這所學校尚未提供官方成績來源' })).toBeTruthy();
   expect(screen.getByText(/國立清華大學/)).toBeTruthy();
   expect(screen.getByRole('region', { name: '自行匯入的資料' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: /學校帳號/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /TronClass 帳號/ })).toBeNull();
   expect(screen.queryByText('成績請先到學校的 e 校園查看。')).toBeNull();
   expect(screen.queryByRole('link', { name: /e 校園/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /alcat/i })).toBeNull();
@@ -492,7 +492,7 @@ it('never falls back to Providence for a valid unknown school id', async () => {
   render(<GradesPage />);
   expect(await screen.findByRole('heading', { name: '這所學校尚未提供官方成績來源' })).toBeTruthy();
   expect(screen.getByText(/新接入校園/)).toBeTruthy();
-  expect(screen.queryByRole('link', { name: /學校帳號/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /TronClass 帳號/ })).toBeNull();
   expect(screen.queryByText('成績請先到學校的 e 校園查看。')).toBeNull();
   expect(loadAcademicRecords).not.toHaveBeenCalled();
 });
@@ -505,7 +505,7 @@ it('never falls back to Providence for an invalid school id', async () => {
   navigation.search += '&tab=semester';
   render(<GradesPage />);
   expect(await screen.findByRole('heading', { name: '請先選擇一所學校' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: /學校帳號/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /TronClass 帳號/ })).toBeNull();
   expect(screen.queryByText('成績請先到學校的 e 校園查看。')).toBeNull();
   expect(loadAcademicRecords).not.toHaveBeenCalled();
 });
