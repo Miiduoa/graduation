@@ -421,3 +421,9 @@
     border-inline-start: 1px solid var(--border);
   }
 }
+
+.closeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

@@ -125,7 +125,7 @@ afterAll(() => {
 
 test('stale loaded-export Alert callback does not write/share/log after school+account change', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
 
   schoolState.school = { id: 'school-new', name: '新校', code: 'NEW' };
@@ -152,7 +152,7 @@ test('stale loaded-export Alert callback does not write/share/log after school+a
 
 test('stale loaded-export Alert callback rejects while profileLoading after uid swap', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
 
   authState.user = { uid: 'admin-new', email: 'new@example.test' };
@@ -176,7 +176,7 @@ test('stale loaded-export Alert callback rejects while profileLoading after uid 
 
 test('stale loaded-export Alert callback after unmount does not share old school actors', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
 
   view.unmount();
@@ -193,7 +193,7 @@ test('stale loaded-export Alert callback after unmount does not share old school
 
 test('same-scope loaded export still writes, shares, and logs under captured origin', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
   const alertSpy = jest.spyOn(Alert, 'alert');
 
@@ -221,7 +221,7 @@ test('same-scope loaded export still writes, shares, and logs under captured ori
 
 test('full-export cancel then retry under same scope remains usable', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   fireEvent.press(view.getByText('設定'));
   await waitFor(() => expect(view.getByText('匯出操作紀錄 CSV（可選範圍）')).toBeTruthy());
 
@@ -286,7 +286,7 @@ test('demotion to editor invalidates an already-open private audit export choose
 
 test('R908 history export with revoked read permission stops in a permission state', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   fireEvent.press(view.getByText('設定'));
   await view.findByText('prior-school-secret');
   (getDocs as jest.Mock).mockImplementationOnce(async () => {
@@ -307,7 +307,7 @@ test('R908 history export with revoked read permission stops in a permission sta
 test('R910 device without sharing shows a not-shared state instead of success', async () => {
   (isAvailableAsync as jest.Mock).mockResolvedValueOnce(false);
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
   await act(async () => {
     runLoadedExport();

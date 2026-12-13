@@ -6,7 +6,8 @@ import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNaviga
 import { schoolLoginHref } from '@/lib/navigation';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { useAuth } from './AuthGuard';
-import { Button } from './ui/Button';
+import Link from 'next/link';
+import { Button, buttonClassName } from './ui/Button';
 import { EntryGroup, EntryRow } from './ui/EntryRow';
 import { StatusView } from './ui/StatusView';
 import { SummaryCard } from './ui/Summary';
@@ -131,9 +132,21 @@ function TeachingAccess({ unboundTitle }: { unboundTitle: string }) {
   return (
     <TeachingPanel
       title={unboundTitle}
-      srHint="這個教學管理入口尚未完成帳號連結。教材、作業與點名請從授課課程開啟；校方申訴另依授權處理。"
+      srHint="這個帳號尚未取得教學管理授權。教材、作業與點名請從授課課程開啟；校方申訴另依授權處理。"
     >
-      <SummaryCard as="div" items={[{ label: '此入口', value: '尚未完成帳號連結' }]} />
+      {/* R350D: signed in, but no verified teaching-admin binding. */}
+      <SummaryCard
+        as="div"
+        items={[{ label: '存取狀態', value: '這個帳號目前無法開啟教學管理，請由管理員確認授權。' }]}
+      />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+        <Button type="button" variant="primary" size="action" onClick={() => window.location.reload()}>
+          重新確認權限
+        </Button>
+        <Link href="/teacher" className={buttonClassName({ variant: 'default', size: 'action' })}>
+          返回工作台
+        </Link>
+      </div>
       <TeachingRecoveryLinks signedIn />
       <Button
         size="action"
@@ -150,7 +163,7 @@ function TeachingAccess({ unboundTitle }: { unboundTitle: string }) {
 
 export function RequireAdmin({
   children,
-  unboundTitle = '教學管理尚未完成帳號連結',
+  unboundTitle = '尚未取得教學管理權限',
 }: {
   children: ReactNode;
   /** Page-specific heading for the account-unbound state (e.g. 學生資料管理尚未開放). */

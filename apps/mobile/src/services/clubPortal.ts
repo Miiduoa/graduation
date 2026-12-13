@@ -22,6 +22,7 @@ export async function callClubPortal(
     if (getAuthInstance().currentUser !== user) throw new Error('帳號已變更');
     if (!response.ok || payload.error)
       throw Object.assign(new Error(payload.error?.message || '伺服器尚未確認，請重試'), {
+        status: response.status,
         code:
           typeof payload.error?.status === 'string'
             ? payload.error.status

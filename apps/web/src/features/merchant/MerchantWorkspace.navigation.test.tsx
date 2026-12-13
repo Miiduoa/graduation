@@ -211,7 +211,8 @@ it.each([
 ])('recovers from an invalid target without reading a different store: %s', async (search) => {
   window.history.replaceState(null, '', `/merchant/workspace${search}`);
   render(<MerchantWorkspace view="workspace" />);
-  expect(screen.getByRole('heading', { name: '無法開啟這個門市連結' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '無法開啟這間門市' })).toBeTruthy();
+  expect(screen.queryByText('無法開啟這個門市連結')).toBeNull();
   expect(mocks.request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('link', { name: '查看我的門市' }));
   await screen.findByRole('link', { name: '管理門市：一樓' });

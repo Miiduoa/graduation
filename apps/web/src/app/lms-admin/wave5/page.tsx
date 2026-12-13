@@ -11,6 +11,7 @@ import { LmsCreateFlow, taipeiLocalToIso } from '../LmsCreateFlow';
 import flowStyles from '../LmsCreateFlow.module.css';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 import { CourseSurveysPanel } from '@/features/lms-surveys/CourseSurveysPanel';
+import { BadgesPanel } from './BadgesPanel';
 import { CourseGroupsPanel, type CourseGroup, type CourseGroupsApi } from './CourseGroupsPanel';
 
 const groupsApi: CourseGroupsApi = {
@@ -46,7 +47,6 @@ type CalendarEvent = {
   starts_at: string;
   source_kind: string | null;
 };
-type Badge = { id: string; name: string; description: string; criteria: Record<string, unknown> };
 
 type Tab = 'calendar' | 'surveys' | 'groups' | 'badges';
 
@@ -55,7 +55,6 @@ export default function Wave5Page() {
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [courseId, setCourseId] = useState('');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [badges, setBadges] = useState<Badge[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,13 +88,6 @@ export default function Wave5Page() {
         p_to: new Date(Date.now() + 90 * 86400_000).toISOString(),
       });
       setEvents(((data ?? []) as CalendarEvent[]).filter((e) => e.course_id === courseId || e.scope === 'platform'));
-    } else if (tab === 'badges') {
-      const { data } = await supabase
-        .from('course_badges')
-        .select('id, name, description, criteria')
-        .eq('course_id', courseId)
-        .order('name');
-      setBadges((data ?? []) as Badge[]);
     }
   }, [courseId, tab]);
 
@@ -111,33 +103,6 @@ export default function Wave5Page() {
       course_id: courseId, scope: 'course', title: values.title.trim(), starts_at: startsAt, source_kind: 'manual',
     });
     return ie ? ie.message : null;
-  }
-
-  async function createBadge() {
-    const name = window.prompt('徽章名稱（例：A+ 學員）');
-    if (!name) return;
-    const thr = window.prompt('自動授徽門檻 weighted_percent（例 80）；空白則純手動');
-    const criteria: Record<string, unknown> = {};
-    if (thr && Number(thr) > 0) criteria.min_weighted_percent = Number(thr);
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { error: ie } = await supabase.from('course_badges').insert({
-      course_id: courseId, name, description: '', criteria,
-    });
-    setBusy(false);
-    if (ie) { window.alert(ie.message); return; }
-    setInfo('徽章已建立');
-    void reload();
-  }
-
-  async function autoAwardBadges() {
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { data, error: re } = await supabase.rpc('maybe_auto_award_badges', { p_course_id: courseId });
-    setBusy(false);
-    if (re) { window.alert(re.message); return; }
-    setInfo(`自動授徽：寫入 ${data ?? 0} 筆（含重複略過）`);
-    void reload();
   }
 
   const subtitle = useMemo(() => courses.find((c) => c.id === courseId)?.title ?? '', [courses, courseId]);
@@ -242,27 +207,7 @@ export default function Wave5Page() {
           ) : tab === 'groups' ? (
             <CourseGroupsPanel key={courseId} courseId={courseId} courseTitle={subtitle} api={groupsApi} />
           ) : (
-            <>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" onClick={() => void createBadge()} disabled={busy} style={primaryBtn}>
-                  新增徽章
-                </button>
-                <button type="button" onClick={() => void autoAwardBadges()} disabled={busy} style={primaryBtn}>
-                  自動授徽
-                </button>
-              </div>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {badges.map((b) => (
-                  <li key={b.id} style={listItem}>
-                    <strong>{b.name}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>{b.description || '—'}</div>
-                    <div style={{ color: 'var(--muted)', fontSize: 11, fontFamily: 'monospace' }}>
-                      {JSON.stringify(b.criteria)}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <BadgesPanel key={courseId} courseId={courseId} courseTitle={subtitle} />
           )}
         </div>
       )}

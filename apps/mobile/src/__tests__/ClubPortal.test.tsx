@@ -590,6 +590,17 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
   },
 );
 
+// The announcement composer has its own 確認內容 button; target the membership review's.
+function reviewConfirmButton() {
+  const insideComposer = (node: { parent: any; props: any } | null): boolean =>
+    !!node && (node.props?.testID === 'club-announcement-edit' || insideComposer(node.parent));
+  const buttons = screen
+    .getAllByRole('button', { name: '確認內容' })
+    .filter((button) => !insideComposer(button));
+  expect(buttons).toHaveLength(1);
+  return buttons[0];
+}
+
 test('幹部不通過申請失敗後可保留理由重試，成功後更新待審名單', async () => {
   const officerView = {
     ...profile,
@@ -604,7 +615,7 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   fireEvent.press(screen.getByRole('button', { name: '審核申請：申請人' }));
   fireEvent.press(screen.getByRole('button', { name: '不通過' }));
   fireEvent.changeText(screen.getByLabelText('不通過理由：申請人'), '請補充資料');
-  fireEvent.press(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.press(reviewConfirmButton());
   expect(screen.getByText('確認不通過入社申請')).toBeTruthy();
   jest.mocked(callClubPortal).mockRejectedValueOnce(new Error('連線中斷，請重試'));
   fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
@@ -616,7 +627,7 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   fireEvent.press(screen.getByRole('button', { name: '返回修改' }));
   expect(screen.getByLabelText('不通過理由：申請人')).toHaveProp('value', '請補充資料');
   jest.mocked(callClubPortal).mockResolvedValue({ ...officerView, requests: [] });
-  fireEvent.press(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.press(reviewConfirmButton());
   fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
   fireEvent.press(screen.getByRole('button', { name: '確認不通過' }));
   expect((await screen.findAllByText('入社申請未通過')).length).toBeGreaterThan(0);

@@ -517,6 +517,15 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
   },
 );
 
+// The announcement composer has its own 確認內容 button; target the membership review's.
+function reviewConfirmButton() {
+  const buttons = screen
+    .getAllByRole('button', { name: '確認內容' })
+    .filter((button) => !button.closest('form[aria-label="發布社團公告"]'));
+  expect(buttons).toHaveLength(1);
+  return buttons[0];
+}
+
 test('幹部不通過申請失敗後可保留理由重試，成功後更新待審名單', async () => {
   const officerView = {
     ...profile,
@@ -533,7 +542,7 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   fireEvent.change(screen.getByLabelText('不通過理由：申請人'), {
     target: { value: '請補充資料' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(reviewConfirmButton());
   expect(screen.getByRole('heading', { name: '確認不通過入社申請' })).toBeTruthy();
   vi.mocked(callClubPortal).mockRejectedValueOnce(new Error('連線中斷，請重試'));
   fireEvent.click(screen.getByLabelText('我已核對內容'));
@@ -544,7 +553,7 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
   expect((screen.getByLabelText('不通過理由：申請人') as HTMLTextAreaElement).value).toBe('請補充資料');
   vi.mocked(callClubPortal).mockResolvedValue({ ...officerView, requests: [] });
-  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(reviewConfirmButton());
   fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(screen.getByRole('button', { name: '確認不通過' }));
   expect(await screen.findByRole('heading', { name: '入社申請未通過' })).toBeTruthy();

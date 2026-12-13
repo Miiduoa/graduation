@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import {
   announcementTopicsDocId,
   MAX_ANNOUNCEMENT_TOPICS,
@@ -11,14 +11,23 @@ import {
   changeAnnouncementTopic,
   loadAnnouncementTopics,
 } from '../features/announcementTopics';
-import { AIButton, AICard, aiTokens } from '../ui/aiFirst';
+import { AICard } from '../ui/aiFirst';
+import {
+  ActionButton,
+  EntryGroup,
+  EntryRow,
+  FieldInput,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+} from '../ui/kit';
 
 type Props = { uid: string; schoolId: string; initialTopic?: string };
 
 export function AnnouncementTopicEditor({ uid, schoolId, initialTopic }: Props) {
   const draft = normalizeAnnouncementTopic(initialTopic) ?? '';
   return (
-    <AICard title="追蹤校園公告">
+    <AICard title="公告關鍵字追蹤">
       {uid && announcementTopicsDocId(schoolId) ? (
         <TopicForm
           key={JSON.stringify([uid, schoolId, draft])}
@@ -27,9 +36,11 @@ export function AnnouncementTopicEditor({ uid, schoolId, initialTopic }: Props) 
           initialTopic={draft}
         />
       ) : (
-        <Text style={{ color: aiTokens.muted }}>
-          請先登入學校帳號並選擇校園，再設定公告追蹤詞。
-        </Text>
+        <StatePanel
+          kind="unavailable"
+          variant="plain"
+          title="請先登入學校帳號並選擇校園"
+        />
       )}
     </AICard>
   );
@@ -40,6 +51,8 @@ function TopicForm({ uid, schoolId, initialTopic }: Props) {
   const [topics, setTopics] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [added, setAdded] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const lock = useRef(false);
   const active = useRef(false);
   useLayoutEffect(() => {
@@ -61,7 +74,10 @@ function TopicForm({ uid, schoolId, initialTopic }: Props) {
           : await loadAnnouncementTopics(scope);
         if (!active.current) return;
         setTopics(latest);
-        if (change?.mode === 'add') setDraft('');
+        if (change?.mode === 'add') {
+          setDraft('');
+          setAdded(change.topic);
+        }
       } catch (err) {
         if (!active.current) return;
         setTopics(null);
@@ -83,70 +99,122 @@ function TopicForm({ uid, schoolId, initialTopic }: Props) {
 
   const term = normalizeAnnouncementTopic(draft);
   const full = topics !== null && topics.length >= MAX_ANNOUNCEMENT_TOPICS;
+  const duplicate =
+    !!term && !!topics?.some((topic) => topic.toLowerCase() === term.toLowerCase());
+
+  // SV721 / loading
+  if (topics === null) {
+    if (busy) return <StatePanel kind="loading" variant="plain" title="正在核對追蹤詞" />;
+    return (
+      <StatePanel
+        kind="error"
+        variant="plain"
+        title="公告關鍵字讀取失敗"
+        message={error || undefined}
+        primaryAction={{ label: '重新讀取', onPress: () => void run() }}
+        testID="topic-read-error"
+      />
+    );
+  }
+
+  // SV719
+  if (confirmRemove)
+    return (
+      <View style={{ gap: 12 }} testID="topic-stop-confirm">
+        <SummaryCard title="停止追蹤公告關鍵字" rows={[{ label: '關鍵字', value: confirmRemove }]} />
+        <ActionButton
+          label="確認停止"
+          variant="danger"
+          disabled={busy}
+          loading={busy}
+          onPress={() => {
+            const topic = confirmRemove;
+            void run({ topic, mode: 'remove' }).then(() => setConfirmRemove(null));
+          }}
+        />
+        <ActionButton
+          label="保留追蹤"
+          variant="ghost"
+          disabled={busy}
+          onPress={() => setConfirmRemove(null)}
+        />
+      </View>
+    );
+
+  const list = topics.length ? (
+    <EntryGroup testID="topic-list">
+      {topics.map((topic) => (
+        <EntryRow
+          key={topic}
+          name={topic}
+          icon="pricetag-outline"
+          trailing={<StatusPill label="追蹤中" tone="brand" />}
+          accessibilityLabel={'停止追蹤「' + topic + '」'}
+          disabled={busy}
+          onPress={() => setConfirmRemove(topic)}
+        />
+      ))}
+    </EntryGroup>
+  ) : null;
+
+  // SV718
+  if (added)
+    return (
+      <View style={{ gap: 12 }}>
+        <StatePanel
+          kind="done"
+          variant="plain"
+          title="公告關鍵字已新增"
+          rows={[{ label: '關鍵字', value: added }]}
+          primaryAction={{ label: '返回關鍵字', onPress: () => setAdded(null) }}
+          testID="topic-added"
+        />
+        {list}
+      </View>
+    );
+
   return (
-    <View style={{ gap: 10 }}>
-      <Text style={{ color: aiTokens.muted }}>
-        本校新公告的標題或內文含有追蹤詞時，nuni 會在通知匣標記。關閉裝置推播後，仍可在通知匣查看。
-      </Text>
-      {busy && (
-        <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted }}>
-          正在核對追蹤詞…
-        </Text>
-      )}
-      {!!error && (
-        <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-          {error}
-        </Text>
-      )}
-      {topics === null ? (
-        !busy && <AIButton label="重新讀取追蹤詞" onPress={() => void run()} />
+    <View style={{ gap: 12 }}>
+      {busy ? <StatePanel kind="loading" variant="plain" title="正在核對追蹤詞" /> : null}
+      {full ? (
+        <StatePanel
+          kind="unavailable"
+          variant="plain"
+          title="公告追蹤已達上限"
+          message={'最多追蹤 ' + MAX_ANNOUNCEMENT_TOPICS + ' 個公告關鍵字。'}
+          testID="topic-max"
+        />
+      ) : null}
+      {topics.length === 0 ? (
+        <StatePanel kind="empty" variant="plain" title="尚未追蹤公告關鍵字" testID="topic-empty" />
       ) : (
-        <>
-          {topics.map((topic) => (
-            <AIButton
-              key={topic}
-              label={'移除「' + topic + '」'}
-              variant="ghost"
-              disabled={busy}
-              onPress={() => void run({ topic, mode: 'remove' })}
-            />
-          ))}
-          <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted }}>
-            已追蹤 {topics.length} / {MAX_ANNOUNCEMENT_TOPICS} 個關鍵字
-          </Text>
-          <TextInput
-            accessibilityLabel="公告追蹤詞"
-            placeholder="例如：獎學金"
-            placeholderTextColor={aiTokens.muted}
-            editable={!busy}
-            maxLength={MAX_ANNOUNCEMENT_TOPIC_LENGTH}
-            value={draft}
-            onChangeText={setDraft}
-            style={{
-              color: aiTokens.text,
-              padding: 10,
-              borderWidth: 1,
-              borderColor: aiTokens.border,
-              borderRadius: 8,
-            }}
-          />
-          {draft.length > 0 && !term && (
-            <Text style={{ color: aiTokens.muted }}>請輸入 2 至 32 字的公告關鍵字。</Text>
-          )}
-          <AIButton
-            label="新增追蹤詞"
-            disabled={
-              busy ||
-              full ||
-              !term ||
-              topics.some((topic) => topic.toLowerCase() === term?.toLowerCase())
-            }
-            onPress={() => {
-              if (term) void run({ topic: term, mode: 'add' });
-            }}
-          />
-        </>
+        list
       )}
+      <FieldInput
+        label="新增關鍵字"
+        accessibilityLabel="公告追蹤詞"
+        accessibilityHint="本校新公告的標題或內文含有這個詞時，會在通知匣標記"
+        placeholder="例如：獎學金"
+        editable={!busy && !full}
+        maxLength={MAX_ANNOUNCEMENT_TOPIC_LENGTH}
+        value={draft}
+        onChangeText={setDraft}
+        error={
+          error
+            ? error
+            : draft.length > 0 && !term
+              ? '請輸入 2 至 32 字的公告關鍵字。'
+              : undefined
+        }
+      />
+      <ActionButton
+        label="新增追蹤"
+        disabled={busy || full || !term || duplicate}
+        onPress={() => {
+          if (term) void run({ topic: term, mode: 'add' });
+        }}
+      />
+      <ActionButton label="重新讀取" variant="ghost" disabled={busy} onPress={() => void run()} />
     </View>
   );
 }

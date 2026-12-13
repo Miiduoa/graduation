@@ -79,6 +79,8 @@ it('prefills an editable chat suggestion without activating it and merges remote
   );
   api.rows.set(alice, ['停水', '交換生', '畢業']);
   fireEvent.click(screen.getByRole('button', { name: '停止追蹤停水' }));
+  expect(screen.getByRole('heading', { name: '停止追蹤公告關鍵字' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '確認停止' }));
   await screen.findByText('已停止追蹤「停水」。');
   expect(api.rows.get(alice)).toEqual(['交換生', '畢業']);
   expect(screen.queryByText('選課')).toBeNull();
@@ -98,7 +100,7 @@ it('keeps the submitted term unconfirmed when a server readback omits it or stil
   await screen.findByText('其他裝置已更新設定，請核對目前的關鍵字。');
   api.get.mockResolvedValueOnce(snapshot(['獎學金'], true));
   await add('獎學金');
-  await screen.findByRole('button', { name: '重新讀取公告追蹤' });
+  await screen.findByRole('button', { name: '重新讀取' });
   expect(screen.queryByText('已追蹤「獎學金」。')).toBeNull();
 });
 
@@ -109,7 +111,7 @@ it('validates terms and enforces the limit against the transaction snapshot on a
   expect(api.set).not.toHaveBeenCalled();
   api.rows.set(alice, ['主題一', '主題二', '主題三', '主題四', '主題五']);
   await add('新增主題');
-  fireEvent.click(await screen.findByRole('button', { name: '重新讀取公告追蹤' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重新讀取' }));
   await screen.findByText('主題五');
   expect((screen.getByRole('button', { name: '新增追蹤' }) as HTMLButtonElement).disabled).toBe(
     true,
@@ -146,4 +148,18 @@ it('requires the supplied campus to match the current selection and the Firebase
   view.rerender(editor('bob'));
   expect(api.get).not.toHaveBeenCalled();
   expect(api.set).not.toHaveBeenCalled();
+});
+
+it('SV717D/SV720D/SV721D: empty, full and read-failure states are distinct', async () => {
+  const first = render(editor());
+  expect(await screen.findByRole('heading', { name: '尚未追蹤公告關鍵字' })).toBeTruthy();
+  first.unmount();
+  api.rows.set(alice, ['一一', '二二', '三三', '四四', '五五']);
+  const second = render(editor());
+  expect(await screen.findByRole('heading', { name: '公告追蹤已達上限' })).toBeTruthy();
+  second.unmount();
+  api.get.mockRejectedValueOnce(new Error('offline'));
+  render(editor());
+  expect(await screen.findByRole('heading', { name: '公告關鍵字讀取失敗' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '尚未追蹤公告關鍵字' })).toBeNull();
 });
