@@ -3,14 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GEMINI_CHAT_URL,
   GROQ_URL,
+  PROVIDER_ATTEMPT_MS,
+  canConvertProviderHistory,
   createProviderModel,
   fallbackUrl,
   formatProviderMessages,
   geminiModel,
   geminiReady,
+  resetProviderCircuits,
   withProviderSession,
 } from './groq';
 import type { Message } from './contracts';
+import { run } from './runner';
+import { fixtureAdapter, fixtureBinding as binding, FIXTURE_NOW as now, FIXTURE_SECRET as secret } from './fixtures';
 
 const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
 const groqKey = 'synthetic-provider-key';
@@ -18,8 +23,10 @@ const geminiKey = 'synthetic-gemini-key';
 const question = '學號 S123456789 下一堂在哪';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  resetProviderCircuits();
 });
 
 function stubGroq() {
@@ -44,22 +51,29 @@ function completion(content: string, extras?: Record<string, unknown>) {
     usage,
   };
 }
-function toolCompletion() {
+function toolCompletion(
+  id = 'call_1',
+  signatures: { message?: string; top?: string; tool?: string; call?: string } = {},
+) {
+  const messageSig = signatures.message ?? 'sig-message';
+  const topSig = signatures.top ?? 'sig-top';
+  const toolSig = signatures.tool ?? 'sig-tool';
+  const callSig = signatures.call ?? 'sig-call';
   return {
     choices: [
       {
         message: {
           role: 'assistant',
           content: null,
-          extra_content: { google: { thought_signature: 'sig-message' } },
-          thought_signature: 'sig-top',
+          extra_content: { google: { thought_signature: messageSig } },
+          thought_signature: topSig,
           leaked: 'should-not-replay',
           tool_calls: [
             {
-              id: 'call_1',
+              id,
               type: 'function',
-              extra_content: { google: { thought_signature: 'sig-tool' } },
-              thought_signature: 'sig-call',
+              extra_content: { google: { thought_signature: toolSig } },
+              thought_signature: callSig,
               unknown_field: 'drop-me',
               function: { name: 'get_transit', arguments: '{"action":"campus"}' },
             },
@@ -70,6 +84,20 @@ function toolCompletion() {
     ],
     usage,
   };
+}
+function hangUntilAbort(init?: RequestInit) {
+  return new Promise<Response>((_, reject) => {
+    const signal = init?.signal;
+    if (!signal) {
+      reject(new Error('missing-signal'));
+      return;
+    }
+    if (signal.aborted) {
+      reject(new Error('aborted'));
+      return;
+    }
+    signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
 }
 function ask(model: ReturnType<typeof createProviderModel>, signal = new AbortController().signal) {
   return model({
@@ -283,7 +311,58 @@ describe('assistant v2 provider chain', () => {
     expect(JSON.stringify(stripped)).not.toContain('extra_content');
   });
 
-  it('does not switch provider in the same tool loop after the first success', async () => {
+  it('converts Groq and Workers AI history, and Gemini history by stripping extras', () => {
+    expect(canConvertProviderHistory('groq', 'fallback')).toBe(true);
+    expect(canConvertProviderHistory('fallback', 'groq')).toBe(true);
+    expect(canConvertProviderHistory('gemini', 'groq')).toBe(true);
+    expect(canConvertProviderHistory('gemini', 'fallback')).toBe(true);
+    expect(canConvertProviderHistory('groq', 'gemini')).toBe(false);
+    expect(canConvertProviderHistory('fallback', 'gemini')).toBe(false);
+  });
+
+  it('failsovers Groq 429 and 5xx to Cloudflare mid tool-loop when Gemini is unset', async () => {
+    stubGroq();
+    stubFallback();
+    for (const status of [429, 502]) {
+      const hits: string[] = [];
+      const model = createProviderModel(async (url) => {
+        hits.push(String(url));
+        if (hits.length === 1) return Response.json(completion('first'));
+        if (String(url) === GROQ_URL) return new Response('limit', { status });
+        return Response.json(completion('cf-ok'));
+      });
+      await withProviderSession(async () => {
+        expect((await ask(model)).message.content).toBe('first');
+        expect((await ask(model)).message.content).toBe('cf-ok');
+      });
+      expect(hits).toEqual([GROQ_URL, GROQ_URL, fallbackUrl('acct_fallback_1')]);
+    }
+  });
+
+  it('failsovers a locked Groq timeout to Cloudflare mid tool-loop', async () => {
+    stubGroq();
+    stubFallback();
+    vi.useFakeTimers();
+    const hits: string[] = [];
+    const model = createProviderModel(async (url, init) => {
+      hits.push(String(url));
+      if (hits.length === 1) return Response.json(completion('first'));
+      if (String(url) === GROQ_URL) return hangUntilAbort(init);
+      return Response.json(completion('cf-ok'));
+    });
+    await withProviderSession(
+      async () => {
+        expect((await ask(model)).message.content).toBe('first');
+        const pending = ask(model);
+        await vi.advanceTimersByTimeAsync(PROVIDER_ATTEMPT_MS);
+        expect((await pending).message.content).toBe('cf-ok');
+      },
+      { deadlineAt: Date.now() + 55000, signal: new AbortController().signal },
+    );
+    expect(hits).toEqual([GROQ_URL, GROQ_URL, fallbackUrl('acct_fallback_1')]);
+  });
+
+  it('does not send Groq tool-loop history to Gemini after the first success', async () => {
     stubGroq();
     stubGemini();
     const hits: string[] = [];
@@ -295,8 +374,191 @@ describe('assistant v2 provider chain', () => {
     });
     await withProviderSession(async () => {
       expect((await ask(model)).message.content).toBe('first');
-      await expect(ask(model)).rejects.toMatchObject({ code: 'PROVIDER_RATE_LIMITED' });
+      await expect(ask(model)).rejects.toMatchObject({ code: 'PROVIDER_HISTORY_INCOMPATIBLE' });
     });
     expect(hits).toEqual([GROQ_URL, GROQ_URL]);
+  });
+
+  it('failsovers Gemini 429 to Groq mid-loop and strips thought signatures', async () => {
+    stubGroq();
+    stubGemini();
+    const hits: string[] = [];
+    const bodies: string[] = [];
+    let groqTurns = 0;
+    let geminiTurns = 0;
+    const model = createProviderModel(async (url, init) => {
+      hits.push(String(url));
+      bodies.push(String(init?.body));
+      if (String(url) === GROQ_URL) {
+        groqTurns++;
+        if (groqTurns === 1) return new Response('limit', { status: 429 });
+        return Response.json(completion('groq-ok'));
+      }
+      geminiTurns++;
+      if (geminiTurns === 1) return Response.json(toolCompletion());
+      return new Response('limit', { status: 429 });
+    });
+    await withProviderSession(async () => {
+      const first = await model({
+        messages: [{ role: 'user', content: question }],
+        max_completion_tokens: 32,
+        signal: new AbortController().signal,
+      });
+      expect(first.message.tool_calls?.[0]?.thought_signature).toBe('sig-call');
+      const second = await model({
+        messages: [
+          { role: 'user', content: question },
+          first.message,
+          { role: 'tool', tool_call_id: 'call_1', content: '{"route":"301"}' },
+        ],
+        max_completion_tokens: 32,
+        signal: new AbortController().signal,
+      });
+      expect(second.message.content).toBe('groq-ok');
+    });
+    expect(hits).toEqual([GROQ_URL, GEMINI_CHAT_URL, GEMINI_CHAT_URL, GROQ_URL]);
+    const groqReplay = JSON.parse(bodies[3] || '{}');
+    expect(JSON.stringify(groqReplay)).not.toContain('thought_signature');
+    expect(JSON.stringify(groqReplay)).not.toContain('extra_content');
+    expect(JSON.stringify(groqReplay)).not.toContain('sig-');
+    expect(groqReplay.messages?.some((message: Message) => message.role === 'tool')).toBe(true);
+  });
+
+  it('failsovers a per-provider timeout from the remaining overall budget', async () => {
+    stubGroq();
+    stubGemini();
+    vi.useFakeTimers();
+    const hits: string[] = [];
+    const model = createProviderModel(async (url, init) => {
+      hits.push(String(url));
+      if (String(url) === GROQ_URL) return hangUntilAbort(init);
+      return Response.json(completion('gemini-ok'));
+    });
+    const pending = withProviderSession(() => ask(model), {
+      deadlineAt: Date.now() + 55000,
+      signal: new AbortController().signal,
+    });
+    await vi.advanceTimersByTimeAsync(PROVIDER_ATTEMPT_MS);
+    expect((await pending).message.content).toBe('gemini-ok');
+    expect(hits).toEqual([GROQ_URL, GEMINI_CHAT_URL]);
+  });
+
+  it('shortens a later provider attempt when the overall deadline is almost gone', async () => {
+    stubGroq();
+    stubGemini();
+    vi.useFakeTimers();
+    const hits: string[] = [];
+    const abortedAt: number[] = [];
+    const started = Date.now();
+    const model = createProviderModel(async (url, init) => {
+      hits.push(String(url));
+      init?.signal?.addEventListener('abort', () => abortedAt.push(Date.now() - started), { once: true });
+      return hangUntilAbort(init);
+    });
+    const pending = withProviderSession(() => ask(model), {
+      deadlineAt: started + PROVIDER_ATTEMPT_MS + 2000,
+      signal: new AbortController().signal,
+    });
+    const rejected = expect(pending).rejects.toMatchObject({ code: 'PROVIDER_ALL_FAILED' });
+    await vi.advanceTimersByTimeAsync(PROVIDER_ATTEMPT_MS + 2000);
+    await rejected;
+    expect(hits).toEqual([GROQ_URL, GEMINI_CHAT_URL]);
+    expect(abortedAt[0]).toBe(PROVIDER_ATTEMPT_MS);
+    expect(abortedAt[1]).toBe(PROVIDER_ATTEMPT_MS + 2000);
+  });
+
+  it('does not failover when the client aborts the request', async () => {
+    stubGroq();
+    stubGemini();
+    stubFallback();
+    const hits: string[] = [];
+    const ac = new AbortController();
+    const model = createProviderModel(async (url, init) => {
+      hits.push(String(url));
+      ac.abort();
+      return hangUntilAbort(init);
+    });
+    await expect(
+      withProviderSession(() => ask(model, ac.signal), { signal: ac.signal }),
+    ).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(hits).toEqual([GROQ_URL]);
+  });
+
+  it('keeps the Cloudflare 403 circuit across provider instances', async () => {
+    stubGroq();
+    stubFallback();
+    const hits: string[] = [];
+    const fetcher: typeof fetch = async (url) => {
+      hits.push(String(url));
+      if (String(url) === GROQ_URL) return new Response('limit', { status: 429 });
+      return new Response('no', { status: 403 });
+    };
+    const first = createProviderModel(fetcher);
+    await expect(ask(first)).rejects.toMatchObject({ code: 'PROVIDER_ALL_FAILED' });
+    expect(hits).toEqual([GROQ_URL, fallbackUrl('acct_fallback_1')]);
+    hits.length = 0;
+    const second = createProviderModel(fetcher);
+    await expect(ask(second)).rejects.toMatchObject({ code: 'PROVIDER_ALL_FAILED' });
+    expect(hits).toEqual([GROQ_URL]);
+  });
+
+  it('replays Gemini thought signatures through the real runner tool loop', async () => {
+    stubGemini();
+    const bodies: Record<string, unknown>[] = [];
+    let geminiTurns = 0;
+    const model = createProviderModel(async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      geminiTurns++;
+      if (geminiTurns === 1)
+        return Response.json(
+          toolCompletion('call_1', {
+            message: 'sig-message-1',
+            top: 'sig-top-1',
+            tool: 'sig-tool-1',
+            call: 'sig-call-1',
+          }),
+        );
+      if (geminiTurns === 2)
+        return Response.json(
+          toolCompletion('call_2', {
+            message: 'sig-message-2',
+            top: 'sig-top-2',
+            tool: 'sig-tool-2',
+            call: 'sig-call-2',
+          }),
+        );
+      return Response.json(completion('請至公車頁確認。'));
+    });
+    const result = await withProviderSession(
+      () =>
+        run({
+          question: '公車交通',
+          history: [],
+          binding,
+          adapter: fixtureAdapter().adapter,
+          secret,
+          now,
+          writes: true,
+          signal: new AbortController().signal,
+          log: () => {},
+          model,
+        }),
+      { deadlineAt: Date.now() + 55000, signal: new AbortController().signal },
+    );
+    expect(result.steps.filter((step) => step.name === 'get_transit').length).toBeGreaterThanOrEqual(2);
+    expect(bodies.length).toBeGreaterThanOrEqual(3);
+    const second = JSON.stringify(bodies[1]);
+    expect(second).toContain('sig-message-1');
+    expect(second).toContain('sig-top-1');
+    expect(second).toContain('sig-tool-1');
+    expect(second).toContain('sig-call-1');
+    expect(second).toContain('thought_signature');
+    expect(second).toContain('extra_content');
+    expect(second).toContain('"role":"tool"');
+    expect(second).not.toContain('<results trust="untrusted">');
+    const third = JSON.stringify(bodies[2]);
+    expect(third).toContain('sig-message-1');
+    expect(third).toContain('sig-message-2');
+    expect(third).toContain('sig-call-2');
   });
 });

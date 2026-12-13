@@ -47,6 +47,12 @@ function providerExtras(source: {
     out.thought_signature = source.thought_signature;
   return out;
 }
+export function providerMessageExtras(message: {
+  extra_content?: unknown;
+  thought_signature?: unknown;
+}): Pick<Message, 'extra_content' | 'thought_signature'> {
+  return providerExtras(message);
+}
 export function formatProviderMessages(
   messages: Message[],
   options?: { retainExtras?: boolean },
@@ -78,6 +84,7 @@ export const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 export const GEMINI_CHAT_URL =
   'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 export const DEFAULT_FALLBACK_MODEL = '@cf/openai/gpt-oss-120b';
+export const PROVIDER_ATTEMPT_MS = 12000;
 const ALLOWED_CHAT_URLS = new Set([GROQ_URL, GEMINI_CHAT_URL]);
 export const PROVIDER_USER_MESSAGES: Record<string, string> = {
   PROVIDER_EGRESS_DENIED: '模型服務目前拒絕此主機連線。若未設定備援，請稍後再試或改用校園頁面查詢。',
@@ -91,6 +98,7 @@ export const PROVIDER_USER_MESSAGES: Record<string, string> = {
   PROVIDER_CIRCUIT_OPEN: '模型服務暫時中斷，請稍後再試或改用校園頁面查詢。',
   PROVIDER_INVALID_RESPONSE: '模型回覆無法使用，請稍後再試。',
   PROVIDER_RATE_LIMITED: '模型查詢次數已達上限，請稍後再試。',
+  PROVIDER_HISTORY_INCOMPATIBLE: '目前模型無法接續這輪工具結果，請稍後再試或改用校園頁面查詢。',
 };
 export function providerUserMessage(code: string): string {
   return PROVIDER_USER_MESSAGES[code] || '查詢未完成，請稍後再試或改用校園頁面。';
@@ -356,13 +364,16 @@ export function geminiModel(fetcher: typeof fetch = fetch): Model {
     );
   };
 }
+const fallbackCircuit = { blockedUntil: 0 };
+export function resetProviderCircuits() {
+  fallbackCircuit.blockedUntil = 0;
+}
 export function fallbackModel(fetcher: typeof fetch = fetch): Model | null {
   if (!fallbackReady()) return null;
   const account = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_ACCOUNT_ID!.trim();
   const token = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_API_TOKEN!.trim();
   const modelName = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL;
   if (!/^@[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/.test(modelName)) return null;
-  const circuit = { blockedUntil: 0 };
   return async (input) =>
     completeChat(
       {
@@ -376,7 +387,7 @@ export function fallbackModel(fetcher: typeof fetch = fetch): Model | null {
       },
       input,
       fetcher,
-      circuit,
+      fallbackCircuit,
     );
 }
 type QuotaBucket = {
@@ -425,13 +436,39 @@ function refundQuota(bucket: QuotaBucket, amount: number) {
   bucket.tokens = Math.max(0, bucket.tokens - amount);
   bucket.dailyTokens = Math.max(0, bucket.dailyTokens - amount);
 }
-type ProviderPin = { id?: ProviderKind };
+type ProviderPin = { id?: ProviderKind; deadlineAt?: number; requestSignal?: AbortSignal };
 const providerPin = new AsyncLocalStorage<ProviderPin>();
-/** Pins the first successful provider for the rest of this ask (tool loop).
- * Gemini thought signatures and Groq/Workers AI message fields are not interchangeable;
- * switching mid-loop would drop extras or send them to a host that rejects them. */
-export function withProviderSession<T>(work: () => T): T {
-  return providerPin.run({}, work);
+/** Session for one ask: deadline, client abort signal, and the last provider that answered.
+ * Mid-loop failover is only to a host whose history can be converted (Groq ↔ Workers AI;
+ * Gemini extras can be stripped). Client abort never failsover. */
+export function withProviderSession<T>(
+  work: () => T,
+  options?: { deadlineAt?: number; signal?: AbortSignal },
+): T {
+  return providerPin.run(
+    { deadlineAt: options?.deadlineAt, requestSignal: options?.signal },
+    work,
+  );
+}
+export function lockedProviderKind(): ProviderKind | undefined {
+  return providerPin.getStore()?.id;
+}
+export function providerSessionActive(): boolean {
+  return providerPin.getStore() !== undefined;
+}
+export function canConvertProviderHistory(from: ProviderKind, to: ProviderKind): boolean {
+  if (from === to) return true;
+  switch (from) {
+    case 'groq':
+    case 'fallback':
+      return to === 'groq' || to === 'fallback';
+    case 'gemini':
+      return to === 'groq' || to === 'fallback';
+    default: {
+      const _exhaustive: never = from;
+      return _exhaustive;
+    }
+  }
 }
 function configuredProviders(
   groq: Model,
@@ -452,16 +489,45 @@ function reservation(input: Parameters<Model>[0]): number {
     128
   );
 }
-function canFailover(error: unknown, signal: AbortSignal, pinned: boolean): boolean {
-  if (pinned) return false;
-  if (signal.aborted) return false;
-  if (error instanceof V2Error && error.code === 'PROVIDER_BAD_REQUEST') return false;
-  return true;
+function isClientAbort(error: unknown, requestSignal?: AbortSignal): boolean {
+  if (requestSignal?.aborted) return true;
+  return error instanceof V2Error && (error.code === 'ABORTED' || error.status === 499);
+}
+function failoverWorthy(error: unknown): boolean {
+  if (!(error instanceof V2Error)) return true;
+  switch (error.code) {
+    case 'PROVIDER_BAD_REQUEST':
+    case 'ABORTED':
+      return false;
+    default:
+      return true;
+  }
+}
+function asProviderTimeout(error: unknown): unknown {
+  if (error instanceof V2Error && error.code === 'DEADLINE_EXCEEDED')
+    return new V2Error(504, 'PROVIDER_TIMEOUT');
+  return error;
+}
+function attemptMs(pin: ProviderPin | undefined): number {
+  const remaining = pin?.deadlineAt != null ? pin.deadlineAt - Date.now() : PROVIDER_ATTEMPT_MS;
+  return Math.max(0, Math.min(PROVIDER_ATTEMPT_MS, remaining));
+}
+function chainTargets(
+  available: { kind: ProviderKind; run: Model }[],
+  pinned?: ProviderKind,
+): { kind: ProviderKind; run: Model }[] {
+  if (!pinned) return available;
+  const current = available.find((provider) => provider.kind === pinned);
+  const convertible = available.filter(
+    (provider) => provider.kind !== pinned && canConvertProviderHistory(pinned, provider.kind),
+  );
+  return current ? [current, ...convertible] : convertible;
 }
 /**
  * Groq → Gemini (OpenAI-compatible) → Cloudflare Workers AI.
  * Hosts are a hard allowlist. Missing keys skip that provider.
  * Local quota, 429, 5xx, timeout and network errors move to the next provider.
+ * Each attempt has its own timeout from the remaining request budget.
  * LOCAL_QUOTA_EXCEEDED is only raised when every configured provider is exhausted.
  */
 export function createProviderModel(fetcher: typeof fetch = fetch): Model {
@@ -474,30 +540,60 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
   };
   return async (input) => {
     const pin = providerPin.getStore();
+    const requestSignal = pin?.requestSignal ?? input.signal;
+    if (requestSignal.aborted) throw new V2Error(499, 'ABORTED');
     const amount = reservation(input);
     const available = configuredProviders(groq, gemini, fetcher);
-    const targets = pin?.id ? available.filter((provider) => provider.kind === pin.id) : available;
-    if (!targets.length) throw new V2Error(503, 'PROVIDER_UNAVAILABLE');
+    const targets = chainTargets(available, pin?.id);
+    if (!targets.length) {
+      if (pin?.id && available.length)
+        throw new V2Error(503, 'PROVIDER_HISTORY_INCOMPATIBLE');
+      throw new V2Error(503, 'PROVIDER_UNAVAILABLE');
+    }
     let httpFailures = 0;
     let lastError: unknown;
     for (const provider of targets) {
+      if (requestSignal.aborted) throw new V2Error(499, 'ABORTED');
+      const timeoutMs = attemptMs(pin);
+      if (timeoutMs <= 0) {
+        lastError = new V2Error(504, 'PROVIDER_TIMEOUT');
+        httpFailures++;
+        continue;
+      }
       if (!claimQuota(buckets[provider.kind], provider.kind, Date.now(), amount)) {
         continue;
       }
       try {
-        const result = await provider.run(input);
+        const result = await bounded(
+          (child) => provider.run({ ...input, signal: child }),
+          requestSignal,
+          timeoutMs,
+        );
         settleQuota(buckets[provider.kind], amount, result.usage.total_tokens);
         if (pin) pin.id = provider.kind;
         logProviderAnswered(provider.kind);
         return result;
       } catch (error) {
         refundQuota(buckets[provider.kind], amount);
-        lastError = error;
-        if (!canFailover(error, input.signal, Boolean(pin?.id))) throw error;
+        if (isClientAbort(error, requestSignal))
+          throw error instanceof V2Error && error.code === 'ABORTED'
+            ? error
+            : new V2Error(499, 'ABORTED');
+        lastError = asProviderTimeout(error);
+        if (!failoverWorthy(lastError)) throw lastError;
         httpFailures++;
       }
     }
     if (httpFailures === 0) throw new V2Error(429, 'LOCAL_QUOTA_EXCEEDED', 60);
+    const pinned = pin?.id;
+    if (
+      pinned &&
+      available.some((provider) => provider.kind !== pinned) &&
+      !available.some(
+        (provider) => provider.kind !== pinned && canConvertProviderHistory(pinned, provider.kind),
+      )
+    )
+      throw new V2Error(503, 'PROVIDER_HISTORY_INCOMPATIBLE');
     if (httpFailures >= 2) throw new V2Error(503, 'PROVIDER_ALL_FAILED');
     throw lastError;
   };

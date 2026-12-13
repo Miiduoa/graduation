@@ -103,10 +103,10 @@ quote body 為 locationId/requestedPickupAt/items/idempotencyKey；order body �
 
 模型鏈為 Groq `openai/gpt-oss-120b` → Gemini（OpenAI 相容端點，模型由 `CAMPUS_ASSISTANT_V2_GEMINI_MODEL` 指定）→ Cloudflare Workers AI `@cf/openai/gpt-oss-120b`。主機寫死為這三個；不接受任意 base URL。缺金鑰的供應商直接跳過。只設現有 Groq／備援變數時行為與原本相同。Groq 才送 `reasoning_effort`／`include_reasoning`。
 按問題選最多 8 個工具，模型自行選擇工具、順序及次數。多 tool_calls 依序處理；每題最多 8 個工具結果、12 次既有 API 呼叫。
-最多 4 次模型呼叫，最後一次 tools 關閉；中間工具輪最多 384 tokens，最後 tools 關閉的回答輪最多 900 tokens（含 reasoning），整題預算 7000 tokens、deadline 55 秒，單次模型 12 秒／工具 4 秒。bounded 各有專屬 AbortController，子 signal 經 AsyncLocalStorage 傳至 API／交通 fetch，逾時真正取消且不誤取消下一個操作。
+最多 4 次模型呼叫，最後一次 tools 關閉；中間工具輪最多 384 tokens，最後 tools 關閉的回答輪最多 900 tokens（含 reasoning），整題預算 7000 tokens、deadline 55 秒，每個供應商嘗試最多 12 秒（從本題剩餘時間算出）／工具 4 秒。bounded 各有專屬 AbortController，子 signal 經 AsyncLocalStorage 傳至 API／交通 fetch，逾時真正取消且不誤取消下一個操作。
 沒有本地相容 tokenizer，先用 JSON UTF-8 bytes 加 framing 預留作保守 token 上界（含 schemas），再以 provider usage 結算；不宣稱精準 tokenizer。
 一般工具回覆最多 600 bytes，待繳／日總覽最多約 1800 bytes（超出標 truncated），同題同參數讀取快取，第三次同呼叫停止工具；預算不足使用已有結果或明示未完成，不做第 5 次修復。
-單進程每帳號 3 題/分鐘、10 題/小時，每 session 同時 1 題（`LOCAL_ACCOUNT_LIMIT`，未改）。各供應商另有本機分鐘／日 token 與請求額度；Groq 預設仍為 24 calls/min、800/day、7000 tokens/min、160K/day。Gemini 與 Cloudflare 用較保守的免費額度，可用 `CAMPUS_ASSISTANT_V2_GEMINI_*`、`CAMPUS_ASSISTANT_V2_FALLBACK_*` 調整。一個供應商額度用盡、429、5xx 或逾時就改下一個；全部額度用盡才回 `LOCAL_QUOTA_EXCEEDED`。同一題的工具迴圈固定用第一次成功的供應商，避免 Gemini thought signature 與 Groq／Workers AI 欄位混用。
+單進程每帳號 3 題/分鐘、10 題/小時，每 session 同時 1 題（`LOCAL_ACCOUNT_LIMIT`，未改）。各供應商另有本機分鐘／日 token 與請求額度；Groq 預設仍為 24 calls/min、800/day、7000 tokens/min、160K/day。Gemini 與 Cloudflare 用較保守的免費額度，可用 `CAMPUS_ASSISTANT_V2_GEMINI_*`、`CAMPUS_ASSISTANT_V2_FALLBACK_*` 調整。一個供應商額度用盡、429、5xx 或逾時就改下一個；每個供應商嘗試有自己的逾時，從本題剩餘時間算出，客戶端中止不改走下一個。全部額度用盡才回 `LOCAL_QUOTA_EXCEEDED`。工具迴圈中 429／5xx／逾時可改走訊息格式相容的供應商（Groq 與 Workers AI 可互轉；離開 Gemini 時刪除 thought signature）。Gemini 鎖定時，真實 runner 會回放帶 extras 的工具訊息。
 
 HMAC-SHA256 使用獨立 domain，綁帳號／session／conversation／school／tool／canonical args hash／revision／mutationId／iat/exp（5 分鐘），timing-safe 比對。
 confirm/cancel 必須重新驗 session；事件只新增 events，驗證合併後完整 records，保留其他紀錄，以 API CAS 寫入。

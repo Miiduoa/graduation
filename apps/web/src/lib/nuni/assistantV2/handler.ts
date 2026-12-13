@@ -489,7 +489,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
           }
           return provider(input);
         },
-      })).catch(error => {
+      }), { deadlineAt: started + 55000, signal }).catch(error => {
         // A failed revision may already have issued internal cards.
         if (protection) beginProposal(binding, Date.now());
         throw error;
