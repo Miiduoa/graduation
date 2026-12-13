@@ -143,7 +143,7 @@ export function tronClassTimetableDrafts(
   const profile = options.profile ?? 'pu';
   const drafts: TronClassTimetableDraft[] = [];
   for (const course of courses) {
-    if (course.courseRole && course.courseRole !== 'student') continue;
+    if (course.courseRole !== 'student') continue;
     const scheduleText = (course.scheduleText || course.schedule || '').trim();
     const meetings = parseTronClassSchedule(scheduleText, profile).filter(
       (meeting) => meeting.dayOfWeek <= 5,
