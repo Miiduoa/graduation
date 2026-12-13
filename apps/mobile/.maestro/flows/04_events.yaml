@@ -7,8 +7,9 @@ tags: [smoke, events]
     file: ../helpers/open-campus-link.yaml
     env:
       CAMPUS_LINK: campus://events
+# 活動頁的分頁標籤在新版設計中改為「探索」。
 - extendedWaitUntil:
-    visible: '探索活動'
+    visible: '^探索$'
     timeout: 20000
 - scrollUntilVisible:
     element:
@@ -36,7 +37,8 @@ tags: [smoke, events]
       - extendedWaitUntil:
           visible: '活動詳情'
           timeout: 15000
-- assertVisible: '測試教室'
+# 地點在明細卡的一列，整列朗讀為「地點：<地點>」。
+- assertVisible: '^地點：測試教室$'
 - scrollUntilVisible:
     element:
       text: '本機模擬器活動內容。'
