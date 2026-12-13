@@ -8,9 +8,8 @@ let revision = 0;
 let activeScope: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
-/** On unless turned off on this phone; nothing is scheduled until the OS allows notifications. */
 export async function classRemindersEnabled(scope: string): Promise<boolean> {
-  return (await AsyncStorage.getItem(preferenceKey(scope))) !== 'false';
+  return (await AsyncStorage.getItem(preferenceKey(scope))) === 'true';
 }
 
 export async function setClassRemindersEnabled(scope: string, enabled: boolean) {

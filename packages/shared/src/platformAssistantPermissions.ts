@@ -49,8 +49,9 @@ export function isPlatformAssistantAccountId(value: unknown): value is string {
   return typeof value === 'string' && ACCOUNT.test(value);
 }
 
+/** Writes stay off until the person turns them on; a draft-only action stays available. */
 export function createDefaultPlatformAssistantPermissions(): PlatformAssistantPermissions {
-  return { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
+  return { createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false };
 }
 
 function exactObject(

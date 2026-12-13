@@ -6,7 +6,6 @@ import { NextClassLiveActivitySetting } from '../widgets/NextClassLiveActivitySe
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
-import { notifyTimetableChanged } from '../widgets/timetableChanges';
 import { AssignmentWatchEditor } from './AssignmentWatchEditor';
 import { LectureWatchEditor } from './LectureWatchEditor';
 import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
@@ -29,14 +28,12 @@ import {
 
 type BooleanKey = Exclude<keyof NotificationPreferences, 'quietHoursStart' | 'quietHoursEnd'>;
 const categories: Array<{ key: BooleanKey; label: string }> = [
-  { key: 'classReminders', label: '上課提醒' },
-  { key: 'assignments', label: '作業通知' },
-  { key: 'grades', label: '成績通知' },
   { key: 'announcements', label: '公告通知' },
   { key: 'events', label: '活動通知' },
   { key: 'groups', label: '群組通知' },
+  { key: 'assignments', label: '作業通知' },
+  { key: 'grades', label: '成績通知' },
   { key: 'messages', label: '私訊通知' },
-  { key: 'assistantReplies', label: '助理回覆' },
   { key: 'libraryDueWatch', label: libraryDueWatchLabel },
 ];
 const pushMessages: Record<PushRegistrationResult['status'], string> = {
@@ -186,11 +183,8 @@ function NotificationEditor({
       if (current()) {
         const preferences = { ...prepared.preferences,
           libraryDueWatch: result.libraryDueWatch ?? prepared.preferences.libraryDueWatch };
-        const classSwitched = preferences.classReminders !== baseline.current?.classReminders;
         baseline.current = preferences;
         setSaved(result.status);
-        // Class reminders on this phone follow the 上課提醒 switch.
-        if (classSwitched) notifyTimetableChanged();
         setState({ preferences, source: result.status,
           ...(result.status === 'local' && watchEdited ? { pendingWatchEdit: true } : {}) });
         setDirty(false);

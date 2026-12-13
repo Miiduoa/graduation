@@ -204,19 +204,18 @@ function plannableState(patch: Parameters<typeof updateAgentMindSettings>[1] = {
   return attendAgentMind(state, { world, now: NOW, foreground: true }).state;
 }
 
-test('sync plans from the state: class reminders (on unless turned off) take the class alarms, the budget leaves room for others', async () => {
+test('sync plans from the state: class reminders already on for this owner take the class alarms, the budget leaves room for others', async () => {
   const state = plannableState();
-  await AsyncStorage.setItem(`class-reminders:${SCOPE}`, 'false');
   await syncAgentNotifications(me, state, { now: NOW });
   const kinds = () => [...mockPending.values()].map((request) => String(request.content.data?.insightId));
   expect(kinds().sort()).toEqual(['class:class:calc', 'class:class:phys', 'deadline:coursework:hw']);
 
-  await AsyncStorage.removeItem(`class-reminders:${SCOPE}`);
+  await AsyncStorage.setItem(`class-reminders:${SCOPE}`, 'true');
   await syncAgentNotifications(me, state, { now: NOW });
   expect(kinds()).toEqual(['deadline:coursework:hw']);
 
   // 59 alarms of other features: room for one of ours.
-  await AsyncStorage.setItem(`class-reminders:${SCOPE}`, 'false');
+  await AsyncStorage.removeItem(`class-reminders:${SCOPE}`);
   for (let index = 0; index < 59; index += 1) mockPending.set(`x${index}`, { identifier: `x${index}`, content: { data: {} } });
   expect(agentNotificationBudget(59)).toBe(1);
   await syncAgentNotifications(me, state, { now: NOW });

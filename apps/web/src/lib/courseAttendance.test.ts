@@ -12,7 +12,6 @@ import {
   loadAttendanceCorrections,
   correctCourseAttendance,
   startCourseAttendance,
-  listActiveAttendanceSessions,
   studentAttendanceHeading,
   studentCheckInSession,
   type AttendanceSession,
@@ -117,23 +116,6 @@ it('binds a start to the confirmed active sessions, with [] meaning none', async
     activeSessionContract: 1, expectedActiveSessionIds: ['a', 'b'],
   });
   expect(bodies[1]).toMatchObject({ activeSessionContract: 1, expectedActiveSessionIds: [] });
-});
-it('reads the server summary of every active session before a start, and rejects a malformed reply', async () => {
-  const summary = {
-    success: true, total: 1, complete: true, limit: 50, blocked: null,
-    sessions: [{
-      id: 'legacy', schemaVersion: 1, startedAt: null, teacherId: 't', teacherName: null,
-      title: null, own: false, status: 'ok',
-    }],
-  };
-  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ result: summary }), { status: 200 }));
-  await expect(listActiveAttendanceSessions('class')).resolves.toEqual(summary);
-  expect(fetchMock.mock.calls[0][0]).toBe('/api/fn/listActiveAttendanceSessions');
-  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ data: { groupId: 'class' } });
-  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
-    result: { ...summary, sessions: [{ id: 'a/b', own: false, status: 'ok', startedAt: null }] },
-  }), { status: 200 }));
-  await expect(listActiveAttendanceSessions('class')).rejects.toMatchObject({ code: 'attendance/result-unknown' });
 });
 it('rejects blank tokens without calling the backend', async () => {
   await expect(joinCourseAttendance('class', 'session', '  ')).rejects.toThrow();

@@ -181,6 +181,7 @@ it('offers grades and credits from the classroom list (Figma M05)', async () => 
   });
   render(<NuniApp />);
   expect((await screen.findByRole('link', { name: '成績與學分' })).getAttribute('href')).toBe('/grades');
+  expect(screen.getByRole('link', { name: '課業成績與回饋' }).getAttribute('href')).toBe('/grades?tab=feedback');
   // The 課程／待辦／課表 switch replaces the academic strip on this page.
   expect(screen.getByRole('navigation', { name: '課務工作區' })).toBeTruthy();
   expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
