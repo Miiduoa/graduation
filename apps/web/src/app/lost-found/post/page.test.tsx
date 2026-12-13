@@ -440,7 +440,9 @@ it('preserves the filtered list when cancelling and after a confirmed publicatio
   );
   expect(Object.fromEntries(back.searchParams)).toEqual(expectedQuery);
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
-  expect(state.push).toHaveBeenCalledWith(`${back.pathname}${back.search}`);
+  expect(state.replace).toHaveBeenCalledWith(`${back.pathname}${back.search}`);
+  expect(state.push).not.toHaveBeenCalled();
+  state.replace.mockClear();
   fireEvent.change(screen.getByLabelText('標題'), { target: { value: '黑色雨傘' } });
   fireEvent.change(screen.getByLabelText('說明'), { target: { value: '圖書館門口' } });
   fireEvent.change(screen.getByLabelText('地點'), { target: { value: '圖書館' } });

@@ -18,6 +18,7 @@ import {
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { useWebLanguage } from '@/lib/useWebLanguage';
 import { CampusIcon } from '@/components/CampusIcon';
+import { GRADES_SEMESTER_HREF } from './GradesTabs';
 import styles from './AcademicNavigation.module.css';
 
 const academicLabels: Record<string, string> = {
@@ -65,6 +66,9 @@ function AcademicLinks({
   const validTerm = term === 'manual' || (term && /^\d{2,4}\|[^|]{1,30}$/u.test(term));
   const timetablePath =
     term && validTerm ? `/timetable?${new URLSearchParams({ term })}` : '/timetable';
+  // 成績從第一個分段「本學期」開始，跟服務目錄的「成績」一致。
+  const sectionHref = (path: string) =>
+    path === '/timetable' ? timetablePath : path === '/grades' ? GRADES_SEMESTER_HREF : path;
   const requestedKind = params?.get('kind');
   const importKind =
     pathname === '/calendar'
@@ -129,11 +133,10 @@ function AcademicLinks({
           }
         }}
       >
-        <li><Link className={styles.section} href={campusServiceHref('/ai-assistant?' + new URLSearchParams({ taskProfile: 'student', q: t('幫我整理接下來要準備的課程與作業', 'Help me plan my upcoming coursework and assignments') }), campusSearch)}>{t('課業助理', 'Study assistant')}</Link></li>
         {sections.map(({ path, label }) => (
           <li key={path}>
             <Link
-              href={campusServiceHref(path === '/timetable' ? timetablePath : path, campusSearch)}
+              href={campusServiceHref(sectionHref(path), campusSearch)}
               className={styles.section}
               aria-current={pathname === path ? 'page' : undefined}
             >
@@ -142,14 +145,24 @@ function AcademicLinks({
           </li>
         ))}
       </ul>
-      <Link
-        href={campusServiceHref(`/import?kind=${importKind}`, campusSearch)}
-        className={styles.importAction}
-        aria-current={pathname === '/import' ? 'page' : undefined}
-      >
-        <CampusIcon name="import" size={17} />
-        {t('匯入資料', 'Import records')}
-      </Link>
+      {/* 課業助理會離開課務，所以放在分段外，跟匯入資料一樣是動作。 */}
+      <div className={styles.actions}>
+        <Link
+          href={campusServiceHref('/ai-assistant?' + new URLSearchParams({ taskProfile: 'student', q: t('幫我整理接下來要準備的課程與作業', 'Help me plan my upcoming coursework and assignments') }), campusSearch)}
+          className={styles.importAction}
+        >
+          <CampusIcon name="social" size={17} />
+          {t('課業助理', 'Study assistant')}
+        </Link>
+        <Link
+          href={campusServiceHref(`/import?kind=${importKind}`, campusSearch)}
+          className={styles.importAction}
+          aria-current={pathname === '/import' ? 'page' : undefined}
+        >
+          <CampusIcon name="import" size={17} />
+          {t('匯入資料', 'Import records')}
+        </Link>
+      </div>
     </nav>
   );
 }

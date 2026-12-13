@@ -96,9 +96,15 @@
   transform: scaleX(1);
 }
 
+.actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px 20px;
+  margin-inline-start: auto;
+}
+
 .importAction {
   gap: 8px;
-  margin-inline-start: auto;
   color: var(--brand);
   font-weight: 600;
   white-space: nowrap;
@@ -163,8 +169,8 @@
     padding-inline: 0;
   }
 
-  .importAction {
-    margin-inline-start: auto;
+  .actions {
+    gap: 0 8px;
   }
 
   .importAction::before {
