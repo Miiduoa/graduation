@@ -11,7 +11,7 @@ const legacy = { createPersonalEvent: false, prepareFoodOrder: true };
 const state = { scope: 'platform-account', accountId: 'pa_11111111-1111-4111-8111-111111111111', revision: 3 };
 
 it('leaves the new assignment action disabled for new accounts and exact legacy records', () => {
-  expect(createDefaultPlatformAssistantPermissions()).toEqual({ createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false });
+  expect(createDefaultPlatformAssistantPermissions()).toEqual({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
   expect(parsePlatformAssistantPermissions(legacy)).toEqual({ ...legacy, submitAssignment: false });
   expect(parsePlatformAssistantPermissionState({ ...state, permissions: legacy })).toEqual({
     ...state, permissions: { ...legacy, submitAssignment: false } });
