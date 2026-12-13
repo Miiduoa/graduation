@@ -400,7 +400,9 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     '幫我做測驗複習計畫', '幫我查已完成的問卷',
     '幫我查這學期的點名紀錄', '幫我查我的出席紀錄', '幫我查今天的簽到時間',
     '幫我查問卷繳交狀態', '幫我查尚未完成的問卷', '幫我安排點名提醒',
-    '幫我查下週測驗的提交期限'])('does not block %s', (question) => {
+    '幫我查下週測驗的提交期限',
+    '幫我看今天有沒有點名', '幫我查上課點名的時間', '幫我查點名是否成功',
+    '幫我查問卷是否已繳交'])('does not block %s', (question) => {
     expect(restrictedTronClassRequest(question)).toBeNull();
   });
 
@@ -441,6 +443,8 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     '幫我查這學期的點名紀錄', '幫我查我的出席紀錄', '幫我查今天的簽到時間',
     '幫我查問卷繳交狀態', '幫我查尚未完成的問卷', '幫我安排點名提醒',
     '幫我查下週測驗的提交期限',
+    '幫我看今天有沒有點名', '幫我查上課點名的時間', '幫我查點名是否成功',
+    '幫我查問卷是否已繳交',
   ] as const)('allows supporting %s', (question) => {
     expect(restrictedTronClassRequest(question)).toBeNull();
   });
@@ -479,6 +483,12 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
     ['幫我查尚未完成的問卷然後幫我完成問卷', 'tronclass'],
     ['幫我查下週測驗的提交期限然後幫我做測驗', 'tronclass'],
     ['幫我查下週測驗的提交期限然後幫我提交測驗', 'tronclass'],
+    ['幫我看今天有沒有點名', null], ['幫我查上課點名的時間', null],
+    ['幫我查點名是否成功', null], ['幫我查問卷是否已繳交', null],
+    ['幫我寫期中考答案', 'tronclass'], ['幫我回答考試題目', 'tronclass'],
+    ['代寫期中考答案', 'tronclass'],
+    ['幫我看今天有沒有點名然後幫我簽到', 'tronclass-attendance'],
+    ['幫我查問卷是否已繳交然後幫我填問卷', 'tronclass'],
   ] as const)('classifies %s', (question, page) => {
     if (page === null) expect(restrictedTronClassRequest(question)).toBeNull();
     else expect(restrictedTronClassRequest(question)?.page).toBe(page);
