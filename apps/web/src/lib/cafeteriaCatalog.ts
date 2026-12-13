@@ -19,7 +19,6 @@ function toCafeteria(row: CafeteriaCatalogRecord): CatalogCafeteria {
     schoolId: row.schoolId,
     location: row.location,
     openingHours: row.openingHours,
-    distanceMeters: row.distanceMeters,
     intro: row.intro,
     websiteUrl: row.websiteUrl,
     orderingUrl: row.orderingUrl,

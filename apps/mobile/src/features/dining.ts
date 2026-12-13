@@ -132,7 +132,6 @@ async function loadDiningCatalogFromApi(schoolId: string): Promise<DiningCatalog
     orderingEnabled: row.merchantMode === 'native_order',
     reviewStatus: row.reviewStatus,
     ...(row.openingHours ? { openingHours: row.openingHours } : {}),
-    ...(typeof row.distanceMeters === 'number' ? { distanceMeters: row.distanceMeters } : {}),
   }));
   const menus = items.map((item) => {
       const venue = venues.find((row) => row.id === item.cafeteriaId);

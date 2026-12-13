@@ -14,7 +14,6 @@ export const PUBLIC_CAFETERIA_FIELDS = [
   'schoolId',
   'location',
   'openingHours',
-  'distanceMeters',
   'intro',
   'websiteUrl',
   'orderingUrl',
@@ -63,7 +62,6 @@ export type CafeteriaCatalogRecord = {
   schoolId: string;
   location?: string | undefined;
   openingHours?: string | undefined;
-  distanceMeters?: number | undefined;
   intro?: string | undefined;
   websiteUrl?: string | undefined;
   orderingUrl?: string | undefined;
@@ -160,13 +158,6 @@ export function parseCafeteriaLocation(
     schoolId,
     location: text(row.zoneLabel, 120) ?? text(row.location, 120),
     openingHours: text(row.openingHours, 120),
-    distanceMeters:
-      typeof row.distanceMeters === 'number' &&
-      Number.isFinite(row.distanceMeters) &&
-      row.distanceMeters >= 0 &&
-      row.distanceMeters <= 100000
-        ? row.distanceMeters
-        : undefined,
     intro: text(row.description, 500) ?? text(row.intro, 500),
     websiteUrl: safeStorefrontUrl(row.sourceUrl ?? row.websiteUrl),
     orderingUrl: safeStorefrontUrl(row.externalOrderUrl ?? row.orderingUrl),
