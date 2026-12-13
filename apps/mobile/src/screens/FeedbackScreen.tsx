@@ -7,6 +7,7 @@ import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { submitGeneralFeedback, type GeneralFeedbackInput } from '../services/generalFeedback';
+import { StatePanel } from '../ui/kit';
 
 type FeedbackType = GeneralFeedbackInput['feedbackType'];
 type Prefill = {
@@ -23,6 +24,8 @@ const feedbackTypes: Array<{ key: FeedbackType; label: string }> = [
   { key: 'other', label: '其他' },
 ];
 
+const UNCONFIRMED = '內容已保留。請確認網路後重試；相同內容沿用原送出識別碼。';
+
 export function FeedbackScreen({ navigation, route }: Props) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const { user } = useAuth();
@@ -34,9 +37,7 @@ export function FeedbackScreen({ navigation, route }: Props) {
   if (!user)
     return (
       <AIDetailScreen title="意見回饋" onBack={() => navigation?.goBack?.()}>
-        <AICard title="請先登入">
-          <Text style={{ color: aiTokens.muted }}>登入後即可送出回饋。</Text>
-        </AICard>
+        <StatePanel kind="unavailable" title="登入後送出回饋" message="登入後即可送出回饋。" />
       </AIDetailScreen>
     );
   return (
@@ -116,8 +117,8 @@ function FeedbackEditor({
       if (pendingRemoval.current === id) pendingRemoval.current = null;
     };
     Alert.alert(
-      '尚有未送出的回饋',
-      '離開後，這次填寫的回饋將不會保留。',
+      '回饋內容尚未送出',
+      '離開後，這次填寫的回饋不會保留。',
       [
         { text: '繼續編輯', style: 'cancel', onPress: release },
         {
@@ -177,7 +178,7 @@ function FeedbackEditor({
       );
       if (current()) setReceipt(result.feedbackId);
     } catch {
-      if (current()) setError('尚未確認回饋已送出，內容已保留。請確認網路後重試。');
+      if (current()) setError(UNCONFIRMED);
     } finally {
       lock.current = false;
       if (current()) setBusy(false);
@@ -235,11 +236,6 @@ function FeedbackEditor({
         if (current() && !lock.current) navigation?.goBack?.();
       }}
     >
-      <AICard title="意見回饋">
-        <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-          描述遇到的問題或想改善的地方。若希望收到回覆，可以留下聯絡電子郵件。
-        </Text>
-      </AICard>
       <AICard title="回饋類型">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {feedbackTypes.map((item) => (
@@ -305,10 +301,15 @@ function FeedbackEditor({
       </AICard>
       <AICard>
         <View style={{ gap: 12 }}>
-          {error ? (
-            <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-              {error}
-            </Text>
+          {busy ? (
+            <StatePanel kind="loading" variant="plain" title="正在提交回饋" />
+          ) : error ? (
+            <StatePanel
+              kind={error === UNCONFIRMED ? 'pending' : 'error'}
+              variant="plain"
+              title={error === UNCONFIRMED ? '尚未確認回饋已送出' : '檢查聯絡電子郵件'}
+              message={error}
+            />
           ) : null}
           <AIButton
             label={busy ? '正在提交…' : error ? '重試提交' : '提交回饋'}

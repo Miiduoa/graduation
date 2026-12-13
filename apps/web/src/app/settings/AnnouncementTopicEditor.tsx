@@ -12,6 +12,10 @@ import {
 } from '@campus/shared/src/announcementWatch';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { getAuth, getDb } from '@/lib/firebase';
+import { Button } from '@/components/ui/Button';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+import { SummaryCard } from '@/components/ui/Summary';
 import styles from './settings.module.css';
 
 export function AnnouncementTopicEditor({
@@ -60,6 +64,7 @@ function TopicEditor({
   const [draft, setDraft] = useState(() => normalizeAnnouncementTopic(initialTopic) ?? '');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const writing = useRef(false);
   const generation = useRef(0);
   const current = useCallback(
@@ -139,33 +144,75 @@ function TopicEditor({
     event.preventDefault();
     void edit('add', draft);
   }
+  const full = !!topics && topics.length >= MAX_ANNOUNCEMENT_TOPICS;
+  const hintId = `${headingId}-hint`;
   return (
-    <section aria-labelledby={headingId}>
+    <section aria-labelledby={headingId} aria-describedby={hintId}>
       <h3 id={headingId} className={styles.groupHeading}>
-        追蹤校園公告
+        公告關鍵字追蹤
       </h3>
-      <p className={styles.groupNote}>
-        {schoolName}的新公告標題或內文符合關鍵字時，nuni 會在通知中心標出來。最多追蹤{' '}
-        {MAX_ANNOUNCEMENT_TOPICS} 個關鍵字。
-      </p>
-      {topics && (
+      <span id={hintId} hidden>
+        {schoolName}的新公告標題或內文符合關鍵字時，nuni 會在通知中心標出來。
+      </span>
+      {topics && confirmRemove ? (
+        <div className={styles.topicConfirm}>
+          {/* SV719D */}
+          <SummaryCard
+            title="停止追蹤公告關鍵字"
+            headingLevel={4}
+            items={[{ label: '關鍵字', value: confirmRemove }]}
+          />
+          <div className={styles.row}>
+            <Button
+              type="button"
+              variant="danger"
+              size="action"
+              disabled={busy}
+              onClick={() => {
+                const topic = confirmRemove;
+                setConfirmRemove(null);
+                void edit('remove', topic);
+              }}
+            >
+              確認停止
+            </Button>
+            <Button type="button" size="action" disabled={busy} onClick={() => setConfirmRemove(null)}>
+              保留追蹤
+            </Button>
+          </div>
+        </div>
+      ) : topics ? (
         <>
-          <ul aria-label="追蹤中的關鍵字">
-            {topics.map((topic) => (
-              <li key={topic} className={styles.row}>
-                <span>{topic}</span>
-                <button
-                  type="button"
-                  className="btn"
-                  aria-label={`停止追蹤${topic}`}
-                  disabled={busy}
-                  onClick={() => void edit('remove', topic)}
-                >
-                  停止追蹤
-                </button>
-              </li>
-            ))}
-          </ul>
+          {full && (
+            <StatusView
+              kind="unavailable"
+              size="inline"
+              headingLevel={4}
+              title="公告追蹤已達上限"
+              details={[{ label: '上限', value: `最多追蹤 ${MAX_ANNOUNCEMENT_TOPICS} 個公告關鍵字` }]}
+            />
+          )}
+          {topics.length === 0 ? (
+            <StatusView kind="empty" size="inline" headingLevel={4} title="尚未追蹤公告關鍵字" />
+          ) : (
+            <ul aria-label="追蹤中的關鍵字" className={styles.topicList}>
+              {topics.map((topic) => (
+                <li key={topic} className={styles.row}>
+                  <span>{topic}</span>
+                  <StatusPill tone="brand" label="追蹤中" />
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={`停止追蹤${topic}`}
+                    disabled={busy}
+                    onClick={() => setConfirmRemove(topic)}
+                  >
+                    停止追蹤
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <form onSubmit={add} className={styles.row}>
             <label className={styles.field}>
               公告關鍵字
@@ -174,25 +221,26 @@ function TopicEditor({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="例如獎學金"
-                disabled={busy}
+                disabled={busy || full}
               />
             </label>
-            <button
-              type="submit"
-              className="btn"
-              disabled={busy || !draft.trim() || topics.length >= MAX_ANNOUNCEMENT_TOPICS}
-            >
+            <button type="submit" className="btn" disabled={busy || !draft.trim() || full}>
               新增追蹤
             </button>
           </form>
         </>
-      )}
-      <p role="status">{message || (busy ? '正在儲存…' : topics ? '' : '正在讀取公告追蹤設定…')}</p>
-      {!topics && message && (
-        <button type="button" className="btn" onClick={() => void load()}>
-          重新讀取公告追蹤
-        </button>
-      )}
+      ) : message ? (
+        <StatusView
+          kind="error"
+          size="inline"
+          headingLevel={4}
+          title="公告關鍵字讀取失敗"
+          details={[{ label: '狀態', value: message }]}
+          onRetry={() => void load()}
+          retryLabel="重新讀取"
+        />
+      ) : null}
+      <p role="status">{message && topics ? message : busy ? '正在儲存…' : topics ? '' : message ? '' : '正在讀取公告追蹤設定…'}</p>
     </section>
   );
 }

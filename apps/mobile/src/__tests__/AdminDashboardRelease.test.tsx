@@ -43,7 +43,7 @@ test.each(['production', 'preview'])(
     const view = render(<AdminDashboardScreen />);
     await waitFor(() => expect(getDocs).toHaveBeenCalledWith('schools/pu/announcements'));
     expect(getDocs).toHaveBeenCalledWith('schools/pu/clubEvents');
-    expect(view.getByText('管理後台')).toBeTruthy();
+    expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy();
     expect(view.queryByText('AI 已替你節省')).toBeNull();
   },
 );

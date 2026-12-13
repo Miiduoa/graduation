@@ -1,17 +1,18 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Text } from 'react-native';
+import { View } from 'react-native';
 import { lectureWatchSchoolId } from '@campus/shared/src/lectureWatchWindow';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { changeAssignmentWatch, observeAssignmentWatch } from '../features/assignmentWatch';
-import { AICard, AIButton, aiTokens } from '../ui/aiFirst';
+import { AICard } from '../ui/aiFirst';
+import { ActionButton, StatePanel, SummaryCard } from '../ui/kit';
 
 export function AssignmentWatchEditor({ schoolId }: { schoolId: string }) {
   const { user, loading } = useAuth();
   const { selectionReady, selection } = useSchool();
   const school = lectureWatchSchoolId(schoolId);
   return (
-    <AICard title="未繳作業提醒">
+    <AICard title="明天未繳作業提醒">
       {user &&
       !loading &&
       selectionReady &&
@@ -19,9 +20,7 @@ export function AssignmentWatchEditor({ schoolId }: { schoolId: string }) {
       lectureWatchSchoolId(selection?.schoolId) === school ? (
         <AssignmentForm key={JSON.stringify([user.uid, school])} uid={user.uid} schoolId={school} />
       ) : (
-        <Text style={{ color: aiTokens.muted }}>
-          請先登入學校帳號並選擇校園，以使用課程作業提醒。
-        </Text>
+        <StatePanel kind="unavailable" variant="plain" title="請先登入學校帳號並選擇校園" />
       )}
     </AICard>
   );
@@ -31,6 +30,7 @@ function AssignmentForm({ uid, schoolId }: { uid: string; schoolId: string }) {
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [stopped, setStopped] = useState(false);
   const live = useRef(false);
   const lock = useRef(false);
   useLayoutEffect(() => {
@@ -65,7 +65,10 @@ function AssignmentForm({ uid, schoolId }: { uid: string; schoolId: string }) {
     setError('');
     try {
       await changeAssignmentWatch({ uid, schoolId, isCurrent: () => live.current }, state, !state);
-      if (live.current) setState(!state);
+      if (live.current) {
+        setStopped(state);
+        setState(!state);
+      }
     } catch {
       if (live.current) {
         setState(null);
@@ -76,37 +79,50 @@ function AssignmentForm({ uid, schoolId }: { uid: string; schoolId: string }) {
       if (live.current) setBusy(false);
     }
   };
+  const rows = [{ label: '提醒範圍', value: '明天截止且未繳交的課程作業' }];
+  if (error)
+    return (
+      <StatePanel
+        kind="error"
+        variant="plain"
+        title="作業提醒尚未更新"
+        message={error}
+        rows={rows}
+        primaryAction={{ label: '重新讀取', onPress: () => setRetry((value) => value + 1) }}
+        testID="assignment-watch-error"
+      />
+    );
+  if (state === null) return <StatePanel kind="loading" variant="plain" title="正在核對作業提醒" />;
+  if (state)
+    return (
+      <StatePanel
+        kind="done"
+        variant="plain"
+        title="未繳作業提醒已啟用"
+        rows={[...rows, { label: '留意明天未繳作業', value: '開啟' }]}
+        primaryAction={{
+          label: busy ? '正在確認變更…' : '停止提醒',
+          onPress: () => void save(),
+          accessibilityHint: '若希望關閉 App 後也收到推播，請在通知設定開啟通知總開關與作業通知',
+        }}
+        testID="assignment-watch-enabled"
+      />
+    );
   return (
-    <>
-      <Text style={{ color: aiTokens.muted }}>
-        依台灣時間檢查明天截止的課程作業。本人尚未繳交時，nuni 會在通知匣提醒。
-      </Text>
-      <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.text }}>
-        {error ||
-          (busy
-            ? '正在確認變更…'
-            : state === null
-              ? '正在核對作業提醒…'
-              : state
-                ? '已啟用未繳作業提醒。'
-                : '尚未啟用未繳作業提醒。')}
-      </Text>
-      {state !== null && (
-        <AIButton
-          disabled={busy}
-          label={state ? '停止未繳作業提醒' : '確認啟用未繳作業提醒'}
-          onPress={() => void save()}
-        />
-      )}
-      {!!error && (
-        <AIButton label="重新讀取作業提醒" onPress={() => setRetry((value) => value + 1)} />
-      )}
-      {state && (
-        <Text style={{ color: aiTokens.muted }}>
-          若希望關閉 App
-          後也收到推播，請在「通知設定」開啟「通知總開關」和「作業通知」、儲存後點「啟用推播通知」。點擊推播可在通知匣開啟這份作業。
-        </Text>
-      )}
-    </>
+    <View
+      style={{ gap: 12 }}
+      testID={stopped ? 'assignment-watch-stopped' : 'assignment-watch-off'}
+    >
+      <SummaryCard
+        title={stopped ? '未繳作業提醒已停止' : undefined}
+        rows={[...rows, { label: '留意明天未繳作業', value: '關閉' }]}
+      />
+      <ActionButton
+        label={busy ? '正在確認變更…' : stopped ? '重新啟用' : '確認啟用'}
+        disabled={busy}
+        accessibilityHint="依台灣時間檢查明天截止的課程作業，本人尚未繳交時在通知匣提醒"
+        onPress={() => void save()}
+      />
+    </View>
   );
 }

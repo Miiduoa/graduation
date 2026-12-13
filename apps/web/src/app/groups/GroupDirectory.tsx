@@ -12,6 +12,7 @@ import { joinByCode, leaveMemberGroup, loadMyGroups, type MemberGroup } from './
 import { clubEnabled } from './clubService';
 import { ClubDirectory } from './ClubDirectory';
 import { GroupOwnershipTransfer } from './GroupOwnershipTransfer';
+import { readIsSchoolAdmin } from './courseVerificationService';
 import styles from './groups.module.css';
 
 type Mode = 'groups' | 'clubs';
@@ -213,15 +214,22 @@ function MemberDirectory({ uid, schoolId, mode }: { uid: string; schoolId: strin
           </label>
         )}
       </div>
-      {filtered.length === 0 ? (
+      {filtered.length === 0 && mode === 'clubs' ? (
         <section className={styles.status}>
-          <h2>
-            {groups.length
-              ? '沒有符合條件的結果'
-              : mode === 'clubs'
-                ? '還沒加入社團，可以到「找社團」看看。'
-                : '尚未加入群組'}
-          </h2>
+          <h2>{groups.length ? '沒有符合的已加入社團' : '還沒有加入社團'}</h2>
+          {groups.length ? (
+            <button className="btn" type="button" onClick={() => setSearch('')}>
+              清除搜尋
+            </button>
+          ) : (
+            <Link className="btn primary" href={`/clubs?schoolId=${encodeURIComponent(schoolId)}&tab=discover`}>
+              找社團
+            </Link>
+          )}
+        </section>
+      ) : filtered.length === 0 ? (
+        <section className={styles.status}>
+          <h2>{groups.length ? '沒有符合條件的結果' : '尚未加入群組'}</h2>
           <p>
             {groups.length ? '試試其他關鍵字或類型。' : '向授課教師或社團取得邀請碼後，即可加入。'}
           </p>
@@ -345,6 +353,22 @@ function MemberDirectory({ uid, schoolId, mode }: { uid: string; schoolId: strin
   );
 }
 
+/** 只有本校管理員看得到課程認證入口；頁面本身仍由伺服器確認權限。 */
+function CourseVerificationLink({ uid, schoolId }: { uid: string; schoolId: string }) {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void readIsSchoolAdmin(uid, schoolId).then((value) => {
+      if (live) setAdmin(value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [uid, schoolId]);
+  if (!admin) return null;
+  return <Link href={`/groups/course-verification?schoolId=${encodeURIComponent(schoolId)}`}>課程認證</Link>;
+}
+
 export function GroupDirectory({
   mode,
   searchParams,
@@ -381,6 +405,7 @@ export function GroupDirectory({
         >
           我的社團
         </Link>
+        {user ? <CourseVerificationLink uid={user.uid} schoolId={school.id} /> : null}
       </nav>
       {loading ? (
         <p className={styles.status} role="status">
@@ -388,13 +413,12 @@ export function GroupDirectory({
         </p>
       ) : !user ? (
         <section className={styles.status}>
-          <h2>登入後查看已加入的{mode === 'clubs' ? '社團' : '群組'}</h2>
-          <p>使用你的學校帳號，查看成員資格與加入紀錄。</p>
+          <h2>{mode === 'clubs' ? '登入後查看學校社團' : '登入後查看已加入的群組'}</h2>
           <Link
             className="btn primary"
             href={`/login?returnUrl=${encodeURIComponent(`/${mode}?schoolId=${school.id}${mode === 'clubs' ? '&tab=mine' : ''}`)}`}
           >
-            登入學校帳號
+            {mode === 'clubs' ? '登入與確認學校' : '登入學校帳號'}
           </Link>
         </section>
       ) : mode === 'clubs' ? (

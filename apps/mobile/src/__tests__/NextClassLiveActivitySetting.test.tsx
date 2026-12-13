@@ -32,7 +32,10 @@ test('denied permission offers in-app timetable fallback and system settings', a
   mockStatus.mockResolvedValue({ supported: true, allowed: false, enabled: true });
   const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
   const view = render(<NextClassLiveActivitySetting />);
-  await waitFor(() => expect(view.getByText(/下一堂課還是可以在 App 的課表裡查看/)).toBeTruthy());
+  await waitFor(() => expect(view.getByText('請允許即時動態')).toBeTruthy());
+  expect(view.getByText('請在手機設定中允許 nuni 使用即時動態。')).toBeTruthy();
+  // The long explanation moved to the switch's accessibility hint.
+  expect(view.queryByText(/下一堂課還是可以在 App 的課表裡查看/)).toBeNull();
   expect(view.getByLabelText('下一堂課即時動態').props.disabled).toBe(false);
   fireEvent.press(view.getByText('前往系統設定'));
   expect(open).toHaveBeenCalled();
@@ -97,4 +100,14 @@ test('系統禁止時仍可關閉偏好，關閉後禁止重新開啟', async ()
   expect(view.getByLabelText('下一堂課即時動態').props.disabled).toBe(true);
   fireEvent(view.getByLabelText('下一堂課即時動態'), 'valueChange', true);
   expect(mockEnable).toHaveBeenCalledTimes(1);
+});
+
+test('a failed change is named and the switch keeps its saved value (NX243)', async () => {
+  mockEnable.mockRejectedValueOnce(new Error('native failed'));
+  const view = render(<NextClassLiveActivitySetting />);
+  await waitFor(() => expect(view.getByLabelText('下一堂課即時動態')).toBeTruthy());
+  fireEvent(view.getByLabelText('下一堂課即時動態'), 'valueChange', true);
+  expect(await view.findByText('即時動態未能更新')).toBeTruthy();
+  expect(view.getByText('設定尚未更新，請重試。')).toBeTruthy();
+  expect(view.getByLabelText('下一堂課即時動態').props.value).toBe(false);
 });

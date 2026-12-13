@@ -88,6 +88,12 @@ function fillAnswer() {
   });
   fireEvent.click(screen.getByLabelText(/我已檢查回答/));
 }
+function reviewAndPublish() {
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+}
+
 function openPublish() {
   fireEvent.click(screen.getByText('發布文字測驗'));
   fireEvent.change(screen.getByLabelText('測驗名稱'), { target: { value: '新的題目' } });
@@ -219,12 +225,20 @@ it('preserves the original publish payload and key across an uncertain response 
   fireEvent.change(screen.getByLabelText('建議完成時間（選填）'), {
     target: { value: '2026-10-09T14:00' },
   });
-  const button = screen.getByRole('button', { name: '發布測驗' });
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  expect(requestsTo('/quizzes')).toHaveLength(0);
+  const review = screen.getByRole('region', { name: '確認發布文字測驗' });
+  expect(within(review).getByText('新的題目')).toBeTruthy();
+  const button = screen.getByRole('button', { name: '發布測驗' }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(button);
   fireEvent.click(button);
   expect(requestsTo('/quizzes')).toHaveLength(1);
   expect(screen.queryByText('測驗已發布。')).toBeNull();
   await act(async () => pending.reject(new TypeError('connection lost')));
+  expect(screen.getByRole('heading', { name: '發布文字測驗未完成' })).toBeTruthy();
+  expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
   expect(
     (screen.getByLabelText('測驗名稱') as HTMLInputElement).closest('fieldset')?.disabled,
   ).toBe(true);
@@ -259,7 +273,7 @@ it('links a new quiz to its selected teaching chapter without replacing text qui
   await screen.findByText('還沒有測驗。可以先發布一個文字題目。');
   openPublish();
   fireEvent.change(screen.getByLabelText('所屬章節（選填）'), { target: { value: unitId } });
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   await screen.findByText('測驗已發布。');
   expect(requestsTo('/quizzes')[0][2]).toEqual(
     expect.objectContaining({ unitId, idempotencyKey: expect.any(String) }),
@@ -275,7 +289,7 @@ it('treats teacher permission rejection as a failed publish, retaining editable 
   render(<CourseQuizzes workspace={workspace('co-teacher')} />);
   await screen.findByText('還沒有測驗。可以先發布一個文字題目。');
   openPublish();
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   await screen.findByText('你目前沒有這項操作的權限。');
   expect(screen.queryByText('測驗已發布。')).toBeNull();
   expect((screen.getByLabelText('測驗名稱') as HTMLInputElement).value).toBe('新的題目');
@@ -492,7 +506,7 @@ it('late publish acknowledgment cannot add a quiz after account switch', async (
   const view = render(<CourseQuizzes workspace={workspace('owner-teacher')} />);
   await screen.findByText('還沒有測驗。可以先發布一個文字題目。');
   openPublish();
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   session(otherId, 'b'.repeat(43));
   view.rerender(<CourseQuizzes workspace={workspace()} />);
   await screen.findByText('老師還沒有發布測驗。');
@@ -550,7 +564,7 @@ it('a refresh started before a confirmed publish cannot erase the new quiz after
   await screen.findByText('還沒有測驗。可以先發布一個文字題目。');
   fireEvent.click(screen.getByRole('button', { name: '更新測驗' }));
   openPublish();
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   await screen.findByRole('heading', { name: '已確認的新題目' });
   await act(async () => refresh.resolve({ quizzes: [] }));
   expect(screen.getByRole('heading', { name: '已確認的新題目' })).toBeTruthy();
@@ -875,7 +889,7 @@ it('teachers can find quizzes with received responses and publishing reveals a n
   expect(screen.queryByRole('article', { name: '測驗：說明研究方法' })).toBeNull();
   expect(screen.queryByRole('button', { name: /待作答/ })).toBeNull();
   openPublish();
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   await screen.findByRole('heading', { name: '新的題目' });
   expect(screen.getByRole('article', { name: '測驗：新的題目' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '全部 3' }).getAttribute('aria-pressed')).toBe('true');

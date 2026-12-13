@@ -3,6 +3,8 @@ import { Text, View } from 'react-native';
 import { useAdminWorkbenchStyles } from './adminWorkbenchStyles';
 
 export function AdminWorkbenchHeader(props: {
+  /** R825 校方工作台 (admin) / R826 校園內容工作台 (content editor). */
+  title?: string;
   schoolName: string;
   schoolCode: string;
   roleLabel: string;
@@ -12,7 +14,7 @@ export function AdminWorkbenchHeader(props: {
   return (
     <View style={styles.headerRow} accessibilityRole="header">
       <View style={styles.headerCopy}>
-        <Text style={styles.headerTitle}>管理後台</Text>
+        <Text style={styles.headerTitle}>{props.title ?? '管理後台'}</Text>
         <Text style={styles.headerSchool} accessibilityLabel={`學校 ${props.schoolName}`}>
           {props.schoolName}
           {props.schoolCode ? `（${props.schoolCode}）` : ''}

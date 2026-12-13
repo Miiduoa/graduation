@@ -925,7 +925,22 @@ export function buildAcademicProfile(gradeResult: PUGradeResult): AcademicProfil
  * 一次取得所有學業洞察分析
  * 從快取讀取所有資料來源，全部本地運算
  */
+/**
+ * 學業分析的讀取結果：ready（本次計算）/ empty（沒有可分析的成績）/
+ * cached（本次計算失敗，改顯示上次保存的分析）/ error（失敗且沒有上次分析）。
+ */
+export type AcademicInsightsResult =
+  | { kind: 'ready'; insights: FullAcademicInsights }
+  | { kind: 'empty' }
+  | { kind: 'cached'; insights: FullAcademicInsights }
+  | { kind: 'error' };
+
 export async function getFullAcademicInsights(): Promise<FullAcademicInsights | null> {
+  const result = await loadAcademicInsights();
+  return result.kind === 'ready' || result.kind === 'cached' ? result.insights : null;
+}
+
+export async function loadAcademicInsights(): Promise<AcademicInsightsResult> {
   try {
     console.log('[AcademicInsights] Computing full insights…');
 
@@ -941,7 +956,7 @@ export async function getFullAcademicInsights(): Promise<FullAcademicInsights | 
 
     if (!gradeResult || gradeResult.grades.length === 0) {
       console.log('[AcademicInsights] No grade data available');
-      return null;
+      return { kind: 'empty' };
     }
 
     // 1. GPA Prediction
@@ -997,7 +1012,7 @@ export async function getFullAcademicInsights(): Promise<FullAcademicInsights | 
       await AsyncStorage.setItem(INSIGHTS_CACHE_KEY, JSON.stringify(insights));
     } catch {}
 
-    return insights;
+    return { kind: 'ready', insights };
   } catch (error) {
     console.error('[AcademicInsights] Error:', error);
     // 嘗試讀取上次快取的結果
@@ -1005,10 +1020,10 @@ export async function getFullAcademicInsights(): Promise<FullAcademicInsights | 
       const cached = await AsyncStorage.getItem(INSIGHTS_CACHE_KEY);
       if (cached) {
         console.log('[AcademicInsights] Returning cached insights');
-        return JSON.parse(cached);
+        return { kind: 'cached', insights: JSON.parse(cached) as FullAcademicInsights };
       }
     } catch {}
-    return null;
+    return { kind: 'error' };
   }
 }
 

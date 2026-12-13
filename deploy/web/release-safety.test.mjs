@@ -188,9 +188,10 @@ for (const recipe of ['Dockerfile', 'Dockerfile.nuni']) {
 }
 
 const rollbackDigest = (letter) => `registry.fly.io/nuni-web@sha256:${letter.repeat(64)}`;
+// Snapshots carry the approved read-only assistant settings; drift is rejected.
 const rollbackRows = (a, b = a) => [
-  { id: '683e513be2d358', image: rollbackDigest(a) },
-  { id: '80e447b6140178', image: rollbackDigest(b) },
+  { id: '683e513be2d358', assistant: { reads: true, writes: false }, image: rollbackDigest(a) },
+  { id: '80e447b6140178', assistant: { reads: true, writes: false }, image: rollbackDigest(b) },
 ];
 test('rollback only restores a failed candidate present on both machines', () => {
   assert.deepEqual(planRollback(rollbackRows('a'), rollbackRows('b'), rollbackDigest('b')),

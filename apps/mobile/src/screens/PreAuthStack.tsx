@@ -1,5 +1,8 @@
 import React from 'react';
-import { ActivityIndicator } from 'react-native';
+import { View } from 'react-native';
+import { ActionButton, PageTitle, StatePanel } from '../ui/kit';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { CommonActions, type RouteProp } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
@@ -88,13 +91,21 @@ function PublicSchoolRoute({
   route: RouteProp<PreAuthStackParamList>;
   onCancel: () => void;
 }) {
+  useThemeVersion();
   const { school, selectionReady } = useSchool();
   const handoff = useGuestCampusHandoff();
   // When the canonical scope did not remount navigation, this route already resumed in place.
   React.useEffect(() => {
     if (school.id) handoff?.clear();
   }, [school.id, handoff]);
-  if (selectionReady === false) return <ActivityIndicator accessibilityLabel="正在讀取選校設定" />;
+  if (selectionReady === false)
+    return (
+      <View style={{ flex: 1, gap: 16, padding: 20, backgroundColor: theme.colors.bg }}>
+        <PageTitle title="正在讀取選校設定" />
+        <StatePanel kind="loading" title="正在讀取上次選擇的學校" testID="school-selection-restoring" />
+        <ActionButton label="返回公開首頁" variant="ghost" onPress={onCancel} />
+      </View>
+    );
   if (school.id) return <>{children}</>;
   return (
     <SchoolBrowsingControl

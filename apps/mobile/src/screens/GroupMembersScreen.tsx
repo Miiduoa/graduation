@@ -1,20 +1,26 @@
-/* eslint-disable */
+/**
+ * 群組成員（Figma R923–R958）。名單 → 管理 → 更改角色／移除 → 確認 → 結果，每一步分開；
+ * 兩段寫入只完成一段時顯示「需要重新確認」，不當成成功。擁有權轉讓仍走伺服器 callable。
+ */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, Text, View, Pressable, Alert, TextInput } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import {
-  Screen,
-  Card,
-  Button,
-  Pill,
-  LoadingState,
-  ErrorState,
-  SectionTitle,
-  AnimatedCard,
-  SearchBar,
-  Avatar,
-  SegmentedControl,
-} from '../ui/components';
+  ActionButton,
+  ActionFooter,
+  ButtonPair,
+  EntryGroup,
+  EntryRow,
+  FieldInput,
+  FieldPicker,
+  PageTitle,
+  SegmentedTabs,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+  TaskCard,
+  type SummaryRowProps,
+} from '../ui/kit';
+import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
 import { useAuth } from '../state/auth';
@@ -41,8 +47,27 @@ import {
   transferGroupOwnershipErrorMessage,
   type GroupOwnershipOrigin,
 } from '../services/groupOwnership';
+import {
+  GroupOwnershipStatePage,
+  type GroupOwnershipView,
+} from '../components/groups/GroupOwnershipStatePage';
+import {
+  classifyGroupOwnershipFailure,
+  groupOwnershipRoleAfter,
+} from '@campus/shared/src/groupOwnershipStates';
 
 type MemberRole = 'admin' | 'owner' | 'instructor' | 'moderator' | 'member';
+
+type ManageStep =
+  | 'manage'
+  | 'role'
+  | 'confirm-role'
+  | 'role-done'
+  | 'role-partial'
+  | 'remove'
+  | 'remove-done'
+  | 'remove-partial'
+  | 'info';
 
 type Member = {
   uid: string;
@@ -81,21 +106,6 @@ function getRoleLabel(role?: string): string {
   }
 }
 
-function getRoleIcon(role?: string): string {
-  switch (role) {
-    case 'owner':
-      return 'star';
-    case 'instructor':
-      return 'school';
-    case 'admin':
-    case 'moderator':
-      return 'shield-checkmark';
-    case 'member':
-    default:
-      return 'person';
-  }
-}
-
 export function GroupMembersScreen(props: any) {
   const nav = props?.navigation;
   const groupId: string | undefined = props?.route?.params?.groupId;
@@ -106,14 +116,28 @@ export function GroupMembersScreen(props: any) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'instructors' | 'members'>('all');
   const [managingMember, setManagingMember] = useState<string | null>(null);
+  const [manageStep, setManageStep] = useState<ManageStep>('manage');
+  const [draftRole, setDraftRole] = useState<MemberRole>('member');
+  const [writing, setWriting] = useState(false);
+  const [writeError, setWriteError] = useState<string | null>(null);
+  /** Snapshot of the member the last write touched, so a result survives the reload. */
+  const [written, setWritten] = useState<{ uid: string; name: string; from?: string; to?: string } | null>(
+    null,
+  );
+  const s = useThemeStyleSheet(createStyles);
   const [transferringOwnership, setTransferringOwnership] = useState(false);
   const [pendingTransferTarget, setPendingTransferTarget] = useState<string | null>(null);
+  const [ownershipView, setOwnershipView] = useState<GroupOwnershipView | null>(null);
+  const ownershipInFlight = useRef(false);
   const ownershipGeneration = useRef(0);
   const ownershipMounted = useRef(true);
   useEffect(() => {
     ownershipMounted.current = true;
     ownershipGeneration.current += 1;
     // New scope gets a clean transfer UI; in-flight origins keep their own operationId.
+    // A transfer still running for the old scope is shown as stale (R943), never applied.
+    setOwnershipView(ownershipInFlight.current ? { kind: 'stale' } : null);
+    ownershipInFlight.current = false;
     setTransferringOwnership(false);
     setPendingTransferTarget(null);
     setManagingMember(null);
@@ -219,65 +243,118 @@ export function GroupMembersScreen(props: any) {
     return list;
   }, [items, auth.user?.uid, searchQuery, selectedFilter, profilesById]);
 
-  const memberCount = items.length;
-  const instructorCount = items.filter((m) => m.role === 'owner' || m.role === 'instructor').length;
 
-  const handleChangeRole = async (uid: string, newRole: MemberRole) => {
-    if (!groupId || !auth.user || !canManageMembers) return;
 
-    const member = items.find((m) => m.uid === uid);
-    if (member?.role === 'owner' && newRole !== 'owner') {
-      Alert.alert('無法更改', '無法降級群組擁有者的權限');
-      return;
-    }
-
-    // Ownership must go through the privileged transfer callable — never client role writes.
-    if (newRole === 'owner') {
-      Alert.alert('請使用擁有權轉讓', '請改用「轉讓擁有權」完成轉移，不能直接把角色改成擁有者。');
-      return;
-    }
-
-    Alert.alert('確認更改角色', `確定要將此成員的角色更改為「${getRoleLabel(newRole)}」嗎？`, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '確認',
-        onPress: async () => {
-          try {
-            await setDoc(
-              doc(db, 'groups', groupId, 'members', uid),
-              { role: newRole, updatedAt: serverTimestamp() },
-              { merge: true },
-            );
-
-            await setDoc(
-              doc(db, 'users', uid, 'groups', groupId),
-              { role: newRole },
-              { merge: true },
-            );
-
-            reload();
-            setManagingMember(null);
-            Alert.alert('成功', '已更新成員角色');
-          } catch (e: any) {
-            Alert.alert('錯誤', e?.message ?? '更新角色失敗');
-          }
-        },
-      },
-    ]);
+  const nameOf = (m: Member) =>
+    m.publicName ?? profilesById[m.uid]?.displayName ?? `${m.uid.slice(0, 8)}…`;
+  const openMember = (uid: string | null, next: ManageStep = 'manage') => {
+    setWriteError(null);
+    setManageStep(next);
+    setManagingMember(uid);
   };
 
-  const runOwnershipTransfer = async (origin: GroupOwnershipOrigin, displayName: string) => {
-    const live = {
+  /** 兩段寫入：群組成員列 → 個人群組索引。只完成第一段時回報 partial。 */
+  const commitRole = async (member: Member, newRole: MemberRole) => {
+    if (!groupId || !auth.user || !canManageMembers) return;
+    // Owner changes go through the privileged transfer callable — never client role writes.
+    if (member.role === 'owner' || newRole === 'owner') return;
+    setWriting(true);
+    setWriteError(null);
+    setWritten({ uid: member.uid, name: nameOf(member), from: getRoleLabel(member.role), to: getRoleLabel(newRole) });
+    let firstDone = false;
+    try {
+      await setDoc(
+        doc(db, 'groups', groupId, 'members', member.uid),
+        { role: newRole, updatedAt: serverTimestamp() },
+        { merge: true },
+      );
+      firstDone = true;
+      await setDoc(doc(db, 'users', member.uid, 'groups', groupId), { role: newRole }, { merge: true });
+      setManageStep('role-done');
+    } catch (e: any) {
+      if (firstDone) setManageStep('role-partial');
+      else setWriteError(e?.message ? `更改角色未完成：${e.message}` : '更改角色未完成');
+    } finally {
+      setWriting(false);
+      reload();
+    }
+  };
+
+  const commitRemove = async (member: Member) => {
+    if (!groupId || !auth.user || !canManageMembers || member.role === 'owner') return;
+    setWriting(true);
+    setWriteError(null);
+    setWritten({ uid: member.uid, name: nameOf(member) });
+    let firstDone = false;
+    try {
+      await deleteDoc(doc(db, 'groups', groupId, 'members', member.uid));
+      firstDone = true;
+      await deleteDoc(doc(db, 'users', member.uid, 'groups', groupId));
+      setManageStep('remove-done');
+    } catch (e: any) {
+      if (firstDone) setManageStep('remove-partial');
+      else setWriteError(e?.message ? `移除成員未完成：${e.message}` : '移除成員未完成');
+    } finally {
+      setWriting(false);
+      reload();
+    }
+  };
+
+  const ownershipOriginLive = (origin: GroupOwnershipOrigin) =>
+    ownershipMounted.current &&
+    isGroupOwnershipOriginCurrent(origin, {
       generation: ownershipGeneration.current,
       uid: auth.user?.uid,
       schoolId: school.id,
       groupId,
-    };
-    if (!isGroupOwnershipOriginCurrent(origin, live) || !ownershipMounted.current) {
+    });
+
+  /** Re-read the actor seat: the callable reply alone is not proof of the new role. */
+  const confirmActorSeat = async (origin: GroupOwnershipOrigin, targetName: string, actorNewRole?: string) => {
+    const actorSnap = await getDoc(doc(db, 'groups', origin.groupId, 'members', origin.uid));
+    if (!ownershipOriginLive(origin)) return;
+    const actorNow = actorSnap.exists() ? (actorSnap.data() as { role?: string; status?: string }) : {};
+    reload();
+    reloadGroup();
+    reloadMyMembership();
+    if (actorNow.status !== 'active' || actorNow.role === 'owner') {
+      setOwnershipView({ kind: 'unconfirmed', targetName, origin });
       return;
     }
+    setManagingMember(null);
+    setPendingTransferTarget(null);
+    setOwnershipView({
+      kind: 'done',
+      targetName,
+      actorRole: getRoleLabel(
+        typeof actorNewRole === 'string' && actorNewRole ? actorNewRole : actorNow.role || 'member',
+      ),
+    });
+  };
+
+  const recheckOwnership = async (origin: GroupOwnershipOrigin, targetName: string) => {
+    if (!ownershipOriginLive(origin)) return;
+    setOwnershipView({ kind: 'checking', targetName, origin });
+    try {
+      await confirmActorSeat(origin, targetName);
+    } catch (error) {
+      if (!ownershipOriginLive(origin)) return;
+      setOwnershipView({
+        kind: 'unconfirmed',
+        targetName,
+        origin,
+        message: transferGroupOwnershipErrorMessage(error),
+      });
+    }
+  };
+
+  const runOwnershipTransfer = async (origin: GroupOwnershipOrigin, displayName: string) => {
+    if (!ownershipOriginLive(origin)) return;
     setTransferringOwnership(true);
     setPendingTransferTarget(origin.targetUid);
+    ownershipInFlight.current = true;
+    setOwnershipView({ kind: 'pending', targetName: displayName, groupName: group?.name ?? '' });
+    let replied = false;
     try {
       const result = await transferGroupOwnership({
         groupId: origin.groupId,
@@ -285,72 +362,34 @@ export function GroupMembersScreen(props: any) {
         operationId: origin.operationId,
         expectedCurrentOwnerUid: origin.uid,
       });
-      if (!ownershipMounted.current || !isGroupOwnershipOriginCurrent(origin, {
-        generation: ownershipGeneration.current,
-        uid: auth.user?.uid,
-        schoolId: school.id,
-        groupId,
-      })) {
-        return;
-      }
-      // Receipt / callable result is not proof of current ownership — re-read actor seat.
-      const actorSnap = await getDoc(doc(db, 'groups', origin.groupId, 'members', origin.uid));
-      if (!ownershipMounted.current || !isGroupOwnershipOriginCurrent(origin, {
-        generation: ownershipGeneration.current,
-        uid: auth.user?.uid,
-        schoolId: school.id,
-        groupId,
-      })) {
-        return;
-      }
-      const actorNow = actorSnap.exists() ? (actorSnap.data() as { role?: string; status?: string }) : {};
-      if (actorNow.status !== 'active' || actorNow.role === 'owner') {
-        Alert.alert(
-          '請更新列表',
-          '轉讓已送出，但目前還無法確認你已失去擁有者身分。請更新成員列表後再操作。',
-        );
-        reload();
-        reloadGroup();
-        reloadMyMembership();
-        return;
-      }
-      reload();
-      reloadGroup();
-      reloadMyMembership();
-      setManagingMember(null);
-      setPendingTransferTarget(null);
-      Alert.alert(
-        '已轉讓擁有權',
-        `「${displayName}」現在是群組擁有者。你的角色已改為「${getRoleLabel(
-          typeof result.actorNewRole === 'string' ? result.actorNewRole : actorNow.role || 'member',
-        )}」，之後若要退出此群組，可再執行退出。`,
-      );
+      replied = true;
+      if (!ownershipOriginLive(origin)) return;
+      await confirmActorSeat(origin, displayName, result.actorNewRole);
     } catch (error) {
-      if (!ownershipMounted.current || !isGroupOwnershipOriginCurrent(origin, {
-        generation: ownershipGeneration.current,
-        uid: auth.user?.uid,
-        schoolId: school.id,
-        groupId,
-      })) {
+      if (!ownershipOriginLive(origin)) return;
+      if (replied) {
+        // The server replied but the seat re-read failed: do not offer a second transfer.
+        setOwnershipView({
+          kind: 'unconfirmed',
+          targetName: displayName,
+          origin,
+          message: transferGroupOwnershipErrorMessage(error),
+        });
         return;
       }
-      Alert.alert('轉讓失敗', transferGroupOwnershipErrorMessage(error), [
-        { text: '關閉', style: 'cancel' },
-        {
-          text: '用同一操作重試',
-          onPress: () => void runOwnershipTransfer(origin, displayName),
-        },
-      ]);
+      const rawMessage = error instanceof Error ? error.message : '';
+      const code =
+        error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code ?? '') : '';
+      const failure = code.includes('deadline-exceeded') ? 'unknown' : classifyGroupOwnershipFailure(rawMessage);
+      const message = transferGroupOwnershipErrorMessage(error);
+      if (failure === 'ineligible') {
+        setOwnershipView({ kind: 'ineligible', targetName: displayName, message });
+        return;
+      }
+      setOwnershipView({ kind: failure === 'unknown' ? 'unknown' : 'failed', targetName: displayName, origin, message });
     } finally {
-      if (
-        ownershipMounted.current &&
-        isGroupOwnershipOriginCurrent(origin, {
-          generation: ownershipGeneration.current,
-          uid: auth.user?.uid,
-          schoolId: school.id,
-          groupId,
-        })
-      ) {
+      if (ownershipOriginLive(origin)) {
+        ownershipInFlight.current = false;
         setTransferringOwnership(false);
       }
     }
@@ -360,7 +399,7 @@ export function GroupMembersScreen(props: any) {
     if (!groupId || !auth.user || myRole !== 'owner') return;
     if (member.uid === auth.user.uid || member.role === 'owner') return;
     if (auth.loading || auth.profileLoading) {
-      Alert.alert('請稍候', '正在確認登入身分，請稍後再轉讓擁有權。');
+      setOwnershipView({ kind: 'identity' });
       return;
     }
 
@@ -376,7 +415,7 @@ export function GroupMembersScreen(props: any) {
 
     Alert.alert(
       '確認轉讓擁有權',
-      `確定將此群組的擁有權轉給「${displayName}」？\n\n轉讓成功後，對方會成為唯一擁有者；你會改為一般成員，之後才能退出此群組。`,
+      `接任人：${displayName}\n轉讓後角色：${groupOwnershipRoleAfter(displayName)}`,
       [
         { text: '取消', style: 'cancel' },
         {
@@ -388,385 +427,394 @@ export function GroupMembersScreen(props: any) {
     );
   };
 
-  const handleRemoveMember = async (uid: string) => {
-    if (!groupId || !auth.user || !canManageMembers) return;
 
-    const member = items.find((m) => m.uid === uid);
-    if (member?.role === 'owner') {
-      Alert.alert('無法移除', '無法移除群組擁有者');
-      return;
-    }
+  const goBack = () => (nav?.canGoBack?.() ? nav.goBack() : undefined);
+  const page = (content: React.ReactNode, footer?: React.ReactNode) => (
+    <View style={s.page}>
+      <ScrollView
+        style={s.page}
+        contentContainerStyle={[s.content, footer ? s.contentWithFooter : null]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        {content}
+      </ScrollView>
+      {footer ? <ActionFooter row>{footer}</ActionFooter> : null}
+    </View>
+  );
 
-    const profile = profilesById[uid];
-    const displayName = profile?.displayName || uid.slice(0, 8);
+  if (ownershipView) {
+    const backToOwnershipList = () => {
+      setOwnershipView(null);
+      setPendingTransferTarget(null);
+    };
+    return page(
+      <GroupOwnershipStatePage
+        view={ownershipView}
+        groupName={group?.name ?? ''}
+        identityLoading={Boolean(auth.loading || auth.profileLoading)}
+        onBack={backToOwnershipList}
+        onRetry={(origin, targetName) => void runOwnershipTransfer(origin, targetName)}
+        onRecheck={(origin, targetName) => void recheckOwnership(origin, targetName)}
+        onReloadScope={() => {
+          backToOwnershipList();
+          reload();
+          reloadGroup();
+          reloadMyMembership();
+        }}
+        onRechoose={() => {
+          backToOwnershipList();
+          setManagingMember(null);
+          reload();
+        }}
+      />,
+    );
+  }
 
-    Alert.alert('確認移除成員', `確定要將「${displayName}」從群組中移除嗎？`, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '移除',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteDoc(doc(db, 'groups', groupId, 'members', uid));
-            await deleteDoc(doc(db, 'users', uid, 'groups', groupId));
-            reload();
-            setManagingMember(null);
-            Alert.alert('成功', '已移除成員');
-          } catch (e: any) {
-            Alert.alert('錯誤', e?.message ?? '移除成員失敗');
-          }
-        },
-      },
-    ]);
+  if (loading) {
+    return page(<StatePanel kind="loading" title="正在讀取群組成員" testID="group-members-loading" />);
+  }
+  if (error) {
+    return page(
+      <>
+        <PageTitle title="群組成員" />
+        <StatePanel
+          kind="error"
+          title="群組成員尚未取得"
+          message="請確認連線與目前群組權限。"
+          primaryAction={{ label: '重新讀取', onPress: reload }}
+          testID="group-members-error"
+        />
+      </>,
+    );
+  }
+
+  const isPublicRoster = items.length > 0 && items[0]?.publicName !== undefined;
+  const groupName = group?.name ?? '群組';
+  const identityRows = (uid: string, name: string): SummaryRowProps[] => [
+    { label: '群組', value: groupName },
+    { label: '成員', value: name },
+    { label: '帳號識別', value: `${uid.slice(0, 12)}${uid.length > 12 ? '…' : ''}` },
+  ];
+  const backToList = () => {
+    setWritten(null);
+    openMember(null);
   };
 
-  return (
-    <Screen>
-      {loading ? (
-        <LoadingState title="成員" subtitle="載入中..." rows={4} />
-      ) : error ? (
-        <ErrorState
-          title="成員"
-          subtitle="讀取成員失敗"
-          hint={error}
-          actionText="重試"
-          onAction={reload}
-        />
-      ) : (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          <AnimatedCard
-            title={group?.name ?? '群組成員'}
-            subtitle={`共 ${memberCount} 人${instructorCount > 0 ? ` · 教師 ${instructorCount} 人` : ''}`}
-          >
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <View
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  padding: 12,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.accentSoft,
-                }}
-              >
-                <Text style={{ color: theme.colors.accent, fontWeight: '700', fontSize: 24 }}>
-                  {memberCount}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 4 }}>
-                  總人數
-                </Text>
-              </View>
-              <View
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  padding: 12,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: `${theme.colors.success}15`,
-                }}
-              >
-                <Text style={{ color: theme.colors.success, fontWeight: '700', fontSize: 24 }}>
-                  {instructorCount}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 4 }}>
-                  教師/管理員
-                </Text>
-              </View>
-              <View
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  padding: 12,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.surface2,
-                }}
-              >
-                <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 24 }}>
-                  {memberCount - instructorCount}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 4 }}>
-                  一般成員
-                </Text>
-              </View>
-            </View>
+  // ── 寫入結果（成員列可能已因重讀消失，用 written 快照顯示） ────────────────
+  if (written && ['role-done', 'role-partial', 'remove-done', 'remove-partial'].includes(manageStep)) {
+    const rows = identityRows(written.uid, written.name);
+    if (manageStep === 'role-done') {
+      return page(
+        <StatePanel
+          kind="done"
+          title="群組角色已更新"
+          rows={[...rows, { label: '目前角色', value: written.to ?? '' }]}
+          primaryAction={{ label: '返回成員名單', onPress: backToList }}
+          testID="group-members-role-done"
+        />,
+      );
+    }
+    if (manageStep === 'role-partial') {
+      return page(
+        <StatePanel
+          kind="pending"
+          title="群組角色需要重新確認"
+          message="可能只完成部分更新，請先重新讀取角色。"
+          rows={[...rows, { label: '送出角色', value: written.to ?? '' }, { label: '結果', value: '待確認', tone: 'warning' }]}
+          primaryAction={{ label: '重新讀取成員名單', onPress: () => { reload(); backToList(); } }}
+          testID="group-members-role-partial"
+        />,
+      );
+    }
+    if (manageStep === 'remove-done') {
+      return page(
+        <StatePanel
+          kind="done"
+          title="成員已從群組移除"
+          rows={rows}
+          primaryAction={{ label: '返回成員名單', onPress: backToList }}
+          testID="group-members-remove-done"
+        />,
+      );
+    }
+    return page(
+      <StatePanel
+        kind="pending"
+        title="移除結果尚未確認"
+        message="部分成員資料可能已移除，請先更新名單。"
+        rows={rows}
+        primaryAction={{ label: '重新讀取成員名單', onPress: () => { reload(); backToList(); } }}
+        testID="group-members-remove-partial"
+      />,
+    );
+  }
 
-            {canManageMembers && (
-              <View
-                style={{
-                  marginTop: 12,
-                  padding: 10,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.accentSoft,
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Ionicons name="shield-checkmark" size={16} color={theme.colors.accent} />
-                  <Text style={{ color: theme.colors.accent, fontWeight: '600', fontSize: 13 }}>
-                    你擁有管理成員的權限
-                  </Text>
-                </View>
-              </View>
-            )}
-          </AnimatedCard>
+  const selected = managingMember ? items.find((m) => m.uid === managingMember) : undefined;
+  if (managingMember && selected) {
+    const name = nameOf(selected);
+    const isMe = selected.uid === auth.user?.uid;
+    const errorPanel = writeError ? (
+      <StatePanel kind="error" title="這次變更未完成" message={writeError} testID="group-members-write-error" />
+    ) : null;
 
-          <SearchBar
-            value={searchQuery}
-            onChange={setSearchQuery}
-            placeholder="搜尋成員（姓名、系所、UID）"
+    if (isMe || selected.role === 'owner' || manageStep === 'info' || !canManageMembers) {
+      return page(
+        <StatePanel
+          kind="unavailable"
+          title={isMe ? '我的群組身分' : '群組擁有者'}
+          message={
+            isMe
+              ? '自己的成員列不提供角色更改、私訊或移除。'
+              : '擁有者不能降級或移除，需由目前擁有者轉讓。'
+          }
+          rows={[
+            { label: '成員', value: name },
+            { label: '角色', value: getRoleLabel(selected.role) },
+          ]}
+          primaryAction={{ label: '返回成員名單', onPress: () => openMember(null) }}
+          testID="group-members-info"
+        />,
+      );
+    }
+
+    if (manageStep === 'role') {
+      const choices: MemberRole[] = ['member', 'moderator', 'instructor'];
+      return page(
+        <>
+          <PageTitle title="更改群組角色" />
+          <SummaryCard rows={identityRows(selected.uid, name)} />
+          <EntryGroup testID="group-members-role-options">
+            {choices.map((role) => (
+              <EntryRow
+                key={role}
+                grouped
+                name={getRoleLabel(role)}
+                selected={draftRole === role}
+                onPress={() => setDraftRole(role)}
+                testID={`group-members-role-${role}`}
+              />
+            ))}
+          </EntryGroup>
+          <EntryRow
+            name="擁有權"
+            icon="key-outline"
+            disabled={myRole !== 'owner'}
+            onPress={myRole === 'owner' ? () => promptTransferOwnership(selected) : undefined}
+            accessibilityHint="擁有者需使用獨立轉讓流程，不能直接指定"
           />
+        </>,
+        <ButtonPair>
+          <ActionButton variant="secondary" label="取消" onPress={() => setManageStep('manage')} />
+          <ActionButton
+            label="核對角色變更"
+            disabled={draftRole === (selected.role ?? 'member')}
+            onPress={() => setManageStep('confirm-role')}
+          />
+        </ButtonPair>,
+      );
+    }
 
-          <SegmentedControl
-            options={[
-              { key: 'all', label: `全部 (${items.length})` },
-              { key: 'instructors', label: `教師 (${instructorCount})` },
-              { key: 'members', label: `成員 (${items.length - instructorCount})` },
+    if (manageStep === 'confirm-role') {
+      return page(
+        <>
+          <PageTitle title="確認更改群組角色" />
+          {errorPanel}
+          <SummaryCard
+            rows={[
+              ...identityRows(selected.uid, name),
+              { label: '原角色', value: getRoleLabel(selected.role) },
+              { label: '新角色', value: getRoleLabel(draftRole), tone: 'brand' },
             ]}
-            selected={selectedFilter}
-            onChange={(k) => setSelectedFilter(k as any)}
           />
+        </>,
+        <ButtonPair>
+          <ActionButton variant="secondary" label="取消" disabled={writing} onPress={() => setManageStep('role')} />
+          <ActionButton
+            label="確認更改"
+            loading={writing}
+            disabled={writing}
+            onPress={() => void commitRole(selected, draftRole)}
+          />
+        </ButtonPair>,
+      );
+    }
 
-          {rows.map((m, idx) => {
+    if (manageStep === 'remove') {
+      return page(
+        <>
+          <PageTitle title="移除群組成員" />
+          {errorPanel}
+          <SummaryCard
+            rows={[...identityRows(selected.uid, name), { label: '操作', value: '從群組移除', tone: 'danger' }]}
+          />
+        </>,
+        <ButtonPair>
+          <ActionButton variant="secondary" label="取消" disabled={writing} onPress={() => setManageStep('manage')} />
+          <ActionButton
+            variant="danger"
+            label="確認移除"
+            loading={writing}
+            disabled={writing}
+            onPress={() => void commitRemove(selected)}
+          />
+        </ButtonPair>,
+      );
+    }
+
+    // manage (R924)
+    return page(
+      <>
+        <PageTitle title="管理群組成員" />
+        <SummaryCard rows={[...identityRows(selected.uid, name), { label: '目前角色', value: getRoleLabel(selected.role) }]} />
+        <EntryGroup>
+          {myRole === 'owner' ? (
+            <EntryRow
+              grouped
+              name={transferringOwnership && pendingTransferTarget === selected.uid ? '轉讓中...' : '轉讓擁有權'}
+              icon="key-outline"
+              disabled={transferringOwnership || Boolean(auth.loading) || Boolean(auth.profileLoading)}
+              onPress={() => promptTransferOwnership(selected)}
+              accessibilityHint="轉讓後對方會成為唯一擁有者；你會改為一般成員"
+            />
+          ) : null}
+          {selected.publicName === undefined ? (
+            <EntryRow
+              grouped
+              name="私訊"
+              icon="chatbubble-outline"
+              onPress={() => nav?.navigate?.('Chat', { kind: 'dm', peerId: selected.uid })}
+            />
+          ) : null}
+          <EntryRow
+            grouped
+            danger
+            name="移除成員"
+            icon="person-remove-outline"
+            onPress={() => setManageStep('remove')}
+          />
+        </EntryGroup>
+      </>,
+      <ButtonPair>
+        <ActionButton variant="secondary" label="返回名單" onPress={() => openMember(null)} />
+        <ActionButton
+          label="更改角色"
+          onPress={() => {
+            setDraftRole(selected.role && selected.role !== 'owner' ? selected.role : 'member');
+            setManageStep('role');
+          }}
+        />
+      </ButtonPair>,
+    );
+  }
+
+  // ── 名單 ─────────────────────────────────────────────────────────────────
+  const filtering = searchQuery.trim().length > 0 || selectedFilter !== 'all';
+  return page(
+    <>
+      <PageTitle title={isPublicRoster ? '社團公開名冊' : '群組成員'} />
+      <FieldPicker label={group?.type === 'club' ? '社團' : '群組'} value={groupName} />
+      <FieldInput
+        label={isPublicRoster ? '搜尋公開姓名' : '搜尋姓名、系所或 UID'}
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        testID="group-members-search"
+      />
+      {canManageMembers && !isPublicRoster ? (
+        <SegmentedTabs
+          tabs={[
+            { id: 'all', label: '全部' },
+            { id: 'instructors', label: '教師與管理員' },
+            { id: 'members', label: '一般成員' },
+          ]}
+          selected={selectedFilter}
+          onSelect={(id) => setSelectedFilter(id as typeof selectedFilter)}
+          accessibilityLabel="篩選"
+          testID="group-members-filter"
+        />
+      ) : null}
+      {searchQuery.trim() && rows.length ? (
+        <StatusPill label={`${rows.length} 位成員`} tone="neutral" icon={null} />
+      ) : null}
+      {rows.length ? (
+        <View style={{ gap: 12 }}>
+          {rows.map((m) => {
             const isMe = m.uid === auth.user?.uid;
             const profile = profilesById[m.uid];
-            const displayName = m.publicName ?? profile?.displayName ?? `${m.uid.slice(0, 8)}…`;
-            const subtitle =
-              m.publicName !== undefined
-                ? ''
-                : [profile?.department, m.uid.slice(0, 8)].filter(Boolean).join('｜');
-            const isManaging = managingMember === m.uid;
-
+            const meta = isMe
+              ? '我'
+              : m.publicName !== undefined
+                ? undefined
+                : [profile?.department, m.uid.slice(0, 12)].filter(Boolean).join(' · ');
+            const pill =
+              m.role === 'owner' || m.role === 'instructor' ? (
+                <StatusPill label={getRoleLabel(m.role)} tone="brand" icon={null} />
+              ) : (
+                <StatusPill label={getRoleLabel(m.role)} tone="neutral" icon={null} />
+              );
+            const canOpen = Boolean(auth.user) && m.publicName === undefined;
             return (
-              <AnimatedCard key={m.uid} delay={idx * 30}>
-                <Pressable
-                  onPress={() => {
-                    if (!auth.user) return;
-                    if (canManageMembers && !isMe) {
-                      setManagingMember(isManaging ? null : m.uid);
-                    } else if (!isMe && m.publicName === undefined) {
-                      nav?.navigate?.('Chat', { kind: 'dm', peerId: m.uid });
-                    }
-                  }}
-                  style={{
-                    padding: 14,
-                    borderRadius: theme.radius.lg,
-                    borderWidth: 1,
-                    borderColor: isMe
-                      ? 'rgba(124,92,255,0.45)'
-                      : isManaging
-                        ? theme.colors.accent
-                        : theme.colors.border,
-                    backgroundColor: isMe ? theme.colors.accentSoft : theme.colors.surface,
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ position: 'relative' }}>
-                      {profile?.avatarUrl ? (
-                        <Avatar name={displayName} size={48} imageUrl={profile.avatarUrl} />
-                      ) : (
-                        <View
-                          style={{
-                            width: 48,
-                            height: 48,
-                            borderRadius: 24,
-                            backgroundColor: theme.colors.surface2,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <Text
-                            style={{ color: theme.colors.accent, fontWeight: '700', fontSize: 18 }}
-                          >
-                            {displayName[0]?.toUpperCase() ?? '?'}
-                          </Text>
-                        </View>
-                      )}
-                      {(m.role === 'owner' || m.role === 'instructor') && (
-                        <View
-                          style={{
-                            position: 'absolute',
-                            bottom: -2,
-                            right: -2,
-                            width: 20,
-                            height: 20,
-                            borderRadius: 10,
-                            backgroundColor: m.role === 'owner' ? '#FF9500' : theme.colors.accent,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            borderWidth: 2,
-                            borderColor: theme.colors.bg,
-                          }}
-                        >
-                          <Ionicons
-                            name={m.role === 'owner' ? 'star' : 'school'}
-                            size={10}
-                            color="#fff"
-                          />
-                        </View>
-                      )}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 8,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}>
-                          {displayName}
-                        </Text>
-                        {isMe && <Pill text="我" kind="accent" />}
-                        <Pill
-                          text={getRoleLabel(m.role)}
-                          kind={
-                            m.role === 'owner' || m.role === 'instructor' ? 'accent' : 'default'
-                          }
-                        />
-                      </View>
-                      {subtitle && (
-                        <Text style={{ color: theme.colors.muted, marginTop: 4 }}>{subtitle}</Text>
-                      )}
-                    </View>
-                    <Ionicons
-                      name={isManaging ? 'chevron-up' : 'chevron-forward'}
-                      size={20}
-                      color={theme.colors.muted}
-                    />
-                  </View>
-
-                  {isManaging && canManageMembers && !isMe && (
-                    <View
-                      style={{
-                        marginTop: 14,
-                        paddingTop: 14,
-                        borderTopWidth: 1,
-                        borderTopColor: theme.colors.border,
-                      }}
-                    >
-                      <Text
-                        style={{ color: theme.colors.muted, fontWeight: '600', marginBottom: 10 }}
-                      >
-                        管理成員
-                      </Text>
-
-                      <View style={{ gap: 8 }}>
-                        <Text style={{ color: theme.colors.muted, fontSize: 12 }}>更改角色：</Text>
-                        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                          {(['member', 'moderator', 'instructor'] as MemberRole[]).map((role) => (
-                            <Pressable
-                              key={role}
-                              onPress={() => handleChangeRole(m.uid, role)}
-                              style={{
-                                paddingHorizontal: 14,
-                                paddingVertical: 8,
-                                borderRadius: theme.radius.md,
-                                borderWidth: 1,
-                                borderColor:
-                                  m.role === role ? theme.colors.accent : theme.colors.border,
-                                backgroundColor:
-                                  m.role === role ? theme.colors.accentSoft : theme.colors.surface2,
-                              }}
-                            >
-                              <Text
-                                style={{
-                                  color: m.role === role ? theme.colors.accent : theme.colors.text,
-                                  fontWeight: '600',
-                                  fontSize: 13,
-                                }}
-                              >
-                                {getRoleLabel(role)}
-                              </Text>
-                            </Pressable>
-                          ))}
-                        </View>
-                      </View>
-
-                      {myRole === 'owner' && m.role !== 'owner' && (
-                        <View style={{ marginTop: 12 }}>
-                          <Button
-                            text={
-                              transferringOwnership && pendingTransferTarget === m.uid
-                                ? '轉讓中...'
-                                : '轉讓擁有權'
-                            }
-                            kind="outline"
-                            disabled={
-                              transferringOwnership ||
-                              Boolean(auth.loading) ||
-                              Boolean(auth.profileLoading)
-                            }
-                            onPress={() => promptTransferOwnership(m)}
-                          />
-                          <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 6 }}>
-                            轉讓後對方會成為唯一擁有者；你會改為一般成員。
-                          </Text>
-                        </View>
-                      )}
-
-                      <View
-                        style={{ marginTop: 14, flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}
-                      >
-                        <Button
-                          text="私訊"
-                          kind="primary"
-                          onPress={() => nav?.navigate?.('Chat', { kind: 'dm', peerId: m.uid })}
-                        />
-                        {m.role !== 'owner' && (
-                          <Pressable
-                            onPress={() => handleRemoveMember(m.uid)}
-                            style={{
-                              paddingVertical: 14,
-                              paddingHorizontal: 20,
-                              borderRadius: theme.radius.md,
-                              borderWidth: 1,
-                              borderColor: theme.colors.danger,
-                              backgroundColor: `${theme.colors.danger}10`,
-                            }}
-                          >
-                            <Text style={{ color: theme.colors.danger, fontWeight: '700' }}>
-                              移除成員
-                            </Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    </View>
-                  )}
-
-                  {!isManaging &&
-                    !isMe &&
-                    auth.user &&
-                    !canManageMembers &&
-                    m.publicName === undefined && (
-                      <View
-                        style={{ marginTop: 12, flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}
-                      >
-                        <Button
-                          text="私訊"
-                          kind="primary"
-                          onPress={() => nav?.navigate?.('Chat', { kind: 'dm', peerId: m.uid })}
-                        />
-                      </View>
-                    )}
-                </Pressable>
-              </AnimatedCard>
+              <TaskCard
+                key={m.uid}
+                title={nameOf(m)}
+                status={pill}
+                meta={meta}
+                onPress={
+                  canOpen
+                    ? () => {
+                        if (canManageMembers || isMe) openMember(m.uid);
+                        else nav?.navigate?.('Chat', { kind: 'dm', peerId: m.uid });
+                      }
+                    : undefined
+                }
+                accessibilityHint={
+                  canOpen && !canManageMembers && !isMe ? '開啟私訊' : undefined
+                }
+                testID={`group-member-${m.uid}`}
+              />
             );
           })}
-
-          {rows.length === 0 && (
-            <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-              <Ionicons name="people-outline" size={48} color={theme.colors.muted} />
-              <Text style={{ color: theme.colors.muted, marginTop: 12, textAlign: 'center' }}>
-                {searchQuery ? '找不到符合的成員' : '目前沒有成員'}
-              </Text>
-            </View>
-          )}
-        </ScrollView>
+        </View>
+      ) : items.length === 0 ? (
+        <StatePanel
+          kind="empty"
+          title="群組目前沒有成員"
+          rows={[{ label: '資料範圍', value: '有效成員' }]}
+          primaryAction={{ label: '重新讀取', onPress: reload }}
+          testID="group-members-empty"
+        />
+      ) : (
+        <StatePanel
+          kind="empty"
+          title="找不到符合的群組成員"
+          primaryAction={
+            filtering
+              ? {
+                  label: '清除篩選',
+                  onPress: () => {
+                    setSearchQuery('');
+                    setSelectedFilter('all');
+                  },
+                }
+              : undefined
+          }
+          testID="group-members-no-match"
+        />
       )}
-    </Screen>
+    </>,
+    nav?.canGoBack?.() ? (
+      <ActionButton variant="secondary" label={group?.type === 'club' ? '返回社團' : '返回群組'} onPress={goBack} />
+    ) : undefined,
   );
 }
+
+const createStyles = () =>
+  StyleSheet.create({
+    page: { flex: 1, backgroundColor: theme.colors.bg },
+    content: {
+      padding: theme.layout.screenHorizontalPadding,
+      gap: 16,
+      paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24,
+    },
+    contentWithFooter: { paddingBottom: 32 },
+  });

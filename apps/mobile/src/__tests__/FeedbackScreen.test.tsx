@@ -74,6 +74,7 @@ test('failed submission preserves draft and retries the same id until server rec
   expect(view.queryByText('回饋已送出')).toBeNull();
   expect(view.getByLabelText('回饋標題').props.value).toBe('課表未更新');
   expect(view.getByText(/內容已保留/)).toBeTruthy();
+  expect(view.getByText('尚未確認回饋已送出')).toBeTruthy();
   await act(async () => fireEvent.press(view.getByText('重試提交')));
   expect(submit.mock.calls[1][0]).toEqual(submit.mock.calls[0][0]);
   expect(submit.mock.calls[1][0]).toMatchObject({
@@ -132,9 +133,11 @@ test('invalid email blocks submission and guests cannot submit', async () => {
   await act(async () => fireEvent.press(view.getByText('提交回饋')));
   expect(submit).not.toHaveBeenCalled();
   expect(view.getByText('請填寫有效的聯絡電子郵件，或留空。')).toBeTruthy();
+  expect(view.getByText('檢查聯絡電子郵件')).toBeTruthy();
   mockUser = null;
   view.rerender(<FeedbackScreen />);
   expect(view.queryByText('提交回饋')).toBeNull();
+  expect(view.getByText('登入後送出回饋')).toBeTruthy();
 });
 
 test('feedback keeps its detail back action and updates form colors while mounted', () => {

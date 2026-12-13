@@ -283,6 +283,8 @@ it('publishes only text and links, then displays the confirmed material', async 
   });
   fireEvent.submit(screen.getByLabelText('教材標題').closest('form')!);
   expect(await screen.findByText('已發布「閱讀材料」。')).toBeTruthy();
+  // R065: the receipt heading appears only after the server returned the material.
+  expect(screen.getByRole('heading', { name: '教材已發布' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '閱讀材料' })).toBeTruthy();
   expect(state.request).toHaveBeenCalledWith(
     `class-workspaces/${workspace.id}/materials`,
@@ -364,6 +366,9 @@ it('keeps rejected publication editable and never claims success', async () => {
   expect(title.value).toBe('尚未發布');
   expect(title.closest('fieldset')?.disabled).toBe(false);
   expect(screen.queryByText(/已發布「/)).toBeNull();
+  // R066: named as not done, with the draft kept.
+  expect(screen.getByRole('heading', { name: '發布教材未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '教材已發布' })).toBeNull();
 });
 
 it('separates a failed read from an empty course and offers a working retry', async () => {

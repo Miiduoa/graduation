@@ -30,44 +30,9 @@ jest.mock('firebase/functions', () => ({
 }));
 jest.mock('../firebase', () => ({ getDb: () => ({}), getFunctionsInstance: () => ({}) }));
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
-jest.mock('../ui/theme', () => ({ getThemeVersion: () => 0, subscribeToTheme: () => () => {} }));
 jest.mock('../utils/safeNavigate', () => ({
   safeNavigate: (_navigation: unknown, route: string) => mockNavigate(route),
 }));
-jest.mock('../ui/aiFirst', () => {
-  const { Pressable, Text, View } = require('react-native');
-  return {
-    aiTokens: { text: '#111', muted: '#666', border: '#ddd' },
-    AIDetailScreen: ({ title, children }: { title: string; children: React.ReactNode }) => (
-      <View>
-        <Text>{title}</Text>
-        {children}
-      </View>
-    ),
-    AICard: ({ title, children }: { title?: string; children: React.ReactNode }) => (
-      <View>
-        {title ? <Text>{title}</Text> : null}
-        {children}
-      </View>
-    ),
-    AIButton: ({ label, onPress, disabled }: { label: string; onPress?: () => void; disabled?: boolean }) => (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: Boolean(disabled) }}
-        disabled={disabled}
-        onPress={onPress}
-      >
-        <Text>{label}</Text>
-      </Pressable>
-    ),
-    AIChip: ({ label, onPress, active }: { label: string; onPress?: () => void; active?: boolean }) => (
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} onPress={onPress}>
-        <Text>{label}</Text>
-      </Pressable>
-    ),
-  };
-});
 
 import { ServiceTicketsScreen } from '../screens/ServiceTicketsScreen';
 
@@ -145,7 +110,7 @@ beforeEach(() => {
 test('a staff primary role without a service role sees why there is no ticket work, and reads nothing', () => {
   staff([]);
   const view = render(<ServiceTicketsScreen />);
-  expect(view.getByText('這個帳號沒有可處理的工單')).toBeTruthy();
+  expect(view.getByText('沒有可處理的服務工作')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '前往宿舍頁' }));
   expect(mockNavigate).toHaveBeenCalledWith('Dormitory');
   expect(mockGetDocs).not.toHaveBeenCalled();
@@ -154,22 +119,25 @@ test('a staff primary role without a service role sees why there is no ticket wo
 test('a profile from another account is not used to open the workspace', () => {
   staff(['repairs'], { user: { uid: 'staff-2' } });
   const view = render(<ServiceTicketsScreen />);
-  expect(view.getByText('這個帳號沒有可處理的工單')).toBeTruthy();
+  expect(view.getByText('沒有可處理的服務工作')).toBeTruthy();
   expect(mockGetDocs).not.toHaveBeenCalled();
 });
 
 test('repair staff see pending memos newest first, without dorm counselor tickets or account ids', async () => {
   const view = render(<ServiceTicketsScreen />);
-  expect(await view.findByText('【緊急】門窗')).toBeTruthy();
+  expect(await view.findByText('門窗')).toBeTruthy();
+  expect(view.getByText('報修備忘・待處理')).toBeTruthy();
+  expect(view.getByText('緊急')).toBeTruthy();
   expect(queriedStatuses('schools/pu/repairRequests')).toEqual(['pending']);
   expect(queriedStatuses('schools/pu/printJobs')).toEqual([]);
   const ids = view.getAllByTestId(/^service-ticket-/).map((node) => node.props.testID);
   expect(ids).toEqual(['service-ticket-new', 'service-ticket-old']);
   expect(view.queryByText('輔導員工單')).toBeNull();
   expect(view.queryByText(/student-/)).toBeNull();
-  expect(view.getByText(/不是學校報修系統的正式工單/)).toBeTruthy();
+  // 範圍說明只給讀屏，畫面上沒有常駐說明。
+  expect(view.queryByText(/不是學校報修系統的正式工單/)).toBeNull();
   // 只有一個領域時不顯示領域切換。
-  expect(view.queryByRole('button', { name: '列印紀錄' })).toBeNull();
+  expect(view.queryByRole('tab', { name: '列印紀錄' })).toBeNull();
 });
 
 test('filters by status through the server query', async () => {
@@ -180,7 +148,8 @@ test('filters by status through the server query', async () => {
   expect(view.queryByText('水電')).toBeNull();
   expect(queriedStatuses('schools/pu/repairRequests')).toEqual(['pending', 'in_progress']);
   fireEvent.press(view.getByRole('button', { name: '已取消' }));
-  expect(await view.findByText('目前沒有「已取消」的報修備忘。')).toBeTruthy();
+  expect(await view.findByText('目前沒有這個狀態的紀錄')).toBeTruthy();
+  expect(view.getByText('報修備忘・已取消')).toBeTruthy();
 });
 
 test('a confirmed update is reported only after the callable succeeds, then the list is read again', async () => {
@@ -192,12 +161,13 @@ test('a confirmed update is reported only after the callable succeeds, then the 
   expect(mockCallableNames).toEqual(['updateRepairStatus']);
   expect(mockCallable).toHaveBeenCalledWith('updateRepairStatus', { schoolId: 'pu', requestId: 'old', status: 'assigned' });
   expect(view.getByText('正在更新，請稍候…')).toBeTruthy();
-  expect(view.queryByText(/已將/)).toBeNull();
+  expect(view.queryByText('服務狀態已更新')).toBeNull();
   // 等待期間不能再送出第二個變更。
   for (const button of view.getAllByRole('button', { name: /^標成/ })) expect(button).toBeDisabled();
   collections['schools/pu/repairRequests'][0].data.status = 'assigned';
   await act(async () => resolveUpdate({ data: { success: true } }));
-  expect(await view.findByText('已將「水電」更新為「已指派」。')).toBeTruthy();
+  expect(await view.findByText('服務狀態已更新')).toBeTruthy();
+  expect(view.getByText('新狀態')).toBeTruthy();
   await waitFor(() => expect(view.queryByTestId('service-ticket-old')).toBeNull());
   expect(queriedStatuses('schools/pu/repairRequests')).toEqual(['pending', 'pending']);
 });
@@ -212,8 +182,8 @@ test.each([
   const view = render(<ServiceTicketsScreen />);
   await view.findByText('水電');
   fireEvent.press(view.getAllByRole('button', { name: '標成「處理中」' })[0]);
-  expect(await view.findByText(/無法確認狀態是否已更新/)).toBeTruthy();
-  expect(view.queryByText(/已將/)).toBeNull();
+  expect(await view.findByText('尚未確認服務狀態是否更新')).toBeTruthy();
+  expect(view.queryByText('服務狀態已更新')).toBeNull();
   await waitFor(() => expect(queriedStatuses('schools/pu/repairRequests')).toEqual(['pending', 'pending']));
 });
 
@@ -222,8 +192,9 @@ test('a server permission refusal says the account lacks the work, not that the 
   const view = render(<ServiceTicketsScreen />);
   await view.findByText('水電');
   fireEvent.press(view.getAllByRole('button', { name: '標成「已取消」' })[0]);
-  expect(await view.findByText(/這個帳號目前沒有處理這類工單的權限，狀態沒有改變/)).toBeTruthy();
-  expect(view.queryByText(/已將/)).toBeNull();
+  expect(await view.findByText('目前無權處理這類紀錄')).toBeTruthy();
+  expect(view.queryByText('服務狀態已更新')).toBeNull();
+  expect(view.queryByText('服務紀錄暫時讀不到')).toBeNull();
 });
 
 test('a missing ticket and a refused change are reported without claiming success', async () => {
@@ -231,28 +202,28 @@ test('a missing ticket and a refused change are reported without claiming succes
   const view = render(<ServiceTicketsScreen />);
   await view.findByText('水電');
   fireEvent.press(view.getAllByRole('button', { name: '標成「已指派」' })[0]);
-  expect(await view.findByText(/找不到這張工單/)).toBeTruthy();
+  expect(await view.findByText('找不到這筆服務紀錄')).toBeTruthy();
   await view.findByText('水電');
   mockCallable.mockRejectedValueOnce(Object.assign(new Error('Invalid status'), { code: 'functions/invalid-argument' }));
   fireEvent.press(view.getAllByRole('button', { name: '標成「已指派」' })[0]);
-  expect(await view.findByText(/這次更新沒有被接受，狀態沒有改變/)).toBeTruthy();
-  expect(view.queryByText(/已將/)).toBeNull();
+  expect(await view.findByText('這次狀態變更未被接受')).toBeTruthy();
+  expect(view.queryByText('服務狀態已更新')).toBeNull();
 });
 
 test('a read refused by the rules is explained as missing permission, without a retry loop', async () => {
   mockGetDocs.mockRejectedValue(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }));
   const view = render(<ServiceTicketsScreen />);
-  expect(await view.findByText(/這個帳號目前沒有讀取報修備忘的權限/)).toBeTruthy();
+  expect(await view.findByText('目前無權處理這類紀錄')).toBeTruthy();
   expect(view.queryByText(/暫時讀不到/)).toBeNull();
-  expect(view.queryByRole('button', { name: '重新讀取工單' })).toBeNull();
+  expect(view.queryByRole('button', { name: '重新讀取' })).toBeNull();
 });
 
 test('a network read failure offers a retry and is not shown as a permission problem', async () => {
   mockGetDocs.mockRejectedValueOnce(Object.assign(new Error('Failed to fetch'), { code: 'unavailable' }));
   const view = render(<ServiceTicketsScreen />);
-  expect(await view.findByText('工單暫時讀不到，請確認網路後重試。')).toBeTruthy();
-  expect(view.queryByText(/沒有讀取/)).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '重新讀取工單' }));
+  expect(await view.findByText('服務紀錄暫時讀不到')).toBeTruthy();
+  expect(view.queryByText('目前無權處理這類紀錄')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '重新讀取' }));
   expect(await view.findByText('水電')).toBeTruthy();
 });
 
@@ -262,9 +233,9 @@ test('print staff work on print jobs with the print callable', async () => {
   fireEvent.press(view.getByRole('button', { name: '已排入佇列' }));
   expect(await view.findByText('期末報告.pdf')).toBeTruthy();
   expect(view.getByText('2 份 · 彩色 · 單面')).toBeTruthy();
-  expect(view.getByText(/遠端列印目前沒有開放/)).toBeTruthy();
+  expect(view.queryByText(/遠端列印目前沒有開放/)).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '標成「列印中」' }));
-  await view.findByText('已將「期末報告.pdf」更新為「列印中」。');
+  await view.findByText('服務狀態已更新');
   expect(mockCallable).toHaveBeenCalledWith('updatePrintJobStatus', { schoolId: 'pu', jobId: 'job', status: 'printing' });
   expect(queriedStatuses('schools/pu/repairRequests')).toEqual([]);
 });
@@ -273,7 +244,7 @@ test('a school admin can switch between repair memos and print jobs', async () =
   staff([], { isAdmin: true });
   const view = render(<ServiceTicketsScreen />);
   await view.findByText('水電');
-  fireEvent.press(view.getByRole('button', { name: '列印紀錄' }));
+  fireEvent.press(view.getByRole('tab', { name: '列印紀錄' }));
   fireEvent.press(view.getByRole('button', { name: '已排入佇列' }));
   expect(await view.findByText('期末報告.pdf')).toBeTruthy();
 });
@@ -311,23 +282,50 @@ describe('dorm-workflow tickets do not use up the page', () => {
     expect(await view.findByText('報修1')).toBeTruthy();
     expect(view.getByText('報修0')).toBeTruthy();
     expect(view.queryByText('輔導員工單')).toBeNull();
-    expect(view.queryByText(/沒有全部讀完/)).toBeNull();
+    expect(view.queryByText('服務紀錄尚未全部讀完')).toBeNull();
     expect(reads()).toBe(2);
   });
 
   test('stops at the scan limit and says the list was not fully read instead of "no tickets"', async () => {
     collections['schools/pu/repairRequests'] = [...dormRows(101 * 10 + 5), ...repairRows(1)];
     const view = render(<ServiceTicketsScreen />);
-    expect(await view.findByText(/都屬於宿舍輔導員流程，不在這裡處理/)).toBeTruthy();
-    expect(view.queryByText(/目前沒有/)).toBeNull();
+    expect(await view.findByText('服務紀錄尚未全部讀完')).toBeTruthy();
+    expect(view.getByText('前 0 筆')).toBeTruthy();
+    expect(view.queryByText('目前沒有這個狀態的紀錄')).toBeNull();
     expect(reads()).toBe(10);
   });
 
   test('more than a page of ordinary requests lists the first page and says the rest were not read', async () => {
     collections['schools/pu/repairRequests'] = [...dormRows(30), ...repairRows(120)];
     const view = render(<ServiceTicketsScreen />);
-    expect(await view.findByText('符合條件的紀錄沒有全部讀完，這裡只列出其中 100 筆；處理後重新讀取可看到其餘紀錄。')).toBeTruthy();
+    expect(await view.findByText('服務紀錄尚未全部讀完')).toBeTruthy();
+    expect(view.getByText('前 100 筆')).toBeTruthy();
     expect(view.getAllByTestId(/^service-ticket-/)).toHaveLength(100);
     expect(reads()).toBe(2);
   });
+});
+
+test('an expired sign-in is its own state and leads to the school sign-in', async () => {
+  mockCallable.mockRejectedValue(Object.assign(new Error('auth'), { code: 'functions/unauthenticated' }));
+  const view = render(<ServiceTicketsScreen />);
+  await view.findByText('水電');
+  fireEvent.press(view.getAllByRole('button', { name: '標成「處理中」' })[0]);
+  expect(await view.findByText('登入已失效')).toBeTruthy();
+  expect(view.queryByText('服務狀態已更新')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '重新登入學校帳號' }));
+  expect(mockNavigate).toHaveBeenCalledWith('SSOLogin');
+});
+
+test('an empty filter offers the other kind and the other statuses', async () => {
+  staff([], { isAdmin: true });
+  const view = render(<ServiceTicketsScreen />);
+  await view.findByText('水電');
+  fireEvent.press(view.getByRole('button', { name: '已取消' }));
+  expect(await view.findByText('目前沒有這個狀態的紀錄')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '查看其他狀態' }));
+  expect(await view.findByText('水電')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '已取消' }));
+  await view.findByText('目前沒有這個狀態的紀錄');
+  fireEvent.press(view.getByRole('button', { name: '查看列印紀錄' }));
+  expect(await view.findByText('列印紀錄・待處理')).toBeTruthy();
 });

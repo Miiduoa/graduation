@@ -254,3 +254,32 @@ it('shows TMU verified catalog and electronic resources without fabricating pers
     .toBe('https://jumper.tmu.edu.tw/');
   expect(screen.queryByRole('link', { name: '前往我的借閱紀錄（另開分頁）' })).toBeNull();
 });
+
+it('asks for the library school before any catalog appears', () => {
+  context.status = 'unselected';
+  context.schoolId = null;
+  render(<LibraryPage />);
+  expect(screen.getByRole('heading', { name: '選擇圖書館所屬學校' })).toBeTruthy();
+  expect(screen.queryByLabelText('關鍵字')).toBeNull();
+});
+
+it.each([
+  ['copies', true],
+  ['cannot copy', false],
+] as const)('reports clipboard result honestly when it %s', async (_label, works) => {
+  context.schoolId = 'cgu';
+  context.schoolName = '長庚大學';
+  const writeText = works ? vi.fn().mockResolvedValue(undefined) : vi.fn().mockRejectedValue(new Error('denied'));
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  render(<LibraryPage />);
+  fireEvent.change(screen.getByLabelText('想找的書或關鍵字'), { target: { value: ' 護理 ' } });
+  fireEvent.click(screen.getByRole('button', { name: '複製關鍵字' }));
+  if (works) {
+    expect(await screen.findByText('查詢字詞已複製')).toBeTruthy();
+    expect(screen.queryByText('目前無法自動複製')).toBeNull();
+  } else {
+    expect(await screen.findByRole('heading', { name: '目前無法自動複製' })).toBeTruthy();
+    expect(screen.getByLabelText('查詢字詞').textContent).toBe('護理');
+    expect(screen.queryByText('查詢字詞已複製')).toBeNull();
+  }
+});

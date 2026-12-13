@@ -100,9 +100,24 @@ test('denied location never guesses a school coordinate and still permits statio
   } as Location.LocationPermissionResponse);
   const view = render(<PublicTransitExplorer schoolId="nthu" />);
   await act(async () => fireEvent.press(view.getByText('用我的位置找附近站牌')));
+  expect(view.getByText('請授權定位或搜尋站名')).toBeTruthy();
   expect(view.getByText(/尚未授權定位/)).toBeTruthy();
   expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
   expect(queryPublicTransit).not.toHaveBeenCalled();
+});
+
+test('a coarse fix still lists stops but flags the accuracy and offers to locate again', async () => {
+  jest.mocked(Location.requestForegroundPermissionsAsync).mockReset().mockResolvedValue({
+    status: 'granted',
+  } as Location.LocationPermissionResponse);
+  jest.mocked(Location.getCurrentPositionAsync).mockReset().mockResolvedValue({
+    coords: { latitude: 24.8, longitude: 120.99, accuracy: 900 },
+  } as Location.LocationObject);
+  const view = render(<PublicTransitExplorer schoolId="nthu" />);
+  await act(async () => fireEvent.press(view.getByText('用我的位置找附近站牌')));
+  expect(await view.findByText('定位誤差偏大')).toBeTruthy();
+  expect(view.getByText(/超過 500 公尺/)).toBeTruthy();
+  expect(view.getByRole('button', { name: '重新定位' })).toBeTruthy();
 });
 
 test('station search cancels a pending permission request before GPS is started', async () => {
@@ -153,7 +168,8 @@ test('cancel location stops the busy state and ignores the later coordinates', a
   await act(async () => fireEvent.press(view.getByText('用我的位置找附近站牌')));
   fireEvent.press(view.getByText('取消定位'));
   expect(view.queryByText('正在確認位置…')).toBeNull();
-  expect(view.getByText('已取消定位，仍可搜尋站名。')).toBeTruthy();
+  expect(view.getByText('已取消定位')).toBeTruthy();
+  expect(view.getByRole('button', { name: '重新定位' })).toBeTruthy();
   await act(async () => position.resolve({
     coords: { latitude: 24.8, longitude: 120.99, accuracy: 20 },
   } as Location.LocationObject));
@@ -168,7 +184,8 @@ test('a stalled GPS attempt times out and a new attempt can complete without old
   try {
     await act(async () => fireEvent.press(view.getByText('用我的位置找附近站牌')));
     await act(async () => jest.advanceTimersByTime(10_000));
-    expect(view.getByText('定位逾時，請重新定位或輸入站牌名稱查詢。')).toBeTruthy();
+    expect(view.getByText('定位逾時')).toBeTruthy();
+    expect(view.getByText('請重新定位，或改用站牌名稱搜尋。')).toBeTruthy();
     expect(view.queryByText('正在確認位置…')).toBeNull();
     await act(async () => fireEvent.press(view.getByText('用我的位置找附近站牌')));
     expect(queryPublicTransit).toHaveBeenCalledTimes(1);
@@ -694,3 +711,4 @@ test('React Native Web detail focuses its title and restores the original stop w
     jest.dontMock('react-native-safe-area-context');
   }
 });
+

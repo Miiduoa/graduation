@@ -168,7 +168,8 @@ it.each([401, 403, 404])('removes denied hits immediately while another course i
   await waitFor(() => expect(view.getByText(/甲課：尚未搜完/)).toBeTruthy());
   expect(view.queryByRole('button', { name: '複習 甲，甲課，第一單元' })).toBeNull();
   expect(view.getByText('複習 丙')).toBeTruthy();
-  expect(view.getByText('完成課數：1／3')).toBeTruthy();
+  expect(view.getByText('完成課數')).toBeTruthy();
+  expect(view.getByText('1／3')).toBeTruthy();
   await act(async () => pending.resolve({ materials: [], nextCursor: null }));
 });
 

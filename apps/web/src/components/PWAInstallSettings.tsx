@@ -56,17 +56,17 @@ export function PWAInstallSettings() {
       <div id={`${id}-help`} hidden={!helpOpen || installation.installed} className={styles.help}>
         {installation.isIOS ? (
           <ol>
-            <li>在 Safari 開啟 nuni。</li>
-            <li>打開瀏覽器的「分享」選單，選擇「加入主畫面」。</li>
-            <li>依畫面完成加入，下次從主畫面上的 nuni 圖示開啟。</li>
+            <li>在 Safari 開啟分享選單</li>
+            <li>選擇加入主畫面</li>
+            <li>確認 nuni 名稱並加入</li>
           </ol>
         ) : (
           <ol>
-            <li>打開瀏覽器選單，找到安裝應用程式或建立主畫面捷徑的選項。</li>
-            <li>如果沒有這個選項，可以先將 nuni 加入書籤，之後從書籤開啟。</li>
+            <li>開啟瀏覽器選單</li>
+            <li>選擇安裝應用程式或加入主畫面</li>
+            <li>如果沒有這個選項，改把 nuni 加入書籤</li>
           </ol>
         )}
-        <p>課程與個人資料仍需網路連線。</p>
       </div>
     </section>
   );

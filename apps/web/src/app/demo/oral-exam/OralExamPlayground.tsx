@@ -22,6 +22,9 @@ import {
   ORAL_EXAM_OPS_SNAPSHOT,
   ORAL_EXAM_ORDERS,
   ORAL_EXAM_PLAY_DEFAULT,
+  ORAL_EXAM_RESULT_TITLE,
+  ORAL_EXAM_SCOPE_LABEL,
+  ORAL_EXAM_SCOPE_VALUE,
   ORAL_EXAM_SCHOOL_NAME,
   ORAL_EXAM_STORAGE_KEY,
   ORAL_EXAM_STORIES,
@@ -29,12 +32,30 @@ import {
   ORAL_EXAM_WEB_PATH,
   emptyOralExamPlayState,
   getOralExamAccount,
+  oralExamResultKey,
   parseOralExamRole,
   type OralExamPlayState,
   type OralExamRole,
 } from '@campus/shared/src/oralExamDemo';
 import { SiteShell } from '@/components/SiteShell';
+import { Button, buttonClassName } from '@/components/ui/Button';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { SummaryCard } from '@/components/ui/Summary';
 import styles from './oralExam.module.css';
+
+/** Which demo role sees the effect of each action (「切換角色查看」). */
+const ORAL_EXAM_RESULT_VIEWER: Record<keyof OralExamPlayState, OralExamRole> = {
+  assignmentSubmitted: 'teacher',
+  attendanceCheckedIn: 'teacher',
+  leaveRequested: 'teacher',
+  leaveApproved: 'student',
+  gradePublished: 'student',
+  orderReady: 'student',
+  announcementPosted: 'student',
+  storyPosted: 'student',
+  dmSent: 'student',
+  lostFoundClaimed: 'student',
+};
 
 const localPlayChange = 'oral-exam-play-change';
 
@@ -76,6 +97,8 @@ export function OralExamPlayground() {
   const snapshot = useSyncExternalStore(subscribeToPlayState, readStoredSnapshot, serverSnapshot);
   const play = parsePlayState(snapshot);
   const [saveError, setSaveError] = useState(false);
+  const [result, setResult] = useState<keyof OralExamPlayState | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const update = async (patch: Partial<OralExamPlayState>) => {
     const commit = () => {
@@ -87,6 +110,8 @@ export function OralExamPlayground() {
       if (navigator.locks) await navigator.locks.request(ORAL_EXAM_STORAGE_KEY, commit);
       else commit();
       setSaveError(false);
+      setResult(oralExamResultKey(patch));
+      setConfirmReset(false);
     } catch {
       setSaveError(true);
     }
@@ -125,12 +150,59 @@ export function OralExamPlayground() {
         </p>
       </div>
       {saveError ? <p role="alert">無法儲存示範進度，請確認瀏覽器儲存設定後重試。</p> : null}
+      {confirmReset ? (
+        <SummaryCard
+          title="還原示範狀態？"
+          titleAccessory={<StatusPill tone="neutral" label="示範" />}
+          items={[{ label: '影響範圍', value: '本機示範資料' }]}
+        >
+          <div className={styles.actions}>
+            <Button type="button" size="action" onClick={() => setConfirmReset(false)}>
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="action"
+              onClick={() => {
+                void update(emptyOralExamPlayState());
+              }}
+            >
+              還原
+            </Button>
+          </div>
+        </SummaryCard>
+      ) : result ? (
+        <div role="status">
+          <SummaryCard
+            title={ORAL_EXAM_RESULT_TITLE[result]}
+            titleAccessory={<StatusPill tone="neutral" label="示範" />}
+            items={[{ label: ORAL_EXAM_SCOPE_LABEL, value: ORAL_EXAM_SCOPE_VALUE }]}
+          >
+            <div className={styles.actions}>
+              <Button type="button" size="action" onClick={() => setResult(null)}>
+                返回示範工作區
+              </Button>
+              <Link
+                className={buttonClassName({ variant: 'secondary', size: 'action' })}
+                href={`${ORAL_EXAM_WEB_PATH}?role=${ORAL_EXAM_RESULT_VIEWER[result]}`}
+                onClick={() => setResult(null)}
+              >
+                切換角色查看
+              </Link>
+            </div>
+          </SummaryCard>
+        </div>
+      ) : null}
       <RoleWorkspace
         role={role}
         play={play}
         update={update}
         assistantAnswer={oralExamAssistantSummary(role, play)}
-        onReset={() => update(emptyOralExamPlayState())}
+        onReset={() => {
+          setResult(null);
+          setConfirmReset(true);
+        }}
       />
     </SiteShell>
   );
@@ -358,11 +430,13 @@ function TeacherPanels({
       </section>
       <section className={styles.card}>
         <h2>請假審核</h2>
-        <p>
-          {ORAL_EXAM_LEAVE.studentName} {ORAL_EXAM_LEAVE.date} {ORAL_EXAM_LEAVE.reason}
-        </p>
+        {play.leaveRequested || play.leaveApproved ? (
+          <p>
+            {ORAL_EXAM_LEAVE.studentName} {ORAL_EXAM_LEAVE.date} {ORAL_EXAM_LEAVE.reason}
+          </p>
+        ) : null}
         <p className={styles.status}>
-          {play.leaveApproved ? '已核准' : play.leaveRequested ? '學生已送出，待你審核' : '學生尚未送出（可先切到學生角色送出）'}
+          {play.leaveApproved ? '已核准' : play.leaveRequested ? '學生已送出，待你審核' : '尚無請假可審核 · 示範'}
         </p>
         <div className={styles.actions}>
           <button

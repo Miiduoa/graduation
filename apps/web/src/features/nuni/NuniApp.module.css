@@ -209,6 +209,10 @@
   gap: 18px;
   min-width: 0;
 }
+.form fieldset[hidden],
+.form .actions[hidden] {
+  display: none;
+}
 .form fieldset {
   display: grid;
   gap: 18px;
@@ -460,4 +464,72 @@
 }
 :global(:root[data-reduced-motion='true']) .button:active:not(:disabled) {
   transform: none;
+}
+
+/* Named write result inside a course form (receipt / not done). */
+.writeState {
+  display: grid;
+  gap: 8px;
+}
+
+.writeState h4 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+.writeState[data-state='failed'] h4 {
+  color: var(--danger);
+}
+
+.review {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.review h4 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+.review dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.review dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.review dt {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.review dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 22px;
+  text-align: end;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
 }

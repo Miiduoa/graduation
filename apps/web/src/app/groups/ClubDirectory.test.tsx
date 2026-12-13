@@ -21,7 +21,7 @@ it('loads the callable directory independently of the legacy trial flag and hide
     </ClubDirectory>,
   );
   expect(screen.getByText('既有會籍')).toBeTruthy();
-  fireEvent.click(screen.getByText('找社團'));
+  fireEvent.click(screen.getByRole('tab', { name: '找社團' }));
   expect(screen.queryByText('課外組／平台維運（依本校授權）')).toBeNull();
   expect(await screen.findByText('社團服務暫時無法使用，請稍後重試。')).toBeTruthy();
   expect(screen.queryByText('課外組／平台維運（依本校授權）')).toBeNull();

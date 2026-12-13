@@ -93,9 +93,11 @@ export function AccentControl() {
   );
 }
 
-export function LanguageControl({ allLanguages = false, onMoreLanguages }: {
+export function LanguageControl({ allLanguages = false, onMoreLanguages, onSelect }: {
   allLanguages?: boolean;
   onMoreLanguages?: () => void;
+  /** Lets a screen report whether the chosen language was actually saved. */
+  onSelect?: (language: Language) => void | Promise<void>;
 }) {
   const { language, setLanguage } = useI18n();
   const options = LANGUAGE_OPTIONS.filter((option) =>
@@ -105,7 +107,7 @@ export function LanguageControl({ allLanguages = false, onMoreLanguages }: {
     <PreferenceCard title={language === 'en' ? 'Display language' : '介面語言'}>
       <PreferenceChoices<Language>
         selected={language}
-        onChange={(value) => void setLanguage(value)}
+        onChange={(value) => void (onSelect ? onSelect(value) : setLanguage(value))}
         vertical={allLanguages}
         options={options.map((option) => ({ value: option.code, label: option.nativeName }))}
       />

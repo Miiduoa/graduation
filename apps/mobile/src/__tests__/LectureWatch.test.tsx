@@ -398,7 +398,7 @@ async function watchChat(content: string) {
 test('two independent chat rules coexist, survive reopening, and a weekday-only edit preserves the lecture period and assignment', async () => {
   const pair = await watchChat('週三下午有空就提醒我關注的講座；作業明天到期但我還沒交就提醒我');
   expect(rows.size).toBe(0);
-  await act(async () => fireEvent.press(pair.getByText('確認啟用未繳作業提醒')));
+  await act(async () => fireEvent.press(pair.getByText('確認啟用')));
   expect(rows.get(assignmentRef)).toMatchObject({
     kind: 'unsubmitted-due-tomorrow',
     enabled: true,
@@ -420,9 +420,11 @@ test('two independent chat rules coexist, survive reopening, and a weekday-only 
   edit.unmount();
   const list = await watchChat('我有哪些提醒條件');
   expect(list.getByText(/選擇每週四下午/)).toBeTruthy();
-  expect(list.getByText('已啟用未繳作業提醒。')).toBeTruthy();
-  await act(async () => fireEvent.press(list.getByText('停止未繳作業提醒')));
+  expect(list.getByText('未繳作業提醒已啟用')).toBeTruthy();
+  await act(async () => fireEvent.press(list.getByText('停止提醒')));
   expect(rows.has(assignmentRef)).toBe(false);
+  expect(list.getByText('未繳作業提醒已停止')).toBeTruthy();
+  expect(list.getByText('重新啟用')).toBeTruthy();
   expect(rows.get(lectureKey)).toMatchObject({ ...window, weekday: 4 });
 });
 
