@@ -286,6 +286,8 @@ describe('TronClass exact assignment landing', () => {
     expect(calls('prepare')).toHaveLength(0);
     await act(async () => status.resolve(json(connection)));
     await screen.findByLabelText('作業內容');
+    // The prepare request awaits the sign-in token after the editor renders.
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
     expect(calls('sync').map(([, init]) => body(init))).toEqual([
       { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
     ]);
@@ -324,6 +326,8 @@ describe('TronClass exact assignment landing', () => {
     expect(calls('prepare')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: '重新開啟作業' }));
     await screen.findByLabelText('作業內容');
+    // The prepare request awaits the sign-in token after the editor renders.
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
     expect(calls('sync')).toHaveLength(2);
     expect(calls('prepare').map(([, init]) => body(init).homeworkId)).toEqual([51]);
     expect(calls('submit')).toHaveLength(0);
@@ -922,9 +926,15 @@ describe('TronClass native school destinations and campus overview', () => {
     });
     render(<TronClassWorkspaceContent destination={{ courseId: 12, homeworkId: 51, tab: 'homework' }} />);
     await screen.findByLabelText('作業內容');
+    // The editor renders before the fresh prepare request goes out, because the
+    // request first awaits the sign-in token, so wait for it rather than race it.
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
     expect(calls('sync')).toHaveLength(1);
     expect(body(calls('sync')[0][1])).toMatchObject({ courseId: 12, revision });
     expect(body(calls('prepare')[0][1])).toMatchObject({ courseId: 12, homeworkId: 51, revision });
+    // Membership is checked before the homework is prepared.
+    const order = fetchMock.mock.calls.map(([, init]) => body(init).action);
+    expect(order.indexOf('sync')).toBeLessThan(order.indexOf('prepare'));
     expect(screen.getByRole('heading', { level: 1, name: '資訊管理' })).toBeTruthy();
     expect(screen.getByRole('link', { name: '教材' }).getAttribute('href'))
       .toBe('/classroom/school/12?campus=pu&tab=materials');
