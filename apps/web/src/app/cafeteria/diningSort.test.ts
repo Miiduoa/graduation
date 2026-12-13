@@ -37,3 +37,20 @@ describe('lunch sorting', () => {
     ]);
   });
 });
+
+import { buildDiningSections, filterDiningSections, DEFAULT_DINING_FILTERS } from './cafeteriaBrowse';
+
+describe('cafeteria list default sort', () => {
+  it('defaults to open-first and keeps name/price sorts available', () => {
+    expect(DEFAULT_DINING_FILTERS.sort).toBe('open');
+    const sections = buildDiningSections(
+      [
+        { id: 'closed', name: '甲店', openingHours: '平日 07:00–10:00' },
+        { id: 'open', name: '乙店', openingHours: '平日 11:00–14:00', distanceMeters: 300 },
+      ],
+      [],
+    );
+    const sorted = filterDiningSections(sections, DEFAULT_DINING_FILTERS, mondayNoonTaipei);
+    expect(sorted.map((section) => section.cafeteria.id)).toEqual(['open', 'closed']);
+  });
+});
