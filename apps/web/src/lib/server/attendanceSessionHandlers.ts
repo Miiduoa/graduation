@@ -1,5 +1,10 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import {
+  ATTENDANCE_ACTIVE_SESSION_CONTRACT,
+  ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS,
+  sameActiveSessionSet,
+} from '@campus/shared/src/attendanceStartContract';
 import { HttpsError } from './httpsError';
 import type { CallableRequest, GroupFirestore } from './groupInviteHandlers';
 
@@ -73,6 +78,33 @@ function startOptions(data: Record<string, unknown>) {
     location = { lat: Number(data.classroomLat), lng: Number(data.classroomLng), radiusM: 100 };
   }
   return { qrExpiryMinutes: Number(minutes), location };
+}
+
+/**
+ * null：舊版用戶端沒有帶前置條件，維持原本行為。
+ * 陣列（可為空）：教師確認過的完整進行中場次集合，[] 代表明確預期沒有進行中場次。
+ */
+function expectedActiveSessions(data: Record<string, unknown>): string[] | null {
+  if (data.expectedActiveSessionIds === undefined) {
+    if (data.activeSessionContract !== undefined) {
+      throw new HttpsError('invalid-argument', 'expectedActiveSessionIds is required');
+    }
+    return null;
+  }
+  if (data.activeSessionContract !== ATTENDANCE_ACTIVE_SESSION_CONTRACT) {
+    throw new HttpsError('invalid-argument', 'Unsupported activeSessionContract');
+  }
+  const ids = data.expectedActiveSessionIds;
+  if (!Array.isArray(ids) || ids.length > ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS) {
+    throw new HttpsError('invalid-argument', 'expectedActiveSessionIds is invalid');
+  }
+  const unique = [
+    ...new Set(ids.map((id: unknown) => documentId(id, 'expectedActiveSessionIds'))),
+  ].sort();
+  if (unique.length !== ids.length) {
+    throw new HttpsError('invalid-argument', 'expectedActiveSessionIds is invalid');
+  }
+  return unique;
 }
 
 function profileFields(member: Record<string, unknown>) {
@@ -178,9 +210,14 @@ export function createLiveSessionHandlers({
     groupId: string,
     sessionId: string,
     endedAt: unknown,
+    expected: string[] | null = null,
   ) {
     const group = db.collection('groups').doc(groupId);
     const otherIds = await otherActiveSessionIds(transaction, group, sessionId);
+    // 先比對完整集合再寫入；不一致時整筆交易不留下任何寫入。
+    if (expected !== null && !sameActiveSessionSet(otherIds, expected)) {
+      throw new HttpsError('aborted', 'Active sessions changed after review; confirm again');
+    }
     if (otherIds.length === 0) return;
     const extra = [];
     for (const id of otherIds) {
@@ -215,7 +252,21 @@ export function createLiveSessionHandlers({
     const requestId =
       data.requestId === undefined ? randomUUID() : documentId(data.requestId, 'requestId');
     const options = startOptions(data);
-    const requestHash = createHash('sha256').update(JSON.stringify(options)).digest('hex');
+    const expected = expectedActiveSessions(data);
+    // 舊請求保留原本的識別方式；新版把確認過的場次集合一併納入重送識別。
+    const requestHash = createHash('sha256')
+      .update(
+        JSON.stringify(
+          expected === null
+            ? options
+            : {
+                ...options,
+                activeSessionContract: ATTENDANCE_ACTIVE_SESSION_CONTRACT,
+                expectedActiveSessionIds: expected,
+              },
+        ),
+      )
+      .digest('hex');
     // Scope retries to the caller and group, so another instructor cannot reuse a caller's key.
     const sessionId = `session_${createHash('sha256')
       .update(JSON.stringify([groupId, uid, requestId]))
@@ -261,7 +312,8 @@ export function createLiveSessionHandlers({
             'Session records require administrator repair',
           );
         }
-        if (live.data().active === true) {
+        // 新版重送只回傳原收據：原交易已比對並結束確認過的場次，之後出現的場次不在這次確認範圍內。
+        if (expected === null && live.data().active === true) {
           await closeOtherActiveSessions(
             transaction,
             groupId,
@@ -280,7 +332,7 @@ export function createLiveSessionHandlers({
       }
 
       const startedAt = Timestamp.fromMillis(now());
-      await closeOtherActiveSessions(transaction, groupId, sessionId, startedAt);
+      await closeOtherActiveSessions(transaction, groupId, sessionId, startedAt, expected);
       const qrExpiresAt = Timestamp.fromMillis(
         startedAt.toMillis() + options.qrExpiryMinutes * 60_000,
       );

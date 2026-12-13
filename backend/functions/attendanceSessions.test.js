@@ -684,3 +684,131 @@ describe('live attendance session handlers', () => {
     expect(store.docs).toEqual(before);
   });
 });
+
+describe('replacing an active session is bound to the sessions the instructor confirmed', () => {
+  let store;
+  let handlers;
+  let time;
+  const contract = (ids) => ({ activeSessionContract: 1, expectedActiveSessionIds: ids });
+  const start = (data = {}, uid = 'teacher') =>
+    handlers.startLiveSession({ auth: { uid }, data: { groupId: 'class-1', ...data } });
+  const live = (id) => store.docs.get(`groups/class-1/liveSessions/${id}`);
+  const attendance = (id) => store.docs.get(`groups/class-1/attendanceSessions/${id}`);
+  const reactivate = (id) => {
+    store.docs.set(`groups/class-1/liveSessions/${id}`, { ...live(id), active: true, endedAt: null });
+    store.docs.set(`groups/class-1/attendanceSessions/${id}`, {
+      ...attendance(id),
+      active: true,
+      endedAt: null,
+    });
+  };
+
+  beforeEach(() => {
+    store = memoryStore();
+    time = Date.parse('2026-10-07T03:00:00Z');
+    handlers = createLiveSessionHandlers({ db: store.db, now: () => time, notifyStarted: jest.fn() });
+    for (const uid of ['teacher-a', 'teacher-b']) {
+      store.docs.set(`schools/school-1/members/${uid}`, { status: 'active' });
+      store.docs.set(`groups/class-1/members/${uid}`, { role: 'instructor', status: 'active' });
+    }
+  });
+
+  test('confirming A while A is active closes exactly A and opens the new session', async () => {
+    const a = await start({ requestId: 'a' }, 'teacher-a');
+    const next = await start({ requestId: 'next', ...contract([a.sessionId]) });
+    expect(next).toMatchObject({ success: true, active: true, reused: false });
+    expect(live(a.sessionId).active).toBe(false);
+    expect(attendance(a.sessionId).active).toBe(false);
+    expect(live(next.sessionId).active).toBe(true);
+  });
+
+  test('expecting none while none is active opens the session', async () => {
+    const next = await start({ requestId: 'next', ...contract([]) });
+    expect(next).toMatchObject({ success: true, active: true });
+  });
+
+  test('confirming A after A was replaced by B rejects with zero writes', async () => {
+    const a = await start({ requestId: 'a' }, 'teacher-a');
+    const b = await start({ requestId: 'b' }, 'teacher-b');
+    expect(live(a.sessionId).active).toBe(false);
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract([a.sessionId]) })).rejects.toMatchObject({
+      code: 'aborted',
+    });
+    expect(store.docs).toEqual(before);
+    expect(live(b.sessionId).active).toBe(true);
+  });
+
+  test('expecting none after B opened rejects with zero writes', async () => {
+    const b = await start({ requestId: 'b' }, 'teacher-b');
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract([]) })).rejects.toMatchObject({
+      code: 'aborted',
+    });
+    expect(store.docs).toEqual(before);
+    expect(live(b.sessionId).active).toBe(true);
+  });
+
+  test('confirming A while A and B are both active rejects with zero writes', async () => {
+    const a = await start({ requestId: 'a' }, 'teacher-a');
+    const b = await start({ requestId: 'b' }, 'teacher-b');
+    reactivate(a.sessionId);
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract([a.sessionId]) })).rejects.toMatchObject({
+      code: 'aborted',
+    });
+    expect(store.docs).toEqual(before);
+    expect(live(a.sessionId).active).toBe(true);
+    expect(live(b.sessionId).active).toBe(true);
+  });
+
+  test('a lost receipt is retried with the same key and payload without closing later sessions', async () => {
+    const a = await start({ requestId: 'a' }, 'teacher-a');
+    const first = await start({ requestId: 'next', ...contract([a.sessionId]) });
+    // 回覆遺失後另一位教師開了 B（新版用戶端，確認過目前的場次）。
+    time += 60_000;
+    const b = await start({ requestId: 'b', ...contract([first.sessionId]) }, 'teacher-b');
+    reactivate(first.sessionId);
+    const before = new Map(store.docs);
+    const retry = await start({ requestId: 'next', ...contract([a.sessionId]) });
+    expect(retry).toEqual({ ...first, reused: true });
+    expect(store.docs).toEqual(before);
+    expect(live(b.sessionId).active).toBe(true);
+    // 新的確認不能沿用已送出的識別碼。
+    await expect(start({ requestId: 'next', ...contract([b.sessionId]) })).rejects.toMatchObject({
+      code: 'already-exists',
+    });
+    await expect(start({ requestId: 'next' })).rejects.toMatchObject({ code: 'already-exists' });
+  });
+
+  test('older callers without the precondition keep closing every other active session', async () => {
+    const a = await start({ requestId: 'a' }, 'teacher-a');
+    const b = await start({ requestId: 'b' }, 'teacher-b');
+    reactivate(a.sessionId);
+    const next = await start({ requestId: 'next' });
+    expect(live(a.sessionId).active).toBe(false);
+    expect(live(b.sessionId).active).toBe(false);
+    expect(live(next.sessionId).active).toBe(true);
+  });
+
+  test.each([
+    { activeSessionContract: 1 },
+    { expectedActiveSessionIds: [] },
+    { activeSessionContract: 2, expectedActiveSessionIds: [] },
+    { activeSessionContract: 1, expectedActiveSessionIds: null },
+    { activeSessionContract: 1, expectedActiveSessionIds: ['a/b'] },
+    { activeSessionContract: 1, expectedActiveSessionIds: ['x', 'x'] },
+  ])('rejects a malformed precondition %j', async (data) => {
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...data })).rejects.toMatchObject({
+      code: 'invalid-argument',
+    });
+    expect(store.docs).toEqual(before);
+  });
+
+  test('a non-instructor cannot use the precondition to bypass the role check', async () => {
+    await expect(start({ requestId: 'next', ...contract([]) }, 'student')).rejects.toMatchObject({
+      code: 'permission-denied',
+    });
+  });
+});
