@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
+import { StatusView } from '@/components/ui/StatusView';
+import { SummaryList } from '@/components/ui/Summary';
 import { adminError, parseBoard, parseBoards, parseSchools } from './api';
 import { useAdminMutation, useAdminResource } from './hooks';
 import styles from './Admin.module.css';
@@ -37,7 +39,12 @@ export function AdminBoards({
   const [tenantId, setTenantId] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [notice, setNotice] = useState('');
+  // R305: shown only after the server returns the board it created.
+  const [receipt, setReceipt] = useState<{
+    school: string;
+    name: string;
+    description: string;
+  } | null>(null);
   const [responseError, setResponseError] = useState('');
   const mutation = useAdminMutation(
     context,
@@ -50,7 +57,7 @@ export function AdminBoards({
   }, [dirty, onDraftChange]);
   async function create() {
     if (!eligible.some((school) => school.tenantId === tenantId) || name.trim().length < 2) return;
-    setNotice('');
+    setReceipt(null);
     setResponseError('');
     const result = await mutation.run('boards', {
       tenantId,
@@ -66,7 +73,11 @@ export function AdminBoards({
         board.postingPolicy !== 'members'
       )
         throw new Error('Unexpected board response');
-      setNotice(`已建立「${board.name}」，可供跨校公開交流。`);
+      setReceipt({
+        school: eligible.find((school) => school.tenantId === tenantId)?.displayName ?? tenantId,
+        name: board.name,
+        description: board.description ?? '',
+      });
       setName('');
       setDescription('');
       boards.reload();
@@ -93,17 +104,19 @@ export function AdminBoards({
               )}
             </div>
           </div>
-          <p className={styles.notice}>
-            政策摘要：自由加入、成員發文；請勿放入成績、請假或其他校務個資。
-          </p>
-          {boards.loading && <p role="status">正在讀取公開看板…</p>}
+          {boards.loading && <StatusView kind="loading" size="compact" title="正在讀取公開看板…" />}
           {boards.error && (
-            <p role="alert" className={styles.error}>
-              {boards.error}
-            </p>
+            <StatusView
+              kind="error"
+              size="compact"
+              title="無法讀取公開看板"
+              details={[{ label: '錯誤', value: boards.error, tone: 'danger' }]}
+              onRetry={boards.reload}
+              retryLabel="重新讀取看板"
+            />
           )}
           {boards.value?.length === 0 && (
-            <p className={styles.muted}>目前沒有公開看板。建立後，使用者即可選擇看板發文。</p>
+            <StatusView kind="empty" size="compact" title="目前沒有公開看板" />
           )}
           {!!boards.value?.length && (
             <ul className={styles.resultList}>
@@ -112,8 +125,10 @@ export function AdminBoards({
                   <div className={styles.resultMain}>
                     <div>
                       <strong>{board.name}</strong>
-                      {board.description && <p className={styles.muted}>{board.description}</p>}
-                      <p className={styles.muted}>所屬校園：{board.tenantName}</p>
+                      <p className={styles.muted}>
+                        <span className={styles.srOnly}>所屬校園：</span>
+                        {board.tenantName}
+                      </p>
                     </div>
                     <span className={styles.badge}>
                       {board.postingPolicy === 'moderators'
@@ -136,24 +151,23 @@ export function AdminBoards({
         <section className={styles.panel} aria-labelledby="board-create-heading">
           <div className={styles.stack}>
             <div className={styles.toolbar}>
-              <div className={styles.sectionIntro}>
-                <h2 id="board-create-heading">建立公開看板</h2>
-                <p className={styles.muted}>建立後可立即供跨校交流；內容範圍僅限公開討論。</p>
-              </div>
+              <h2 id="board-create-heading">
+                {mutation.error || responseError ? '建立公開看板未完成' : '建立公開看板'}
+              </h2>
               <Button
                 disabled={mutation.busy}
                 onClick={() => {
                   if (onCreating(false) === false) return;
                   setName('');
                   setDescription('');
-                  setNotice('');
+                  setReceipt(null);
                   setResponseError('');
                 }}
               >
                 取消建立
               </Button>
             </div>
-            <p className={styles.notice}>
+            <p id="board-policy" className={styles.srOnly}>
               看板內容跨校公開可見，採自由加入、成員發文。請勿放入成績、請假或其他校務個資。
             </p>
             <form
@@ -187,8 +201,8 @@ export function AdminBoards({
               </div>
             )}
             {!schools.loading && !schools.error && eligible.length === 0 && (
-              <p className={styles.muted}>
-                目前沒有可選擇的學校，請搜尋學校名稱。已關閉或尚未建檔的學校不能建立公開看板。
+              <p className={styles.muted} role="status">
+                目前沒有可選擇的學校，請搜尋學校名稱。
               </p>
             )}
             <form
@@ -230,6 +244,7 @@ export function AdminBoards({
                 />
                 <Textarea
                   label="看板說明"
+                  aria-describedby="board-policy"
                   maxLength={400}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
@@ -243,14 +258,37 @@ export function AdminBoards({
                 </Button>
               </fieldset>
               {mutation.error || responseError ? (
-                <p role="alert" className={styles.error}>
-                  {mutation.error || responseError}
-                </p>
+                <div className={styles.stack}>
+                  <p role="alert" className={styles.error}>
+                    {mutation.error || responseError}
+                  </p>
+                  <SummaryList
+                    items={[
+                      {
+                        label: '處理狀態',
+                        value: '資料未確認儲存，已保留本次填寫內容。',
+                        tone: 'danger',
+                      },
+                    ]}
+                  />
+                </div>
               ) : null}
-              {notice && (
-                <p role="status" className={styles.success}>
-                  {notice}
-                </p>
+              {receipt && (
+                <section
+                  role="status"
+                  className={styles.receipt}
+                  aria-labelledby="board-receipt-heading"
+                >
+                  <h3 id="board-receipt-heading">公開看板已建立</h3>
+                  <SummaryList
+                    items={[
+                      { label: '所屬學校', value: receipt.school },
+                      { label: '看板名稱', value: receipt.name },
+                      { label: '看板說明', value: receipt.description || '—' },
+                      { label: '處理狀態', value: '公開看板已建立' },
+                    ]}
+                  />
+                </section>
               )}
             </form>
           </div>

@@ -2,6 +2,8 @@
 
 import { use, useEffect, useState } from 'react';
 import { SiteShell } from '@/components/SiteShell';
+import { SummaryCard } from '@/components/ui/Summary';
+import { WriteFlowActions } from '@/components/ui/WriteFlow';
 import {
   WEEKDAY_LABELS,
   courseTimeLabel,
@@ -94,9 +96,11 @@ function SharedTimetableSnapshot({ token }: { token: string }) {
     >
       {state.status === 'loading' && <p className={styles.notice}>正在讀取分享課表…</p>}
       {state.status === 'error' && (
-        <p className={styles.note} role="alert">
-          {state.message}
-        </p>
+        <section role="alert" aria-label="課表分享無法開啟">
+          <SummaryCard title="課表分享無法開啟" items={[{ label: '狀態', value: state.message }]}>
+            <WriteFlowActions primary={{ label: '返回我的課表', href: '/timetable' }} />
+          </SummaryCard>
+        </section>
       )}
       {state.status === 'ready' && (
         <>

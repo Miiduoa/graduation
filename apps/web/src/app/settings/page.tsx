@@ -80,6 +80,8 @@ import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AgentMemorySettings } from './AgentMemorySettings';
 import { SaveBar, saveStateOf } from './SaveBar';
 import { AgentPerceptionSettings } from './AgentPerceptionSettings';
+import { BrowserNotificationRow } from './BrowserNotificationRow';
+import { notificationOwner, rememberNotificationPopupPrefs } from '@/lib/notificationCenterStore';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -96,7 +98,9 @@ type NotificationToggleKey =
   | 'assignments'
   | 'grades'
   | 'messages'
-  | 'libraryDueWatch';
+  | 'libraryDueWatch'
+  | 'classReminders'
+  | 'assistantReplies';
 
 const QUIET_HOURS_FIELDS: Record<QuietHoursTimeKey, { label: string; error: string }> = {
   quietHoursStart: { label: '開始時間', error: '請輸入完整的勿擾開始時間，例如 22:30。' },
@@ -304,6 +308,8 @@ function SettingsContent({
   const { signOutUser } = useAuth();
   const nuni = useNuniSession();
   const selection = useOptionalSelectedSchool();
+  // The device mirror of the pop-up switches is named the way the attention layer names its owner.
+  const popupOwner = notificationOwner(nuni.session?.platformAccountId, user?.uid);
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params ?? new URLSearchParams(schoolSearch));
   const hash = useLocationHash();
@@ -669,6 +675,7 @@ function SettingsContent({
         throw new Error('Notification settings were not confirmed');
       const confirmed = pickNotificationPreferences(receipt);
       notificationBaseline.current = confirmed;
+      rememberNotificationPopupPrefs(popupOwner, confirmed);
       setBaselines((current) => ({ ...current, notifications: confirmed }));
       setNotificationPrefs(confirmed);
       markSaved('notifications');
@@ -887,9 +894,9 @@ function SettingsContent({
           {schoolLoginReady ? (
             <section className={styles.notice}>
               <h3>學校通知</h3>
-              <p>連線學校帳號後，可以調整學校公告、成績與校園訊息的通知偏好。</p>
+              <p>連線 TronClass 後，可以調整學校公告、成績與校園訊息的通知偏好。</p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
-                連線學校帳號
+                連線 TronClass
               </Link>
             </section>
           ) : null}
@@ -900,19 +907,21 @@ function SettingsContent({
       title: string;
       description?: string;
     }> = [
+      { key: 'classReminders', title: '上課提醒' },
+      { key: 'assignments', title: '作業' },
+      { key: 'grades', title: '成績' },
       { key: 'announcements', title: '公告' },
       { key: 'events', title: '活動' },
       { key: 'groups', title: '群組' },
-      { key: 'assignments', title: '作業' },
-      { key: 'grades', title: '成績' },
       { key: 'messages', title: '訊息' },
+      { key: 'assistantReplies', title: '助理回覆' },
       { key: 'libraryDueWatch', title: libraryDueWatchLabel, description: libraryDueWatchDescription },
     ];
     return (
       <div className={styles.stack}>
         <SectionHeading
-          title="學校帳號通知"
-          description="選擇要接收的內容，儲存到目前的學校帳號。這些設定不會變更課程空間的通知。"
+          title="TronClass 帳號通知"
+          description="選擇要接收的內容，儲存到目前的 TronClass 帳號。這些設定不會變更課程空間的通知。"
         />
         {!user && (
           <div className={styles.notice}>
@@ -965,6 +974,7 @@ function SettingsContent({
                 ))}
               </div>
             </section>
+            <BrowserNotificationRow />
             <section className={styles.group} aria-label="勿擾時段">
               <SettingRow title="勿擾時段">
                 <Toggle
@@ -1118,7 +1128,7 @@ function SettingsContent({
             <SaveBar
               id="assistant-save-status"
               state={saveState('assistant', savingAssistantPermissions)}
-              idleText="儲存到目前的學校帳號。"
+              idleText="儲存到目前的 TronClass 帳號。"
               detail="請重新讀取後檢查，不會自動重送。"
               verify={{
                 label: '重新讀取帳號設定',
@@ -1328,7 +1338,7 @@ function SettingsContent({
       <div className={styles.signOut}>
         <div>
           <h3>登出此瀏覽器</h3>
-          <p>結束目前的課程空間與學校帳號登入。</p>
+          <p>結束目前的課程空間與 TronClass 登入。</p>
         </div>
         <button
           type="button"
@@ -1358,10 +1368,10 @@ function SettingsContent({
             <section className={styles.notice}>
               <h3>校園個人資料</h3>
               <p>
-                學校帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。
+                TronClass 帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。
               </p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
-                連線學校帳號
+                連線 TronClass
               </Link>
             </section>
           ) : null}
@@ -1376,13 +1386,13 @@ function SettingsContent({
         : providerIds.some((provider) => provider.startsWith('saml.'))
           ? '學校單一登入'
           : user
-            ? '已登入學校帳號'
+            ? '已登入 TronClass'
             : '尚未登入';
     return (
       <div className={styles.stack}>
         <SectionHeading title="帳號設定" />
         <NuniAccountPanel />
-        <h3 className={styles.groupHeading}>學校帳號個人資料</h3>
+        <h3 className={styles.groupHeading}>TronClass 帳號個人資料</h3>
         <div className={styles.identity}>
           <span className={styles.avatar} aria-hidden="true">
             {user ? Array.from(currentDisplayName)[0] : '—'}

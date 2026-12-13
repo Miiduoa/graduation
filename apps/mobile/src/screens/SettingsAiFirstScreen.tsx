@@ -284,6 +284,12 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
             />
           ) : null}
           <EntryRow
+            testID="settings-sync-status"
+            icon="sync-outline"
+            name="連線與同步"
+            onPress={go('SyncStatus')}
+          />
+          <EntryRow
             testID="settings-support"
             icon="help-buoy-outline"
             name="支援"

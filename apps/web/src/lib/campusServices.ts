@@ -16,7 +16,7 @@ export const SERVICE_ACCESS = {
   device: '儲存在此裝置',
   platform: ACCOUNT_TERMS.platformAccount,
   tronclass: '需連接靜宜玩課雲帳號',
-  school: '學校帳號',
+  school: 'TronClass 帳號',
   account: '依帳號查看',
   operator: '需平台管理權限',
 } as const;
@@ -213,7 +213,7 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: '課程與群組',
-    text: '開啟學校帳號的課程與群組，或使用邀請碼加入',
+    text: '開啟 TronClass 帳號的課程與群組，或使用邀請碼加入',
     href: '/groups',
     access: 'school',
     keywords: '作業 教材 教師 點名 course 群組',
@@ -254,7 +254,7 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: '校內私訊',
-    text: '接續已建立的學校帳號對話',
+    text: '接續已建立的 TronClass 帳號對話',
     href: '/dms?inbox=school',
     access: 'school',
     keywords: '聊天 message 私訊',
@@ -580,7 +580,7 @@ export function flattenCampusServices(
       return [{
         ...service,
         name: '校方課程清單',
-        text: '查詢學校帳號的本期、即將開始及已結束課程',
+        text: '查詢 TronClass 帳號的本期、即將開始及已結束課程',
         keywords: '課程目錄 歷史課程 已結束',
       }];
     }
@@ -737,9 +737,9 @@ export function serviceAccessLabel(
   options: ServiceSignInOptions,
 ) {
   if (access !== 'school') return SERVICE_ACCESS[access];
-  if (options.loading) return '學校帳號 · 正在確認登入方式';
-  if (options.error) return '學校帳號 · 暫時無法確認登入方式';
-  return options.studentId || options.campusAccountLogin ? '學校帳號' : '學校帳號 · 尚未開放登入';
+  if (options.loading) return 'TronClass 帳號 · 正在確認登入方式';
+  if (options.error) return 'TronClass 帳號 · 暫時無法確認登入方式';
+  return options.studentId || options.campusAccountLogin ? 'TronClass 帳號' : 'TronClass 帳號 · 尚未開放登入';
 }
 
 export function serviceContextSearch(params: URLSearchParams) {

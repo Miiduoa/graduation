@@ -545,3 +545,28 @@ export function oralExamSeedSummary(): {
     paths: documents.map((doc) => doc.path),
   };
 }
+
+/** Result title after a local demo action (NX251–NX258). Always suffixed 「· 示範」. */
+export const ORAL_EXAM_RESULT_TITLE: Record<keyof OralExamPlayState, string> = {
+  assignmentSubmitted: '作業已繳交 · 示範',
+  attendanceCheckedIn: '已簽到 · 示範',
+  leaveRequested: '病假待審 · 示範',
+  leaveApproved: '病假已核准 · 示範',
+  gradePublished: '成績已公布 · 示範',
+  orderReady: '訂單可取餐 · 示範',
+  announcementPosted: '公告已公布 · 示範',
+  storyPosted: '限時動態已發布 · 示範',
+  dmSent: '私訊已傳送 · 示範',
+  lostFoundClaimed: '已申請認領 · 示範',
+};
+
+/** The play-state key a patch turned on (first true field), for the result card. */
+export function oralExamResultKey(
+  patch: Partial<OralExamPlayState>,
+): keyof OralExamPlayState | null {
+  const key = (Object.keys(patch) as (keyof OralExamPlayState)[]).find((k) => patch[k] === true);
+  return key ?? null;
+}
+
+export const ORAL_EXAM_SCOPE_LABEL = '資料範圍';
+export const ORAL_EXAM_SCOPE_VALUE = '本機示範';

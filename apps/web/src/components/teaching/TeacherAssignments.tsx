@@ -74,6 +74,10 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
+  const [published, setPublished] = useState<{ title: string; points: string; dueAt: string; allowLate: boolean } | null>(null);
+  const [editSaved, setEditSaved] = useState<string | null>(null);
+  /** A failed read of the editable copy is not a failed write. */
+  const [editErrorKind, setEditErrorKind] = useState<'load' | 'save'>('save');
   const assignmentIdRef = useRef<string | null>(null);
   const savingRef = useRef(false);
   const deepLinkOpened = useRef('');
@@ -132,6 +136,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
     setSaving(true);
     setSaveError('');
     setSaveSuccess('');
+    setPublished(null);
     try {
       assignmentIdRef.current ??= newTeacherAssignmentId(courseId);
       await publishTeacherAssignment(scope, assignmentIdRef.current, {
@@ -142,6 +147,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
         allowLateSubmission,
       });
       assignmentIdRef.current = null;
+      setPublished({ title: title.trim(), points, dueAt, allowLate: allowLateSubmission });
       setTitle('');
       setDescription('');
       setDueAt('');
@@ -343,12 +349,14 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
   async function openAssignmentEditor(id: string) {
     if (editingAssignment === id) { setEditingAssignment(null); return; }
     setEditError('');
+    setEditSaved(null);
     setEditBusy(true);
     try {
       const draft = await loadEditableTeacherAssignment(scope, id);
       setEditDraft({ ...draft, dueAt: draft.dueAt ? toTaipeiDateTimeInput(draft.dueAt) : '' });
       setEditingAssignment(id);
     } catch (error) {
+      setEditErrorKind('load');
       setEditError(message(error, '無法讀取作業設定。'));
     } finally {
       setEditBusy(false);
@@ -365,9 +373,11 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
         title: editDraft.title, description: editDraft.description,
         dueAt: editDraft.dueAt, allowLateSubmission: editDraft.allowLateSubmission,
       });
+      setEditSaved(editDraft.title.trim());
       setEditingAssignment(null);
       refresh();
     } catch (error) {
+      setEditErrorKind('save');
       setEditError(message(error, '無法儲存作業變更。'));
     } finally {
       setEditBusy(false);
@@ -428,9 +438,39 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
         </form>
       </details>
       </>}
-      {saveError && <p role="alert" className={styles.error}>{saveError}</p>}
-      {saveSuccess && <p role="status" className={styles.success}>{saveSuccess}</p>}
-      {editError ? <p role="alert" className={styles.error}>{editError}</p> : null}
+      {saveError && (
+        <div role="alert" className={styles.error}>
+          <h3>發布文字作業未完成</h3>
+          <p>{saveError}</p>
+          <p>資料未確認儲存，已保留本次填寫內容。</p>
+          <button type="button" className={styles.secondary} onClick={() => refresh()}>
+            查詢目前狀態
+          </button>
+        </div>
+      )}
+      {saveSuccess && (
+        <section role="status" className={styles.success} aria-label="作業已發布">
+          <h3>作業已發布</h3>
+          {published && (
+            <dl className={styles.receipt}>
+              <div><dt>作業</dt><dd>{published.title}</dd></div>
+              <div><dt>配分</dt><dd>{published.points}</dd></div>
+              <div><dt>截止時間</dt><dd>{published.dueAt ? published.dueAt.replace('T', ' ') : '未設定'}</dd></div>
+              <div><dt>允許逾期繳交</dt><dd>{published.allowLate ? '是' : '否'}</dd></div>
+            </dl>
+          )}
+          <p className={styles.srOnly}>{saveSuccess}</p>
+        </section>
+      )}
+      {editError ? (
+        <div role="alert" className={styles.error}>
+          <h3>{editErrorKind === 'load' ? '作業設定讀取失敗' : '修改已發布作業未完成'}</h3>
+          <p>{editError}</p>
+        </div>
+      ) : null}
+      {editSaved ? (
+        <p role="status" className={styles.success}>作業修改已儲存：{editSaved}</p>
+      ) : null}
       <div className={styles.reviews}>
         <h3>{continuous ? assignments[0]?.title : '繳交與評分'}</h3>
         {assignmentFocus.missing ? (

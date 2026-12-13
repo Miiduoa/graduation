@@ -19,21 +19,26 @@ export function confirmUnblock(options: {
       text: '移除封鎖',
       onPress: async () => {
         onStart();
-        let removed: boolean;
-        try {
-          await unblockUser(myUid, otherUid);
-          removed = true;
-        } catch {
-          // 這筆封鎖可能已經在別的裝置移除，再刪一次會被拒絕：
-          // 再問一次伺服器，確定沒有封鎖才當作完成；問不到就算沒成功。
-          removed = await hasBlockedUser(myUid, otherUid).then(
-            (blocked) => !blocked,
-            () => false,
-          );
-        }
+        const removed = await removeBlock(myUid, otherUid);
         if (!removed) Alert.alert('移除封鎖失敗', '這次沒有移除成功，請確認網路後再試一次。');
         onDone(removed);
       },
     },
   ]);
+}
+
+/**
+ * 移除封鎖並回報是否確定已移除。刪除被拒時再問一次伺服器（可能已在別的裝置移除），
+ * 確定沒有封鎖才算完成；問不到就算沒成功。
+ */
+export async function removeBlock(myUid: string, otherUid: string): Promise<boolean> {
+  try {
+    await unblockUser(myUid, otherUid);
+    return true;
+  } catch {
+    return hasBlockedUser(myUid, otherUid).then(
+      (blocked) => !blocked,
+      () => false,
+    );
+  }
 }

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POLICY_VERSION } from '@/lib/legal';
+import { loginHref } from '@/lib/navigation';
 import { CampusAccountEntry, type CampusLoginCapability } from './CampusAccountEntry';
 
 const accountA = 'pa_11111111-1111-4111-8111-111111111111';
@@ -18,6 +19,7 @@ const syntheticPassword = 'synthetic-password-not-a-real-account';
 const signInConsent = '我確認這是自己的校園帳號，並同意用它登入或建立 nuni 帳號，連接我的 TronClass 課務資料。';
 const linkConsent = '我確認這是自己的校園帳號，並同意將 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。';
 const unknownMessage = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
+const unknownWith = (reference: string) => `${unknownMessage}參考代碼：${reference}`;
 const browserRequired = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
 const anotherWindow = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
 const browserFlowKey = 'campus-one.nuni.campus-login.browser-flow';
@@ -274,6 +276,33 @@ describe('campus account entry boundaries', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('returns to the school task %s after campus sign-in', async (returnUrl) => {
+    mocks.fetch
+      .mockResolvedValueOnce(response(started()))
+      .mockResolvedValueOnce(response(completed({ returnUrl, lms: { status: 'connected' } })));
+    render(entry({ returnUrl }));
+    fill();
+    submit();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(returnUrl));
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).returnUrl).toBe(returnUrl);
+    expect(mocks.fetch.mock.calls[1][0]).toBe('/auth/platform/campus/complete');
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('keeps other login methods on the login page for school task %s', (returnUrl) => {
+    render(entry({ returnUrl }));
+    expect(screen.getByRole('link', { name: '其他登入方式' }).getAttribute('href')).toBe(
+      loginHref(returnUrl),
+    );
+  });
+
   it('only announces connected coursework when the server explicitly reports it', async () => {
     signedIn();
     mocks.fetch.mockResolvedValue(
@@ -315,7 +344,7 @@ describe('campus account entry boundaries', () => {
     render(entry());
     fill();
     submit();
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownMessage);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownWith('S-REPLY'));
     expect(mocks.fetch).toHaveBeenCalledOnce();
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(screen.queryByRole('form')).toBeNull();
@@ -327,7 +356,7 @@ describe('campus account entry boundaries', () => {
     render(entry());
     fill();
     submit();
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownMessage);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownWith('S-REPLY'));
     expect(mocks.fetch).toHaveBeenCalledOnce();
     expect(mocks.replace).not.toHaveBeenCalled();
   });
@@ -347,7 +376,7 @@ describe('campus account entry boundaries', () => {
     render(entry());
     fill();
     submit();
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownMessage);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownWith('C-REPLY'));
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
@@ -390,8 +419,36 @@ describe('campus account entry boundaries', () => {
     expect(mocks.auth.session?.platformAccountId).toBe(accountA);
     expect(screen.getByRole('heading', { name: '確認帳號歸屬' })).toBeTruthy();
     expect(screen.queryByRole('form')).toBeNull();
-    expect(screen.getByRole('link', { name: '返回登入' }).getAttribute('href')).toContain(encodeURIComponent(destination));
+    expect(screen.getByRole('link', { name: '返回登入' }).getAttribute('href')).toBe(loginHref(destination));
     expect(screen.getByRole('link', { name: '聯絡支援' }).getAttribute('href')).toBe('/support');
+  });
+
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('sends 返回登入 to the login page for school task %s', async (returnUrl) => {
+    signedIn();
+    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_CONFLICT' }, 409));
+    render(entry({ returnUrl }));
+    fill();
+    submit();
+    const back = await screen.findByRole('link', { name: '返回登入' });
+    expect(back.getAttribute('href')).toBe(loginHref(returnUrl));
+    expect(back.getAttribute('href')?.startsWith('/login?')).toBe(true);
+    expect(back.getAttribute('href')).not.toContain('/auth/account');
+  });
+
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('keeps the school task on the check-required back link %s', async (returnUrl) => {
+    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_UNAVAILABLE' }, 503));
+    render(entry({ returnUrl }));
+    fill();
+    submit();
+    expect((await screen.findByRole('link', { name: '返回原任務' })).getAttribute('href')).toBe(
+      returnUrl,
+    );
   });
 
   it.each([/我已閱讀/, /我已滿 18 歲/])('does not submit campus credentials without the required account confirmation %s', (label) => {
@@ -409,6 +466,12 @@ describe('campus account entry boundaries', () => {
       'CAMPUS_LOGIN_UNAVAILABLE',
       503,
       '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      true,
+    ],
+    [
+      'CAMPUS_SCHOOL_UNAVAILABLE',
+      503,
+      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
       false,
     ],
     [
@@ -420,8 +483,11 @@ describe('campus account entry boundaries', () => {
     ['CAMPUS_LOGIN_INPUT_INVALID', 422, '請確認校園帳號與密碼已正確填寫，並重新勾選同意。', false],
     ['CAMPUS_LOGIN_CONSENT_REQUIRED', 403, '請確認這是自己的校園帳號，並勾選同意後再繼續。', false],
     ['CAMPUS_LOGIN_REAUTH_REQUIRED', 401, '校園帳號需要重新驗證，請重新確認帳號後再試。', true],
-    ['CAMPUS_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', false],
+    ['CAMPUS_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
+    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', false],
     ['CAMPUS_LOGIN_INVALID_RESPONSE', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
+    ['INVALID_RESPONSE', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
+    ['REQUEST_FAILED', 502, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
     ['CAMPUS_LOGIN_CANCELLED', 499, '已停止等待這次操作，請先重新確認帳號狀態。', true],
     [
       'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
@@ -429,11 +495,22 @@ describe('campus account entry boundaries', () => {
       '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
       true,
     ],
+    [
+      'ACCOUNT_UNAVAILABLE',
+      403,
+      '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
+      true,
+    ],
     ['CAMPUS_LOGIN_EXPIRED', 400, '這次登入流程已過期，請重新確認帳號後再開始。', true],
     ['SESSION_CHANGED', 409, '目前帳號已改變，請重新確認後再繼續。', true],
     ['INVALID_REQUEST', 400, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
+    ['METHOD_NOT_ALLOWED', 405, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
     ['RATE_LIMITED', 429, '嘗試次數過多，請稍後再試。', false],
-    ['UNRECOGNIZED_PROVIDER_ERROR', 400, unknownMessage, true],
+    ['CONFIGURATION_REQUIRED', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['READ_TIMEOUT', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['BODY_TOO_LARGE', 413, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
+    ['COOKIE_TOO_LARGE', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['UNRECOGNIZED_PROVIDER_ERROR', 400, unknownWith('S-UNRECOGNIZED_PROVIDER_ERROR'), true],
   ] as const)(
     'maps %s to fixed public guidance without retrying',
     async (error, status, message, requiresCheck) => {
@@ -452,7 +529,7 @@ describe('campus account entry boundaries', () => {
   );
 
   it('keeps the form after a named school login failure instead of an unconfirmed outcome', async () => {
-    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_UNAVAILABLE' }, 503));
+    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_SCHOOL_UNAVAILABLE' }, 503));
     render(entry());
     fill();
     submit();
@@ -464,6 +541,32 @@ describe('campus account entry boundaries', () => {
     expect(screen.queryByRole('heading', { name: '暫時無法確認帳號' })).toBeNull();
     expect(screen.getByRole('form')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '重新確認帳號' })).toBeNull();
+    expect(mocks.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('maps a nested error.code JSON body to the same school failure', async () => {
+    mocks.fetch.mockResolvedValue(response({ error: { code: 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED' } }, 502));
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      '目前無法確認校園帳號的回應，請稍後再試。',
+    );
+    expect(screen.getByRole('form')).toBeTruthy();
+    expect(mocks.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('treats a non-JSON start failure as an unconfirmed outcome', async () => {
+    mocks.fetch.mockResolvedValue(new Response('<html>unavailable</html>', {
+      status: 500,
+      headers: { 'Content-Type': 'text/html' },
+    }));
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownWith('S-HTTP500'));
+    expect(screen.queryByRole('form')).toBeNull();
     expect(mocks.fetch).toHaveBeenCalledOnce();
   });
 
@@ -516,13 +619,75 @@ describe('campus account entry boundaries', () => {
     render(entry());
     fill();
     submit();
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownMessage);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownWith('S-NETWORK'));
     expect(screen.queryByText('private-credential-material')).toBeNull();
     expect(screen.queryByRole('form')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '重新確認帳號' }));
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.fetch).toHaveBeenCalledOnce();
     expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it('names an unknown platform code from completion without showing response text', async () => {
+    mocks.fetch
+      .mockResolvedValueOnce(response(started()))
+      .mockResolvedValueOnce(
+        response({ error: 'UNAUTHENTICATED', message: 'private-upstream-detail' }, 401),
+      );
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      unknownWith('C-UNAUTHENTICATED'),
+    );
+    expect(screen.queryByText(/private-upstream-detail/)).toBeNull();
+    expect(screen.queryByText(new RegExp(state))).toBeNull();
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['20261213004217', 'S-HTTP502'],
+    ['SYNTHETICUPPERCASETOKENVALUE0042', 'S-HTTP502'],
+  ])('replaces an unlisted code-shaped value %s with the HTTP status', async (code, reference) => {
+    mocks.fetch.mockResolvedValue(response({ error: { code } }, 502));
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownWith(reference));
+    expect(document.body.textContent).not.toContain(code);
+  });
+
+  it('keeps known guidance free of a reference code', async () => {
+    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_UNAVAILABLE' }, 503));
+    render(entry());
+    fill();
+    submit();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。');
+    expect(screen.queryByText(/參考代碼/)).toBeNull();
+  });
+
+  it('returns to a fresh form once the account check finishes signed out', async () => {
+    mocks.fetch.mockRejectedValue(new Error('offline'));
+    mocks.refresh.mockImplementation(async () => {
+      mocks.auth = { ...mocks.auth, loading: true };
+    });
+    const view = render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('heading', { name: '暫時無法確認帳號' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重新確認帳號' }));
+    await act(async () => {});
+    view.rerender(entry());
+    expect(screen.getByText('正在確認目前帳號…')).toBeTruthy();
+    mocks.auth = { ...mocks.auth, loading: false };
+    view.rerender(entry());
+    expect(screen.getByRole('form')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('密碼').value).toBe('');
+    expect(mocks.fetch).toHaveBeenCalledOnce();
   });
 });
 
@@ -694,13 +859,46 @@ describe('campus credential and request lifetime', () => {
     fill();
     submit();
     await act(async () => {
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(74_999);
+    });
+    // The server allows start 55 s after admission; the browser must not give up first.
+    expect((mocks.fetch.mock.calls[0][1].signal as AbortSignal).aborted).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
     });
     expect((mocks.fetch.mock.calls[0][1].signal as AbortSignal).aborted).toBe(true);
-    expect(screen.getByRole('alert')).toHaveProperty('textContent', unknownMessage);
+    expect(screen.getByRole('alert')).toHaveProperty('textContent', unknownWith('S-TIMEOUT'));
     expect(screen.queryByRole('form')).toBeNull();
     await resolve(request, started());
     expect(mocks.fetch).toHaveBeenCalledOnce();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it('gives completion its own wait after a slow start', async () => {
+    vi.useFakeTimers();
+    const start = pending<Response>();
+    const complete = pending<Response>();
+    mocks.fetch.mockReturnValueOnce(start.promise).mockReturnValueOnce(complete.promise);
+    render(entry());
+    fill();
+    submit();
+    await act(async () => {
+      vi.advanceTimersByTime(70_000);
+    });
+    await resolve(start, started());
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      vi.advanceTimersByTime(24_999);
+    });
+    expect((mocks.fetch.mock.calls[1][1].signal as AbortSignal).aborted).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect((mocks.fetch.mock.calls[1][1].signal as AbortSignal).aborted).toBe(true);
+    expect(screen.getByRole('alert')).toHaveProperty('textContent', unknownWith('C-TIMEOUT'));
+    await resolve(complete, completed());
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 });

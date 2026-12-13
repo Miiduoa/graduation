@@ -63,8 +63,8 @@ test('settings can manage inbox topics with the master push switch off', async (
   await view.findByLabelText('公告追蹤詞');
   expect(view.getByLabelText('通知總開關').props.value).toBe(false);
   fireEvent.changeText(view.getByLabelText('公告追蹤詞'), '獎學金');
-  await act(async () => fireEvent.press(view.getByText('新增追蹤詞')));
-  expect(view.getByText('移除「獎學金」')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('新增追蹤')));
+  expect(view.getByLabelText('停止追蹤「獎學金」')).toBeTruthy();
   expect(mockSet).toHaveBeenCalledWith(
     accountKey,
     { topics: ['獎學金'], updatedAt: 'server-time' },
@@ -82,13 +82,17 @@ test('a chat draft is editable without a write; add/remove preserve another devi
   expect(mockTransaction).not.toHaveBeenCalled();
   fireEvent.changeText(input, '實習');
   settings.set(accountKey, { topics: ['停課'] });
-  await act(async () => fireEvent.press(view.getByText('新增追蹤詞')));
-  expect(view.getByText('移除「實習」')).toBeTruthy();
-  expect(view.queryByText('移除「獎學金」')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('新增追蹤')));
+  expect(view.getByText('公告關鍵字已新增')).toBeTruthy();
+  expect(view.getByLabelText('停止追蹤「實習」')).toBeTruthy();
+  expect(view.queryByLabelText('停止追蹤「獎學金」')).toBeNull();
+  fireEvent.press(view.getByText('返回關鍵字'));
   settings.set(accountKey, { topics: ['停課', '實習', '徵才'] });
-  await act(async () => fireEvent.press(view.getByText('移除「實習」')));
+  fireEvent.press(view.getByLabelText('停止追蹤「實習」'));
+  expect(view.getByText('停止追蹤公告關鍵字')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('確認停止')));
   expect(settings.get(accountKey)?.topics).toEqual(['停課', '徵才']);
-  expect(view.getByText('移除「徵才」')).toBeTruthy();
+  expect(view.getByLabelText('停止追蹤「徵才」')).toBeTruthy();
 });
 
 test('a school chat request reaches the editor, requires confirmation, and stays out of the platform-only path', async () => {
@@ -113,7 +117,7 @@ test('a school chat request reaches the editor, requires confirmation, and stays
   view.rerender(<AssistantServiceReply {...props} audience="campus" />);
   expect((await view.findByLabelText('公告追蹤詞')).props.value).toBe('AI Lab');
   expect(mockTransaction).not.toHaveBeenCalled();
-  await act(async () => fireEvent.press(view.getByText('新增追蹤詞')));
+  await act(async () => fireEvent.press(view.getByText('新增追蹤')));
   expect(settings.get(accountKey)?.topics).toEqual(['AI Lab']);
 });
 
@@ -122,22 +126,22 @@ test('a remote fifth topic blocks a stale addition and supports reloading the sa
   const view = render(<AnnouncementTopicEditor uid="alice" schoolId="pu" initialTopic="實習" />);
   await view.findByLabelText('公告追蹤詞');
   settings.set(accountKey, { topics: ['選課', '停課', '獎學金', '研討會', '演講'] });
-  await act(async () => fireEvent.press(view.getByText('新增追蹤詞')));
+  await act(async () => fireEvent.press(view.getByText('新增追蹤')));
   expect(view.getByText(/最多可關注 5 個/)).toBeTruthy();
   expect(mockSet).not.toHaveBeenCalled();
-  await act(async () => fireEvent.press(view.getByText('重新讀取追蹤詞')));
-  expect(view.getByText('移除「演講」')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('重新讀取')));
+  expect(view.getByLabelText('停止追蹤「演講」')).toBeTruthy();
 });
 
 test('an unconfirmed write requires a fresh read and retry never repeats the mutation', async () => {
   const view = render(<AnnouncementTopicEditor uid="alice" schoolId="pu" initialTopic="實習" />);
   await view.findByLabelText('公告追蹤詞');
   mockRead.mockRejectedValueOnce(new Error('offline'));
-  await act(async () => fireEvent.press(view.getByText('新增追蹤詞')));
+  await act(async () => fireEvent.press(view.getByText('新增追蹤')));
   expect(view.getByText(/暫時無法核對/)).toBeTruthy();
-  expect(view.queryByText('移除「實習」')).toBeNull();
-  await act(async () => fireEvent.press(view.getByText('重新讀取追蹤詞')));
-  expect(view.getByText('移除「實習」')).toBeTruthy();
+  expect(view.queryByLabelText('停止追蹤「實習」')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('重新讀取')));
+  expect(view.getByLabelText('停止追蹤「實習」')).toBeTruthy();
   expect(mockTransaction).toHaveBeenCalledTimes(1);
 });
 
@@ -156,11 +160,26 @@ test('an account or campus change retires private topics and an earlier pending 
   const nextKey = 'users/bob/settings/announcementTopics_nthu';
   settings.set(nextKey, { topics: ['工作坊'] });
   view.rerender(<AnnouncementTopicEditor uid="bob" schoolId="nthu" />);
-  await view.findByText('移除「工作坊」');
+  await view.findByLabelText('停止追蹤「工作坊」');
   await act(async () => finish({ data: () => ({ topics: ['私人詞'] }) }));
-  expect(view.queryByText('移除「私人詞」')).toBeNull();
+  expect(view.queryByLabelText('停止追蹤「私人詞」')).toBeNull();
   expect(view.getByLabelText('公告追蹤詞').props.value).toBe('');
   view.rerender(<AnnouncementTopicEditor uid="bob" schoolId="all" />);
-  expect(view.queryByText('移除「工作坊」')).toBeNull();
+  expect(view.queryByLabelText('停止追蹤「工作坊」')).toBeNull();
   expect(mockRead).toHaveBeenCalledTimes(2);
+});
+
+test('SV717/SV720/SV721: empty, full and read-failure states are distinct', async () => {
+  const empty = render(<AnnouncementTopicEditor uid="alice" schoolId="pu" />);
+  expect(await empty.findByText('尚未追蹤公告關鍵字')).toBeTruthy();
+  empty.unmount();
+  settings.set(accountKey, { topics: ['選課', '停課', '獎學金', '研討會', '演講'] });
+  const full = render(<AnnouncementTopicEditor uid="alice" schoolId="pu" />);
+  expect(await full.findByText('公告追蹤已達上限')).toBeTruthy();
+  expect(full.getByText('最多追蹤 5 個公告關鍵字。')).toBeTruthy();
+  full.unmount();
+  mockRead.mockRejectedValueOnce(new Error('offline'));
+  const failed = render(<AnnouncementTopicEditor uid="alice" schoolId="pu" />);
+  expect(await failed.findByText('公告關鍵字讀取失敗')).toBeTruthy();
+  expect(failed.queryByText('尚未追蹤公告關鍵字')).toBeNull();
 });

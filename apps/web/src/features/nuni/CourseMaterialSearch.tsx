@@ -323,7 +323,7 @@ function Search({
       {restarting && <p role="status">正在重新讀取教材…</p>}
       {!!query.trim() && error && (
         <p role="alert" className={shared.notice}>
-          {error} 部分教材尚未載入。
+          <strong>教材目錄暫時讀不到</strong> {error} 部分教材尚未載入。
         </p>
       )}
       {!!query.trim() && schoolIncomplete && !schoolReading && (
@@ -334,17 +334,17 @@ function Search({
       )}
       {!!query.trim() && needsRestart && catalog?.partialError && (
         <p role="alert" className={styles.note}>
-          {catalog.partialError} 已載入的教材仍可搜尋；請重新讀取教材以更新清單。
+          <strong>教材分頁暫時停住</strong> {catalog.partialError} 請重新讀取教材。
         </p>
       )}
       {!!query.trim() && catalog?.partialError && !needsRestart && (
         <p role="alert" className={styles.note}>
-          {catalog.partialError} 已載入的教材仍可搜尋；請重試載入較早的教材。
+          <strong>還有課程尚未搜完</strong> {catalog.partialError}
         </p>
       )}
       {!!query.trim() && !reading && hasMore && catalog && !catalog.partialError && !needsRestart && (
-        <p className={styles.note}>
-          部分課程還有較早的教材頁面未載入。若找不到需要的內容，請繼續載入後再搜。
+        <p role="status" className={styles.note}>
+          還有課程尚未搜完
         </p>
       )}
       {!!query.trim() && catalog && catalog.courses.length > 0 && (
@@ -359,10 +359,10 @@ function Search({
         </div>
       )}
       {noHits && (
-        <p className={shared.muted}>
+        <p role="status" className={shared.muted}>
           {hasMore || schoolIncomplete || !!error || !!catalog?.skipped
-            ? `目前已載入的教材中找不到「${query.trim()}」。可改打課名、週次或檔名關鍵字。`
-            : `找不到符合「${query.trim()}」的教材。可改打課名、週次或檔名關鍵字。`}
+            ? `目前已載入的教材中找不到「${query.trim()}」`
+            : `找不到符合「${query.trim()}」的教材`}
         </p>
       )}
       {(hits.length > 0 || schoolHits.items.length > 0) && (

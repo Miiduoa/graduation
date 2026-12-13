@@ -98,7 +98,7 @@ it('opens TronClass attendance with only an intent, without forwarding the nuni 
     <NuniCourses initialWorkspaceId={courseId} />
   </NavigationContext.Provider>);
   fireEvent.press(await view.findByRole('button', { name: '點名' }));
-  await view.findByText('進行中：本週討論');
+  await view.findByText('本週討論');
   fireEvent.press(view.getByRole('button', { name: 'TronClass 點名' }));
   expect(navigate).toHaveBeenCalledWith('TronClassWorkspace', { tab: 'attendance' });
   expect(mockRequest.mock.calls.some(([path]) => path.endsWith('/check-in'))).toBe(false);
@@ -115,7 +115,8 @@ it('does not show the TronClass entry when the workspace flag is disabled', asyn
 async function openAttendance() {
   const view = render(<NuniCourses initialWorkspaceId={courseId} />);
   fireEvent.press(await view.findByRole('button', { name: '點名' }));
-  await view.findByText('進行中：本週討論');
+  if (course.memberRole === 'student') await view.findByText('本週討論');
+  else await view.findByText('進行中：本週討論');
   return view;
 }
 
@@ -293,7 +294,7 @@ it('ignores an old attendance read after switching courses', async () => {
   view.rerender(<NuniCourses initialWorkspaceId={secondCourseId} />);
   await view.findByText('第二門課程');
   await act(async () => pending.resolve({ sessions: [{ ...classroom, title: '過期的課堂' }] }));
-  expect(view.queryByText('進行中：過期的課堂')).toBeNull();
+  expect(view.queryByText(/過期的課堂/)).toBeNull();
 });
 
 it('ignores check-in completion after the account context changes', async () => {
@@ -354,4 +355,116 @@ it('preserves the in-flight check-in and confirmation across tabs', async () => 
   await view.findByText('簽到待確認，請更新簽到狀態。');
   fireEvent.press(view.getByRole('button', { name: '簽到' }));
   expect(mockRequest.mock.calls.filter(([path]) => path.endsWith('/check-in'))).toHaveLength(1);
+});
+
+describe('student check-in states (LA551–LA564)', () => {
+  it('requests a makeup for a closed classroom and shows pending only after the read confirms it', async () => {
+    classroom = { ...classroom, state: 'closed' };
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path.endsWith('/makeup-requests')) {
+        classroom = { ...classroom, makeupRequestState: 'pending' };
+        return Promise.resolve({ accepted: true });
+      }
+      return response(path, context, input);
+    });
+    const view = await openAttendance();
+    expect(view.getByRole('header', { name: '課堂已結束' })).toBeTruthy();
+    expect(view.getByText('尚未簽到')).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '請老師補簽' }));
+    expect(view.getByText('由這堂課的老師審核補簽')).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '送出補簽請求' }));
+    expect(await view.findByRole('header', { name: '等待老師處理' })).toBeTruthy();
+    expect(mockRequest).toHaveBeenCalledWith(`${base}/${sessionId}/makeup-requests`, 'first', {});
+  });
+
+  it('shows a rejected makeup request without claiming it was sent', async () => {
+    classroom = { ...classroom, state: 'closed' };
+    mockRequest.mockImplementation((path, context, input) =>
+      path.endsWith('/makeup-requests')
+        ? Promise.reject(new NuniError(409, 'CONFLICT'))
+        : response(path, context, input),
+    );
+    const view = await openAttendance();
+    fireEvent.press(view.getByRole('button', { name: '請老師補簽' }));
+    fireEvent.press(view.getByRole('button', { name: '送出補簽請求' }));
+    expect(await view.findByText('補簽沒有送出')).toBeTruthy();
+    expect(view.getByText('補簽請求未完成')).toBeTruthy();
+    expect(view.queryByText('等待老師處理')).toBeNull();
+  });
+
+  it('keeps a makeup request with an unknown result as awaiting confirmation, not failed', async () => {
+    classroom = { ...classroom, state: 'closed' };
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path.endsWith('/makeup-requests')) {
+        classroom = { ...classroom, makeupRequestState: 'pending' };
+        return Promise.reject(new NuniError(503, 'UNAVAILABLE'));
+      }
+      return response(path, context, input);
+    });
+    const view = await openAttendance();
+    fireEvent.press(view.getByRole('button', { name: '請老師補簽' }));
+    fireEvent.press(view.getByRole('button', { name: '送出補簽請求' }));
+    expect(await view.findByText('補簽結果待確認')).toBeTruthy();
+    expect(view.queryByText('補簽沒有送出')).toBeNull();
+    expect(view.queryByRole('button', { name: '重新送出補簽請求' })).toBeNull();
+    fireEvent.press(view.getAllByRole('button', { name: '更新狀態' })[0]);
+    expect(await view.findByRole('header', { name: '等待老師處理' })).toBeTruthy();
+    expect(mockRequest.mock.calls.filter(([path]) => path.endsWith('/makeup-requests'))).toHaveLength(1);
+  });
+
+  it('keeps a sent makeup request pending when the confirming read fails', async () => {
+    classroom = { ...classroom, state: 'closed' };
+    let readFails = false;
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path.endsWith('/makeup-requests')) {
+        readFails = true;
+        return Promise.resolve({ accepted: true });
+      }
+      if (path === base && readFails) return Promise.reject(new NuniError(503, 'UNAVAILABLE'));
+      return response(path, context, input);
+    });
+    const view = await openAttendance();
+    fireEvent.press(view.getByRole('button', { name: '請老師補簽' }));
+    fireEvent.press(view.getByRole('button', { name: '送出補簽請求' }));
+    expect(await view.findByText('補簽結果待確認')).toBeTruthy();
+    expect(view.queryByText('目前沒有進行中的課堂')).toBeNull();
+    expect(view.queryByText('補簽沒有送出')).toBeNull();
+  });
+
+  it.each([
+    ['rejected', '這次沒有補簽'],
+    ['accepted', '補簽已通過'],
+  ])('reads a %s makeup from the server', async (makeupRequestState, title) => {
+    classroom = { ...classroom, state: 'closed', makeupRequestState };
+    const view = await openAttendance();
+    expect(view.getByRole('header', { name: title })).toBeTruthy();
+    expect(view.queryByRole('button', { name: '請老師補簽' })).toBeNull();
+  });
+
+  it('separates a failed read from an empty classroom list', async () => {
+    let fail = true;
+    mockRequest.mockImplementation((path, context, input) =>
+      path === base
+        ? fail
+          ? Promise.reject(new NuniError(500, 'SERVER'))
+          : Promise.resolve({ sessions: [] })
+        : response(path, context, input),
+    );
+    const view = render(<NuniCourses initialWorkspaceId={courseId} />);
+    fireEvent.press(await view.findByRole('button', { name: '點名' }));
+    expect(await view.findByText('目前無法讀取課堂簽到')).toBeTruthy();
+    fail = false;
+    fireEvent.press(view.getByRole('button', { name: '重新讀取' }));
+    expect(await view.findByText('目前沒有進行中的課堂')).toBeTruthy();
+    expect(view.queryByText('目前無法讀取課堂簽到')).toBeNull();
+  });
+
+  it('lists archived sessions read-only with their check-in result', async () => {
+    course.state = 'archived';
+    classroom = { ...classroom, state: 'closed', checkedInByMe: true };
+    const view = await openAttendance();
+    expect(view.getByRole('header', { name: '封存課程簽到紀錄' })).toBeTruthy();
+    expect(view.getByLabelText('本週討論，已簽到')).toBeTruthy();
+    expect(view.queryByRole('button', { name: '請老師補簽' })).toBeNull();
+  });
 });

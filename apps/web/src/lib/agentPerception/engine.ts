@@ -29,6 +29,8 @@ import {
   type AgentPerceptionIdentity,
 } from './collect';
 import { anotherAgentTabIsVisible, answerAgentPresence, showAgentNotification } from './notify';
+import { notificationPopupAllowed } from '@campus/shared/src/notificationCenter';
+import { isClassReminderKind, readNotificationPopupPrefs } from '../notificationCenterStore';
 import {
   readAgentAnnouncements,
   readAgentTodayReading,
@@ -223,7 +225,12 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
     if (visible()) return;
     // Only what this pass raised may become a notification. Picking among those alone (rather than
     // picking over everything and then checking) keeps an older unread reminder from hiding a new one.
-    const ids = new Set(raised.map((record) => record.id));
+    // The account's 上課提醒 switch and quiet hours decide class pop-ups; the list keeps them either way.
+    const classPopups = notificationPopupAllowed(readNotificationPopupPrefs(scope.owner), 'classReminders', now);
+    const ids = new Set(
+      raised.filter((record) => classPopups || !isClassReminderKind(record.kind)).map((record) => record.id),
+    );
+    if (!ids.size) return;
     const pick = pickAgentNudge({ ...next, insights: next.insights.filter((record) => ids.has(record.id)) }, now, 'system');
     if (!pick) return;
     // The in-app nudge already covers a tab the user is looking at.

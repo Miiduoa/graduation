@@ -186,7 +186,7 @@ export function FriendsManageScreen(props: any) {
       await Clipboard.setStringAsync(myUid);
       setNotice({ kind: 'done', text: '已複製我的帳號 ID' });
     } catch {
-      setNotice({ kind: 'error', text: '無法複製帳號 ID' });
+      setNotice({ kind: 'error', text: '複製帳號 ID 失敗' });
     }
     setQrOpen(false);
   };
@@ -198,7 +198,21 @@ export function FriendsManageScreen(props: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPull} />}
         contentContainerStyle={styles.content}
       >
-        {notice ? <StatePanel kind={notice.kind} variant="plain" title={notice.text} /> : null}
+        {notice?.kind === 'error' && notice.text === '複製帳號 ID 失敗' && myUid ? (
+          <StatePanel
+            kind="error"
+            title={notice.text}
+            primaryAction={{ label: '重試複製', onPress: () => void copyMyId() }}
+            secondaryAction={{ label: '返回好友 QR', onPress: () => { setNotice(null); setQrOpen(true); } }}
+            testID="friends-copy-failed"
+          >
+            <Text selectable accessibilityLabel={`我的帳號 ID：${myUid}`} style={styles.name}>
+              {myUid}
+            </Text>
+          </StatePanel>
+        ) : notice ? (
+          <StatePanel kind={notice.kind} variant="plain" title={notice.text} />
+        ) : null}
         {body}
       </ScrollView>
       <ActionSheet

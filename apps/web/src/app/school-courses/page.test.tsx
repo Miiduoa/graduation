@@ -34,7 +34,7 @@ vi.mock('@/components/SelectedSchoolProvider', () => ({
     selectedSchool: { id: context.schoolId }, loading: false, catalogStatus: 'ready',
   }),
 }));
-vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: () => <p>需要學校帳號</p> }));
+vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: () => <p>需要 TronClass 帳號</p> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/school-courses', useSearchParams: () => new URLSearchParams(context.search) }));
 vi.mock('@/lib/tronClassCourses', () => ({ loadTronClassCourses: vi.fn() }));
 vi.mock('@/lib/academicClient', () => ({
@@ -252,7 +252,7 @@ it('offers a scoped reconnect without hiding access to academic records', async 
   vi.mocked(loadTronClassCourses).mockRejectedValueOnce(new AcademicConnectionError('reconnect'));
   render(<SchoolCoursesPage />);
   expect(await screen.findByRole('heading', { name: '請重新連線 WOW Class' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '重新連線學校帳號' }).getAttribute('href')).toContain(encodeURIComponent('/school-courses?schoolId=pu&campus=pu'));
+  expect(screen.getByRole('link', { name: '重新連線 TronClass' }).getAttribute('href')).toContain(encodeURIComponent('/school-courses?schoolId=pu&campus=pu'));
   const navigation = screen.getByRole('navigation', { name: '課務導覽' });
   const grades = new URL(within(navigation).getByRole('link', { name: '成績' }).getAttribute('href')!, 'https://campus.local');
   expect(grades.pathname).toBe('/grades');
@@ -282,7 +282,7 @@ it('clears private courses immediately on account or school changes', async () =
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('link', { name: '前往 WOW Class（另開分頁）' })).toBeNull();
   context.schoolId = 'pu'; context.uid = null; view.rerender(<SchoolCoursesPage />);
-  expect(screen.getByText('需要學校帳號')).toBeTruthy();
+  expect(screen.getByText('需要 TronClass 帳號')).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
 });
 
@@ -305,7 +305,7 @@ it('opens the selected catalog and carries that campus into personal timetable i
 it('does not read school data for guests or while their account is unresolved', () => {
   context.uid = null;
   const view = render(<SchoolCoursesPage />);
-  expect(screen.getByText('需要學校帳號')).toBeTruthy();
+  expect(screen.getByText('需要 TronClass 帳號')).toBeTruthy();
   context.uid = 'one'; context.loading = true; view.rerender(<SchoolCoursesPage />);
   expect(screen.getByText('正在確認學校與帳號…')).toBeTruthy();
   expect(loadTronClassCourses).not.toHaveBeenCalled();

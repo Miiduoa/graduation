@@ -108,7 +108,7 @@ it('keeps role-unverified separate from disconnected and provides one manual ret
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true }, { status: 403 }))
     .mockResolvedValueOnce(Response.json(receipt()));
   render(<Bridge />);
-  await screen.findByText('學校帳號已連結，目前尚未取得學生或教師身分。');
+  await screen.findByText('TronClass 帳號已連結，目前尚未取得學生或教師身分。');
   expect(fixture.signIn).not.toHaveBeenCalled();
   expect(readVerifiedTronClassSchoolAccount()).toMatchObject({
     scopeKey: JSON.stringify(['a', 'context-a']), ownerKey: 'platform:a', bindingRevision: revision,
@@ -129,7 +129,7 @@ it.each([
   vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status }));
   render(<Bridge />);
   await screen.findByText('暫時無法確認校園身分，請重新確認。');
-  expect(screen.queryByText(/學校帳號已連結/)).toBeNull();
+  expect(screen.queryByText(/TronClass 帳號已連結/)).toBeNull();
   expect(readVerifiedTronClassSchoolAccount()).toBeNull();
   expect(fixture.signIn).not.toHaveBeenCalled();
 });

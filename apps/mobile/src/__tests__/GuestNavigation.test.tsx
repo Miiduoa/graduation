@@ -281,7 +281,7 @@ test.each([
       await view.findByText('活動介紹');
       expect(loadCampusEvent).toHaveBeenCalledWith(school, publicEvent.id, source);
     } else {
-      await view.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+      await view.findByText('這場活動無法開啟');
       expect(loadCampusEvent).not.toHaveBeenCalled();
     }
     expect(focusedTab(navigation).name).toBe('PublicToday');

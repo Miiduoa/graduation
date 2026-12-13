@@ -62,7 +62,7 @@ it('不接受網址指定工作身分，校方資格不足時仍能回個人空�
   expect(state.read).not.toHaveBeenCalled();
 });
 
-it('只有學校帳號也能進入獲指派的課務，保留校園並撤下已失效的權限', () => {
+it('只有 TronClass 帳號也能進入獲指派的課務，保留校園並撤下已失效的權限', () => {
   state.uid = 'u';
   state.assigned = true;
   state.role = 'teacher';

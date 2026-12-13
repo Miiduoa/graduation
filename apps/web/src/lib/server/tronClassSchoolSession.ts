@@ -330,7 +330,7 @@ function response(status: number, value: unknown): Response {
 }
 
 const messages: Record<string, string> = {
-  TRONCLASS_CAMPUS_ROLE_UNVERIFIED: '學校帳號已驗證，但校方尚未提供學生或教師身分。',
+  TRONCLASS_CAMPUS_ROLE_UNVERIFIED: 'TronClass 帳號已驗證，但校方尚未提供學生或教師身分。',
   TRONCLASS_CAMPUS_ACCOUNT_CONFLICT: '這個學校身分與目前帳號的連結不一致，請重新確認帳號。',
   TRONCLASS_BINDING_CHANGED: '學校連線已變更，請重新確認。',
   TRONCLASS_COOKIE_REFRESH_CONFLICT: '學校連線已更新，請重新確認。',

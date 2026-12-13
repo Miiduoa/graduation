@@ -169,6 +169,21 @@ describe('campus account browser entry', () => {
   });
 
   it.each([
+    ['CAMPUS_SCHOOL_UNAVAILABLE', 503, 503],
+    // Cloudflare replaces an origin 502/504 page, so the browser would lose the JSON code.
+    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', 502, 500],
+    ['CAMPUS_LOGIN_INVALID_RESPONSE', 504, 500],
+    ['CAMPUS_LOGIN_INVALID_CREDENTIALS', 401, 401],
+  ] as const)('returns JSON %s when school verification fails before complete', async (code, status, sent) => {
+    const f = fixture();
+    f.deps.signIn.mockRejectedValueOnce(new NuniError(status, code));
+    const result = await f.start(request('start', body()));
+    expect(result.status).toBe(sent);
+    expect(await result.json()).toEqual({ error: code });
+    expect(result.headers.has('set-cookie')).toBe(false);
+  });
+
+  it.each([
     { origin: 'https://elsewhere.invalid' }, { site: 'cross-site' }, { query: '?mode=sign-in' },
     { contentType: 'application/x-www-form-urlencoded' },
   ])('rejects untrusted or malformed request metadata before credential verification: %j', async (options) => {
@@ -277,7 +292,7 @@ describe('campus account browser entry', () => {
     const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
       cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
     }));
-    expect(result.status).toBe(kind === 'invalid-revision' ? 502 : 409);
+    expect(result.status).toBe(kind === 'invalid-revision' ? 500 : 409);
     expect(result.headers.has('set-cookie')).toBe(false);
     expect(f.deps.revoke).not.toHaveBeenCalled();
   });
@@ -330,6 +345,23 @@ describe('campus account browser entry', () => {
     expect(result.headers.has('set-cookie')).toBe(false);
   });
 
+  it.each([
+    ['20261213004217', 'UNLISTED_CODE'],
+    ['SYNTHETICUPPERCASETOKENVALUE0042', 'UNLISTED_CODE'],
+    ['CAMPUS_LOGIN_UNAVAILABLE', 'CAMPUS_LOGIN_UNAVAILABLE'],
+  ])('logs only public campus login codes (%s)', async (code, logged) => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      const f = fixture(); f.deps.signIn.mockRejectedValueOnce(new NuniError(503, code));
+      expect((await f.start(request('start', body()))).status).toBe(503);
+      const lines = info.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('campus_login_failure'));
+      expect(lines).toEqual([JSON.stringify({ msg: 'campus_login_failure', code: logged, stage: 'bff' })]);
+      if (logged !== code) expect(lines.join('')).not.toContain(code);
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   it('revokes a new session if storing its one-time handoff fails', async () => {
     const f = fixture(); f.deps.createHandoff.mockRejectedValueOnce(new Error('offline'));
     const result = await f.start(request('start', body()));
@@ -343,7 +375,7 @@ describe('campus account browser entry', () => {
     f.deps.signIn.mockResolvedValueOnce({ session: { ...session(), expiresAt: Date.now() + 86400_000 },
       platformAccountId: accountId, created: true, lms: { status: 'connected', revision: 'fixture' } });
     const result = await f.start(request('start', body()));
-    expect(result.status).toBe(502);
+    expect(result.status).toBe(500);
     expect(result.headers.has('set-cookie')).toBe(false);
     expect(f.deps.revoke).toHaveBeenCalledOnce();
   });
@@ -370,6 +402,18 @@ describe('campus account browser entry', () => {
     const start = await f.start(request('start', { ...body(), returnUrl: 'https://elsewhere.invalid' }));
     const finish = await f.complete(request('complete', { state }, { cookies: pending(start) }));
     expect(await finish.json()).toMatchObject({ returnUrl: '/classroom' });
+  });
+
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('preserves school-task returnUrl %s through start and complete', async (returnUrl) => {
+    const f = fixture();
+    const start = await f.start(request('start', { ...body(), returnUrl }));
+    expect(start.status).toBe(200);
+    const finish = await f.complete(request('complete', { state }, { cookies: pending(start) }));
+    expect(finish.status).toBe(200);
+    expect(await finish.json()).toMatchObject({ returnUrl });
   });
 
   it('does not consume, clear or revoke a mismatching pending login', async () => {
@@ -446,7 +490,8 @@ describe('campus account browser entry', () => {
     const f = fixture(); const start = await f.start(request('start', body()));
     f.deps.deliverSession.mockResolvedValueOnce({ ...session(), sessionHandle: 'ps_' + 'x'.repeat(43) });
     const result = await f.complete(request('complete', { state }, { cookies: pending(start) }));
-    expect(result.status).toBe(502);
+    expect(result.status).toBe(500);
+    expect(await result.json()).toEqual({ error: 'CAMPUS_LOGIN_INVALID_RESPONSE' });
     expect(result.headers.has('set-cookie')).toBe(false);
     expect(f.deps.revoke).toHaveBeenCalledWith(expect.objectContaining({ sessionHandle: handle }));
   });

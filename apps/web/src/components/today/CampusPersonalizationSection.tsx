@@ -58,7 +58,10 @@ export function CampusPersonalizationSection(props: Props) {
         compactSetup
       />
       {props.eventsError ? (
-        <p role="status">個人行程暫時讀不到；目前依你的偏好安排，考試日期讀取完成後再更新。</p>
+        <div role="status">
+          <h3>個人行程尚未讀取</h3>
+          <p>個人行程暫時讀不到；目前依你的偏好安排，考試日期讀取完成後再更新。</p>
+        </div>
       ) : !props.eventsReady ? (
         <p role="status">正在確認個人行程，首頁偏好可以先設定。</p>
       ) : null}

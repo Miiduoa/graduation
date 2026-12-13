@@ -2,4 +2,4 @@ import type { Metadata } from 'next';
 import { segmentTitle } from '@/lib/routeTitle';
 
 export { RouteLayout as default } from '@/components/RouteLayout';
-export const metadata: Metadata = { title: segmentTitle('學校帳號登入') };
+export const metadata: Metadata = { title: segmentTitle('TronClass 登入') };

@@ -70,7 +70,7 @@ function Reader() {
   useEffect(() => {
     if (auth.user && !auth.loading) reads.push({ owner: fixture.account, uid: auth.user.uid });
   }, [auth.user, auth.loading]);
-  return <output>{auth.loading ? '確認校園身分中' : auth.user?.uid ?? '需要登入學校帳號'}</output>;
+  return <output>{auth.loading ? '確認校園身分中' : auth.user?.uid ?? '需要登入 TronClass'}</output>;
 }
 function View({ enabled = true, children = <Reader /> }: { enabled?: boolean; children?: React.ReactNode }) {
   const owner = fixture.account && !fixture.platformLoading
@@ -119,7 +119,7 @@ it('keeps an empty Firebase session loading while an existing binding is exchang
   vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   render(<View />);
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-  expect(screen.queryByText('需要登入學校帳號')).toBeNull();
+  expect(screen.queryByText('需要登入 TronClass')).toBeNull();
   expect(screen.getByText('確認校園身分中')).toBeTruthy();
   await act(async () => { finish(Response.json(receipt())); });
   await screen.findByText('school-pa_a');
@@ -131,14 +131,14 @@ it('opens the PU student card after the workspace reports a new binding in the s
     schoolId: 'pu', role: 'student', studentId: '410000001', displayName: '測試同學',
   }) });
   render(<View><StudentCardPage /></View>);
-  const link = await screen.findByRole('link', { name: '使用 TronClass 驗證學校帳號' });
+  const link = await screen.findByRole('link', { name: '連接 TronClass' });
   expect(link.getAttribute('href')).toBe('/tronclass?campus=pu&from=student-card');
   expect(fixture.signIn).not.toHaveBeenCalled();
 
   act(() => notifyTronClassConnectionSettled({ kind: 'platform', accountId: 'pa_a', context: 'context-pa_a', schoolId: 'pu' }));
   await screen.findByRole('article', { name: '學生證個人資料' });
   expect((screen.getByRole('button', { name: '取得驗證碼' }) as HTMLButtonElement).disabled).toBe(false);
-  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
   expect(fixture.signIn).toHaveBeenCalledTimes(1);
 });
 
@@ -174,7 +174,7 @@ it('clears a revoked school grant when the live server profile no longer contain
   fixture.firebase.currentUser = makeUser();
   fixture.status.mockResolvedValue({ connected: false, revision: null, account: null, expiresAt: null });
   render(<View />);
-  await screen.findByText('需要登入學校帳號');
+  await screen.findByText('需要登入 TronClass');
   expect(fixture.signOut).toHaveBeenCalledTimes(1);
   expect(reads).toEqual([]);
 });
@@ -182,7 +182,7 @@ it('clears a revoked school grant when the live server profile no longer contain
 it('cleans a persisted derived user after auth initializes while integration is disabled, without exposing readers', async () => {
   fixture.firebase.currentUser = makeUser('pa_b');
   render(<View enabled={false} />);
-  await screen.findByText('需要登入學校帳號');
+  await screen.findByText('需要登入 TronClass');
   expect(fixture.signOut).toHaveBeenCalledTimes(1);
   expect(fixture.status).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();

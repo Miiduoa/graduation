@@ -56,7 +56,7 @@ it('shows the school header, identity card, service entries and official site', 
   expect(screen.getByRole('heading', { name: '靜宜大學' })).toBeTruthy();
   // Without a confirmed campus selection the identity rows never claim a membership.
   expect(screen.getAllByText('尚未確認').length).toBeGreaterThan(0);
-  expect(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '連結 TronClass' }).getAttribute('href')).toBe(
     '/login?schoolId=pu&campus=pu',
   );
   expect(screen.getByRole('heading', { name: '服務資訊' })).toBeTruthy();
@@ -114,7 +114,7 @@ it('shows the school account as signed in and links to sign-in methods', () => {
   render(<SchoolInfoPage />);
   // The auth user alone does not confirm a school identity; SchoolServiceStatus reads it.
   expect(screen.queryByText('已登入')).toBeNull();
-  expect(screen.queryByRole('link', { name: '連結學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連結 TronClass' })).toBeNull();
   expect(screen.getByRole('link', { name: '學校連線與登入' }).getAttribute('href')).toBe(
     '/account/sign-in-methods',
   );
@@ -205,4 +205,30 @@ it('clears previous school content when the selection switches', () => {
 it('registers school-info as a public campus entry that preserves selection', () => {
   expect(isPublicCampusPath('/school-info')).toBe(true);
   expect(publicCampusServices.some((service) => service.href === '/school-info')).toBe(true);
+});
+
+it('falls back to a selectable number with retry when copy is rejected (SV978D)', async () => {
+  const writeText = vi
+    .fn<(value: string) => Promise<void>>()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockResolvedValueOnce(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  context.schoolId = 'chu';
+  context.schoolName = '中華大學';
+  render(<SchoolInfoPage />);
+  screen.getByRole('button', { name: /複製學校總機/ }).click();
+  expect(await screen.findByText('請手動複製學校總機')).toBeTruthy();
+  expect(screen.getByRole('status', { name: '學校總機' }).textContent).toBe('(03)5374281~5');
+  expect(screen.queryByText('已複製學校總機號碼。')).toBeNull();
+  screen.getByRole('button', { name: '重試複製' }).click();
+  expect(await screen.findByText('已複製學校總機號碼。')).toBeTruthy();
+  expect(screen.queryByText('請手動複製學校總機')).toBeNull();
+});
+
+it('offers another school when the directory has no record (SV979D)', () => {
+  context.schoolId = 'unknown-campus';
+  context.schoolName = '未知學校';
+  render(<SchoolInfoPage />);
+  expect(screen.getByText('學校資料尚未提供')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新選擇學校' })).toBeTruthy();
 });

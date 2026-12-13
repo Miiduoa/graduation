@@ -119,7 +119,7 @@ describe('strict bounded platform list projection', () => {
     expect(output).toContain('2026-11-16 10:00');
     expect(output.indexOf('部分搜尋結果')).toBeLessThan(output.indexOf('・'));
     expect(output).toContain('另有');
-    expect(output).toContain('不含學校帳號的舊刊登或聯絡方式');
+    expect(output).toContain('不含 TronClass 帳號的舊刊登或聯絡方式');
     expect(output).not.toContain('<b>');
     expect(output).not.toContain('[不可信連結]');
   });

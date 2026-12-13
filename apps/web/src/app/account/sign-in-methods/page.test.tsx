@@ -32,12 +32,12 @@ it('shows an unlinked school account with a link action and no captions', () => 
   render(<SignInMethodsPage />);
   expect(screen.getByRole('heading', { name: '登入方式' })).toBeTruthy();
   expect(screen.getByText('尚未連結')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')).toBe('/login');
+  expect(screen.getByRole('link', { name: '連結 TronClass' }).getAttribute('href')).toBe('/login');
   expect(screen.getByRole('link', { name: '選擇 Google 帳號' }).getAttribute('href')).toBe(
     '/auth/account?method=google',
   );
   expect(screen.queryByText('主要登入方式')).toBeNull();
-  expect(screen.queryByRole('link', { name: '重新確認學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '重新確認 TronClass 帳號' })).toBeNull();
 });
 
 it('marks the school account as primary and masks the account', () => {
@@ -50,7 +50,7 @@ it('marks the school account as primary and masks the account', () => {
   expect(screen.getByRole('link', { name: '選擇 Google 帳號' }).getAttribute('href')).toBe(
     '/auth/platform/link/google',
   );
-  expect(screen.getByRole('link', { name: '重新確認學校帳號' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '重新確認 TronClass 帳號' }).getAttribute('href')).toBe(
     '/login?reconnect=school',
   );
 });

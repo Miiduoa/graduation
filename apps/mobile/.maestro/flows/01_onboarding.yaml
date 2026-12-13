@@ -36,12 +36,27 @@ tags:
 - assertNotVisible:
     id: public-tab-助理
 - takeScreenshot: guest_public_today
-- tapOn:
-    id: public-tab-校園
-- extendedWaitUntil:
-    visible:
-      id: campus-directory
-    timeout: 20000
+# The first tab tap right after a cold start can land while the shell is still
+# settling: iOS reports a hierarchy change but the tab stays on 今天 (CI artifact
+# step-017 showed public-today unchanged). Retry the tap only while the campus
+# directory is still absent, so a tap that already switched is never repeated.
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: campus-directory
+          commands:
+            - tapOn:
+                id: public-tab-校園
+                enabled: true
+            - waitForAnimationToEnd:
+                timeout: 3000
+      - extendedWaitUntil:
+          visible:
+            id: campus-directory
+          timeout: 20000
 - tapOn:
     id: public-tab-訊息
 - extendedWaitUntil:

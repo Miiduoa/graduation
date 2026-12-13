@@ -23,7 +23,7 @@ it('offers retry on a lookup failure instead of announcing the feature is closed
   render(<SchoolAccountRequired returnUrl="/friends" alternative="先向同學確認。" />);
   expect(screen.getByRole('alert').textContent).toContain('暫時無法確認學校服務');
   expect(screen.queryByText(SCHOOL_FEATURE_CLOSED_COPY)).toBeNull();
-  expect(screen.queryByRole('link', { name: /學校帳號登入/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /TronClass 登入/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
   expect(options.retry).toHaveBeenCalledOnce();
 });
@@ -35,7 +35,7 @@ it('does not open a school login form when student ID is unavailable', () => {
   );
   expect(screen.getByRole('heading', { name: SCHOOL_FEATURE_CLOSED_COPY })).toBeTruthy();
   expect(screen.getByText('申訴請先向授課老師或系辦反映。')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: /學校帳號登入/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /TronClass 登入/ })).toBeNull();
 });
 
 it('tells a Google account user what switching to the school account keeps', () => {
@@ -44,11 +44,11 @@ it('tells a Google account user what switching to the school account keeps', () 
   render(
     <SchoolAccountRequired returnUrl="/appeals" alternative="申訴請先向授課老師或系辦反映。" />,
   );
-  expect(screen.getByRole('heading', { name: '這個功能要用學校帳號登入才能用' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '這個功能要用 TronClass 登入才能用' })).toBeTruthy();
   expect(
-    screen.getByText('改用學校帳號登入不會登出你的 nuni 帳號，這台瀏覽器上的課表也會留著。'),
+    screen.getByText('改用 TronClass 登入不會登出你的 nuni 帳號，這台瀏覽器上的課表也會留著。'),
   ).toBeTruthy();
-  const login = new URL(screen.getByRole('link', { name: '改用學校帳號登入' }).getAttribute('href')!, 'https://campus.local');
+  const login = new URL(screen.getByRole('link', { name: '改用 TronClass 登入' }).getAttribute('href')!, 'https://campus.local');
   expect(Object.fromEntries(login.searchParams)).toEqual({ reconnect: 'school', returnUrl: '/appeals' });
 });
 
@@ -57,9 +57,9 @@ it('offers the school login without the switch note when nobody is signed in', (
   render(
     <SchoolAccountRequired returnUrl="/friends" alternative="找同學請先用課堂或通訊軟體聯絡。" />,
   );
-  expect(screen.getByRole('heading', { name: '這個功能要用學校帳號登入才能用' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '這個功能要用 TronClass 登入才能用' })).toBeTruthy();
   expect(screen.queryByText(/不會登出你的 nuni 帳號/)).toBeNull();
-  const login = new URL(screen.getByRole('link', { name: '用學校帳號登入' }).getAttribute('href')!, 'https://campus.local');
+  const login = new URL(screen.getByRole('link', { name: '用 TronClass 登入' }).getAttribute('href')!, 'https://campus.local');
   expect(Object.fromEntries(login.searchParams)).toEqual({ reconnect: 'school', returnUrl: '/friends' });
 });
 
@@ -67,7 +67,7 @@ it('preserves the school course destination and campus when opening school login
   options.studentId = true;
   const returnUrl = '/school-courses?school=pu&schoolId=pu&campus=pu';
   render(<SchoolAccountRequired returnUrl={returnUrl} alternative="請先至 WOW Class 查看課程。" />);
-  const href = screen.getByRole('link', { name: '用學校帳號登入' }).getAttribute('href');
+  const href = screen.getByRole('link', { name: '用 TronClass 登入' }).getAttribute('href');
   expect(Object.fromEntries(new URL(href!, 'https://campus.local').searchParams)).toEqual({
     reconnect: 'school', returnUrl, school: 'pu', schoolId: 'pu', campus: 'pu',
   });
@@ -76,7 +76,7 @@ it('preserves the school course destination and campus when opening school login
 it('counts a TronClass sign-in as the school account when the student ID form is closed', () => {
   options.campusAccountLogin = true;
   render(<SchoolAccountRequired returnUrl="/friends?schoolId=pu" alternative="找同學請先用課堂或通訊軟體聯絡。" />);
-  expect(screen.getByRole('heading', { name: '這個功能要用學校帳號登入才能用' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '這個功能要用 TronClass 登入才能用' })).toBeTruthy();
   expect(screen.queryByText(SCHOOL_FEATURE_CLOSED_COPY)).toBeNull();
   const link = new URL(
     screen.getByRole('link', { name: '使用靜宜 TronClass 登入' }).getAttribute('href')!,

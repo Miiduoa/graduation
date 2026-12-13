@@ -377,7 +377,7 @@ async def check_journey(page, config, report):
     await expect(product.get_by_text('alpha 的 ntu 合成課程', exact=True)).to_have_count(0)
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
     await shortcuts(page, 'nchu', report)
-    await notifications(page, 'nchu', report, '請使用已連結這個校園的學校帳號查看通知')
+    await notifications(page, 'nchu', report, '請使用已連結這個校園的 TronClass 帳號查看通知')
     await expect(product.get_by_text('alpha 的 nchu 合成通知', exact=True)).to_have_count(0)
     await expect(product.get_by_text('alpha 的 ntu 合成通知', exact=True)).to_have_count(0)
     await calendar_campus(page, 'nchu', report)

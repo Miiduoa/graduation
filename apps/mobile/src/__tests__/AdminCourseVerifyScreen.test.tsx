@@ -1,5 +1,4 @@
 import React from 'react';
-import { Alert } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { postNuniWebFn } from '../services/nuniWebFn';
 import { AdminCourseVerifyScreen } from '../screens/AdminCourseVerifyScreen';
@@ -123,8 +122,15 @@ test('lists courses through the callable and approves with the status the admin 
   expect(mockCallables.listCourseVerifications).toHaveBeenCalledWith({ schoolId: 'pu' });
   expect(view.queryByText(/加入代碼/)).toBeNull();
   expect(view.queryByText(/admin@example\.test/)).toBeNull();
+  expect(view.queryByText(/共 \d+ 個/)).toBeNull();
 
-  await act(async () => fireEvent.press(view.getAllByText('認證為老師課程')[0]));
+  fireEvent.press(view.getByText('資料庫系統'));
+  expect(view.getByText('核對課程認證')).toBeTruthy();
+  fireEvent.press(view.getByText('認證為老師課程'));
+  expect(view.getByText('確認認證為老師課程')).toBeTruthy();
+  // 確認之前不送出
+  expect(mockCallables.decideCourseVerification).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(view.getByText('確認認證')));
   expect(mockCallables.decideCourseVerification).toHaveBeenCalledWith({
     schoolId: 'pu',
     groupId: 'course-1',
@@ -132,22 +138,73 @@ test('lists courses through the callable and approves with the status the admin 
     expectedStatus: 'unverified',
     note: null,
   });
-  expect(view.getByText('「資料庫系統」已認證為老師課程')).toBeTruthy();
+  expect(view.getByText('課程已通過認證')).toBeTruthy();
   await waitFor(() => expect(mockCallables.listCourseVerifications).toHaveBeenCalledTimes(2));
 });
 
-test('a refused approval explains why and reloads the server state', async () => {
+test('a refused approval shows the server reason as its own state and reloads', async () => {
   mockCallables.decideCourseVerification.mockRejectedValueOnce(
-    callableError('failed-precondition', 'course-members-joined'),
+    callableError('failed-precondition', 'self-review-forbidden'),
   );
   const view = render(<AdminCourseVerifyScreen />);
   await view.findByText('資料庫系統');
-  await act(async () => fireEvent.press(view.getAllByText('認證為老師課程')[0]));
-  expect(
-    view.getByText(/「資料庫系統」：這門課已有其他成員加入，不能直接認證/),
-  ).toBeTruthy();
-  expect(view.queryByText(/已認證為老師課程$/)).toBeNull();
+  fireEvent.press(view.getByText('資料庫系統'));
+  fireEvent.press(view.getByText('認證為老師課程'));
+  await act(async () => fireEvent.press(view.getByText('確認認證')));
+  expect(view.getByText('無法認證自己建立的課程')).toBeTruthy();
+  expect(view.queryByText('課程已通過認證')).toBeNull();
   await waitFor(() => expect(mockCallables.listCourseVerifications).toHaveBeenCalledTimes(2));
+});
+
+test('a lost response is shown as awaiting confirmation, never as success', async () => {
+  mockCallables.decideCourseVerification.mockRejectedValueOnce(callableError('unavailable'));
+  const view = render(<AdminCourseVerifyScreen />);
+  await view.findByText('資料庫系統');
+  fireEvent.press(view.getByText('資料庫系統'));
+  fireEvent.press(view.getByText('認證為老師課程'));
+  await act(async () => fireEvent.press(view.getByText('確認認證')));
+  expect(view.getByText('認證結果待確認')).toBeTruthy();
+  expect(view.getByText('重新讀取目前認證')).toBeTruthy();
+  expect(view.queryByText('課程已通過認證')).toBeNull();
+});
+
+test('rejecting goes through a reason form and a confirmation before writing', async () => {
+  mockCallables.decideCourseVerification.mockResolvedValueOnce({
+    success: true,
+    groupId: 'course-1',
+    status: 'rejected',
+    alreadyDecided: false,
+  });
+  const view = render(<AdminCourseVerifyScreen />);
+  await view.findByText('資料庫系統');
+  fireEvent.press(view.getByText('資料庫系統'));
+  fireEvent.press(view.getByText('拒絕認證'));
+  fireEvent.changeText(view.getByTestId('course-verify-reject-reason'), '不是本學期課程');
+  fireEvent.press(view.getByText('核對拒絕內容'));
+  expect(view.getByText('確認拒絕課程認證')).toBeTruthy();
+  expect(mockCallables.decideCourseVerification).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(view.getByText('確認拒絕')));
+  expect(mockCallables.decideCourseVerification).toHaveBeenCalledWith({
+    schoolId: 'pu',
+    groupId: 'course-1',
+    decision: 'reject',
+    expectedStatus: 'unverified',
+    reason: '不是本學期課程',
+  });
+  expect(view.getByText('已拒絕課程認證')).toBeTruthy();
+});
+
+test('a course with other members cannot be approved directly', async () => {
+  mockCallables.listCourseVerifications.mockResolvedValue({
+    courses: [course('course-3', '演算法導論', { memberCount: 30 })],
+    truncated: false,
+  });
+  const view = render(<AdminCourseVerifyScreen />);
+  await view.findByText('演算法導論');
+  expect(view.getByText('已有其他成員')).toBeTruthy();
+  fireEvent.press(view.getByText('演算法導論'));
+  expect(view.getByText('已有其他成員加入')).toBeTruthy();
+  expect(view.queryByText('認證為老師課程')).toBeNull();
 });
 
 test('a non-admin result from the server is shown instead of an empty list', async () => {
@@ -155,44 +212,52 @@ test('a non-admin result from the server is shown instead of an empty list', asy
     callableError('permission-denied', 'not-school-admin'),
   );
   const view = render(<AdminCourseVerifyScreen />);
-  expect(await view.findByText(/只有本校的有效管理員可以處理課程認證/)).toBeTruthy();
+  expect(await view.findByText('沒有課程認證權限')).toBeTruthy();
+  expect(view.getByText(/只有本校的有效管理員可以處理課程認證/)).toBeTruthy();
   expect(view.queryByText('目前沒有課程')).toBeNull();
 });
 
+test('a failed read is distinct from the permission state', async () => {
+  mockCallables.listCourseVerifications.mockRejectedValue(callableError('unavailable'));
+  const view = render(<AdminCourseVerifyScreen />);
+  expect(await view.findByText('無法讀取課程認證')).toBeTruthy();
+  expect(view.queryByText('沒有課程認證權限')).toBeNull();
+});
+
 test('batch approval reports every course that was not approved', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   mockCallables.decideCourseVerification.mockImplementation(async ({ groupId }) => {
     if (groupId === 'course-2') throw callableError('permission-denied', 'self-review-forbidden');
     return { success: true, groupId, status: 'verified_teacher', alreadyDecided: false };
   });
   const view = render(<AdminCourseVerifyScreen />);
   await view.findByText('資料庫系統');
-  fireEvent.press(view.getByText('批量認證'));
-  fireEvent.press(view.getByText('資料庫系統'));
-  fireEvent.press(view.getByText('作業系統'));
-  fireEvent.press(view.getByText('認證已選 (2)'));
-  const confirm = alert.mock.calls[0][2]?.find((button) => button.text === '確認認證');
-  await act(async () => {
-    await confirm?.onPress?.();
-  });
+  fireEvent.press(view.getByText('批次認證'));
+  fireEvent.press(view.getByTestId('course-verify-batch-course-1'));
+  fireEvent.press(view.getByTestId('course-verify-batch-course-2'));
+  fireEvent.press(view.getByText('核對 2 門課程'));
+  expect(view.getByText('確認批次認證')).toBeTruthy();
+  expect(mockCallables.decideCourseVerification).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(view.getByText('確認認證')));
+  await view.findByText('部分課程尚未認證');
   expect(mockCallables.decideCourseVerification).toHaveBeenCalledTimes(2);
-  expect(view.getByText('已認證 1 個課程')).toBeTruthy();
-  expect(
-    view.getByText(/1 個課程未認證：\s*「作業系統」：不能認證自己建立的課程/),
-  ).toBeTruthy();
+  expect(view.getAllByText('1 門')).toHaveLength(2);
+  expect(view.getByTestId('course-verify-batch-failure-course-2')).toBeTruthy();
+  expect(view.getByText(/不能認證自己建立的課程/)).toBeTruthy();
+  expect(view.getByText('重新選擇未完成項目')).toBeTruthy();
 });
 
 test('demo data never calls the server and follows the same members rule', async () => {
   mockMockMode = true;
   const view = render(<AdminCourseVerifyScreen />);
   await view.findByText('演算法導論');
-  expect(view.getByText(/這門課已有多位成員/)).toBeTruthy();
-  const buttons = view.getAllByText('認證為老師課程');
-  // 待審核依序為「資料庫系統」（只有建立者）與「演算法導論」（30 位成員）
-  await act(async () => fireEvent.press(buttons[1]));
-  expect(view.getByText(/「演算法導論」：這門課已有其他成員加入/)).toBeTruthy();
-  await act(async () => fireEvent.press(view.getAllByText('認證為老師課程')[0]));
-  expect(view.getByText('「資料庫系統」已認證為老師課程')).toBeTruthy();
+  expect(view.getAllByText('示範資料').length).toBeGreaterThan(0);
+  fireEvent.press(view.getByText('演算法導論'));
+  expect(view.getByText('已有其他成員加入')).toBeTruthy();
+  fireEvent.press(view.getByText('返回清單'));
+  fireEvent.press(view.getByText('資料庫系統'));
+  fireEvent.press(view.getByText('認證為老師課程'));
+  await act(async () => fireEvent.press(view.getByText('確認認證')));
+  expect(view.getByText('課程已通過認證')).toBeTruthy();
   expect(mockCallables.listCourseVerifications).not.toHaveBeenCalled();
   expect(mockCallables.decideCourseVerification).not.toHaveBeenCalled();
 });

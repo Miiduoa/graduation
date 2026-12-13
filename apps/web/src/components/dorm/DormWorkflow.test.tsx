@@ -166,6 +166,18 @@ it('staff sees grouped tickets and stores receipt plus repair metadata', async (
     ),
   );
 });
+it('marks a ticket the resident reopened after a fix (R478D)', async () => {
+  api.config.repairs = true;
+  api.rows.repairs = [
+    {
+      id: 'r1', title: '燈不亮', dormitory: 'A', room: '101', dormStatus: 'sent',
+      history: [{ status: 'sent', at: 1 }, { status: 'fixed', at: 2 }, { status: 'sent', at: 3 }],
+    },
+  ];
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} />);
+  fireEvent.click(await screen.findByText('開啟輔導員工作台'));
+  expect(await screen.findByText('住戶回報仍未修好')).toBeTruthy();
+});
 it('parses CSV strictly, counts workdays after reopen and exports counts without personal data', () => {
   expect(parseDormResidentsCsv('學號,棟,房,床\n123,A,101,1')).toEqual([
     { studentId: '123', building: 'A', room: '101', bed: '1' },
@@ -407,9 +419,21 @@ it('blocks partial statistics until all 51 records have loaded', async () => {
   expect(screen.queryByText('授予包裹及報修權限')).toBeNull();
   expect(screen.queryByText('移除宿舍服務權限')).toBeNull();
   expect(screen.getByText('請先載入全部紀錄，再查看或匯出完整統計。')).toBeTruthy();
+  expect(screen.getByText('尚未載入完整宿舍統計')).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '載入剩餘紀錄' })).toBeTruthy();
   fireEvent.click(await screen.findByText('載入更多紀錄'));
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   expect(screen.getByText(/"A","51","0","0"/)).toBeTruthy();
+  expect(screen.getByText('完整宿舍統計')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '載入剩餘紀錄' })).toBeNull();
+  const createObjectURL = vi.fn(() => 'blob:summary');
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  fireEvent.click(button);
+  expect(await screen.findByText('宿舍統計已準備完成。')).toBeTruthy();
+  expect(createObjectURL).toHaveBeenCalledOnce();
+  click.mockRestore();
   const count = api.call.mock.calls.length;
   await act(async () => {
     for (const [tick, ms] of polling.mock.calls) {
@@ -590,14 +614,15 @@ it.each([undefined, 0, 1])('reports only confirmed provider acceptance (%s accep
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} />);
   fireEvent.click(await screen.findByText('開啟輔導員工作台'));
   fireEvent.click(await screen.findByText('住戶名冊'));
-  fireEvent.click(await screen.findByText('預覽公告'));
+  fireEvent.click(await screen.findByRole('button', { name: '確認內容' }));
   expect(screen.getByRole('alert').textContent).toBe('請填寫要發布公告的棟別。');
   expect(screen.queryByText('確認發布本棟公告')).toBeNull();
   fireEvent.change(screen.getByLabelText('公告棟別'), { target: { value: 'A' } });
   fireEvent.change(screen.getByLabelText('公告標題'), { target: { value: '停水' } });
   fireEvent.change(screen.getByLabelText('公告內容'), { target: { value: '週三上午施工' } });
-  fireEvent.click(screen.getByText('預覽公告'));
-  fireEvent.click(screen.getByText('確認發布本棟公告'));
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認發布本棟公告' }));
   if (pending) {
     await screen.findByText('公告已發布。名冊共 1 人，推播服務已受理 0 人。還有 1 人待處理。');
     await waitFor(() => expect((screen.getByText('繼續傳送待處理的推播') as HTMLButtonElement).disabled).toBe(false));
@@ -839,8 +864,9 @@ it('drops late staff publication receipts and stops the remaining sends after an
   fireEvent.change(screen.getByLabelText('公告棟別'), { target: { value: 'A' } });
   fireEvent.change(screen.getByLabelText('公告標題'), { target: { value: '供水' } });
   fireEvent.change(screen.getByLabelText('公告內容'), { target: { value: '住宿公告' } });
-  fireEvent.click(screen.getByText('預覽公告'));
-  fireEvent.click(screen.getByText('確認發布本棟公告'));
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認發布本棟公告' }));
   await waitFor(() => expect(finish).toBeTypeOf('function'));
   api.uid = 'bob';
   await act(async () => finish({ recipients: 2, acceptedRecipients: 1, pendingRecipients: 1 }));
@@ -865,7 +891,7 @@ it('a school membership refusal explains the missing eligibility instead of a se
     : null);
   render(<DormWorkflow schoolId="pu" uid={signInAs('alice')} />);
   expect(await screen.findByText('這個帳號沒有這所學校的宿舍服務資格')).toBeTruthy();
-  expect(screen.getByText(/請確認目前選擇的學校，並用該校的學校帳號重新登入/)).toBeTruthy();
+  expect(screen.getByText(/請確認目前選擇的學校，並用該校的 TronClass 帳號重新登入/)).toBeTruthy();
   expect(screen.queryByText('宿舍服務暫時無法使用，請稍後再試。')).toBeNull();
   // 校方調整資格後可以重新確認，不必重新整理整頁。
   respondWith(() => null);
@@ -1066,14 +1092,16 @@ it('binds unresolved package requests to the selected recipient and content', as
     { id: 'row-B', studentId: '***456', name: '林同學', building: 'B', room: '102' },
   ];
   const original = api.call.getMockImplementation()!;
-  api.call.mockImplementation((data) => data.action === 'registerPackage' ? { success: true } : original(data));
+  api.call.mockImplementation((data) => data.action === 'registerPackage' ? { success: true }
+    : data.action === 'workspace' ? new Promise((resolve) => setTimeout(() => resolve(original(data)), 50))
+      : original(data));
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
   const search = await screen.findByLabelText('學號末三碼或姓名（本棟住宿生）');
   const item = screen.getByLabelText('品名（可使用鍵盤語音輸入）');
   fireEvent.change(screen.getByLabelText('領取地點'), { target: { value: '宿舍大廳' } });
   async function send(name: string, text: string) {
     fireEvent.change(search, { target: { value: name } });
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
     fireEvent.change(item, { target: { value: text } });
     fireEvent.click(screen.getByText('登錄包裹'));
     await screen.findByText('尚未確認操作結果，請重新整理紀錄後再試。');

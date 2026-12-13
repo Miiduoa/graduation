@@ -1,4 +1,4 @@
-import { isDormPostalParcel, projectDormRepair, type DormCloudRepair } from '@campus/shared/src/dormitoryCloud';
+import { projectDormRepair, type DormCloudRepair } from '@campus/shared/src/dormitoryCloud';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
@@ -9,11 +9,9 @@ import {
   dormTicketOverdue,
   formatDormWorkflowTime,
   deliverDormAnnouncementBatches,
-  dormAnnouncementDraftError,
   dormAnnouncementPublishedTime,
   dormAnnouncementReceipt,
   dormRequestKey,
-  parseDormResidentsCsv,
   dormWorkflowSummary,
   type DormAnnouncementReceipt,
   type DormWorkflowConfig,
@@ -23,14 +21,28 @@ import {
   type DormTicketStatus,
 } from '@campus/shared/src/dormWorkflow';
 import { View, Text, TextInput, Pressable, Image, Linking, Share } from 'react-native';
+import { DORM_STAFF_ACCESS_STATES } from '@campus/shared/src/dormPackageDesk';
+import { StatePanel } from '../../ui/kit';
+import { DormPackageDesk } from './DormPackageDesk';
 import * as ImagePicker from 'expo-image-picker';
+import {
+  DORM_REPAIR_DETAILS_COPY,
+  DORM_REPAIR_RESIDENT_COPY,
+  DORM_REPAIR_UNSAVED,
+  dormRepairResidentState,
+  dormRepairStep,
+  type DormRepairStep,
+} from '@campus/shared/src/dormRepairSteps';
 import { getAuthInstance } from '../../firebase';
 import { postNuniWebFn } from '../../services/nuniWebFn';
 import { aiTokens } from '../../ui/aiFirst';
 import { theme } from '../../ui/theme';
 import { useThemeVersion } from '../../ui/useThemeStyleSheet';
+import { DormResidentsPanel } from './DormResidentsPanel';
+import { DormAnnouncementComposer, type DormAnnounceOutcome } from './DormAnnouncementComposer';
 type FocusTarget = TextInput;
 const READ_FAILED = '讀取失敗，請重試。';
+const writeAccepted = (outcome: DormAnnounceOutcome) => outcome === 'done' || outcome === 'pushPending';
 const invoke = async <T,>(data: Record<string, unknown>, uid: string | null | undefined): Promise<T> => {
   if (!uid) throw new Error('請先登入。');
   return postNuniWebFn('dormWorkflow', data, uid);
@@ -164,7 +176,7 @@ function TicketPhoto({ schoolId, uid, id, index }: { schoolId: string; uid: stri
     try {
       setUrl((await invoke<{ url: string }>({ schoolId, action: 'repairPhoto', id, index }, uid)).url);
     } catch {
-      setError('無法讀取照片，請重新整理確認權限');
+      setError('報修照片讀取失敗');
     }
   };
   return (
@@ -178,7 +190,9 @@ function TicketPhoto({ schoolId, uid, id, index }: { schoolId: string; uid: stri
   );
 }
 async function exportSummary(text: string) {
-  await Share.share({ title: '宿舍統計 CSV', message: text });
+  const result = await Share.share({ title: '宿舍統計 CSV', message: text });
+  // Closing the share sheet is not an export; only a completed share reports 「已準備完成」.
+  return result.action === Share.sharedAction;
 }
 async function pickPhotos(schoolId: string, uid: string, remaining: number): Promise<string[]> {
   const result = await ImagePicker.launchImageLibraryAsync({
@@ -260,10 +274,6 @@ export function DormWorkflow({
     packages: [],
     residents: [],
   });
-  const [residentSearch, setResidentSearch] = useState<{
-    query: string;
-    residents: DormWorkflowRows['residents'];
-  } | null>(null);
   const [configAttempt, setConfigAttempt] = useState(0);
   const [configError, setConfigError] = useState(false);
   // 伺服器拒絕（permission-denied／unauthenticated）是資格問題，不是服務中斷。
@@ -277,23 +287,23 @@ export function DormWorkflow({
   const [staffMode, setStaffMode] = useState(false);
   const [tab, setTab] = useState('repairs');
   const [values, setValues] = useState<Record<string, string>>({});
-  const residentCandidates =
-    residentSearch && residentSearch.query === values.search
-      ? residentSearch.residents
-      : rows.residents;
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [repairFlow, setRepairFlow] = useState<{
+    id: string;
+    kind: 'status' | 'details';
+    phase: 'confirm' | 'saving' | 'done' | 'failed';
+    step?: DormRepairStep;
+  } | null>(null);
   const [includeHistory, setIncludeHistory] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const [requestKey, setRequestKey] = useState(dormRequestKey);
   const [announcementKey, setAnnouncementKey] = useState(dormRequestKey);
   const [pendingAnnouncementKey, setPendingAnnouncementKey] = useState<string | null>(null);
-  const [preview, setPreview] = useState(false);
+  const [, setPreview] = useState(false);
   const generation = useRef(0);
   const rowGeneration = useRef(0);
   const paginationStarted = useRef(false);
-  const selectedStudentId = useRef('');
-  const inputRef = useRef<FocusTarget | null>(null);
   const set = (key: string, value: string) => {
     if (key.startsWith('announce')) setAnnouncementKey(dormRequestKey());
     setValues((old) => ({ ...old, [key]: value }));
@@ -377,10 +387,8 @@ export function DormWorkflow({
     setRowsError(false);
     setRowsLoaded(false);
     setOwnLeaves([]);
-    selectedStudentId.current = '';
     setRows({ repairs: [], leaves: [], packages: [], residents: [] });
     setValues({});
-    setResidentSearch(null);
     setImages([]);
     setRequestKey(dormRequestKey());
     setAnnouncementKey(dormRequestKey());
@@ -436,15 +444,9 @@ export function DormWorkflow({
         rows.repairs.map((r) => projectDormRepair(r.id, { ...r, workflow: 'dorm_staff' })),
       );
   }, [rows.repairs, staffMode, onOwnRepairsChange]);
-  async function act(data: Record<string, unknown>, done?: () => void) {
-    if (busy) return;
-    if (
-      data.action === 'registerPackage' &&
-      (!selectedStudentId.current ||
-        data.studentId !== selectedStudentId.current ||
-        !residentCandidates.some((r) => r.id === selectedStudentId.current))
-    )
-      return;
+  /** Resolves 'done' / 'pushPending' only once the server accepted the write. */
+  async function act(data: Record<string, unknown>, done?: () => void): Promise<DormAnnounceOutcome> {
+    if (busy) return 'stale';
     setBusy(true);
     setNotice('');
     const token = generation.current;
@@ -467,7 +469,7 @@ export function DormWorkflow({
             },
           )
         : await send();
-      if (token !== generation.current) return;
+      if (token !== generation.current) return 'stale';
       leaveConfirmed = changingLeave;
       if (!result.pendingRecipients) done?.();
       setNotice(
@@ -475,23 +477,30 @@ export function DormWorkflow({
           ? `${result.updated ? `已更新 ${result.updated} 件包裹` : '未核銷任何包裹'}，跳過 ${result.skipped ?? 0} 件。`
           : data.action === 'announce'
             ? dormAnnouncementReceipt(result)
-            : data.action === 'registerPackage'
-              ? isDormPostalParcel(data)
-                ? '已登錄。此類郵件請學生依領取地點通知領取，不會顯示在學生的宿舍包裹清單。'
-                : '已登錄，學生開啟 nuni 宿舍頁即可看到。'
-              : '紀錄已更新。',
+            : '紀錄已更新。',
       );
-      await refresh();
+      const outcome: DormAnnounceOutcome = result.pendingRecipients ? 'pushPending' : 'done';
+      try {
+        await refresh();
+      } catch (error) {
+        // The write is confirmed; only the follow-up read failed.
+        if (token === generation.current)
+          setNotice(leaveConfirmed
+            ? '外宿紀錄已更新，請重新整理以讀取最新狀態。'
+            : error instanceof Error ? error.message : '操作失敗，請重試。');
+      }
+      return outcome;
     } catch (error) {
-      if (token !== generation.current) return;
+      if (token !== generation.current) return 'stale';
       if (leaveConfirmed) {
         setNotice('外宿紀錄已更新，請重新整理以讀取最新狀態。');
-      } else {
-        setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
-          : error instanceof Error ? error.message : '操作失敗，請重試。');
-        // A resident and reviewer can act on the same pending request from different screens.
-        if (changingLeave) await refresh().catch(() => {});
+        return 'done';
       }
+      setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
+        : error instanceof Error ? error.message : '操作失敗，請重試。');
+      // A resident and reviewer can act on the same pending request from different screens.
+      if (changingLeave) await refresh().catch(() => {});
+      return publicationConfirmed ? 'pushPending' : 'failed';
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -523,20 +532,83 @@ export function DormWorkflow({
     />
   );
   const get = (key: string, fallback = '') => values[key] ?? fallback;
-  const announcementError = preview
-    ? dormAnnouncementDraftError(get('announceBuilding'), get('announceTitle'), get('announceBody'))
-    : null;
   const button = (title: string, data: Record<string, unknown>, done?: () => void) => (
     <Btn
       label={title}
-      disabled={
-        busy ||
-        (data.action === 'registerPackage' &&
-          !residentCandidates.some((r) => r.id === data.studentId))
-      }
+      disabled={busy}
       onPress={() => void act(data, done)}
     />
   );
+  // Figma R464–R476: confirm a status change, then show the receipt or the unconfirmed state.
+  const staffRepairActions = (r: DormTicket) => {
+    const step = dormRepairStep(r.dormStatus);
+    const flow = repairFlow?.id === r.id ? repairFlow : null;
+    const details = {
+      schoolReference: get(r.id + 'ref', r.schoolReference),
+      vendor: get(r.id + 'vendor', r.vendor),
+      expectedDate: get(r.id + 'date', r.expectedDate),
+    };
+    const saveDetails = async () => {
+      setRepairFlow({ id: r.id, kind: 'details', phase: 'saving' });
+      const ok = writeAccepted(await act({ action: 'repairDetails', id: r.id, ...details }));
+      setRepairFlow({ id: r.id, kind: 'details', phase: ok ? 'done' : 'failed' });
+    };
+    const confirmStep = async (current: DormRepairStep) => {
+      setRepairFlow({ id: r.id, kind: 'status', phase: 'saving', step: current });
+      const ok = writeAccepted(await act({ action: 'repairStatus', id: r.id, status: current.next, ...details }));
+      setRepairFlow({ id: r.id, kind: 'status', phase: ok ? 'done' : 'failed', step: current });
+    };
+    if (flow?.kind === 'status' && flow.step && flow.phase !== 'done') {
+      const current = flow.step;
+      return flow.phase === 'failed' ? (
+        <Box>
+          <Label strong live>{current.failedTitle}</Label>
+          <Label>{`工單：${r.title}`}</Label>
+          <Label>{`狀態變更：${current.change}`}</Label>
+          <Label>{`處理狀態：${DORM_REPAIR_UNSAVED}`}</Label>
+          <Btn label="查詢目前狀態" disabled={busy} onPress={() => {
+            setRepairFlow(null);
+            void refresh();
+          }} />
+          <Btn label="返回修改" disabled={busy} onPress={() => setRepairFlow({ ...flow, phase: 'confirm' })} />
+        </Box>
+      ) : (
+        <Box>
+          <Label strong>{current.confirmTitle}</Label>
+          <Label>{`工單：${r.title}`}</Label>
+          <Label>{`狀態變更：${current.change}`}</Label>
+          <Btn label="取消" disabled={busy} onPress={() => setRepairFlow(null)} />
+          <Btn label={current.confirmLabel} disabled={busy} onPress={() => void confirmStep(current)} />
+        </Box>
+      );
+    }
+    return (
+      <>
+        {flow?.phase === 'done' ? (
+          <Label strong live>
+            {flow.kind === 'details' ? DORM_REPAIR_DETAILS_COPY.doneTitle : flow.step?.doneTitle}
+          </Label>
+        ) : null}
+        {flow?.kind === 'details' && flow.phase === 'failed' ? (
+          <>
+            <Label strong live>{DORM_REPAIR_DETAILS_COPY.failedTitle}</Label>
+            <Label>{`處理狀態：${DORM_REPAIR_UNSAVED}`}</Label>
+          </>
+        ) : null}
+        {f(r.id + 'ref', '學校單號（選填）', r.schoolReference)}
+        {f(r.id + 'vendor', '廠商（選填）', r.vendor)}
+        {f(r.id + 'date', '預計日期 YYYY-MM-DD（選填）', r.expectedDate)}
+        <Btn label={DORM_REPAIR_DETAILS_COPY.action} disabled={busy} onPress={() => void saveDetails()} />
+        {step ? (
+          <Btn
+            label={step.action}
+            disabled={busy}
+            onPress={() => setRepairFlow({ id: r.id, kind: 'status', phase: 'confirm', step })}
+          />
+        ) : null}
+      </>
+    );
+  };
   const ticket = (r: DormTicket, staff: boolean) => (
     <Box key={r.id}>
       <Label strong>
@@ -544,6 +616,9 @@ export function DormWorkflow({
       </Label>
       <Label>{r.description}</Label>
       <Label strong>{DORM_TICKET_LABELS[r.dormStatus]}</Label>
+      {staff && dormRepairResidentState(r) ? (
+        <Label strong accent>{DORM_REPAIR_RESIDENT_COPY[dormRepairResidentState(r)!]}</Label>
+      ) : null}
       {dormTicketOverdue(r) && (
         <Label strong accent>
           超過 3 天
@@ -562,34 +637,7 @@ export function DormWorkflow({
         <TicketPhoto key={url} schoolId={documentSchoolId} uid={uid} id={r.id} index={i} />
       ))}
       {staff ? (
-        <>
-          {button('儲存維修安排', {
-            action: 'repairDetails',
-            id: r.id,
-            schoolReference: get(r.id + 'ref', r.schoolReference),
-            vendor: get(r.id + 'vendor', r.vendor),
-            expectedDate: get(r.id + 'date', r.expectedDate),
-          })}
-          {f(r.id + 'ref', '學校單號（選填）', r.schoolReference)}
-          {f(r.id + 'vendor', '廠商（選填）', r.vendor)}
-          {f(r.id + 'date', '預計日期 YYYY-MM-DD（選填）', r.expectedDate)}
-          {(['sent', 'received', 'scheduled'] as string[]).includes(r.dormStatus) &&
-            button(
-              { sent: '輔導員已收到', received: '已安排維修', scheduled: '已修好，請確認' }[
-                r.dormStatus as 'sent' | 'received' | 'scheduled'
-              ],
-              {
-                action: 'repairStatus',
-                id: r.id,
-                status: { sent: 'received', received: 'scheduled', scheduled: 'fixed' }[
-                  r.dormStatus as 'sent' | 'received' | 'scheduled'
-                ],
-                schoolReference: get(r.id + 'ref', r.schoolReference),
-                vendor: get(r.id + 'vendor', r.vendor),
-                expectedDate: get(r.id + 'date', r.expectedDate),
-              },
-            )}
-        </>
+        staffRepairActions(r)
       ) : (
         <>
           {config.enabled &&
@@ -671,7 +719,7 @@ export function DormWorkflow({
   const deniedCopy = readDenied
     ? staffMode ? DORM_ACCESS_DENIED_COPY.staff : DORM_ACCESS_DENIED_COPY.resident
     : null;
-  const noticeLine = deniedCopy && notice === READ_FAILED ? (
+  const noticeLine = staffMode && rowsError && notice === READ_FAILED ? null : deniedCopy && notice === READ_FAILED ? (
     <>
       <Label strong live>{deniedCopy.title}</Label>
       <Label>{deniedCopy.body}</Label>
@@ -814,23 +862,40 @@ export function DormWorkflow({
             </>
           )}
         </>
+      ) : rowsError ? (
+        <StatePanel
+          kind={readDenied ? 'unavailable' : 'error'}
+          title={readDenied ? DORM_STAFF_ACCESS_STATES.denied.title : DORM_STAFF_ACCESS_STATES.readFailed.title}
+          rows={[readDenied ? DORM_STAFF_ACCESS_STATES.denied.row : DORM_STAFF_ACCESS_STATES.readFailed.row]}
+          primaryAction={{
+            label: readDenied ? DORM_STAFF_ACCESS_STATES.denied.action : DORM_STAFF_ACCESS_STATES.readFailed.action,
+            onPress: () => void refresh().catch(() => setNotice(READ_FAILED)),
+          }}
+          testID="dorm-staff-read-state"
+        />
       ) : (
         <>
           {config.admin && (
             <Box>
-              <Label strong>住服組總覽</Label>
+              <Label strong>{summaryReady ? '完整宿舍統計' : '尚未載入完整宿舍統計'}</Label>
               <Label>
                 {summaryReady
                   ? dormWorkflowSummary(rows)
                   : '請先載入全部紀錄，再查看或匯出完整統計。'}
               </Label>
+              {rowsLoaded && !summaryReady && (
+                <Btn label="載入剩餘紀錄" disabled={busy} onPress={() => void loadMore()} />
+              )}
               <Btn
                 label="匯出宿舍統計"
                 disabled={busy || !summaryReady}
                 onPress={() => {
                   if (!summaryReady || busy) return;
-                  void exportSummary(dormWorkflowSummary(rows)).catch(() =>
-                    setNotice('匯出失敗。'),
+                  void exportSummary(dormWorkflowSummary(rows)).then(
+                    (done) => {
+                      if (done) setNotice('宿舍統計已準備完成');
+                    },
+                    () => setNotice('匯出失敗，請先確認完整紀錄已載入。'),
                   );
                 }}
               />
@@ -865,191 +930,55 @@ export function DormWorkflow({
             </Box>
           )}
           {tab === 'packages' && config.packages && (
-            <>
-              <Label strong>連續登錄包裹</Label>
-              <Field
-                focusRef={inputRef}
-                label="學號末三碼或姓名（本棟住宿生）"
-                value={get('search')}
-                onChange={(value) => {
-                  selectedStudentId.current = '';
-                  setValues((old) => ({ ...old, search: value, studentId: '' }));
-                  setPreview(false);
-                }}
-              />
-              <Btn
-                label="以完整學號查詢"
-                disabled={busy || !get('search').trim()}
-                onPress={async () => {
-                  const query = get('search');
-                  const token = generation.current;
-                  setBusy(true);
-                  setNotice('');
-                  try {
-                    const result = await call<{ residents: DormWorkflowRows['residents'] }>({
-                      action: 'findResident',
-                      studentId: query,
-                    });
-                    if (token !== generation.current) return;
-                    setResidentSearch({ query, residents: result.residents });
-                    if (!result.residents.length) setNotice('找不到本棟符合學號的住宿生。');
-                  } catch (error) {
-                    if (token === generation.current)
-                      setNotice(error instanceof Error ? error.message : '查詢失敗，請重試。');
-                  } finally {
-                    if (token === generation.current) setBusy(false);
-                  }
-                }}
-              />
-              {!!get('search') &&
-                residentCandidates
-                  .filter(
-                    (r) =>
-                      residentSearch?.query === get('search') ||
-                      r.studentId.includes(get('search')) ||
-                      r.name.includes(get('search')),
-                  )
-                  .slice(0, 8)
-                  .map((r) => (
-                    <Btn
-                      key={r.id}
-                      label={`${r.studentId} ${r.name} ${r.building} ${r.room}`}
-                      onPress={() => {
-                        selectedStudentId.current = r.id;
-                        setValues((old) => ({
-                          ...old,
-                          studentId: r.id,
-                          search: residentSearch?.query === old.search ? old.search : r.studentId,
-                        }));
-                        setPreview(false);
-                      }}
-                    />
-                  ))}
-              <Label>
-                已選住宿生：
-                {residentCandidates.find((r) => r.id === get('studentId'))?.studentId || ''}
-              </Label>
-              {f('item', '品名（可使用鍵盤語音輸入）')}
-              {f('location', '領取地點')}
-              {button(
-                '登錄包裹',
-                {
-                  action: 'registerPackage',
-                  key: requestKey,
-                  studentId: get('studentId'),
-                  description: get('item'),
-                  location: get('location'),
-                },
-                () => {
-                  setRequestKey(dormRequestKey());
-                  selectedStudentId.current = '';
-                  setValues((old) => ({ ...old, search: '', studentId: '' }));
-                  set('item', '');
-                  inputRef.current?.focus();
-                },
-              )}
-              {f('collectStudent', '核對學生領取碼上的學號')}
-              <Label>以下僅列末三碼相符的包裹；核銷以輸入的完整學號為準。</Label>
-              {rows.packages
-                .filter(
-                  (p) =>
-                    get('collectStudent').length >= 3 &&
-                    String(p.studentId || '').endsWith(get('collectStudent').slice(-3)) &&
-                    p.status === 'waiting',
-                )
-                .map((p) => (
-                  <Label key={p.id}>
-                    {p.description} · {p.location}
-                  </Label>
-                ))}
-              {button('已核對姓名與學號・全部核銷', {
-                action: 'collectPackages',
-                studentId: get('collectStudent'),
-              })}
-              <Label strong>逾期清單（每日 21:00 值班檢查）</Label>
-              {rows.packages
-                .filter(
-                  (p) =>
-                    p.status === 'waiting' && Date.now() - parcelTime(p.arrivedAt) >= 3 * 86400000,
-                )
-                .map((p) => (
-                  <Box key={p.id}>
-                    <Label>
-                      {p.studentId} · {p.description} · {p.location}
-                    </Label>
-                    {button('標記退件', { action: 'returnPackage', id: p.id })}
-                  </Box>
-                ))}
-            </>
+            <DormPackageDesk
+              key={capabilityKey}
+              packages={rows.packages}
+              residents={rows.residents}
+              call={call}
+              onChanged={() => refresh()}
+            />
           )}
           {tab === 'residents' && config.packages && (
             <>
-              <Label>
-                CSV：學號、棟、房、床。每批最多 400 位；學號必須對應本校已啟用帳號；一般 SSO
-                帳號需完成校方身分同步；若仍無法匯入，請聯絡管理員確認校方提供的學號。
-              </Label>
-              {f('csv', '貼上住宿生 CSV', '', true)}
-              <Btn
-                label="驗證並匯入住宿生"
+              <DormResidentsPanel
+                key={capabilityKey}
+                residents={rows.residents}
+                call={call}
+                refresh={() => refresh()}
+                rosterComplete={rowsLoaded && !rows.nextCursors?.residents}
                 disabled={busy}
-                onPress={() => {
-                  try {
-                    void act({
-                      action: 'importResidents',
-                      rows: parseDormResidentsCsv(get('csv')),
-                    });
-                  } catch (e) {
-                    setNotice(e instanceof Error ? e.message : 'CSV 格式錯誤');
-                  }
+              />
+              <Label strong>本棟公告</Label>
+              <DormAnnouncementComposer
+                building={get('announceBuilding')}
+                title={get('announceTitle')}
+                body={get('announceBody')}
+                onChange={set}
+                busy={busy}
+                pushPending={pendingAnnouncementKey === announcementKey}
+                onRefresh={() => void refresh().catch(() => setNotice(READ_FAILED))}
+                publish={() =>
+                  act({
+                    action: 'announce',
+                    key: announcementKey,
+                    building: get('announceBuilding'),
+                    title: get('announceTitle'),
+                    body: get('announceBody'),
+                  })
+                }
+                onFinished={() => {
+                  setPendingAnnouncementKey(null);
+                  setValues((old) => (
+                    old.announceTitle === get('announceTitle') && old.announceBody === get('announceBody')
+                      && old.announceBuilding === get('announceBuilding')
+                      ? { ...old, announceTitle: '', announceBody: '' } : old
+                  ));
                 }}
               />
-              {rows.residents.map((r) => (
-                <Box key={r.id}>
-                  <Label>
-                    {r.studentId} {r.name} · {r.building} {r.room} {r.bed}
-                  </Label>
-                  {button('移出住宿名冊', { action: 'deactivateResident', studentId: r.id })}
-                </Box>
-              ))}
-              <Label strong>本棟公告</Label>
-              {f('announceBuilding', '公告棟別')}
-              {f('announceTitle', '公告標題')}
-              {f('announceBody', '公告內容', '', true)}
-              <Btn label="預覽公告" disabled={busy} onPress={() => setPreview(true)} />
-              {announcementError && <Text accessibilityRole="alert" style={{ color: aiTokens.text }}>{announcementError}</Text>}
-              {preview && !announcementError && (
-                <Box>
-                  <Label strong>{get('announceTitle')}</Label>
-                  <Label>{get('announceBody')}</Label>
-                  <Label>只通知 {get('announceBuilding')} 住宿生名冊內的人。</Label>
-                  {button(
-                    pendingAnnouncementKey === announcementKey ? '繼續傳送待處理的推播' : '確認發布本棟公告',
-                    {
-                      action: 'announce',
-                      key: announcementKey,
-                      building: get('announceBuilding'),
-                      title: get('announceTitle'),
-                      body: get('announceBody'),
-                    },
-                    () => {
-                      setPendingAnnouncementKey(null);
-                      setValues((old) => (
-                        old.announceTitle === get('announceTitle') && old.announceBody === get('announceBody')
-                          && old.announceBuilding === get('announceBuilding')
-                          ? { ...old, announceTitle: '', announceBody: '' } : old
-                      ));
-                      setPreview(false);
-                    },
-                  )}
-                </Box>
-              )}
             </>
           )}
         </>
       )}
     </Box>
   );
-}
-function parcelTime(value: number | { _seconds: number }): number {
-  return typeof value === 'number' ? value : value?._seconds * 1000;
 }

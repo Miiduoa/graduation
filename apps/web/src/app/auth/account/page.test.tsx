@@ -417,7 +417,7 @@ it('renders the M73 Google handoff card for method=google with only the account 
   expect(await screen.findByRole('heading', { name: '使用 Google 登入' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '選擇 Google 帳號' })).toBeTruthy();
   expect(screen.queryByText('使用目前的帳號')).toBeNull();
-  expect(screen.getByRole('link', { name: '改用學校帳號' }).getAttribute('href')).toBe('/login');
+  expect(screen.getByRole('link', { name: '改用 TronClass' }).getAttribute('href')).toBe('/login');
   expect(screen.queryByRole('button', { name: '登入校園帳號' })).toBeNull();
 });
 

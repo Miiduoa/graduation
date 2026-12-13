@@ -10,6 +10,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getRandomBytes } from 'expo-crypto';
 import { campusEventBus } from './campusEventBus';
 import { emitAttendanceCheckedIn } from './roleEventBus';
 import { getReleaseConfig } from './release';
@@ -187,6 +188,11 @@ const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const FIRESTORE_COLLECTION = 'attendanceSessions';
 const FIRESTORE_LEAVES_COLLECTION = 'attendanceLeaves';
 
+/** R701: local (示範) sessions exist only outside production builds. */
+export function isLocalAttendanceAvailable(): boolean {
+  return getReleaseConfig().appEnv !== 'production';
+}
+
 function requireLocalAttendanceEnvironment(): void {
   if (getReleaseConfig().appEnv === 'production') {
     throw new Error('此點名方式尚未開放。請使用課程內的課堂點名，或聯絡授課教師確認紀錄。');
@@ -344,8 +350,28 @@ export function validateRotatingQR(
 // NUMBER CODE SYSTEM — 6 位數字密碼
 // ============================================================================
 
+const NUMBER_CODE_MIN = 100000;
+const NUMBER_CODE_RANGE = 900000;
+// Largest multiple of NUMBER_CODE_RANGE below 2^32; values at or above it are
+// rejected so every code is equally likely.
+const NUMBER_CODE_LIMIT = Math.floor(0x100000000 / NUMBER_CODE_RANGE) * NUMBER_CODE_RANGE;
+
+function secureRandomUint32(): number {
+  const bytes = getRandomBytes(4);
+  return ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+}
+
 export function generateNumberCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  let value = secureRandomUint32();
+  while (value >= NUMBER_CODE_LIMIT) {
+    value = secureRandomUint32();
+  }
+  return (NUMBER_CODE_MIN + (value % NUMBER_CODE_RANGE)).toString();
+}
+
+function generateQrSecret(now: number): string {
+  const hex = Array.from(getRandomBytes(16), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `qr_${now}_${hex}`;
 }
 
 // ============================================================================
@@ -604,7 +630,7 @@ export async function createSession(config: {
     location: config.location || '',
     mode: config.mode,
     status: 'active',
-    qrSecret: `qr_${now}_${Math.random().toString(36).slice(2)}`,
+    qrSecret: generateQrSecret(now),
     numberCode: generateNumberCode(),
     lateThresholdMinutes: config.lateThresholdMinutes ?? 15,
     totalStudents: students.length || 30,

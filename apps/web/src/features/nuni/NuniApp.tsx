@@ -58,8 +58,7 @@ import { CourseQuizzes } from './CourseQuizzes';
 import { CourseLearningPath } from './CourseLearningPath';
 import { CourseMembers } from './CourseMembers';
 import { ClassroomSessions } from '@/features/platform/ClassroomSessions';
-import { CourseUnitSelect } from './CourseUnitSelect';
-import { selectCourseUnit } from './courseOutline';
+import { AssignmentPublishFlow } from './AssignmentPublishFlow';
 import styles from './NuniApp.module.css';
 import workspaceStyles from './CourseWorkspace.module.css';
 import { useCoursePanel, type CoursePanel } from './useCoursePanel';
@@ -575,38 +574,23 @@ function Workspace({ id }: { id: string }) {
                 <>
                   <details className={`${styles.panel} ${styles.compose}`}>
                     <summary>發布作業</summary>
-                    <MutationForm
-                      label="發布作業"
-                      success="作業已發布，學生可以從這門課查看並繳交。"
-                      submit={async (form, key) => {
-                        const due = String(form.get('dueAt') || '');
+                    <AssignmentPublishFlow
+                      courseTitle={data.workspace.title}
+                      units={units}
+                      onRecheck={reload}
+                      publish={async (draft, key) => {
+                        if (draft.unitId && !units?.some((unit) => unit.id === draft.unitId))
+                          throw new NuniError(409, 'UNIT_NOT_AVAILABLE');
                         await classes.createAssignment(id, {
-                          title: String(form.get('title')),
-                          instructions: String(form.get('instructions')),
-                          dueAt: taipeiWallTimeToIso(due),
-                          unitId: selectCourseUnit(form, units),
+                          title: draft.title.trim(),
+                          instructions: draft.instructions.trim(),
+                          dueAt: taipeiWallTimeToIso(draft.dueAt),
+                          unitId: draft.unitId || undefined,
                           idempotencyKey: key,
                         });
                         reload();
                       }}
-                    >
-                      <label>
-                        作業名稱
-                        <input name="title" required maxLength={160} />
-                      </label>
-                      <label>
-                        作業說明
-                        <textarea name="instructions" required maxLength={8000} />
-                      </label>
-                      <CourseUnitSelect units={units} />
-                      <label>
-                        參考期限（選填）
-                        <input name="dueAt" type="datetime-local" />
-                      </label>
-                      <p className={styles.muted}>
-                        參考期限不會自動停止收件。需要結束繳交時，請在作業內選擇「停止收件」。
-                      </p>
-                    </MutationForm>
+                    />
                   </details>
                   {data.workspace.memberRole === 'owner-teacher' && (
                     <section className={styles.panel}>

@@ -49,7 +49,7 @@ it('does not mount children when the integration is unconfigured', () => {
     </RequireAdmin>,
   );
   expect(screen.queryByText('Private records')).toBeNull();
-  expect(screen.getByText('教學管理尚未開放')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '教學管理尚未連結' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '前往授課課程' }).getAttribute('href')).toBe('/classroom');
   expect(screen.getByRole('link', { name: '前往課務申訴審核' }).getAttribute('href')).toBe('/teacher');
 });
@@ -60,7 +60,9 @@ it('never reads a separate account or mounts management readers without a verifi
     </RequireAdmin>,
   );
   expect(screen.queryByText('Private records')).toBeNull();
-  expect(screen.getByText('教學管理尚未完成帳號連結')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '尚未取得教學管理權限' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新確認權限' })).toBeTruthy();
+  expect(screen.queryByText('教學管理尚未完成帳號連結')).toBeNull();
   expect(client.auth.getSession).not.toHaveBeenCalled();
   expect(client.from).not.toHaveBeenCalled();
 });
@@ -75,7 +77,7 @@ it('a signed-out campus account cannot expose a persisted LMS session', () => {
   expect(screen.getByText('選擇要處理的教學工作')).toBeTruthy();
   expect(screen.getByRole('link', { name: '前往授課課程' }).getAttribute('href')).toBe('/classroom');
   const login = new URL(
-    screen.getByRole('link', { name: '登入學校帳號後查看課務申訴' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '登入 TronClass 後查看課務申訴' }).getAttribute('href')!,
     'https://campus.local',
   );
   expect(Object.fromEntries(login.searchParams)).toEqual({
@@ -103,7 +105,7 @@ it('preserves the selected campus and sends school login back to the actual appe
     school: 'NTHU', schoolId: 'nthu', campus: 'nthu',
   });
   const login = new URL(
-    screen.getByRole('link', { name: '登入學校帳號後查看課務申訴' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '登入 TronClass 後查看課務申訴' }).getAttribute('href')!,
     'https://campus.local',
   );
   expect(login.pathname).toBe('/login');
@@ -149,7 +151,7 @@ it('does not restore a previous campus when all campuses is selected', () => {
 it('waits for campus authentication without mounting private readers or stale task links', () => {
   campusAuth.loading = true;
   render(<RequireAdmin><p>Private records</p></RequireAdmin>);
-  expect(screen.getByRole('status').textContent).toBe('確認學校帳號…');
+  expect(screen.getByRole('status').textContent).toBe('確認 TronClass 帳號…');
   expect(screen.queryByRole('navigation', { name: '教學工作入口' })).toBeNull();
   expect(screen.queryByText('Private records')).toBeNull();
   expect(client.auth.getSession).not.toHaveBeenCalled();
@@ -163,7 +165,34 @@ it('provides an explicit local logout for any residual teaching session', async 
   );
   fireEvent.click(screen.getByRole('button', { name: '清除先前的教學服務登入' }));
   await waitFor(() => expect(client.auth.signOut).toHaveBeenCalledWith({ scope: 'local' }));
-  expect(await screen.findByText('已清除這個瀏覽器的教學服務登入。')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '先前的教學服務登入已清除' })).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe('只清除這個瀏覽器的舊教學服務登入。');
+  fireEvent.click(screen.getByRole('button', { name: '返回教學工作入口' }));
+  expect(screen.getByRole('button', { name: '清除先前的教學服務登入' })).toBeTruthy();
+});
+it('shows a distinct failed state when the local teaching sign-out is not cleared', async () => {
+  client.auth.signOut.mockResolvedValueOnce({ error: new Error('offline') });
+  render(
+    <RequireAdmin unboundTitle="學生資料管理尚未開放">
+      <p>Private records</p>
+    </RequireAdmin>,
+  );
+  expect(screen.getByRole('heading', { name: '學生資料管理尚未開放' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除先前的教學服務登入' }));
+  expect(await screen.findByRole('heading', { name: '先前的教學服務登入尚未清除' })).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toBe('請重新確認連線後再試。');
+  expect(screen.queryByText('先前的教學服務登入已清除')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '返回重試' }));
+  expect(screen.getByRole('button', { name: '清除先前的教學服務登入' })).toBeTruthy();
+});
+it('keeps entry rows to a name only and moves the conditions to screen-reader hints', () => {
+  render(
+    <RequireAdmin>
+      <p>Private records</p>
+    </RequireAdmin>,
+  );
+  expect(screen.queryByText('校方課務申訴需要 TronClass 帳號與該課程的審核權限。')?.className).toMatch(/srOnly/);
+  expect(screen.getByRole('link', { name: '前往授課課程' }).getAttribute('aria-describedby')).toBeTruthy();
 });
 it.each(['resolve', 'reject'])(
   'does not expose an old identity after account switching with a delayed logout: %s',

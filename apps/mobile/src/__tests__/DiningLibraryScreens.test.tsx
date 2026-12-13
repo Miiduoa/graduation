@@ -115,12 +115,25 @@ test('a library reminder opens the actual loan and fences a change of account', 
   }) });
   const route = { params: { sourceSchoolId: 'tw-pu', loanId: 'loan-9' } };
   const view = render(<LibraryAiFirstScreen route={route} />);
-  await view.findByText('《校史》已歸還。');
+  await view.findByLabelText('《校史》已歸還。');
+  expect(view.getByText('這筆站內借閱已歸還')).toBeTruthy();
+  expect(view.getByText('校史')).toBeTruthy();
   expect(mockReadLoan).toHaveBeenCalledWith('schools/tw-pu/libraryLoans/loan-9');
   mockUser = { uid: 'student-b' };
   view.rerender(<LibraryAiFirstScreen route={route} />);
   expect(view.queryByText(/校史/)).toBeNull();
   await view.findByText(/無法核對這筆站內借閱/);
+  expect(view.getByText('無法核對站內借閱')).toBeTruthy();
+});
+
+test('a library reminder without a recorded deadline reads as pending, not confirmed', async () => {
+  mockReadLoan.mockResolvedValue({ data: () => ({
+    userId: 'student-a', schoolId: 'tw-pu', bookTitle: '校史', status: 'borrowed',
+  }) });
+  const route = { params: { sourceSchoolId: 'tw-pu', loanId: 'loan-9' } };
+  const view = render(<LibraryAiFirstScreen route={route} />);
+  await view.findByText('借閱期限尚待確認');
+  expect(view.getAllByText('待確認').length).toBeGreaterThan(0);
 });
 
 test('shows real menu prices, an explicit taxed quote, and only onsite ordering', async () => {
@@ -477,7 +490,7 @@ test('library fallback explains manual pasting before any clipboard or browser a
   expect(view.getByRole('button', { name: '複製關鍵字並開啟館藏網站' })).not.toBeDisabled();
   expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
   expect(Linking.openURL).not.toHaveBeenCalled();
-  expect(view.queryByText('已複製關鍵字，請貼到圖書館網站的搜尋欄位。')).toBeNull();
+  expect(view.queryByText('查詢字詞已複製')).toBeNull();
 });
 
 test('library fallback copies the trimmed keyword before opening the official catalog', async () => {
@@ -493,7 +506,7 @@ test('library fallback copies the trimmed keyword before opening the official ca
   await act(async () => pending.resolve());
   expect(Linking.openURL).toHaveBeenCalledTimes(1);
   expect(Linking.openURL).toHaveBeenCalledWith('https://web20.lib.cgu.edu.tw/');
-  expect(view.getByText('已複製關鍵字，請貼到圖書館網站的搜尋欄位。')).toBeTruthy();
+  expect(view.getByText('查詢字詞已複製')).toBeTruthy();
 });
 
 test.each([
@@ -508,7 +521,7 @@ test.each([
   expect(Linking.openURL).toHaveBeenCalledTimes(1);
   expect(Linking.openURL).toHaveBeenCalledWith(url);
   expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
-  expect(view.queryByText('已複製關鍵字，請貼到圖書館網站的搜尋欄位。')).toBeNull();
+  expect(view.queryByText('查詢字詞已複製')).toBeNull();
 });
 
 test('library homepage action does not copy or attach an entered keyword', async () => {
@@ -529,7 +542,9 @@ test('library clipboard failure asks for manual entry without claiming it copied
   fireEvent.changeText(view.getByLabelText('館藏關鍵字'), '護理');
   await act(async () => fireEvent.press(view.getByText('複製關鍵字並開啟館藏網站')));
   expect(view.getByText('請在學校圖書館網站自行輸入關鍵字。')).toBeTruthy();
-  expect(view.queryByText('已複製關鍵字，請貼到圖書館網站的搜尋欄位。')).toBeNull();
+  expect(view.getByText('手動複製查詢字詞')).toBeTruthy();
+  expect(view.getByLabelText('查詢字詞：護理')).toBeTruthy();
+  expect(view.queryByText('查詢字詞已複製')).toBeNull();
   expect(Linking.openURL).toHaveBeenCalledWith('https://web20.lib.cgu.edu.tw/');
   expect(view.getByLabelText('館藏關鍵字').props.value).toBe('護理');
 });
@@ -540,12 +555,12 @@ test('library external-open failure preserves the query and lets the user retry'
   const view = render(<LibraryAiFirstScreen />);
   fireEvent.changeText(view.getByLabelText('館藏關鍵字'), '護理');
   await act(async () => fireEvent.press(view.getByText('複製關鍵字並開啟館藏網站')));
-  expect(view.getByRole('alert')).toHaveTextContent('無法開啟圖書館網頁，請確認網路連線後重試。');
+  expect(view.getByTestId('library-open-failed')).toHaveTextContent(/無法開啟圖書館網頁，請確認網路連線後重試。/);
   expect(view.getByLabelText('館藏關鍵字').props.value).toBe('護理');
   await act(async () => fireEvent.press(view.getByText('複製關鍵字並開啟館藏網站')));
   expect(Linking.openURL).toHaveBeenCalledTimes(2);
   expect(Linking.openURL).toHaveBeenLastCalledWith('https://web20.lib.cgu.edu.tw/');
-  expect(view.queryByRole('alert')).toBeNull();
+  expect(view.queryByTestId('library-open-failed')).toBeNull();
   expect(view.getByLabelText('館藏關鍵字').props.value).toBe('護理');
 });
 
@@ -565,7 +580,7 @@ test.each(['school', 'account'] as const)(
     await act(async () => pending.resolve());
     expect(Linking.openURL).not.toHaveBeenCalled();
     expect(view.getByLabelText('館藏關鍵字').props.value).toBe('');
-    expect(view.queryByText('已複製關鍵字，請貼到圖書館網站的搜尋欄位。')).toBeNull();
+    expect(view.queryByText('查詢字詞已複製')).toBeNull();
     expect(view.queryByRole('alert')).toBeNull();
   },
 );
@@ -960,4 +975,25 @@ test('a school without a catalog can open its official website and a mismatched 
   mockSchool = { id: 'nkust', name: '國立高雄大學' };
   view.rerender(<LibraryAiFirstScreen />);
   expect(view.queryByRole('link')).toBeNull();
+});
+
+test('library asks for a school before showing any catalog entry', () => {
+  mockSchool = { id: '' };
+  const view = render(<LibraryAiFirstScreen />);
+  expect(view.getByTestId('library-school-required')).toBeTruthy();
+  expect(view.getByText('選擇圖書館所屬學校')).toBeTruthy();
+  expect(view.queryByText('館藏入口尚未提供')).toBeNull();
+  expect(view.queryByLabelText('館藏關鍵字')).toBeNull();
+});
+
+test('library open failure offers 重新開啟 for the same official page', async () => {
+  mockSchool = { id: 'cgu' };
+  jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('browser unavailable'));
+  const view = render(<LibraryAiFirstScreen />);
+  await act(async () => fireEvent.press(view.getByText('開啟館藏網站')));
+  expect(view.getByText('無法開啟館藏查詢')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '重新開啟' })));
+  expect(Linking.openURL).toHaveBeenCalledTimes(2);
+  expect(Linking.openURL).toHaveBeenLastCalledWith('https://web20.lib.cgu.edu.tw/');
+  expect(view.queryByText('無法開啟館藏查詢')).toBeNull();
 });

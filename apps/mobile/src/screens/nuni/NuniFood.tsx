@@ -408,6 +408,7 @@ function FoodMenu({
   const [customizeDraft, setCustomizeDraft] = useState<CartLine | null>(null);
   const [error, setError] = useState('');
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
+  const [confirmClear, setConfirmClear] = useState(false);
   const [now, setNow] = useState(Date.now());
   const loader = useCallback(
     () => client.getMenu(tenantId, locationId),
@@ -854,6 +855,30 @@ function FoodMenu({
       >
         繼續選餐
       </FoodButton>
+      {selected.length > 0 && !confirmClear ? (
+        <FoodButton disabled={locked} onPress={() => setConfirmClear(true)}>
+          清空購物車
+        </FoodButton>
+      ) : null}
+      {selected.length > 0 && confirmClear ? (
+        <StatePanel
+          kind="pending"
+          title="清空購物車"
+          testID="food-clear-cart-confirm"
+          rows={[{ label: '已選餐點', value: `${cartCount} 份` }]}
+          primaryAction={{
+            label: '確認清空',
+            onPress: () => {
+              if (locked) return;
+              setCart({});
+              setLineErrors({});
+              setConfirmClear(false);
+              setError('');
+            },
+          }}
+          secondaryAction={{ label: '保留餐點', onPress: () => setConfirmClear(false) }}
+        />
+      ) : null}
     </>
   );
   return (

@@ -642,7 +642,7 @@ it('loads in the final course shape and then shows one shared header with its vi
   const heading = screen.getByRole('heading', { level: 1, name: '資料結構' });
   const header = heading.closest('header')!;
   expect(within(header).getByText('學生檢視')).toBeTruthy();
-  expect(within(header).getByText('學校帳號課程')).toBeTruthy();
+  expect(within(header).getByText('TronClass 帳號課程')).toBeTruthy();
   // The course description is not shown as an intro under the title.
   expect(within(header).queryByText('僅限修課者')).toBeNull();
   expect(within(header).getByRole('link', { name: '簽到與出席紀錄' })).toBeTruthy();

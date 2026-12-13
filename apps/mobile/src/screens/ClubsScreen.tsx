@@ -108,7 +108,9 @@ function ClubsContent(props: any) {
     if (!loading && !error && tab === null && scopeReady) setTab(clubs.length > 0 ? 'joined' : 'discover');
   }, [loading, error, tab, scopeReady, clubs.length]);
   const activeTab: ClubTab = tab ?? (clubs.length > 0 ? 'joined' : 'discover');
-  const openClub = (groupId: string) => safeNavigate(nav, 'ClubDetail', { groupId });
+  const openClub = (groupId: string) => {
+    safeNavigate(nav, 'ClubDetail', { groupId });
+  };
 
   const page = (body: React.ReactNode) => (
     <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
