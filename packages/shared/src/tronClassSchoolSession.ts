@@ -165,6 +165,11 @@ function isRetryableFailure(failure: unknown, code: unknown): boolean {
   return true;
 }
 
+function isRateLimitedFailure(failure: unknown, code: unknown): boolean {
+  if (typeof code === 'string' && (code.endsWith('_RATE_LIMITED') || code === 'RATE_LIMITED')) return true;
+  return record(failure)?.status === 429;
+}
+
 let mutations = Promise.resolve();
 let hiddenUsers: readonly string[] = [];
 const visibilityListeners = new Set<() => void>();
@@ -425,23 +430,22 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   }
 
   private scheduleRetry(scope: SchoolSessionScope, failure: unknown, code: unknown) {
+    if (this.scope?.key !== scope.key) return;
     const retryAfterMs = failure instanceof NuniError ? failure.retryAfterMs : undefined;
     if (code === 'TRONCLASS_LOGIN_RATE_LIMITED') {
       this.cancelRetry(true);
       this.notBefore = Date.now() + (retryAfterMs && retryAfterMs > 0 ? retryAfterMs : 15 * 60_000);
       return;
     }
+    const rateLimited = isRateLimitedFailure(failure, code);
+    const serverWait = rateLimited
+      ? (retryAfterMs && retryAfterMs > 0 ? retryAfterMs : AUTO_RECHECK_MS)
+      : 0;
+    if (serverWait > 0) this.notBefore = Math.max(this.notBefore, Date.now() + serverWait);
     if (this.retryTimer !== undefined || this.retryAttempt >= RETRY_DELAYS_MS.length) return;
-    if (this.scope?.key !== scope.key) return;
     this.retryHeld = false;
     const delay = RETRY_DELAYS_MS[this.retryAttempt++];
-    const rateLimited = typeof code === 'string' && (code.endsWith('_RATE_LIMITED') || code === 'RATE_LIMITED');
-    const wait = rateLimited
-      ? Math.min(
-        RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1],
-        Math.max(delay, retryAfterMs ?? AUTO_RECHECK_MS),
-      )
-      : delay;
+    const wait = rateLimited ? Math.max(delay, serverWait) : delay;
     this.armRetry(wait);
   }
 

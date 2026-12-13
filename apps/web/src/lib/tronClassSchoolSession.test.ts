@@ -864,6 +864,81 @@ describe('TronClass school session bridge', () => {
     expect(f.current()?.uid).toBe('school-a');
   });
 
+  it('does not shorten a 180s Retry-After to the 120s local retry cap', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 180_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(120_000);
+    await f.controller.refresh();
+    f.controller.connectionChanged(revision);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('honours Retry-After on HTTP 429 even when the body code is REQUEST_FAILED', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'REQUEST_FAILED', false, 60_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(54_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('keeps a server Retry-After after the auto-retry budget is spent so visibility cannot skip it', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(503, 'TRONCLASS_AUTH_UNAVAILABLE', false))
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(503, 'TRONCLASS_AUTH_UNAVAILABLE', false))
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(503, 'TRONCLASS_AUTH_UNAVAILABLE', false))
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(503, 'TRONCLASS_AUTH_UNAVAILABLE', false))
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 60_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(5);
+    await f.controller.refresh();
+    f.controller.connectionChanged(revision);
+    expect(scope.exchange).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(59_999);
+    await f.controller.refresh();
+    f.controller.connectionChanged(revision);
+    expect(scope.exchange).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(1);
+    await f.controller.refresh();
+    expect(scope.exchange).toHaveBeenCalledTimes(6);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
   it('does not auto-refresh before Retry-After, including visibility refresh', async () => {
     vi.useFakeTimers();
     const f = fixture();
