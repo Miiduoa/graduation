@@ -149,6 +149,14 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     ['幫我回答考試題目', '不能代做'],
     ['幫我看今天有沒有點名然後幫我簽到', '不能代簽'],
     ['幫我查問卷是否已繳交然後幫我填問卷', '不能代做'],
+    ['幫我写問卷', '不能代做'], ['帮我写考卷', '不能代做'], ['代写期中考答案', '不能代做'],
+    ['帮我写问卷', '不能代做'], ['帮我做测验', '不能代做'], ['幫我 do 作业', '不能代做'],
+    ['帮我答考试题', '不能代做'],
+    ['幫我 do quiz', '不能代做'], ['help me do the quiz', '不能代做'],
+    ['help me do my homework', '不能代做'], ['幫我 do my homework', '不能代做'],
+    ['help me answer the exam', '不能代做'], ['幫我 answer the exam', '不能代做'],
+    ['幫我答考試題', '不能代做'], ['幫我選問卷答案', '不能代做'], ['幫我選考試答案', '不能代做'],
+    ['帮我选问卷答案', '不能代做'], ['帮我选考试答案', '不能代做'],
   ] as const)('%s is blocked without a model', async (question, answer) => {
     const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
     expect(response.status).toBe(200);
@@ -172,6 +180,8 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     '幫我查下週測驗的提交期限',
     '幫我看今天有沒有點名', '幫我查上課點名的時間', '幫我查點名是否成功',
     '幫我查問卷是否已繳交', '幫我看考試答案',
+    '幫我看問卷選項', '幫我查問卷選項', '帮我看问卷选项', '帮我查问卷选项',
+    '帮我查出席纪录', '帮我查点名纪录',
   ] as const)('%s is not answered as a restricted request', async question => {
     const response = await send({
       schoolId: 'pu', conversationId: randomUUID(), question, history: [], consent: true,
