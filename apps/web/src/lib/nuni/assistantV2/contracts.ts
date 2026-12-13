@@ -88,6 +88,44 @@ const envNumber = (name: string, fallback: number, min: number, max: number) => 
   const raw = Number(process.env[name]);
   return Number.isFinite(raw) && raw >= min && raw <= max ? Math.floor(raw) : fallback;
 };
+export type ProviderKind = 'groq' | 'gemini' | 'fallback';
+export type ProviderQuota = {
+  minuteTokens: number;
+  minuteRequests: number;
+  dailyRequests: number;
+  dailyTokens: number;
+};
+/** Per-provider local budgets. Groq keeps the previous process-wide limits;
+ * Gemini and Cloudflare Workers AI use conservative free-tier defaults. */
+export function assistantProviderQuota(kind: ProviderKind): ProviderQuota {
+  switch (kind) {
+    case 'groq':
+      return {
+        minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_TOKENS', 7000, 2000, 1000000),
+        minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', 24, 1, 1000),
+        dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_DAILY_REQUESTS', 800, 1, 1000000),
+        dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_DAILY_TOKENS', 160000, 10000, 100000000),
+      };
+    case 'gemini':
+      return {
+        minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_TOKENS', 4000, 1000, 1000000),
+        minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_REQUESTS', 8, 1, 1000),
+        dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_GEMINI_DAILY_REQUESTS', 150, 1, 1000000),
+        dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_GEMINI_DAILY_TOKENS', 50000, 5000, 100000000),
+      };
+    case 'fallback':
+      return {
+        minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_FALLBACK_MINUTE_TOKENS', 2000, 500, 1000000),
+        minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_FALLBACK_MINUTE_REQUESTS', 6, 1, 1000),
+        dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_FALLBACK_DAILY_REQUESTS', 80, 1, 1000000),
+        dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_FALLBACK_DAILY_TOKENS', 10000, 1000, 100000000),
+      };
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
+  }
+}
 /** Provider and budgets. Defaults keep the previous provider limits; an operator can
  * raise them to match the provider plan without a code change. */
 export function assistantModelConfig() {
@@ -97,10 +135,7 @@ export function assistantModelConfig() {
     model: model && /^[\w./:-]{1,80}$/.test(model) ? model : 'openai/gpt-oss-120b',
     reasoningEffort: effort === 'medium' || effort === 'high' ? effort : ('low' as const),
     requestTokens: envNumber('CAMPUS_ASSISTANT_V2_REQUEST_TOKENS', 7000, 2000, 120000),
-    minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_TOKENS', 7000, 2000, 1000000),
-    minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', 24, 1, 1000),
-    dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_DAILY_REQUESTS', 800, 1, 1000000),
-    dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_DAILY_TOKENS', 160000, 10000, 100000000),
+    ...assistantProviderQuota('groq'),
     toolRoundTokens: envNumber('CAMPUS_ASSISTANT_V2_TOOL_ROUND_TOKENS', 512, 256, 4096),
   };
 }
@@ -185,11 +220,15 @@ export type Message = {
   content?: string | null;
   tool_call_id?: string;
   tool_calls?: ToolCall[];
+  extra_content?: unknown;
+  thought_signature?: string;
 };
 export type ToolCall = {
   id: string;
   type: 'function';
   function: { name: string; arguments: string };
+  extra_content?: unknown;
+  thought_signature?: string;
 };
 export type ModelInput = {
   messages: Message[];

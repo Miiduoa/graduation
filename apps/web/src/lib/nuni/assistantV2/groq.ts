@@ -1,13 +1,17 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { maskMessages } from './privacy';
 import {
   assistantModelConfig,
+  assistantProviderQuota,
   bounded,
   bytes,
+  estimateTokens,
   object,
   V2Error,
   type Message,
   type Model,
   type ModelResult,
+  type ProviderKind,
   type ToolCall,
 } from './contracts';
 function jsonArguments(raw: string): string {
@@ -18,7 +22,35 @@ function jsonArguments(raw: string): string {
     return '{}';
   }
 }
-export function formatProviderMessages(messages: Message[]): Message[] {
+const EXTRAS_MAX_BYTES = 8192;
+function extrasSizeOk(value: unknown): boolean {
+  try {
+    const size = bytes(value);
+    return size > 0 && size <= EXTRAS_MAX_BYTES;
+  } catch {
+    return false;
+  }
+}
+/** Thought signatures and Gemini extra_content only. Unknown fields are dropped. */
+function providerExtras(source: {
+  extra_content?: unknown;
+  thought_signature?: unknown;
+}): Pick<Message, 'extra_content' | 'thought_signature'> {
+  const out: Pick<Message, 'extra_content' | 'thought_signature'> = {};
+  if (source.extra_content !== undefined && extrasSizeOk(source.extra_content))
+    out.extra_content = source.extra_content;
+  if (
+    typeof source.thought_signature === 'string' &&
+    source.thought_signature.length > 0 &&
+    source.thought_signature.length <= EXTRAS_MAX_BYTES
+  )
+    out.thought_signature = source.thought_signature;
+  return out;
+}
+export function formatProviderMessages(
+  messages: Message[],
+  options?: { retainExtras?: boolean },
+): Message[] {
   return messages.map((message) => {
     const content =
       message.content == null
@@ -26,7 +58,8 @@ export function formatProviderMessages(messages: Message[]): Message[] {
         : typeof message.content === 'string'
           ? message.content
           : JSON.stringify(message.content);
-    const out: Message = { role: message.role, content };
+    const extras = options?.retainExtras ? providerExtras(message) : {};
+    const out: Message = { role: message.role, content, ...extras };
     if (message.tool_call_id != null) out.tool_call_id = String(message.tool_call_id);
     if (message.tool_calls?.length)
       out.tool_calls = message.tool_calls.map((call) => ({
@@ -36,12 +69,16 @@ export function formatProviderMessages(messages: Message[]): Message[] {
           name: call.function.name,
           arguments: jsonArguments(call.function.arguments),
         },
+        ...(options?.retainExtras ? providerExtras(call) : {}),
       }));
     return out;
   });
 }
 export const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+export const GEMINI_CHAT_URL =
+  'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 export const DEFAULT_FALLBACK_MODEL = '@cf/openai/gpt-oss-120b';
+const ALLOWED_CHAT_URLS = new Set([GROQ_URL, GEMINI_CHAT_URL]);
 export const PROVIDER_USER_MESSAGES: Record<string, string> = {
   PROVIDER_EGRESS_DENIED: '模型服務目前拒絕此主機連線。若未設定備援，請稍後再試或改用校園頁面查詢。',
   PROVIDER_FORBIDDEN: '模型服務拒絕此次連線，請稍後再試或改用校園頁面查詢。',
@@ -69,10 +106,18 @@ export function logProviderError(provider: string, status: number, errorClass: s
     }),
   );
 }
+function logProviderAnswered(provider: ProviderKind) {
+  console.info(JSON.stringify({ event: 'provider.answered', provider }));
+}
 export function fallbackReady(): boolean {
   const account = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_ACCOUNT_ID?.trim() || '';
   const token = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_API_TOKEN?.trim() || '';
   return /^[A-Za-z0-9_-]{8,128}$/.test(account) && token.length >= 8 && token.length <= 256;
+}
+export function geminiReady(): boolean {
+  const key = process.env.CAMPUS_ASSISTANT_V2_GEMINI_API_KEY?.trim() || '';
+  const model = process.env.CAMPUS_ASSISTANT_V2_GEMINI_MODEL?.trim() || '';
+  return key.length >= 8 && key.length <= 256 && /^[\w./:-]{1,80}$/.test(model);
 }
 export function fallbackUrl(account: string): string {
   return (
@@ -80,6 +125,11 @@ export function fallbackUrl(account: string): string {
     encodeURIComponent(account) +
     '/ai/v1/chat/completions'
   );
+}
+function allowedChatUrl(url: string): boolean {
+  if (ALLOWED_CHAT_URLS.has(url)) return true;
+  const account = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_ACCOUNT_ID?.trim() || '';
+  return Boolean(account) && url === fallbackUrl(account);
 }
 export function providerError(status: number, body: string, retryAfter?: string | null) {
   const parsed =
@@ -144,43 +194,15 @@ async function body(response: Response, signal: AbortSignal, max: number): Promi
     void reader.cancel().catch(() => {});
   }
 }
-export function groqModel(key: string | undefined, fetcher: typeof fetch = fetch): Model {
-  let blockedUntil = 0;
-  return async (input) => {
-    if (!key) throw new V2Error(503, 'PROVIDER_UNAVAILABLE');
-    if (Date.now() < blockedUntil) throw new V2Error(503, 'PROVIDER_CIRCUIT_OPEN');
-    const { signal, ...payload } = input;
-    let response: Response;
-    try {
-      response = await fetcher(GROQ_URL, {
-        method: 'POST',
-        redirect: 'error',
-        cache: 'no-store',
-        signal,
-        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...payload,
-          messages: formatProviderMessages(maskMessages(payload.messages)),
-          model: assistantModelConfig().model,
-          reasoning_effort: assistantModelConfig().reasoningEffort,
-          include_reasoning: false,
-        }),
-      });
-    } catch {
-      const code = signal.aborted ? 'PROVIDER_TIMEOUT' : 'PROVIDER_NETWORK_ERROR';
-      logProviderError('groq', signal.aborted ? 504 : 0, code);
-      throw new V2Error(signal.aborted ? 504 : 503, code);
-    }
-    const raw = await body(response, signal, response.ok ? 65536 : 2048);
-    if (!response.ok) {
-      if (response.status === 403) blockedUntil = Date.now() + 60000;
-      const error = providerError(response.status, raw, response.headers.get('Retry-After'));
-      logProviderError('groq', response.status, error.code, error.providerCode);
-      throw error;
-    }
-    return parseCompletion(raw);
-  };
-}
+type ChatOptions = {
+  provider: ProviderKind;
+  url: string;
+  key: string;
+  model: string;
+  groqFields: boolean;
+  retainExtras: boolean;
+  estimate?: number;
+};
 function parseCompletion(raw: string, estimate = 0): ModelResult {
   try {
     const data = object(JSON.parse(raw));
@@ -218,11 +240,24 @@ function parseCompletion(raw: string, estimate = 0): ModelResult {
         (k) => Number.isSafeInteger(usage[k]) && Number(usage[k]) >= 0,
       ) && usage.total_tokens === Number(usage.prompt_tokens) + Number(usage.completion_tokens);
     const completion = bytes(message.content ?? '') + (calls ? bytes(calls) : 0);
+    const toolCalls: ToolCall[] | undefined = Array.isArray(calls)
+      ? calls.map((c) => {
+          const v = object(c);
+          const f = object(v.function);
+          return {
+            id: String(v.id),
+            type: 'function' as const,
+            function: { name: String(f.name), arguments: String(f.arguments) },
+            ...providerExtras(v),
+          };
+        })
+      : undefined;
     return {
       message: {
         role: 'assistant',
         content: typeof message.content === 'string' ? message.content : null,
-        ...(calls ? { tool_calls: calls as ToolCall[] } : {}),
+        ...providerExtras(message),
+        ...(toolCalls ? { tool_calls: toolCalls } : {}),
       },
       usage: complete
         ? (usage as ModelResult['usage'])
@@ -237,59 +272,233 @@ function parseCompletion(raw: string, estimate = 0): ModelResult {
     throw new V2Error(502, 'PROVIDER_INVALID_RESPONSE');
   }
 }
+async function completeChat(
+  options: ChatOptions,
+  input: Parameters<Model>[0],
+  fetcher: typeof fetch,
+  circuit: { blockedUntil: number },
+): Promise<ModelResult> {
+  if (!options.key) throw new V2Error(503, 'PROVIDER_UNAVAILABLE');
+  if (!allowedChatUrl(options.url)) throw new V2Error(503, 'PROVIDER_UNAVAILABLE');
+  if (Date.now() < circuit.blockedUntil) throw new V2Error(503, 'PROVIDER_CIRCUIT_OPEN');
+  const { signal, ...payload } = input;
+  let response: Response;
+  try {
+    response = await fetcher(options.url, {
+      method: 'POST',
+      redirect: 'error',
+      cache: 'no-store',
+      signal,
+      headers: { Authorization: 'Bearer ' + options.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        messages: formatProviderMessages(maskMessages(payload.messages), {
+          retainExtras: options.retainExtras,
+        }),
+        model: options.model,
+        ...(options.groqFields
+          ? {
+              reasoning_effort: assistantModelConfig().reasoningEffort,
+              include_reasoning: false,
+            }
+          : {}),
+      }),
+    });
+  } catch {
+    const code = signal.aborted ? 'PROVIDER_TIMEOUT' : 'PROVIDER_NETWORK_ERROR';
+    logProviderError(options.provider, signal.aborted ? 504 : 0, code);
+    throw new V2Error(signal.aborted ? 504 : 503, code);
+  }
+  const raw = await body(response, signal, response.ok ? 65536 : 2048);
+  if (!response.ok) {
+    if (response.status === 403) circuit.blockedUntil = Date.now() + 60000;
+    const error = providerError(response.status, raw, response.headers.get('Retry-After'));
+    logProviderError(options.provider, response.status, error.code, error.providerCode);
+    throw error;
+  }
+  return parseCompletion(raw, options.estimate ?? 0);
+}
+export function groqModel(key: string | undefined, fetcher: typeof fetch = fetch): Model {
+  const circuit = { blockedUntil: 0 };
+  return async (input) =>
+    completeChat(
+      {
+        provider: 'groq',
+        url: GROQ_URL,
+        key: (key !== undefined ? key : process.env.GROQ_API_KEY)?.trim() || '',
+        model: assistantModelConfig().model,
+        groqFields: true,
+        retainExtras: false,
+      },
+      input,
+      fetcher,
+      circuit,
+    );
+}
+export function geminiModel(fetcher: typeof fetch = fetch): Model {
+  const circuit = { blockedUntil: 0 };
+  return async (input) => {
+    const key = process.env.CAMPUS_ASSISTANT_V2_GEMINI_API_KEY?.trim() || '';
+    const model = process.env.CAMPUS_ASSISTANT_V2_GEMINI_MODEL?.trim() || '';
+    if (!geminiReady()) throw new V2Error(503, 'PROVIDER_UNAVAILABLE');
+    return completeChat(
+      {
+        provider: 'gemini',
+        url: GEMINI_CHAT_URL,
+        key,
+        model,
+        groqFields: false,
+        retainExtras: true,
+      },
+      input,
+      fetcher,
+      circuit,
+    );
+  };
+}
 export function fallbackModel(fetcher: typeof fetch = fetch): Model | null {
   if (!fallbackReady()) return null;
   const account = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_ACCOUNT_ID!.trim();
   const token = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_API_TOKEN!.trim();
   const modelName = process.env.CAMPUS_ASSISTANT_V2_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL;
   if (!/^@[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/.test(modelName)) return null;
-  return async (input) => {
-    const { signal, ...payload } = input;
-    let response: Response;
-    try {
-      response = await fetcher(fallbackUrl(account), {
-        method: 'POST',
-        redirect: 'error',
-        cache: 'no-store',
-        signal,
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...payload,
-          messages: formatProviderMessages(maskMessages(payload.messages)),
-          model: modelName,
-        }),
-      });
-    } catch {
-      const code = signal.aborted ? 'PROVIDER_TIMEOUT' : 'PROVIDER_NETWORK_ERROR';
-      logProviderError('fallback', signal.aborted ? 504 : 0, code);
-      throw new V2Error(signal.aborted ? 504 : 503, code);
-    }
-    const raw = await body(response, signal, response.ok ? 65536 : 2048);
-    if (!response.ok) {
-      const error = providerError(response.status, raw, response.headers.get('Retry-After'));
-      logProviderError('fallback', response.status, error.code, error.providerCode);
-      throw error;
-    }
-    return parseCompletion(raw, bytes({ messages: payload.messages, tools: payload.tools }));
-  };
+  const circuit = { blockedUntil: 0 };
+  return async (input) =>
+    completeChat(
+      {
+        provider: 'fallback',
+        url: fallbackUrl(account),
+        key: token,
+        model: modelName,
+        groqFields: false,
+        retainExtras: false,
+        estimate: bytes({ messages: input.messages, tools: input.tools }),
+      },
+      input,
+      fetcher,
+      circuit,
+    );
 }
+type QuotaBucket = {
+  minute: number;
+  requests: number;
+  tokens: number;
+  day: number;
+  dailyRequests: number;
+  dailyTokens: number;
+};
+function emptyBucket(): QuotaBucket {
+  return { minute: 0, requests: 0, tokens: 0, day: 0, dailyRequests: 0, dailyTokens: 0 };
+}
+function claimQuota(bucket: QuotaBucket, kind: ProviderKind, now: number, amount: number): boolean {
+  if (Math.floor(now / 60000) !== bucket.minute) {
+    bucket.minute = Math.floor(now / 60000);
+    bucket.requests = 0;
+    bucket.tokens = 0;
+  }
+  if (Math.floor(now / 86400000) !== bucket.day) {
+    bucket.day = Math.floor(now / 86400000);
+    bucket.dailyRequests = 0;
+    bucket.dailyTokens = 0;
+  }
+  const limit = assistantProviderQuota(kind);
+  if (
+    bucket.requests >= limit.minuteRequests ||
+    bucket.tokens + amount > limit.minuteTokens ||
+    bucket.dailyRequests >= limit.dailyRequests ||
+    bucket.dailyTokens + amount > limit.dailyTokens
+  )
+    return false;
+  bucket.requests++;
+  bucket.dailyRequests++;
+  bucket.tokens += amount;
+  bucket.dailyTokens += amount;
+  return true;
+}
+function settleQuota(bucket: QuotaBucket, reserved: number, actual: number) {
+  bucket.tokens += actual - reserved;
+  bucket.dailyTokens += actual - reserved;
+}
+function refundQuota(bucket: QuotaBucket, amount: number) {
+  bucket.requests = Math.max(0, bucket.requests - 1);
+  bucket.dailyRequests = Math.max(0, bucket.dailyRequests - 1);
+  bucket.tokens = Math.max(0, bucket.tokens - amount);
+  bucket.dailyTokens = Math.max(0, bucket.dailyTokens - amount);
+}
+type ProviderPin = { id?: ProviderKind };
+const providerPin = new AsyncLocalStorage<ProviderPin>();
+/** Pins the first successful provider for the rest of this ask (tool loop).
+ * Gemini thought signatures and Groq/Workers AI message fields are not interchangeable;
+ * switching mid-loop would drop extras or send them to a host that rejects them. */
+export function withProviderSession<T>(work: () => T): T {
+  return providerPin.run({}, work);
+}
+function configuredProviders(
+  groq: Model,
+  gemini: Model,
+  fetcher: typeof fetch,
+): { kind: ProviderKind; run: Model }[] {
+  const list: { kind: ProviderKind; run: Model }[] = [];
+  if (process.env.GROQ_API_KEY?.trim()) list.push({ kind: 'groq', run: groq });
+  if (geminiReady()) list.push({ kind: 'gemini', run: gemini });
+  const backup = fallbackModel(fetcher);
+  if (backup) list.push({ kind: 'fallback', run: backup });
+  return list;
+}
+function reservation(input: Parameters<Model>[0]): number {
+  return (
+    estimateTokens({ messages: input.messages, tools: input.tools }) +
+    input.max_completion_tokens +
+    128
+  );
+}
+function canFailover(error: unknown, signal: AbortSignal, pinned: boolean): boolean {
+  if (pinned) return false;
+  if (signal.aborted) return false;
+  if (error instanceof V2Error && error.code === 'PROVIDER_BAD_REQUEST') return false;
+  return true;
+}
+/**
+ * Groq → Gemini (OpenAI-compatible) → Cloudflare Workers AI.
+ * Hosts are a hard allowlist. Missing keys skip that provider.
+ * Local quota, 429, 5xx, timeout and network errors move to the next provider.
+ * LOCAL_QUOTA_EXCEEDED is only raised when every configured provider is exhausted.
+ */
 export function createProviderModel(fetcher: typeof fetch = fetch): Model {
-  const primary = groqModel(process.env.GROQ_API_KEY, fetcher);
+  const groq = groqModel(undefined, fetcher);
+  const gemini = geminiModel(fetcher);
+  const buckets: Record<ProviderKind, QuotaBucket> = {
+    groq: emptyBucket(),
+    gemini: emptyBucket(),
+    fallback: emptyBucket(),
+  };
   return async (input) => {
-    try {
-      return await primary(input);
-    } catch (error) {
-      if (input.signal.aborted) throw error;
-      const code = error instanceof V2Error ? error.code : '';
-      if (code === 'PROVIDER_BAD_REQUEST') throw error;
-      const backup = fallbackModel(fetcher);
-      if (!backup) throw error;
+    const pin = providerPin.getStore();
+    const amount = reservation(input);
+    const available = configuredProviders(groq, gemini, fetcher);
+    const targets = pin?.id ? available.filter((provider) => provider.kind === pin.id) : available;
+    if (!targets.length) throw new V2Error(503, 'PROVIDER_UNAVAILABLE');
+    let httpFailures = 0;
+    let lastError: unknown;
+    for (const provider of targets) {
+      if (!claimQuota(buckets[provider.kind], provider.kind, Date.now(), amount)) {
+        continue;
+      }
       try {
-        return await backup(input);
-      } catch (fallbackError) {
-        if (input.signal.aborted) throw fallbackError;
-        throw new V2Error(503, 'PROVIDER_ALL_FAILED');
+        const result = await provider.run(input);
+        settleQuota(buckets[provider.kind], amount, result.usage.total_tokens);
+        if (pin) pin.id = provider.kind;
+        logProviderAnswered(provider.kind);
+        return result;
+      } catch (error) {
+        refundQuota(buckets[provider.kind], amount);
+        lastError = error;
+        if (!canFailover(error, input.signal, Boolean(pin?.id))) throw error;
+        httpFailures++;
       }
     }
+    if (httpFailures === 0) throw new V2Error(429, 'LOCAL_QUOTA_EXCEEDED', 60);
+    if (httpFailures >= 2) throw new V2Error(503, 'PROVIDER_ALL_FAILED');
+    throw lastError;
   };
 }

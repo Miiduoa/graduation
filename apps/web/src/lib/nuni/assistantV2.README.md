@@ -101,12 +101,12 @@ quote body 為 locationId/requestedPickupAt/items/idempotencyKey；order body �
 前端送最近 6 輪 user/assistant；伺服器拒絕 system/tool/額外欄位，歷史截至 400 bytes。
 外送同意在對話層取得；換帳、切校、pending logout 清除對話並 abort，忽略晚到結果。
 
-模型固定 `openai/gpt-oss-120b`；固定 Groq HTTPS endpoint、redirect:error、reasoning_effort:low、include_reasoning:false。
+模型鏈為 Groq `openai/gpt-oss-120b` → Gemini（OpenAI 相容端點，模型由 `CAMPUS_ASSISTANT_V2_GEMINI_MODEL` 指定）→ Cloudflare Workers AI `@cf/openai/gpt-oss-120b`。主機寫死為這三個；不接受任意 base URL。缺金鑰的供應商直接跳過。只設現有 Groq／備援變數時行為與原本相同。Groq 才送 `reasoning_effort`／`include_reasoning`。
 按問題選最多 8 個工具，模型自行選擇工具、順序及次數。多 tool_calls 依序處理；每題最多 8 個工具結果、12 次既有 API 呼叫。
 最多 4 次模型呼叫，最後一次 tools 關閉；中間工具輪最多 384 tokens，最後 tools 關閉的回答輪最多 900 tokens（含 reasoning），整題預算 7000 tokens、deadline 55 秒，單次模型 12 秒／工具 4 秒。bounded 各有專屬 AbortController，子 signal 經 AsyncLocalStorage 傳至 API／交通 fetch，逾時真正取消且不誤取消下一個操作。
 沒有本地相容 tokenizer，先用 JSON UTF-8 bytes 加 framing 預留作保守 token 上界（含 schemas），再以 provider usage 結算；不宣稱精準 tokenizer。
 一般工具回覆最多 600 bytes，待繳／日總覽最多約 1800 bytes（超出標 truncated），同題同參數讀取快取，第三次同呼叫停止工具；預算不足使用已有結果或明示未完成，不做第 5 次修復。
-單進程每帳號 3 題/分鐘、10 題/小時，每 session 同時 1 題；provider 24 calls/min、800/day、7000 tokens/min、160K/day 的保守預留。
+單進程每帳號 3 題/分鐘、10 題/小時，每 session 同時 1 題（`LOCAL_ACCOUNT_LIMIT`，未改）。各供應商另有本機分鐘／日 token 與請求額度；Groq 預設仍為 24 calls/min、800/day、7000 tokens/min、160K/day。Gemini 與 Cloudflare 用較保守的免費額度，可用 `CAMPUS_ASSISTANT_V2_GEMINI_*`、`CAMPUS_ASSISTANT_V2_FALLBACK_*` 調整。一個供應商額度用盡、429、5xx 或逾時就改下一個；全部額度用盡才回 `LOCAL_QUOTA_EXCEEDED`。同一題的工具迴圈固定用第一次成功的供應商，避免 Gemini thought signature 與 Groq／Workers AI 欄位混用。
 
 HMAC-SHA256 使用獨立 domain，綁帳號／session／conversation／school／tool／canonical args hash／revision／mutationId／iat/exp（5 分鐘），timing-safe 比對。
 confirm/cancel 必須重新驗 session；事件只新增 events，驗證合併後完整 records，保留其他紀錄，以 API CAS 寫入。
@@ -126,8 +126,9 @@ token 另綁 conversation 的隨機 proposalSeq；同一輪多卡共用批次，
 
 Groq 401、403（egress/model/unknown）、429、timeout、network、5xx、invalid response 分類。
 已知 403 body pattern `Access denied. Please check your network settings.` → PROVIDER_EGRESS_DENIED；403 短路 60 秒。
-Groq 任何非 2xx 或網路失敗會寫一行 `provider.http_error`：provider、status、errorClass、可選 providerCode；不記金鑰、問題、原文或使用者內容。
-備援路徑用 `CAMPUS_ASSISTANT_V2_FALLBACK_ACCOUNT_ID`、`CAMPUS_ASSISTANT_V2_FALLBACK_API_TOKEN`（可選 `CAMPUS_ASSISTANT_V2_FALLBACK_MODEL`，未指定時為 `@cf/openai/gpt-oss-120b`）；沒設帳號／權杖就停用。Groq 失敗（不含 400 工具格式錯誤）才改走此路徑。兩者都失敗回 `PROVIDER_ALL_FAILED` 與中文說明，不是籠統 503。錯誤 body 只在記憶體讀最多 2 KiB，不記錄原文。BFF 429 回有界 Retry-After，不自動重試；401 不繼續私人回答。
+任何非 2xx 或網路失敗會寫一行 `provider.http_error`：provider、status、errorClass、可選 providerCode；成功則寫 `provider.answered`（provider 為 groq／gemini／fallback）。不記金鑰、問題、原文或使用者內容。
+Gemini 用 `CAMPUS_ASSISTANT_V2_GEMINI_API_KEY`、`CAMPUS_ASSISTANT_V2_GEMINI_MODEL`（例如 `gemini-3.8-flash`），固定 `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`。回放工具歷史時保留 thought signature／`extra_content`，其餘未知欄位刪除；送給 Groq 或 Workers AI 時一律刪除這些欄位。
+備援路徑用 `CAMPUS_ASSISTANT_V2_FALLBACK_ACCOUNT_ID`、`CAMPUS_ASSISTANT_V2_FALLBACK_API_TOKEN`（可選 `CAMPUS_ASSISTANT_V2_FALLBACK_MODEL`，未指定時為 `@cf/openai/gpt-oss-120b`）；沒設帳號／權杖就停用。前一個供應商失敗（不含 400 工具格式錯誤）才改走下一個。全部連線失敗回 `PROVIDER_ALL_FAILED` 與中文說明，不是籠統 503。錯誤 body 只在記憶體讀最多 2 KiB，不記錄原文。BFF 429 回有界 Retry-After，不自動重試；401 不繼續私人回答。
 每請求有 assistant.completed/failed 白名單 JSON log，只記 requestId、stage/status/class、耗時、工具名稱、模型次數、usage/stopReason/simulation；不記問題、參數、資料、帳號、session、token、key 或原始錯誤。
 線上點餐關閉時，備單仍列出店家、品項與數量，確認卡／回覆附帶 `/food?tenant=&location=&items=` 連結；開啟且助理下單旗標允許時才走確認後下單。未改任何開關預設值。
 
