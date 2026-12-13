@@ -143,7 +143,7 @@ export default function AchievementsAiFirstScreen() {
   }
 
   return (
-    <AIDetailScreen title="成就紀錄" onBack={goBack}>
+    <AIDetailScreen testID="achievements-screen" title="成就紀錄" onBack={goBack}>
       {body}
     </AIDetailScreen>
   );

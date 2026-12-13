@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import DmsListPage from '@/app/dms/page';
 import DmChatPage from '@/app/dms/[conversationId]/page';
 import MessagesPage from '@/app/messages/page';
 import { MessagingShell, PrivateConversationView } from './Messaging';
+import { AgentPerceptionContext, type AgentPerceptionValue } from '@/components/agentPerception/AgentPerceptionContext';
+import { readAssistantReplyNotices, recordAssistantReply } from '@/lib/notificationCenterStore';
 import { confirmDmPhoto, readDmPhoto, uploadDmPhoto } from '@/lib/dmPhotos';
 vi.mock('@/lib/dmPhotos', async (original) => ({
   ...await original<typeof import('@/lib/dmPhotos')>(),
@@ -1414,4 +1416,69 @@ it('flags a leave notification without its request ID as missing a destination',
   render(<MessagesPage />);
   await screen.findByText('請假待確認');
   expect(screen.getAllByText('通知缺少目的地資料')).toHaveLength(1);
+});
+
+function noticedInsight(kind: string, id: string, title: string, extra: Record<string, unknown> = {}) {
+  const now = Date.now();
+  return {
+    id, kind, stage: 1, level: 'now', score: 1, title, body: '', reason: '', signalIds: [], href: '/timetable',
+    ask: null, when: null, validUntil: now + 3_600_000, standing: true, state: 'new', firstAt: now - 60_000,
+    raisedAt: now - 60_000, snoozedUntil: null, closedAt: null, ...extra,
+  };
+}
+
+it('lists what this device noticed and nuni replies beside the account inbox', async () => {
+  recordAssistantReply({ owner: 'school:alice' }, {
+    conversationId: 'c1', title: '明天要交什麼', body: '明天要交兩份作業', href: '/ai-assistant', at: Date.now(),
+  });
+  const markSeen = vi.fn();
+  const perception = {
+    active: [
+      noticedInsight('class_soon', 'class:1', '10 分鐘後上課：資料結構'),
+      noticedInsight('morning_brief', 'brief:1', '今天的重點'),
+    ],
+    markSeen,
+    open: vi.fn(),
+  } as unknown as AgentPerceptionValue;
+  render(
+    <AgentPerceptionContext.Provider value={perception}>
+      <MessagesPage />
+    </AgentPerceptionContext.Provider>,
+  );
+  await screen.findByText('成績已公布');
+  expect(screen.getByText('10 分鐘後上課：資料結構')).toBeTruthy();
+  expect(screen.getByText('明天要交什麼')).toBeTruthy();
+  expect(screen.getByText('明天要交兩份作業')).toBeTruthy();
+  expect(screen.queryByText('今天的重點')).toBeNull();
+
+  fireEvent.click(screen.getByRole('tab', { name: '課務' }));
+  expect(screen.getByText('10 分鐘後上課：資料結構')).toBeTruthy();
+  expect(screen.queryByText('明天要交什麼')).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: '全部' }));
+
+  const classCard = screen.getByText('10 分鐘後上課：資料結構').closest('article')!;
+  fireEvent.click(within(classCard).getByRole('button', { name: '標記已讀' }));
+  expect(markSeen).toHaveBeenCalledWith(['class:1']);
+
+  const replyCard = screen.getByText('明天要交什麼').closest('article')!;
+  fireEvent.click(within(replyCard).getByRole('button', { name: '標記已讀' }));
+  await waitFor(() => expect(within(replyCard).queryByRole('button', { name: '標記已讀' })).toBeNull());
+  expect(readAssistantReplyNotices({ owner: 'school:alice' })[0].read).toBe(true);
+});
+
+it('shows device notices above the platform inbox for platform-only accounts', async () => {
+  account.user = null;
+  platformAccount.session = { context: 'ctx-1' };
+  const perception = {
+    active: [noticedInsight('deadline', 'deadline:1', '今天 23:59 截止：報告')],
+    markSeen: vi.fn(),
+    open: vi.fn(),
+  } as unknown as AgentPerceptionValue;
+  render(
+    <AgentPerceptionContext.Provider value={perception}>
+      <MessagesPage />
+    </AgentPerceptionContext.Provider>,
+  );
+  expect(await screen.findByText('今天 23:59 截止：報告')).toBeTruthy();
+  expect(screen.getByTestId('platform-inbox').textContent).toBe('平台通知');
 });

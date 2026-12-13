@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { CourseAttendance } from './CourseAttendance';
-import { joinCourseAttendance, loadCourseAttendance, startCourseAttendance, watchCourseMembership, type CourseAttendance as Data, type AttendanceSession } from '@/lib/courseAttendance';
+import { joinCourseAttendance, listActiveAttendanceSessions, loadCourseAttendance, startCourseAttendance, watchCourseMembership, type CourseAttendance as Data, type AttendanceSession } from '@/lib/courseAttendance';
 import { watchAttendanceLive, type AttendanceLiveOptions } from '@/lib/watchAttendanceLive';
 import { startAttendanceCamera } from '@/lib/attendanceCamera';
 
@@ -26,7 +26,7 @@ vi.mock('@/lib/attendanceCamera', () => ({ startAttendanceCamera: vi.fn() }));
 vi.mock('@/lib/courseAttendance', async (original) => ({
   ...(await original<typeof import('@/lib/courseAttendance')>()),
   loadCourseAttendance: vi.fn(), watchCourseMembership: vi.fn(), joinCourseAttendance: vi.fn(),
-  startCourseAttendance: vi.fn(),
+  startCourseAttendance: vi.fn(), listActiveAttendanceSessions: vi.fn(),
 }));
 let membership: (role: string | null) => void;
 const stop = vi.fn(); const stopCamera = vi.fn();
@@ -188,14 +188,23 @@ it('cannot publish through a callback retained by a previous test', () => {
   expect(liveSubscription).toThrow('The current test has not established a live attendance subscription');
 });
 
-describe('replacing another instructor session is bound to the confirmed sessions', () => {
+describe('replacing active sessions is bound to the complete server summary', () => {
   const teacherData = (rows: AttendanceSession[]): Data => ({ ...data(rows), canStart: true, canReadRoster: true });
   const a = session({ id: 'session-a', teacherId: 'teacher-a' });
   const b = session({ id: 'session-b', teacherId: 'teacher-b', startedAt: '2026-10-27T02:00:00Z' });
   const started = { success: true, sessionId: 'new', active: true, qrToken: 't', qrExpiresAt: '2099-01-01T00:00:00Z' };
-  async function openAs(rows: AttendanceSession[]) {
+  type Summary = Awaited<ReturnType<typeof listActiveAttendanceSessions>>;
+  const summaryOf = (ids: string[]): Summary => ({
+    success: true, total: ids.length, complete: true, limit: 50, blocked: null,
+    sessions: ids.map((id) => ({
+      id, schemaVersion: id === 'legacy' ? 1 : 2, startedAt: id === 'legacy' ? null : '2026-10-27T01:00:00Z',
+      teacherId: 'teacher-a', teacherName: null, title: null, own: false, status: 'ok' as const,
+    })),
+  });
+  async function openAs(rows: AttendanceSession[], serverIds = rows.filter((row) => row.active).map((row) => row.id)) {
     user.uid = 'replacement';
     vi.mocked(loadCourseAttendance).mockResolvedValue(teacherData(rows));
+    vi.mocked(listActiveAttendanceSessions).mockResolvedValue(summaryOf(serverIds));
     render(<CourseAttendance courseId="course" />);
     await waitForSubscription();
     await publish(rows);
@@ -207,47 +216,60 @@ describe('replacing another instructor session is bound to the confirmed session
   ])('invalidates a confirmation of A when %s, then binds the re-check', async (_label, next, expected) => {
     await openAs([a]);
     fireEvent.click(screen.getByRole('button', { name: '開啟點名' }));
-    expect(screen.getByRole('heading', { name: '確認結束舊場並開始點名' })).toBeTruthy();
+    await screen.findByRole('heading', { name: '確認結束舊場並開始點名' });
     await publish(next as AttendanceSession[]);
     expect(screen.queryByRole('heading', { name: '確認結束舊場並開始點名' })).toBeNull();
     expect(screen.getByRole('heading', { name: '進行中的場次已變更，請重新確認' })).toBeTruthy();
     expect(startCourseAttendance).not.toHaveBeenCalled();
+    vi.mocked(listActiveAttendanceSessions).mockResolvedValue(summaryOf(expected));
     vi.mocked(startCourseAttendance).mockResolvedValue(started);
     fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
-    fireEvent.click(screen.getByRole('button', { name: '結束舊場並開始' }));
+    fireEvent.click(await screen.findByRole('button', { name: `結束 ${expected.length} 場並開始` }));
     await screen.findByRole('heading', { name: '點名已開始' });
     expect(startCourseAttendance).toHaveBeenCalledTimes(1);
     expect(vi.mocked(startCourseAttendance).mock.calls[0][2]).toEqual(expected);
   });
 
-  it('sends the empty set it saw, and a server mismatch after B opened requires a new confirmation and key', async () => {
+  it('sends the empty set the server reported, and a server mismatch requires a new summary and key', async () => {
     await openAs([]);
-    vi.mocked(loadCourseAttendance).mockResolvedValue(teacherData([b]));
     vi.mocked(startCourseAttendance).mockRejectedValueOnce({ code: 'functions/aborted' });
     fireEvent.click(screen.getByRole('button', { name: '開啟點名' }));
     await screen.findByRole('heading', { name: '進行中的場次已變更，請重新確認' });
     expect(vi.mocked(startCourseAttendance).mock.calls[0][2]).toEqual([]);
     expect(screen.queryByRole('heading', { name: '點名已開始' })).toBeNull();
     await publish([b]);
+    vi.mocked(listActiveAttendanceSessions).mockResolvedValue(summaryOf(['session-b']));
     vi.mocked(startCourseAttendance).mockResolvedValue(started);
     fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
-    expect(screen.getByRole('heading', { name: '確認結束舊場並開始點名' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '結束舊場並開始' }));
+    fireEvent.click(await screen.findByRole('button', { name: '結束 1 場並開始' }));
     await screen.findByRole('heading', { name: '點名已開始' });
     const [first, second] = vi.mocked(startCourseAttendance).mock.calls;
     expect(second[2]).toEqual(['session-b']);
     expect(second[1]).not.toBe(first[1]);
+    expect(listActiveAttendanceSessions).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks to confirm a hidden legacy session the history list does not show, instead of starting blind', async () => {
+    await openAs([], ['legacy']);
+    vi.mocked(startCourseAttendance).mockResolvedValue(started);
+    fireEvent.click(screen.getByRole('button', { name: '開啟點名' }));
+    await screen.findByRole('heading', { name: '確認結束舊場並開始點名' });
+    expect(startCourseAttendance).not.toHaveBeenCalled();
+    expect(screen.getByRole('list', { name: '進行中的點名' }).textContent).toContain('開始時間不明');
+    fireEvent.click(screen.getByRole('button', { name: '結束 1 場並開始' }));
+    await screen.findByRole('heading', { name: '點名已開始' });
+    expect(vi.mocked(startCourseAttendance).mock.calls[0][2]).toEqual(['legacy']);
   });
 
   it('retries an unconfirmed start with the same key and the same confirmed sessions', async () => {
     await openAs([a]);
     vi.mocked(startCourseAttendance).mockRejectedValueOnce(new Error('connection lost'));
     fireEvent.click(screen.getByRole('button', { name: '開啟點名' }));
-    fireEvent.click(screen.getByRole('button', { name: '結束舊場並開始' }));
+    fireEvent.click(await screen.findByRole('button', { name: '結束 1 場並開始' }));
     await screen.findByRole('heading', { name: '開始課堂點名未完成' });
     vi.mocked(startCourseAttendance).mockResolvedValue(started);
     fireEvent.click(screen.getByRole('button', { name: '開啟點名' }));
-    fireEvent.click(screen.getByRole('button', { name: '結束舊場並開始' }));
+    fireEvent.click(await screen.findByRole('button', { name: '結束 1 場並開始' }));
     await screen.findByRole('heading', { name: '點名已開始' });
     const [first, second] = vi.mocked(startCourseAttendance).mock.calls;
     expect(second[1]).toBe(first[1]);

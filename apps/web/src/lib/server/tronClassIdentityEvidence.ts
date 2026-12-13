@@ -1,22 +1,3 @@
-// The caller must obtain profile data through the pinned, authenticated server gateway.
-import { canonicalizePuCampusAccount, canonicalizePuStudentId, isPuTeacherAccount } from './puIdentity';
-
-const LOGIN_FIELDS = ['login_name', 'user_name', 'userName', 'user_no'] as const;
-/** user_name/userName may carry a display name, so only the explicit login column reads a bare word as a staff account. */
-const EXPLICIT_LOGIN_FIELDS: ReadonlySet<string> = new Set(['login_name']);
-const PU_ADDRESS = /@(?:o365st\.)?pu\.edu\.tw$/;
-/**
- * The school-issued mailbox only (never o365st or another domain). On real PU profiles the
- * TronClass user_no is the 9-digit student number while the school sign-in account is the
- * mailbox's local part (an older 7-digit s-number), so the two legitimately differ.
- */
-const SCHOOL_MAILBOX = /^([^@\s]+)@pu\.edu\.tw$/;
-/**
- * Only the school's student-number column may differ from the sign-in account, and only when it is
- * a different numbering (another length). A same-length number naming someone else still rejects.
- */
-const STUDENT_NUMBER_FIELDS: ReadonlySet<string> = new Set(['user_no', 'user.user_no']);
-
 export const TRONCLASS_IDENTITY_ORIGIN = 'https://tronclass.pu.edu.tw';
 
 export type TronClassProfileEvidence = {
@@ -26,429 +7,83 @@ export type TronClassProfileEvidence = {
   readonly subject: string;
 };
 
-export type TronClassLoginValueType = 'string' | 'number' | 'other';
-
-export type TronClassIdentityWouldMatchIf = {
-  stringifyInt: boolean;
-  skipNonCanonical: boolean;
-  stripS: boolean;
-  stripPuEduTw: boolean;
-  nfkc: boolean;
-  o365st: boolean;
-};
-
-export type TronClassIdentityLoginShape = {
-  loginKeys: string[];
-  loginValueTypes: Record<string, TronClassLoginValueType>;
-  loginValueLengths: Record<string, number>;
-  nestedUserPresent: boolean;
-  loginAliasPresent: boolean;
-  canonicalizableCount: number;
-  matchingCount: number;
-  conflictCount: number;
-  alternateConflictCount: number;
-  skippedNonCanonicalCount: number;
-  unreadableCount: number;
-  wouldMatchIf: TronClassIdentityWouldMatchIf;
-  typedLength: number;
-  typedCanonicalLength: number;
-  schoolMailboxPresent: boolean;
-  schoolMailboxMatched: boolean;
-  matchedBySchoolMailbox: boolean;
-};
-
+/** Shape-only facts for failure logs. Never holds a profile value or the typed account. */
 export type TronClassIdentityEvidenceInspection = {
-  hasId: boolean;
-  loginFieldPresent: boolean;
-  loginMatched: boolean;
-} & TronClassIdentityLoginShape;
-
-type CollectedLoginField = {
-  key: string;
-  value: unknown;
+  readonly hasId: boolean;
+  readonly idAliasConflict: boolean;
+  readonly nestedUserMalformed: boolean;
 };
+
+const ID_ALIASES = ['id', 'user_id', 'userId'] as const;
 
 function record(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return null;
-  return value as Record<string, unknown>;
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
 }
 
-function loginFieldText(value: unknown): string | null {
-  if (typeof value === 'string') return value.length <= 128 ? value : null;
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
-    const text = String(value);
-    return text.length <= 128 ? text : null;
-  }
-  return null;
-}
-
-function stringLoginFieldText(value: unknown): string | null {
-  if (typeof value === 'string') return value.length <= 128 ? value : null;
-  return null;
-}
-
-function loginValueType(value: unknown): TronClassLoginValueType {
-  if (typeof value === 'string') return 'string';
-  if (typeof value === 'number') return 'number';
-  return 'other';
-}
-
-function loginValueLength(value: unknown): number {
-  if (typeof value === 'string') return value.length;
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value).length;
-  return 0;
-}
-
-function emptyWouldMatchIf(): TronClassIdentityWouldMatchIf {
-  return {
-    stringifyInt: false,
-    skipNonCanonical: false,
-    stripS: false,
-    stripPuEduTw: false,
-    nfkc: false,
-    o365st: false,
-  };
-}
-
-function emptyShape(requestedAccount: string, typedCanonicalLength = 0): TronClassIdentityLoginShape {
-  return {
-    loginKeys: [],
-    loginValueTypes: {},
-    loginValueLengths: {},
-    nestedUserPresent: false,
-    loginAliasPresent: false,
-    canonicalizableCount: 0,
-    matchingCount: 0,
-    conflictCount: 0,
-    alternateConflictCount: 0,
-    skippedNonCanonicalCount: 0,
-    unreadableCount: 0,
-    wouldMatchIf: emptyWouldMatchIf(),
-    typedLength: typeof requestedAccount === 'string' ? requestedAccount.length : 0,
-    typedCanonicalLength,
-    schoolMailboxPresent: false,
-    schoolMailboxMatched: false,
-    matchedBySchoolMailbox: false,
-  };
-}
-
-/**
- * Reads only the exact school mailbox. It can add a match for the sign-in account, but it is
- * never a login field by itself and never rejects a profile whose login fields already match.
- */
-function inspectSchoolMailbox(
-  profile: Record<string, unknown>, nested: Record<string, unknown> | null,
-  account: string, canonicalize: (value: string) => string | null,
-): { present: boolean; matched: boolean; conflict: boolean } {
-  let present = false;
-  let matched = false;
-  let conflict = false;
-  for (const source of [profile, nested]) {
-    if (!source || !Object.hasOwn(source, 'email')) continue;
-    const value = source.email;
-    if (typeof value !== 'string' || value.length > 128) continue;
-    const mailbox = SCHOOL_MAILBOX.exec(value.trim().toLowerCase());
-    if (!mailbox) continue;
-    const canonical = canonicalize(mailbox[1]!);
-    if (canonical === null) continue;
-    present = true;
-    if (canonical === account) matched = true;
-    else conflict = true;
-  }
-  return { present, matched, conflict };
-}
-
-function hasNonEmptyLoginAlias(
-  profile: Record<string, unknown>, nested: Record<string, unknown> | null,
-): boolean {
-  for (const source of [profile, nested]) {
-    if (!source || !Object.hasOwn(source, 'login')) continue;
-    const value = source.login;
-    if (value !== null && value !== '') return true;
-  }
-  return false;
-}
-
-function collectLoginFields(
-  profile: Record<string, unknown>, nested: Record<string, unknown> | null,
-): CollectedLoginField[] {
-  const fields: CollectedLoginField[] = [];
-  const sources: Array<{ source: Record<string, unknown>; prefix: string }> = [
-    { source: profile, prefix: '' },
-  ];
-  if (nested) sources.push({ source: nested, prefix: 'user.' });
-  for (const { source, prefix } of sources) {
-    for (const name of LOGIN_FIELDS) {
-      if (!Object.hasOwn(source, name)) continue;
-      const value = source[name];
-      if (value === null || value === '') continue;
-      fields.push({ key: `${prefix}${name}`, value });
-    }
-  }
-  return fields;
-}
-
-/**
- * A spelling the path's canonicalizer cannot read (an o365st address, or a staff account on the
- * student path) may still name another PU person. It can only reveal that conflict: it never
- * counts as a match, so it cannot stand in for the login identifier.
- */
-function conflictsAsAlternateIdentity(key: string, text: string, account: string): boolean {
-  const lowered = text.trim().toLowerCase();
-  const schoolAddress = PU_ADDRESS.test(lowered);
-  const local = lowered.replace(PU_ADDRESS, '');
-  if (!local || local.includes('@')) return false;
-  const student = canonicalizePuStudentId(local);
-  if (student) return student !== account;
-  const field = key.startsWith('user.') ? key.slice('user.'.length) : key;
-  if (!schoolAddress && !EXPLICIT_LOGIN_FIELDS.has(field)) return false;
-  return isPuTeacherAccount(local) && local !== account;
-}
-
-function failClosedMatch(
-  fields: CollectedLoginField[],
-  account: string,
-  canonicalize: (value: string) => string | null,
-  textOf: (value: unknown) => string | null,
-  options: { skipNonCanonical: boolean; rewrite?: (text: string) => string },
-): boolean {
-  let present = false;
-  let matched = true;
-  for (const field of fields) {
-    const raw = textOf(field.value);
-    if (raw === null) {
-      present = true;
-      matched = false;
-      continue;
-    }
-    const text = options.rewrite ? options.rewrite(raw) : raw;
-    const canonical = canonicalize(text);
-    if (canonical === null) {
-      if (options.skipNonCanonical && !conflictsAsAlternateIdentity(field.key, raw, account)) continue;
-      present = true;
-      matched = false;
-      continue;
-    }
-    present = true;
-    if (canonical !== account) matched = false;
-  }
-  return present && matched;
-}
-
-function inspectProfileLogin(
-  profile: Record<string, unknown>, nested: Record<string, unknown> | null,
-  account: string, canonicalize: (value: string) => string | null,
-  requestedAccount: string,
-): { loginFieldPresent: boolean; loginMatched: boolean } & TronClassIdentityLoginShape {
-  const fields = collectLoginFields(profile, nested);
-  const loginValueTypes: Record<string, TronClassLoginValueType> = {};
-  const loginValueLengths: Record<string, number> = {};
-  let loginFieldPresent = false;
-  let loginMatched = true;
-  let canonicalizableCount = 0;
-  let matchingCount = 0;
-  let conflictCount = 0;
-  let alternateConflictCount = 0;
-  let skippedNonCanonicalCount = 0;
-  let unreadableCount = 0;
-  const conflicting: Array<{ key: string; length: number }> = [];
-  for (const field of fields) {
-    loginValueTypes[field.key] = loginValueType(field.value);
-    loginValueLengths[field.key] = loginValueLength(field.value);
-    const text = loginFieldText(field.value);
-    if (text === null) {
-      loginFieldPresent = true;
-      loginMatched = false;
-      unreadableCount += 1;
-      continue;
-    }
-    const canonical = canonicalize(text);
-    if (canonical === null) {
-      if (conflictsAsAlternateIdentity(field.key, text, account)) {
-        conflictCount += 1;
-        alternateConflictCount += 1;
-        loginMatched = false;
-      } else {
-        skippedNonCanonicalCount += 1;
-      }
-      continue;
-    }
-    loginFieldPresent = true;
-    canonicalizableCount += 1;
-    if (canonical === account) matchingCount += 1;
-    else {
-      conflictCount += 1;
-      conflicting.push({ key: field.key, length: canonical.length });
-      loginMatched = false;
-    }
-  }
-  const mailbox = inspectSchoolMailbox(profile, nested, account, canonicalize);
-  // The school mailbox may stand in only for a differing student number: every other login
-  // field must still match, nothing may be unreadable, and no o365st/staff alias may conflict.
-  const matchedBySchoolMailbox = !loginMatched && loginFieldPresent && mailbox.matched &&
-    !mailbox.conflict && unreadableCount === 0 && alternateConflictCount === 0 &&
-    conflicting.length > 0 &&
-    conflicting.every((field) => STUDENT_NUMBER_FIELDS.has(field.key) && field.length !== account.length);
-  return {
-    loginFieldPresent,
-    loginMatched: loginFieldPresent && (loginMatched || matchedBySchoolMailbox),
-    loginKeys: fields.map((field) => field.key),
-    loginValueTypes,
-    loginValueLengths,
-    nestedUserPresent: nested !== null,
-    loginAliasPresent: hasNonEmptyLoginAlias(profile, nested),
-    canonicalizableCount,
-    matchingCount,
-    conflictCount,
-    alternateConflictCount,
-    skippedNonCanonicalCount,
-    unreadableCount,
-    wouldMatchIf: {
-      stringifyInt: failClosedMatch(fields, account, canonicalize, loginFieldText, { skipNonCanonical: false }),
-      skipNonCanonical: failClosedMatch(
-        fields, account, canonicalize, stringLoginFieldText, { skipNonCanonical: true },
-      ),
-      stripS: failClosedMatch(fields, account, canonicalize, loginFieldText, {
-        skipNonCanonical: true,
-        rewrite: (text) => text.replace(/^[sS](?=\d)/, ''),
-      }),
-      stripPuEduTw: failClosedMatch(fields, account, canonicalize, loginFieldText, {
-        skipNonCanonical: true,
-        rewrite: (text) => text.replace(/@pu\.edu\.tw$/i, ''),
-      }),
-      nfkc: failClosedMatch(fields, account, canonicalize, loginFieldText, {
-        skipNonCanonical: true,
-        rewrite: (text) => text.normalize('NFKC'),
-      }),
-      o365st: failClosedMatch(fields, account, canonicalize, loginFieldText, {
-        skipNonCanonical: true,
-        rewrite: (text) => text.replace(/@o365st\.pu\.edu\.tw$/i, ''),
-      }),
-    },
-    typedLength: requestedAccount.length,
-    typedCanonicalLength: account.length,
-    schoolMailboxPresent: mailbox.present,
-    schoolMailboxMatched: mailbox.matched,
-    matchedBySchoolMailbox,
-  };
-}
-
-function matchesProfileLogin(
-  profile: Record<string, unknown>, nested: Record<string, unknown> | null,
-  account: string, canonicalize: (value: string) => string | null,
-): boolean {
-  const inspected = inspectProfileLogin(profile, nested, account, canonicalize, account);
-  return inspected.loginFieldPresent && inspected.loginMatched;
-}
-
-/** Shape and booleans only: never include profile values, account, or cookies. */
-export function campusIdentityEvidenceLogFields(
-  inspection: TronClassIdentityEvidenceInspection,
-): TronClassIdentityEvidenceInspection {
-  return {
-    hasId: inspection.hasId,
-    loginFieldPresent: inspection.loginFieldPresent,
-    loginMatched: inspection.loginMatched,
-    loginKeys: inspection.loginKeys,
-    loginValueTypes: inspection.loginValueTypes,
-    loginValueLengths: inspection.loginValueLengths,
-    nestedUserPresent: inspection.nestedUserPresent,
-    loginAliasPresent: inspection.loginAliasPresent,
-    canonicalizableCount: inspection.canonicalizableCount,
-    matchingCount: inspection.matchingCount,
-    conflictCount: inspection.conflictCount,
-    alternateConflictCount: inspection.alternateConflictCount,
-    skippedNonCanonicalCount: inspection.skippedNonCanonicalCount,
-    unreadableCount: inspection.unreadableCount,
-    wouldMatchIf: inspection.wouldMatchIf,
-    typedLength: inspection.typedLength,
-    typedCanonicalLength: inspection.typedCanonicalLength,
-    schoolMailboxPresent: inspection.schoolMailboxPresent,
-    schoolMailboxMatched: inspection.schoolMailboxMatched,
-    matchedBySchoolMailbox: inspection.matchedBySchoolMailbox,
-  };
-}
-
-export function inspectTronClassCampusIdentityEvidence(
-  body: unknown,
-  requestedAccount: string,
-): TronClassIdentityEvidenceInspection {
-  return inspectIdentityEvidence(body, requestedAccount, canonicalizePuCampusAccount);
-}
-
-export function inspectTronClassStudentIdentityEvidence(
-  body: unknown,
-  requestedAccount: string,
-): TronClassIdentityEvidenceInspection {
-  return inspectIdentityEvidence(body, requestedAccount, canonicalizePuStudentId);
-}
-
-function inspectIdentityEvidence(
-  body: unknown,
-  requestedAccount: string,
-  canonicalize: (value: string) => string | null,
-): TronClassIdentityEvidenceInspection {
-  const empty = {
-    hasId: false, loginFieldPresent: false, loginMatched: false, ...emptyShape(requestedAccount),
-  };
+function readProfileIdentity(body: unknown): {
+  id: number | null;
+  inspection: TronClassIdentityEvidenceInspection;
+} {
   const profile = record(body);
-  if (!profile || typeof requestedAccount !== 'string' || requestedAccount.length > 128) return empty;
-  const account = canonicalize(requestedAccount);
-  if (!account) return { ...empty, typedLength: requestedAccount.length };
+  if (!profile) {
+    return { id: null, inspection: { hasId: false, idAliasConflict: false, nestedUserMalformed: false } };
+  }
   const id = Object.hasOwn(profile, 'id') ? profile.id : undefined;
   const hasId = typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
+  const nestedUserMalformed = Object.hasOwn(profile, 'user') && profile.user !== null && !record(profile.user);
   const nested = Object.hasOwn(profile, 'user') ? record(profile.user) : null;
-  if (Object.hasOwn(profile, 'user') && profile.user !== null && !nested) {
-    return {
-      hasId, loginFieldPresent: false, loginMatched: false,
-      ...emptyShape(requestedAccount, account.length),
-      nestedUserPresent: true,
-      loginAliasPresent: hasNonEmptyLoginAlias(profile, null),
-    };
-  }
-  const login = inspectProfileLogin(profile, nested, account, canonicalize, requestedAccount);
-  return { hasId, ...login };
-}
-
-/** The compatibility login may return its numeric ID separately from the profile. */
-export function matchesTronClassCampusProfileLogin(profile: Record<string, unknown>, account: string): boolean {
-  if (!record(profile) || (Object.hasOwn(profile, 'user') && profile.user !== null && !record(profile.user)))
-    return false;
-  const wanted = canonicalizePuCampusAccount(account);
-  return wanted !== null && matchesProfileLogin(profile, record(profile.user), wanted, canonicalizePuCampusAccount);
+  // Two different ids in one profile must never silently pick a subject.
+  const idAliasConflict = hasId && [profile, nested].some(source => source !== null &&
+    ID_ALIASES.some(key => Object.hasOwn(source, key) && source[key] !== id));
+  return {
+    id: hasId && !idAliasConflict && !nestedUserMalformed ? id : null,
+    inspection: { hasId, idAliasConflict, nestedUserMalformed },
+  };
 }
 
 /**
- * Accept only a positive integer from the authenticated /api/profile response itself.
- * An email, entered student number, HTML fallback, or login response cannot be the subject.
- * This is evidence for contract review, NOT an authorization or a verified campus role.
- * The caller must obtain the body through the pinned school gateway, not client JSON.
+ * The one positive id an older-shape TronClass JSON body names across id/user_id/userId,
+ * at the top level or in `user`. Disagreeing or non-numeric ids are a conflict, never a pick.
  */
-function parseIdentityEvidence(
-  body: unknown,
-  requestedAccount: string,
-  canonicalize: (value: string) => string | null,
-): TronClassProfileEvidence | null {
+export function readTronClassUserId(body: unknown): { id: number | null; conflict: boolean } {
   const profile = record(body);
-  if (!profile || typeof requestedAccount !== 'string' || requestedAccount.length > 128) return null;
-  const account = canonicalize(requestedAccount);
-  if (!account || !Object.hasOwn(profile, 'id')) return null;
-  const id = profile.id;
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return null;
-
+  if (!profile) return { id: null, conflict: false };
   const nested = Object.hasOwn(profile, 'user') ? record(profile.user) : null;
-  if (Object.hasOwn(profile, 'user') && profile.user !== null && !nested) return null;
+  if (Object.hasOwn(profile, 'user') && profile.user !== null && !nested) return { id: null, conflict: true };
+  const ids = new Set<number>();
   for (const source of [profile, nested]) {
     if (!source) continue;
-    // Conflicting aliases must not silently choose another subject.
-    for (const key of ['id', 'user_id', 'userId']) {
-      if (Object.hasOwn(source, key) && source[key] !== id) return null;
+    for (const key of ID_ALIASES) {
+      if (!Object.hasOwn(source, key) || source[key] === null || source[key] === undefined || source[key] === '') continue;
+      const value = typeof source[key] === 'string' && /^[1-9][0-9]{0,15}$/.test(source[key] as string)
+        ? Number(source[key]) : source[key];
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) return { id: null, conflict: true };
+      ids.add(value);
     }
   }
+  if (ids.size > 1) return { id: null, conflict: true };
+  const [id] = [...ids];
+  return { id: id ?? null, conflict: false };
+}
 
-  if (!matchesProfileLogin(profile, nested, account, canonicalize)) return null;
+export function inspectTronClassProfileIdentity(body: unknown): TronClassIdentityEvidenceInspection {
+  return readProfileIdentity(body).inspection;
+}
+
+/**
+ * TronClass 登入後，只認 TronClass 自己回傳的身分：已登入 session 讀到的 /api/profile 數字 id。
+ * 使用者輸入的帳號只是送去 TronClass 的登入帳號，不拿來跟 profile 的學號、信箱或任何欄位
+ * 比對或拆解，因為每間學校的帳號格式都不同。
+ *
+ * 這個 id 能代表登入的人，前提由呼叫端保證：每次登入都從全新的 cookie jar 開始，只帶這次
+ * 登入拿到的那一個 session；profile 只從固定的 TronClass 網址、以 JSON 回應讀取。
+ * 這只是登入身分，不代表在學身分或任何角色。
+ */
+export function parseTronClassProfileIdentity(body: unknown): TronClassProfileEvidence | null {
+  const { id } = readProfileIdentity(body);
+  if (id === null) return null;
   return Object.freeze({
     schoolId: 'pu',
     source: 'authenticated-profile',
@@ -457,17 +92,10 @@ function parseIdentityEvidence(
   });
 }
 
-export function parseTronClassStudentIdentityEvidence(
-  body: unknown,
-  requestedAccount: string,
-): TronClassProfileEvidence | null {
-  return parseIdentityEvidence(body, requestedAccount, canonicalizePuStudentId);
-}
-
-/** A supported PU login identifier proves the account holder, never enrollment or staff status. */
-export function parseTronClassCampusIdentityEvidence(
-  body: unknown,
-  requestedAccount: string,
-): TronClassProfileEvidence | null {
-  return parseIdentityEvidence(body, requestedAccount, canonicalizePuCampusAccount);
+export function campusIdentityEvidenceLogFields(inspection: TronClassIdentityEvidenceInspection) {
+  return {
+    hasId: inspection.hasId,
+    idAliasConflict: inspection.idAliasConflict,
+    nestedUserMalformed: inspection.nestedUserMalformed,
+  };
 }
