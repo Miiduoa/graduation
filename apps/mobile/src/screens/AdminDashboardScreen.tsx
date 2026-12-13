@@ -309,6 +309,15 @@ export function AdminDashboardScreen(props: any) {
     setRoleUpdateError(null);
     roleConfirmLockRef.current = false;
   }
+  // R828: the account, school or role changed while the workbench was open. Old
+  // forms and exports were already dropped by the generation fence; say so once.
+  const activeIdentity = auth.user?.uid && (auth.isAdmin || auth.isEditor) ? workbenchIdentityKey : null;
+  const lastActiveIdentityRef = useRef<string | null>(activeIdentity);
+  const [scopeChanged, setScopeChanged] = useState(false);
+  if (activeIdentity && lastActiveIdentityRef.current !== activeIdentity) {
+    if (lastActiveIdentityRef.current !== null && !scopeChanged) setScopeChanged(true);
+    lastActiveIdentityRef.current = activeIdentity;
+  }
   const [reloadingAll, setReloadingAll] = useState(false);
   const [memberKeyword, setMemberKeyword] = useState('');
   const [announcementKeyword, setAnnouncementKeyword] = useState('');
@@ -1585,7 +1594,7 @@ export function AdminDashboardScreen(props: any) {
           style={{ flex: 1 }}
           contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
         >
-          {/* R827D */}
+          {/* R827 */}
           <StatePanel
             kind="unavailable"
             title="目前無法使用校方管理"
@@ -1595,6 +1604,7 @@ export function AdminDashboardScreen(props: any) {
               accessibilityHint: '請使用具有本校管理員或內容編輯權限的帳號',
               onPress: () => void auth.refreshProfile?.(),
             }}
+            testID="admin-no-role"
           />
         </ScrollView>
       </Screen>
@@ -1612,11 +1622,28 @@ export function AdminDashboardScreen(props: any) {
         contentContainerStyle={{ gap: 14, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
       >
         <AdminWorkbenchHeader
+          title={auth.isAdmin ? '校方工作台' : '校園內容工作台'}
           schoolName={school.name}
           schoolCode={school.code}
           roleLabel={roleLabel}
           accountText={auth.user?.email ?? auth.user?.uid ?? null}
         />
+        {scopeChanged ? (
+          <StatePanel
+            kind="pending"
+            title="管理範圍已變更"
+            rows={[{ label: '目前學校', value: school.name }]}
+            primaryAction={{
+              label: '重新讀取目前學校',
+              accessibilityHint: '帳號、學校或權限變更後，舊表單與進行中的匯出已關閉',
+              onPress: () => {
+                setScopeChanged(false);
+                void reloadAllWorkbenchData();
+              },
+            }}
+            testID="admin-scope-changed"
+          />
+        ) : null}
         <AdminTabBar
           active={activeTab}
           onChange={setTab}

@@ -1,6 +1,8 @@
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { shareClubCsv } from '../services/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
+import { findSchoolById } from '@campus/shared/src/schools';
+import { ClubAnnouncementComposer } from '../components/ClubAnnouncementComposer';
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { Button, Card } from '../ui/components';
@@ -267,6 +269,23 @@ export function ClubPortal({
       />
     </View>
   );
+  const publishAnnouncement = async (input: { title: string; body: string; operationId: string }) => {
+    const current = generation.current;
+    await callClubPortal(uid, schoolId, {
+      action: 'announcement',
+      groupId: selected,
+      title: input.title,
+      body: input.body,
+      operationId: input.operationId,
+    });
+    if (generation.current !== current) throw new Error('帳號或社團已變更');
+    try {
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current === current) setView(next);
+    } catch {
+      // The announcement itself was confirmed; the list refreshes on the next read.
+    }
+  };
   const create = (action: string) => {
     operation.current ??= `club-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
     void act({
@@ -593,10 +612,13 @@ export function ClubPortal({
                 action: 'profile',
                 recruiting: values.recruiting === 'true',
               })}
-              <Text style={style}>發布公告</Text>
-              {field('announcementTitle', '公告標題')}
-              {field('announcementBody', '公告內容')}
-              <Button text="發布公告" disabled={busy} onPress={() => create('announcement')} />
+              <ClubAnnouncementComposer
+                schoolName={findSchoolById(schoolId)?.name ?? ''}
+                clubName={club.name}
+                disabled={busy}
+                publish={publishAnnouncement}
+                onRecheck={() => setRevision((n) => n + 1)}
+              />
               <Text style={style}>新增活動</Text>
               <Text style={style}>
                 時間請填 YYYY-MM-DDTHH:mm，例如 2026-12-01T18:00（本機時區）。

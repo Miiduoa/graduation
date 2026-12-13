@@ -107,7 +107,7 @@ test('loading does not present a verified zero count for announcements', async (
   });
 
   const view = render(<AdminDashboardScreen />);
-  expect(view.getByText('管理後台')).toBeTruthy();
+  expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy();
   expect(view.getByLabelText(/公告 載入中/)).toBeTruthy();
   expect(view.queryByLabelText(/公告 目前已載入 0$/)).toBeNull();
 
@@ -306,8 +306,44 @@ test('losing school administration immediately leaves the settings view and stop
   expect(view.getByText('待處理工作')).toBeTruthy();
   expect(view.queryByText('今日工作')).toBeNull();
   expect(view.queryByText('資料分批載入；搜尋與匯出以已載入的內容為準。')).toBeNull();
+  expect(view.getByText('管理範圍已變更')).toBeTruthy();
   await waitFor(() => expect(getDocs).toHaveBeenCalledWith('schools/pu/announcements'));
   expect(
     (getDocs as jest.Mock).mock.calls.every(([path]) => /\/(announcements|clubEvents)$/.test(path)),
   ).toBe(true);
+});
+
+test('R825/R826: admins see 校方工作台, content editors see 校園內容工作台', async () => {
+  const admin = render(<AdminDashboardScreen />);
+  await waitFor(() => expect(getDocs).toHaveBeenCalled());
+  expect(admin.getByText('校方工作台')).toBeTruthy();
+  admin.unmount();
+  mockIsAdmin = false;
+  mockIsEditor = true;
+  const editor = render(<AdminDashboardScreen />);
+  await waitFor(() => expect(getDocs).toHaveBeenCalled());
+  expect(editor.getByText('校園內容工作台')).toBeTruthy();
+  expect(editor.queryByText('校方工作台')).toBeNull();
+});
+
+test('R827: an account without a school role gets 重新確認帳號', () => {
+  mockIsAdmin = false;
+  mockIsEditor = false;
+  const view = render(<AdminDashboardScreen />);
+  expect(view.getByText('目前無法使用校方管理')).toBeTruthy();
+  expect(view.getByText('重新確認帳號')).toBeTruthy();
+});
+
+test('R828: a school change while open shows 管理範圍已變更 until reloaded', async () => {
+  const view = render(<AdminDashboardScreen />);
+  await waitFor(() => expect(getDocs).toHaveBeenCalled());
+  expect(view.queryByTestId('admin-scope-changed')).toBeNull();
+  mockSchool = 'thu';
+  view.rerender(<AdminDashboardScreen />);
+  expect(view.getByTestId('admin-scope-changed')).toBeTruthy();
+  expect(view.getByText('管理範圍已變更')).toBeTruthy();
+  await act(async () => {
+    fireEvent.press(view.getByText('重新讀取目前學校'));
+  });
+  expect(view.queryByTestId('admin-scope-changed')).toBeNull();
 });
