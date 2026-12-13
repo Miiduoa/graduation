@@ -341,7 +341,7 @@ async def check_search_return(page, config, report, capture):
 
     if config['role'] != 'guest':
         await field.fill('幫我整理今天的事情')
-        assistant = form.get_by_role("link", name=link_name('交給校園助理'))
+        assistant = form.get_by_role("link", name=link_name('交給 nuni'))
         destination = await assistant.evaluate('link => link.href')
         await assistant.click()
         await page.wait_for_url(destination)
