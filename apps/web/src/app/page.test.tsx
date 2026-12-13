@@ -380,7 +380,7 @@ it('hides the home TronClass connect entry from guests and when the workspace is
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   const guest = render(<HomePage />);
   expect(await screen.findByRole('link', { name: '查看所有校園服務' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
   guest.unmount();
   state.uid = 'alice';
   state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
@@ -390,7 +390,7 @@ it('hides the home TronClass connect entry from guests and when the workspace is
     </TronClassConnectProvider>,
   );
   expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
   expect(screen.queryByRole('link', { name: '查看玩課雲課程' })).toBeNull();
   expect(screen.getAllByRole('link').some((link) => (link.getAttribute('href') ?? '').startsWith('/tronclass'))).toBe(false);
 });
@@ -850,6 +850,8 @@ it('still offers course joining when the school LMS is not connected', async () 
   render(<HomePage />);
   const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
   expect(join.getAttribute('href')).toMatch(/^\/classroom(?:\?|$)/);
+  const signIn = screen.getByRole('link', { name: '登入 TronClass' });
+  expect(signIn.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2F%3Fcampus%3Dpu');
   expect(screen.queryByText('部分課程資料尚未讀到，請重試。')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
 });
@@ -1565,7 +1567,7 @@ it.each([false, true])('keeps school student work in the unified home when platf
   expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toContain('/tronclass?');
   expect(state.coursework.load).not.toHaveBeenCalled();
   expect(screen.queryByTestId('teacher-today')).toBeNull();
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
 });
 
 it('renders 玩課雲課表 once from the shared school read', async () => {

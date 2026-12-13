@@ -78,7 +78,7 @@ export default function SignInMethodsPage() {
 
         <EntryGroup label="帳號">
           <EntryRow name="隱私與資料" href="/settings?section=privacy" />
-          <EntryRow name="登出或切換校方帳號" href="/school/account" srHint="在校方帳號頁登出" />
+          <EntryRow name="登出或切換帳號" href="/settings?section=account" srHint="在帳號設定登出" />
         </EntryGroup>
       </div>
     </SiteShell>
