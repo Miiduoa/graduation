@@ -7,7 +7,8 @@ import { TRONCLASS_SNAPSHOT_MAX_AGE_MS } from './tronClassSnapshotContinuity';
 const now = Date.parse('2026-12-11T01:00:00Z');
 const revision = 'a'.repeat(32);
 const course = { id: 12, name: '資料庫', code: 'DB', teachers: [], semester: '115-1',
-  status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content', courseRole: 'student' as const };
+  status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content', courseRole: 'student' as const,
+  studentAuthorized: true };
 function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot {
   return {
     revision, fetchedAt: new Date(now).toISOString(), courses: [course],
@@ -37,7 +38,7 @@ describe('school coursework on Today', () => {
   it('keeps submitted, unknown and teaching assignments out of pending student work', () => {
     const original = snapshot();
     const data = tronClassHomeData(snapshot({
-      courses: [course, { ...course, id: 13, name: '授課', courseRole: 'teacher' }],
+      courses: [course, { ...course, id: 13, name: '授課', courseRole: 'teacher', studentAuthorized: undefined }],
       homework: [original.homework[0], { ...original.homework[0], id: 52, submitted: true },
         { ...original.homework[0], id: 53, submitted: null },
         { ...original.homework[0], id: 54, courseId: 13 }],
@@ -48,10 +49,32 @@ describe('school coursework on Today', () => {
   });
 
   it.each([undefined, 'unknown'] as const)('keeps a %s course role visible without declaring personal work resolved', courseRole => {
-    const data = tronClassHomeData(snapshot({ courses: [{ ...course, courseRole }] }));
+    const data = tronClassHomeData(snapshot({ courses: [{ ...course, courseRole, studentAuthorized: undefined }] }));
     expect(data.courses[0]).toMatchObject({ id: '12', role: 'unknown', href: `/classroom/school/12?campus=pu&revision=${revision}` });
     expect(data.tasks).toEqual([]);
     expect(data.tasksError).toContain('修課身分尚未確認');
+  });
+
+  it('treats a complete non-instructor list without an explicit role as personal work', () => {
+    const data = tronClassHomeData(snapshot({
+      courses: [{ ...course, courseRole: 'student', studentAuthorized: true }],
+    }));
+    expect(data.tasks.map(item => item.id)).toEqual(['51']);
+    expect(data.tasksError).toBeUndefined();
+  });
+
+  it('does not treat a missing instructor list as personal work', () => {
+    const { studentAuthorized: _grant, ...listed } = course;
+    const data = tronClassHomeData(snapshot({ courses: [listed] }));
+    expect(data.tasks).toEqual([]);
+  });
+
+  it('does not treat the bound user teaching as personal work', () => {
+    const data = tronClassHomeData(snapshot({
+      courses: [{ ...course, courseRole: 'teacher', studentAuthorized: undefined }],
+    }));
+    expect(data.tasks).toEqual([]);
+    expect(data.courses[0].role).toBe('instructor');
   });
 
   it('does not describe partial or unknown-only reads as empty complete work', () => {

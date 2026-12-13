@@ -26,6 +26,18 @@ it.each([
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it('honours Retry-After on a TronClass integration 429', async () => {
+  global.fetch = jest.fn(async () => ({
+    ok: false,
+    status: 429,
+    headers: { get: (name: string) => name === 'Retry-After' ? '60' : null },
+    text: async () => JSON.stringify({ error: 'TRONCLASS_RATE_LIMITED' }),
+  })) as unknown as typeof fetch;
+  const failure = await nuniBffRequest('tronclass', handle, { action: 'sync' }).catch(value => value);
+  expect(failure).not.toBeInstanceOf(TronClassSchoolSessionError);
+  expect(failure).toMatchObject({ status: 429, code: 'TRONCLASS_RATE_LIMITED', retryAfterMs: 60_000 });
+});
+
 it('parses school-session Retry-After into TronClassSchoolSessionError', async () => {
   global.fetch = jest.fn(async () => ({
     ok: false,

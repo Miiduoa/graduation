@@ -41,7 +41,7 @@ describe('TronClass course context', () => {
       role: 'unknown', instructor: false, explicit: false, complete: true, denyStudent: false, instructorLists: true,
     });
     expect(listedTronClassCourseRole(evidence, 12)).toBe('student');
-    expect(authorizedTronClassStudentRole(evidence)).toBe(false);
+    expect(authorizedTronClassStudentRole(evidence)).toBe(true);
     expect(listedTronClassCourseRole(evidence)).toBe('unknown');
     expect(listedTronClassCourseRole(tronClassCourseRoleEvidence({ role: 'ta' }, 12), 12)).toBe('unknown');
     expect(listedTronClassCourseRole(tronClassCourseRoleEvidence({ instructors: [{ id: 12 }] }, 12), 12)).toBe('teacher');
@@ -109,12 +109,17 @@ describe('TronClass course context', () => {
     expect(decodeTronClassCourseIndex(value)).toEqual(value);
   });
 
-  it('ignores a leaked server homework grant on the client course index', () => {
+  it('preserves the v1 homework grant on the client course index', () => {
     const decoded = decodeTronClassCourseIndex({
       ...index, courses: [{ ...course, courseRole: 'student', studentAuthorized: true }],
     });
-    expect(decoded?.courses[0]).toEqual({ ...course, courseRole: 'student' });
-    expect(decoded?.courses[0]).not.toHaveProperty('studentAuthorized');
+    expect(decoded?.courses[0]).toEqual({ ...course, courseRole: 'student', studentAuthorized: true });
+  });
+
+  it('rejects a malformed homework grant on the client course index', () => {
+    expect(decodeTronClassCourseIndex({
+      ...index, courses: [{ ...course, courseRole: 'student', studentAuthorized: 'true' }],
+    })).toBeNull();
   });
 
   it('preserves older responses without inferring student enrollment', () => {

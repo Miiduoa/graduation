@@ -1,6 +1,7 @@
 import 'server-only';
 import { parseAssistantCourseworkIdentity } from '@campus/shared/src/assistantCourseworkFollowup';
 import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
+import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
 import { createTronClassBindingService } from '../../server/tronClassBinding';
 import { createTronClassAgentGrantService } from '../../server/tronClassAgentGrants';
 import { createTronClassIntegrationReader } from '../../server/tronClassIntegrationSource';
@@ -28,7 +29,7 @@ type Input = {
 
 /** Display courseRole is not a homework or planning grant. */
 function courseAuthorizesStudentHomework(course: TronClassCourseSummary | undefined): boolean {
-  return course?.courseRole === 'student' && course.studentAuthorized === true;
+  return authorizedTronClassStudentCourse(course);
 }
 
 function selected(input: Input): { target: TronClassCourseworkSource; ownerKey: string } {

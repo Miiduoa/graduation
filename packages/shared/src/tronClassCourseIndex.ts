@@ -13,7 +13,7 @@ export type TronClassCourseSummary = {
   href: string;
   /** Context only, not authorization. Omitted by older servers; treat as unknown. */
   courseRole?: TronClassCourseRole;
-  /** Server-only homework/planning grant. Never decoded from the client contract. */
+  /** Homework/today/timetable/planning grant from `authorizedTronClassStudentRole`. */
   studentAuthorized?: boolean;
 };
 
@@ -60,6 +60,7 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       !(row.semester === null || text(row.semester, 100)) ||
       (row.schedule !== undefined && !text(row.schedule, 500)) || !text(row.status, 40) ||
       (Object.hasOwn(row, 'courseRole') && !isTronClassCourseRole(row.courseRole)) ||
+      (Object.hasOwn(row, 'studentAuthorized') && typeof row.studentAuthorized !== 'boolean') ||
       row.href !== `https://tronclass.pu.edu.tw/course/${row.id}/content`) return null;
     const teachers: string[] = [];
     for (const name of row.teachers) {
@@ -74,6 +75,7 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       ...(typeof row.schedule === 'string' ? { schedule: row.schedule } : {}),
       status: row.status, href: row.href,
       ...(isTronClassCourseRole(row.courseRole) ? { courseRole: row.courseRole } : {}),
+      ...(row.studentAuthorized === true ? { studentAuthorized: true as const } : {}),
     });
   }
   const errors: TronClassCourseIndexError[] = [];

@@ -113,9 +113,7 @@ describe('independent TronClass source', () => {
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(index.courses[0]).toMatchObject({ id: course.id, courseRole });
     expect(index.courses[0]).not.toHaveProperty('enroll_role');
-    expect(index.courses[0].studentAuthorized).toBe(
-      (fields as { role?: unknown }).role === 'student' && courseRole === 'student' ? true : undefined,
-    );
+    expect(index.courses[0].studentAuthorized).toBe(courseRole === 'student' ? true : undefined);
     const snapshot = await reader('platform:pa_fixture', { include: {} });
     expect(snapshot.courses[0]).toMatchObject({ id: course.id, courseRole });
     expect(snapshot.courses[0]).not.toHaveProperty('role');
@@ -165,9 +163,7 @@ describe('independent TronClass source', () => {
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing' ? [row] : []);
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(index.courses[0].courseRole).toBe(courseRole);
-    expect(index.courses[0].studentAuthorized).toBe(
-      (fields as { role?: unknown }).role === 'student' && courseRole === 'student' ? true : undefined,
-    );
+    expect(index.courses[0].studentAuthorized).toBe(courseRole === 'student' ? true : undefined);
     const result = matchTronClassCourses([row], binding.userId);
     if (matched === 'incomplete') expect(result).toEqual({ matches: [], complete: false });
     else expect(result.matches.map(match => match.role)).toEqual(matched ? [matched] : []);

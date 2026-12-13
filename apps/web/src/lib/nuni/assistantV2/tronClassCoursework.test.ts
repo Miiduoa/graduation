@@ -103,6 +103,16 @@ describe('TronClass exact coursework authority', () => {
     expect(options.acceptCourseIndex?.(f.snapshot)).toBe(false);
   });
 
+  it('treats a complete non-instructor list without an explicit role as a homework grant', async () => {
+    const f = schoolSource();
+    f.snapshot.courses[0].courseRole = 'student';
+    f.snapshot.courses[0].studentAuthorized = true;
+    await expect(readTronClassCourseworkSource(f.input, f.dependencies))
+      .resolves.toMatchObject({ task: expect.objectContaining({ id: '51' }) });
+    const options = f.read.mock.calls[0][1]!;
+    expect(options.acceptCourseIndex?.(f.snapshot)).toBe(true);
+  });
+
   it('reads one complete course snapshot for several exact homework selections', async () => {
     const f = schoolSource();
     f.snapshot.homework.push({ ...f.snapshot.homework[0], id: 52, title: '第二份作業' });

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
@@ -89,13 +90,16 @@ function CourseworkView({ view, load, integrated, accountId, context }: ReturnTy
 
 function CourseworkResults({ snapshot, integrated }: { snapshot: TronClassSnapshot; integrated?: boolean }) {
   const [now, setNow] = useState(Date.now);
-  const courseRoles = new Map(snapshot.courses.map(course => [course.id, course.courseRole]));
-  const studyingHomework = snapshot.homework.filter(item => courseRoles.get(item.courseId) === 'student');
+  const courses = new Map(snapshot.courses.map(course => [course.id, course]));
+  const studyingHomework = snapshot.homework.filter(item =>
+    authorizedTronClassStudentCourse(courses.get(item.courseId)));
   const teachingCourses = snapshot.courses.filter(course => course.courseRole === 'teacher');
   const unconfirmedCourses = snapshot.courses.filter(course =>
     course.courseRole !== 'student' && course.courseRole !== 'teacher');
-  const unconfirmedHomework = snapshot.homework.filter(item =>
-    courseRoles.get(item.courseId) !== 'student' && courseRoles.get(item.courseId) !== 'teacher');
+  const unconfirmedHomework = snapshot.homework.filter(item => {
+    const course = courses.get(item.courseId);
+    return !authorizedTronClassStudentCourse(course) && course?.courseRole !== 'teacher';
+  });
   useEffect(() => {
     const nextDeadline = snapshot.homework.reduce((next, item) => {
       const deadline = item.deadline ? Date.parse(item.deadline) : NaN;

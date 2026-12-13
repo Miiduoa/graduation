@@ -149,7 +149,7 @@ function nuniBffFailure(
   const failure = typeof record.error === 'object' && record.error ? record.error : record;
   const code = typeof record.error === 'string' ? record.error : nuniRecord(failure).code;
   const safeCode = typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code) ? code : 'REQUEST_FAILED';
-  const retryAfterMs = schoolSession ? retryAfterMsFromFailure(value, retryAfterHeader) : undefined;
+  const retryAfterMs = retryAfterMsFromFailure(value, retryAfterHeader);
   throw schoolSession
     ? new TronClassSchoolSessionError(status, safeCode, record.schoolVerified, retryAfterMs)
     : new NuniError(status, safeCode, retryAfterMs);

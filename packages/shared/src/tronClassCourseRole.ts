@@ -113,7 +113,20 @@ export function listedTronClassCourseRole(
   return 'unknown';
 }
 
-/** Explicit, complete student enrollment. A display inference never grants this. */
+/**
+ * Homework, today to-dos, timetable drafts and assistant planning share this
+ * grant. An explicit student role still wins. PU often omits role fields: a
+ * complete instructor list that does not include this user is also a student
+ * course. Missing instructor aliases never grant this.
+ */
 export function authorizedTronClassStudentRole(evidence: TronClassCourseRoleEvidence): boolean {
-  return evidence.complete && evidence.role === 'student' && !evidence.denyStudent && !evidence.instructor;
+  return evidence.complete && !evidence.denyStudent && !evidence.instructor &&
+    (evidence.role === 'student' || (!evidence.explicit && evidence.instructorLists));
+}
+
+/** The same grant as `authorizedTronClassStudentRole`, carried on a parsed course. */
+export function authorizedTronClassStudentCourse(
+  course: { studentAuthorized?: boolean } | undefined,
+): boolean {
+  return course?.studentAuthorized === true;
 }

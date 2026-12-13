@@ -17,6 +17,7 @@ const course = (patch: Partial<TronClassCourseSummary>): TronClassCourseSummary 
   status: 'ongoing',
   href: 'https://tronclass.pu.edu.tw/course/1/content',
   courseRole: 'student',
+  studentAuthorized: true,
   ...patch,
 });
 
@@ -116,22 +117,44 @@ describe('tronClassTimetableDrafts', () => {
   });
 
   it('leaves out courses the student teaches or assists', () => {
-    expect(tronClassTimetableDrafts([course({ courseRole: 'teacher' })], options)).toEqual([]);
+    expect(tronClassTimetableDrafts([course({ courseRole: 'teacher', studentAuthorized: false })], options)).toEqual([]);
   });
 
   it('does not import a course with a missing or unknown role as a student course', () => {
     const missing = { ...course({ scheduleText: '星期五 09:10-12:00 資訊館302' }) };
     delete missing.courseRole;
+    delete missing.studentAuthorized;
     expect(tronClassTimetableDrafts([missing], options)).toEqual([]);
-    expect(tronClassTimetableDrafts([course({ courseRole: 'unknown' })], options)).toEqual([]);
+    expect(tronClassTimetableDrafts([course({ courseRole: 'unknown', studentAuthorized: false })], options)).toEqual([]);
   });
 
   it('still imports a course that is explicitly a student course', () => {
     const drafts = tronClassTimetableDrafts(
-      [course({ courseRole: 'student', scheduleText: '星期五 09:10-12:00 資訊館302' })],
+      [course({ courseRole: 'student', studentAuthorized: true, scheduleText: '星期五 09:10-12:00 資訊館302' })],
       options,
     );
     expect(drafts).toHaveLength(1);
     expect(drafts[0].row.title).toBe('資料庫管理');
+  });
+
+  it('imports a listed student with a complete instructor list and no explicit role', () => {
+    const drafts = tronClassTimetableDrafts(
+      [course({ courseRole: 'student', studentAuthorized: true, scheduleText: '星期五 09:10-12:00 資訊館302' })],
+      options,
+    );
+    expect(drafts).toHaveLength(1);
+  });
+
+  it('does not import when the instructor list is missing', () => {
+    const missingList = course({ courseRole: 'student', scheduleText: '星期五 09:10-12:00 資訊館302' });
+    delete missingList.studentAuthorized;
+    expect(tronClassTimetableDrafts([missingList], options)).toEqual([]);
+  });
+
+  it('does not import when the bound user is on the instructor list', () => {
+    expect(tronClassTimetableDrafts(
+      [course({ courseRole: 'teacher', studentAuthorized: false, scheduleText: '星期五 09:10-12:00 資訊館302' })],
+      options,
+    )).toEqual([]);
   });
 });
