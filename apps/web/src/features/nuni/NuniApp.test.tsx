@@ -171,7 +171,7 @@ function renderEligiblePuStudentApp() {
   );
 }
 
-it('offers the all-course gradebook from the classroom list', async () => {
+it('offers grades and credits from the classroom list (Figma M05)', async () => {
   mocks.pathname = '/classroom';
   window.history.replaceState({}, '', '/classroom');
   mocks.request.mockImplementation(async (path: string) => {
@@ -180,9 +180,10 @@ it('offers the all-course gradebook from the classroom list', async () => {
     throw new Error(`Unexpected request: ${path}`);
   });
   render(<NuniApp />);
-  expect((await screen.findByRole('link', { name: '課業成績與回饋' })).getAttribute('href')).toBe(
-    '/grades?tab=feedback',
-  );
+  expect((await screen.findByRole('link', { name: '成績與學分' })).getAttribute('href')).toBe('/grades');
+  // The 課程／待辦／課表 switch replaces the academic strip on this page.
+  expect(screen.getByRole('navigation', { name: '課務工作區' })).toBeTruthy();
+  expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
 });
 
 it('offers one compact way in on the signed-out course list and keeps the list address', async () => {
@@ -283,7 +284,7 @@ it('adds the TronClass entry at the end of the side column so it never moves the
   expect(aside.lastElementChild?.contains(attendanceEntry)).toBe(true);
   expect(
     new URL(
-      within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
+      within(screen.getByRole('list', { name: '其他課務' })).getByRole('link', {
         name: '玩課雲課程',
       }).getAttribute('href')!,
       'https://campus.local',
@@ -327,7 +328,7 @@ it.each([
   expect(Boolean(within(aside).queryByRole('link', { name: 'TronClass 點名' }))).toBe(visible);
   expect(Boolean(within(aside).queryByRole('button', { name: '重試載入課表' }))).toBe(visible);
   expect(
-    within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
+    within(screen.getByRole('list', { name: '其他課務' })).getByRole('link', {
       name: '玩課雲課程',
     }),
   ).toBeTruthy();
@@ -335,7 +336,7 @@ it.each([
 
 it.each(
   [
-    { pathname: '/classroom', label: '課業成績與回饋', destination: '/grades', tab: 'feedback' },
+    { pathname: '/classroom', label: '成績與學分', destination: '/grades', tab: null },
     { pathname: '/classroom/account', label: '前往我的課程', destination: '/classroom', tab: null },
     {
       pathname: '/classroom/course/invalid',

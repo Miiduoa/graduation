@@ -8,7 +8,7 @@ import {
   createPuRelayFetch, readPuEdgeRelayAltConfig, readPuEdgeRelayConfig, selectPuEdgeRelayRoute,
   type FetchLike,
 } from './puEdgeRelay';
-import { parseTronClassCampusIdentityEvidence, TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
+import { parseTronClassProfileIdentity, TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
 
 export const TRONCLASS_SCHOOL_IDENTITY_TIMEOUT_MS = 10_000;
 export const TRONCLASS_SCHOOL_IDENTITY_MAX_BYTES = 64 * 1024;
@@ -17,7 +17,6 @@ const COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,200}$/;
 const COOKIE_VALUE = /^[\x21-\x3a\x3c-\x7e]+$/u;
 const TEACHER_ROLES = new Set(['teacher', 'instructor', 'faculty', 'professor']);
 const ROLE_FIELDS = ['role', 'user_type', 'userType'] as const;
-const STUDENT_FIELDS = ['student_id', 'studentId', 'student_no', 'studentNo', 'student_number', 'studentNumber'] as const;
 
 export type TronClassSchoolIdentity = Readonly<{
   schoolId: 'pu';
@@ -255,22 +254,16 @@ function profileAffiliation(sources: Record<string, unknown>[]): TronClassSchool
 
 function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClassSchoolIdentity {
   const profile = record(body);
-  const evidence = parseTronClassCampusIdentityEvidence(body, bound.account);
+  // Same rule as login: the person is TronClass's own profile id for this
+  // bound session. Profile student numbers or emails are never compared with
+  // the typed account.
+  const evidence = parseTronClassProfileIdentity(body);
   if (!profile || !evidence || evidence.subject !== String(bound.userId)) return unverified();
   const nested = record(profile.user);
   const sources = nested ? [profile, nested] : [profile];
-  // The evidence parser has already required matching, explicit login aliases.
   const account = canonicalizePuCampusAccount(bound.account);
   if (!account) return unverified();
   const candidateStudentId = canonicalizePuStudentId(account);
-  for (const source of sources) {
-    for (const key of STUDENT_FIELDS) {
-      if (!Object.hasOwn(source, key) || source[key] === null || source[key] === '') continue;
-      const value = source[key];
-      if ((typeof value !== 'string' && !(typeof value === 'number' && Number.isSafeInteger(value))) ||
-          !candidateStudentId || canonicalizePuStudentId(value) !== candidateStudentId) return unverified();
-    }
-  }
   const role = profileRole(sources);
   const name = sources.flatMap(source => [source.name, source.display_name, source.displayName])
     .find(value => typeof value === 'string' && value.trim());

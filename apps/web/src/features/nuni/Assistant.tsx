@@ -41,6 +41,7 @@ import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDel
 import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPerceptionContext';
 import { agentChatDefersToConversation, agentChatForgetTargets, agentChatRoute } from '@/components/agentPerception/chatRoute';
 import { AssistantPerceptionReply } from './assistant/AssistantPerceptionReply';
+import { useAssistantReplyNotice } from './assistant/useAssistantReplyNotice';
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
@@ -596,6 +597,7 @@ function V2Conversation({
   };
   const [initialTurn, setInitialTurn] = useState<number>();
   const [conversationKey, setConversationKey] = useState<string>(() => crypto.randomUUID());
+  useAssistantReplyNotice({ accountId, conversationKey, turns });
   const [savedConversations, setSavedConversations] = useState<ConversationSnapshot[]>([]);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
   const revisionConsent = useRef(false);

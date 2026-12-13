@@ -38,6 +38,7 @@ import {
   SegmentedTabs,
   StatePanel,
   StatusPill,
+  type StatusPillTone,
   kitSize,
   kitType,
 } from '../ui/kit';
@@ -50,14 +51,15 @@ import {
 
 export type LearnSegment = 'timetable' | 'courses' | 'work';
 
+/** Figma M05／M66／M08: 課程、待辦、課表, in that order. */
 const SEGMENTS: ReadonlyArray<{ id: LearnSegment; label: string }> = [
-  { id: 'timetable', label: '課表' },
   { id: 'courses', label: '課程' },
-  { id: 'work', label: '作業' },
+  { id: 'work', label: '待辦' },
+  { id: 'timetable', label: '課表' },
 ];
 
 /** The last segment opened in 課務 during this app session; returning to the tab keeps it. */
-let rememberedSegment: LearnSegment = 'timetable';
+let rememberedSegment: LearnSegment = 'courses';
 
 const TYPE_FILTERS: ReadonlyArray<[LearningTaskFilter, string]> = [
   ['all', '全部'],
@@ -92,12 +94,19 @@ function isTeachingCourseRole(role: string | undefined): boolean {
 type RowTone = 'ai' | 'success' | 'warning' | 'danger' | 'muted';
 type Styles = ReturnType<typeof createStyles>;
 
-function toneColor(tone: RowTone | undefined): string {
-  if (tone === 'ai') return theme.colors.accent;
-  if (tone === 'success') return theme.colors.success;
-  if (tone === 'warning') return theme.colors.warning;
-  if (tone === 'danger') return theme.colors.danger;
-  return theme.colors.textSecondary;
+function pillTone(tone: RowTone | undefined): StatusPillTone {
+  if (tone === 'ai') return 'brand';
+  if (tone === 'success' || tone === 'warning' || tone === 'danger') return tone;
+  return 'neutral';
+}
+
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+function taskIcon(kind: InboxTask['kind']): IconName {
+  if (kind === 'quiz') return 'help-circle-outline';
+  if (kind === 'live') return 'radio-outline';
+  if (kind === 'group') return 'people-outline';
+  return 'document-text-outline';
 }
 
 function formatClock(date: Date): string {
@@ -119,36 +128,36 @@ export function courseStatusLabel(
   return null;
 }
 
-/** Full-width list row: the background changes while pressed; rows never scale. */
+/** Figma list row: icon, title over one meta line, status badge, chevron. Rows never scale. */
 function LearnRow(props: {
   title: string;
   metadata?: string;
   status?: string;
   tone?: RowTone;
+  icon: IconName;
   first?: boolean;
   onPress: () => void;
   styles: Styles;
 }) {
   const { styles: s } = props;
   return (
-    // The hairline sits on a square wrapper so the pressed tint can round without bending it.
     <View style={!props.first && s.rowBorder}>
       <ActionPressable
         accessibilityRole="button"
+        accessibilityLabel={[props.title, props.metadata, props.status].filter(Boolean).join('，')}
         onPress={props.onPress}
         pressScale={1}
         style={({ pressed }) => [s.row, pressed && s.rowPressed]}
       >
+        <Ionicons name={props.icon} size={24} color={theme.colors.accent} accessible={false} />
         <View style={s.rowCopy}>
-          {props.status ? (
-            <Text style={[s.rowStatus, { color: toneColor(props.tone) }]}>{props.status}</Text>
-          ) : null}
           <Text style={s.rowTitle}>{props.title}</Text>
           {props.metadata ? <Text style={s.rowMeta}>{props.metadata}</Text> : null}
         </View>
+        {props.status ? <StatusPill label={props.status} tone={pillTone(props.tone)} icon={null} /> : null}
         <Ionicons
           name="chevron-forward"
-          size={16}
+          size={20}
           color={theme.colors.muted}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -209,41 +218,49 @@ function LearnHeader({ modeSwitch, styles: s }: { modeSwitch?: React.ReactNode; 
   );
 }
 
-/** One course: icon and name, the timetable line when one matches, and at most one pill. */
-function CourseCard({
+/** One course row (Figma M05): icon, name over the timetable line, then one pill or a chevron. */
+function CourseRow({
   name,
   schedule,
   status,
+  first,
   onPress,
   styles: s,
 }: {
   name: string;
   schedule: string;
   status: string | null;
+  first: boolean;
   onPress: () => void;
   styles: Styles;
 }) {
   return (
-    <ActionPressable
-      accessibilityRole="button"
-      accessibilityLabel={[name, schedule, status, '開啟課程'].filter(Boolean).join('，')}
-      onPress={onPress}
-      pressScale={1}
-      style={({ pressed }) => [s.courseCard, pressed && s.courseCardPressed]}
-    >
-      <View style={s.courseCardHead}>
+    <View style={!first && s.rowBorder}>
+      <ActionPressable
+        accessibilityRole="button"
+        accessibilityLabel={[name, schedule, status, '開啟課程'].filter(Boolean).join('，')}
+        onPress={onPress}
+        pressScale={1}
+        style={({ pressed }) => [s.courseRow, pressed && s.courseRowPressed]}
+      >
         <Ionicons name="book-outline" size={24} color={theme.colors.accent} accessible={false} />
-        <Text style={s.courseName} numberOfLines={2}>
-          {name}
-        </Text>
-      </View>
-      {schedule ? <Text style={s.courseSchedule}>{schedule}</Text> : null}
-      {status ? (
-        <View style={s.coursePill}>
-          <StatusPill label={status} tone={status === '作業待繳' ? ('warning' as const) : ('brand' as const)} />
+        <View style={s.rowCopy}>
+          <Text style={s.rowTitle} numberOfLines={2}>
+            {name}
+          </Text>
+          {schedule ? <Text style={s.courseSchedule}>{schedule}</Text> : null}
         </View>
-      ) : null}
-    </ActionPressable>
+        {status ? (
+          <StatusPill
+            label={status}
+            tone={status === '作業待繳' ? ('warning' as const) : ('brand' as const)}
+            icon={null}
+          />
+        ) : (
+          <Ionicons name="chevron-forward" size={20} color={theme.colors.muted} accessible={false} />
+        )}
+      </ActionPressable>
+    </View>
   );
 }
 
@@ -286,7 +303,7 @@ function CourseworkSkeleton({ styles: s, label }: { styles: Styles; label?: stri
   );
 }
 
-/** Three course card placeholders: two with a pill row (144) and one without (102). */
+/** Three course row placeholders inside the same white list as the loaded courses. */
 function CourseCardsSkeleton({ styles: s, label }: { styles: Styles; label?: string }) {
   return (
     <View
@@ -295,9 +312,17 @@ function CourseCardsSkeleton({ styles: s, label }: { styles: Styles; label?: str
       accessibilityState={label ? { busy: true } : undefined}
       testID="learn-skeleton"
     >
-      <SkeletonPulse style={s.courseList}>
-        {[144, 144, 102].map((height, index) => (
-          <View key={index} style={[s.courseCardSkeleton, { height }]} />
+      <SkeletonPulse style={s.card}>
+        {[0.62, 0.48, 0.7].map((width, index) => (
+          <View key={index} style={index > 0 && s.rowBorder}>
+            <View style={s.courseRow}>
+              <View style={[s.skeletonBar, { width: 24, height: 24 }]} />
+              <View style={[s.rowCopy, { gap: 6 }]}>
+                <View style={[s.skeletonBar, { width: `${width * 100}%`, height: 15 }]} />
+                <View style={[s.skeletonBar, { width: '36%', height: 12 }]} />
+              </View>
+            </View>
+          </View>
         ))}
       </SkeletonPulse>
     </View>
@@ -605,12 +630,6 @@ export default function LearnAiFirstScreen({
           onPress={() => safeNavigate(navigation, 'StudyPlan')}
         />
         <EntryRow
-          icon="ribbon-outline"
-          name="成績與學分"
-          accessibilityHint="學期成績、課程回饋與畢業學分"
-          onPress={() => safeNavigate(navigation, 'Grades')}
-        />
-        <EntryRow
           icon="download-outline"
           name="匯入課表"
           onPress={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
@@ -670,19 +689,32 @@ export default function LearnAiFirstScreen({
               />
             )
           ) : (
-            shownCourses.map((course) => (
-              <CourseCard
-                key={course.groupId}
-                name={course.name}
-                schedule={courseScheduleLine({ name: course.name }, timetableCourses)}
-                status={courseStatusLabel(course, visible.data!.tasks)}
-                onPress={() => openCourse(course)}
-                styles={s}
-              />
-            ))
+            shownCourses.length ? (
+              <View style={s.card}>
+                {shownCourses.map((course, index) => (
+                  <CourseRow
+                    key={course.groupId}
+                    first={index === 0}
+                    name={course.name}
+                    schedule={courseScheduleLine({ name: course.name }, timetableCourses)}
+                    status={courseStatusLabel(course, visible.data!.tasks)}
+                    onPress={() => openCourse(course)}
+                    styles={s}
+                  />
+                ))}
+              </View>
+            ) : null
           )}
         </FadeIn>
       )}
+      <EntryGroup>
+        <EntryRow
+          icon="ribbon-outline"
+          name="成績與學分"
+          accessibilityHint="學期成績、課程回饋與畢業學分"
+          onPress={() => safeNavigate(navigation, 'Grades')}
+        />
+      </EntryGroup>
       <EntryGroup>
         <EntryRow
           icon="add-circle-outline"
@@ -821,6 +853,7 @@ export default function LearnAiFirstScreen({
                   <LearnRow
                     key={task.id + ':' + task.groupId}
                     first={index === 0}
+                    icon={taskIcon(task.kind)}
                     title={task.title}
                     metadata={task.groupName + (task.subtitle ? ' · ' + task.subtitle : '')}
                     status={status.label}
@@ -944,21 +977,24 @@ const createStyles = () => {
     },
     block: { paddingHorizontal: pad, marginTop: 16, gap: 24 },
     courseList: { gap: 12 },
-    courseCard: {
-      minHeight: 102,
-      gap: 8,
-      padding: kitSize.cardPadding,
-      borderRadius: kitSize.cardRadius,
+    /** Figma list group: white, rounded, hairline border; rows split by hairlines. */
+    card: {
+      overflow: 'hidden',
+      borderRadius: kitSize.controlRadius,
       borderWidth: hairline,
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface,
     },
-    courseCardPressed: { backgroundColor: theme.colors.surface2 },
-    courseCardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    courseName: { ...kitType.subheading, color: theme.colors.text, flex: 1, minWidth: 0 },
-    courseSchedule: { ...kitType.small, color: theme.colors.textSecondary, fontVariant: ['tabular-nums'] },
-    coursePill: { flexDirection: 'row', marginTop: 4 },
-    courseCardSkeleton: { borderRadius: kitSize.cardRadius, backgroundColor: theme.colors.surface2 },
+    courseRow: {
+      minHeight: 60,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    courseRowPressed: { backgroundColor: theme.colors.surface2 },
+    courseSchedule: { ...kitType.small, color: theme.colors.textSecondary, fontVariant: ['tabular-nums'], marginTop: 2 },
     courseSearchBlock: { gap: 8 },
     searchInline: {
       minHeight: kitSize.field,
@@ -1051,10 +1087,11 @@ const createStyles = () => {
       fontVariant: ['tabular-nums'],
     },
     list: {
-      borderTopWidth: hairline,
-      borderTopColor: theme.colors.border,
-      borderBottomWidth: hairline,
-      borderBottomColor: theme.colors.border,
+      overflow: 'hidden',
+      borderRadius: kitSize.controlRadius,
+      borderWidth: hairline,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
     },
     row: {
       minHeight: 60,
@@ -1062,15 +1099,11 @@ const createStyles = () => {
       alignItems: 'center',
       gap: 12,
       paddingVertical: 12,
-      // The pressed tint reaches a little past the text, like the Today rows.
-      marginHorizontal: -8,
-      paddingHorizontal: 8,
-      borderRadius: theme.radius.sm,
+      paddingHorizontal: 16,
     },
     rowBorder: { borderTopWidth: hairline, borderTopColor: theme.colors.border },
-    rowPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    rowPressed: { backgroundColor: theme.colors.surface2 },
     rowCopy: { flex: 1, minWidth: 0 },
-    rowStatus: { ...kitType.tiny, fontWeight: '700', marginBottom: 2 },
     rowTitle: { ...kitType.label, color: theme.colors.text },
     rowMeta: { ...kitType.small, color: theme.colors.textSecondary, marginTop: 2 },
     empty: { ...kitType.label, color: theme.colors.textSecondary, paddingVertical: 14 },
