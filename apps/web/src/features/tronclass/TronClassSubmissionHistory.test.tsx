@@ -268,7 +268,7 @@ describe('TronClass assignment history refresh', () => {
     expect(screen.getByRole('list', { name: '準備的附件' }).textContent).toContain('校方附件.pdf');
     expect(s.client.upload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('checkbox', { name: '我已確認課程、作業內容與附件正確' }));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByRole('heading', { name: 'TronClass 已確認收到' });
     expect(s.client.prepare).toHaveBeenCalledTimes(2);
     expect(s.client.upload).toHaveBeenCalledTimes(1);
@@ -319,13 +319,13 @@ describe('TronClass assignment history refresh', () => {
     } satisfies Pick<TronClassClient, 'prepare' | 'upload' | 'submit' | 'reconcile'>;
     render(<TronClassAssignment client={client} revision={revision} owner="platform:account-a" homework={homework}
       onClose={vi.fn()} onBusy={vi.fn()} onConnectionChanged={vi.fn()} onSubmitted={vi.fn()} />);
-    await screen.findByText('繳交結果待確認');
+    await screen.findByText('核對繳交結果');
     await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
     expect(screen.queryByRole('heading', { name: 'TronClass 繳交紀錄' })).toBeNull();
     expect(screen.queryByText('前一次已交的內容。')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     await waitFor(() => expect(client.reconcile).toHaveBeenCalledWith(operationId, revision));
-    expect(screen.getByText('繳交結果待確認')).toBeTruthy();
+    expect(screen.getByText('核對繳交結果')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'TronClass 繳交紀錄' })).toBeNull();
     expect(client.submit).not.toHaveBeenCalled();
     expect(client.upload).not.toHaveBeenCalled();

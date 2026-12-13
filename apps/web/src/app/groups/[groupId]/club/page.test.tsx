@@ -29,7 +29,7 @@ it('mounts the official club portal inside shell and hides legacy admin copy', a
   });
   expect(await screen.findByText('student:pu:club')).toBeTruthy();
   expect(screen.queryByText('既有後台')).toBeNull();
-  expect(screen.queryByText('這所學校還沒開放社團管理。')).toBeNull();
+  expect(screen.queryByText('本校尚未開放社團管理')).toBeNull();
 });
 it('does not mount club forms for visitors', async () => {
   state.user = null;

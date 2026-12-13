@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { parseCourseWorkHash } from '@/lib/courseWorkLanding';
 
-const PANELS = ['outline', 'materials', 'assignments', 'quizzes', 'attendance', 'discussion', 'notes', 'members'] as const;
+const PANELS = ['outline', 'materials', 'assignments', 'quizzes', 'announcements', 'attendance', 'discussion', 'notes', 'members'] as const;
 export type CoursePanel = (typeof PANELS)[number];
 const LOCATION_EVENT = 'campus-course-location';
 

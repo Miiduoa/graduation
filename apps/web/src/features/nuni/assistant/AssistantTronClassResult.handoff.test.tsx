@@ -78,7 +78,7 @@ it.each(['editing', 'preview'])('hands off the same text/File handles from %s wi
     content: '已整理的報告文字', files: [file] });
   expect(readTronClassDraftHandoff(handoff.draftHandoff!, scope)?.files[0]).toBe(file);
   expect(api.calls).toEqual([{ action: 'prepare', courseId: 12, homeworkId: 51, revision }]);
-  expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
   expect(screen.queryByRole('link', { name: '開啟站內作業（另開分頁）' })).toBeNull();
   if (phase === 'editing') {
     expect(screen.getByLabelText('作業內容')).toHaveProperty('disabled', true);

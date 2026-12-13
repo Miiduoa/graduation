@@ -74,7 +74,9 @@ test('authentication retry asserts the replacement fixture before the second sub
     /retryTapIfNoChange: true\n- extendedWaitUntil:\n {4}visible:\n {6}id: tab-Today\n {4}timeout: 90000/,
   );
   const profile = flow.slice(flow.indexOf('id: tab-我的'), flow.indexOf('authenticated_seeded_profile'));
-  assert.match(profile, /id: me-home[\s\S]+測試學生甲[\s\S]+id: me-account-status[\s\S]+帳號狀態：學校帳號 已登入[\s\S]+個人資料[\s\S]+基本資訊[\s\S]+測試學生甲/);
+  // 2026.12: 我的 shows one identity status; the account status moved to the 設定 account row.
+  assert.match(profile, /id: me-home[\s\S]+測試學生甲[\s\S]+id: me-identity-status[\s\S]+校園身分已確認[\s\S]+id: settings-current-account[\s\S]+帳號狀態：學校帳號 已登入[\s\S]+個人資料[\s\S]+基本資訊[\s\S]+測試學生甲/);
+  assert.match(profile, /- assertVisible:\n\s+id: settings-current-account\n\s+text: '\^測試學生甲，帳號狀態：學校帳號 已登入\$'/);
   assert.doesNotMatch(profile, /目前登入帳號|optional:/);
 });
 
@@ -102,7 +104,7 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   for (const key of ['Today', '學習', '校園', '訊息', '我的']) {
     assert.match(nav, new RegExp(`id: tab-${key}`));
   }
-  for (const id of ['nuni-ask', 'nuni-notifications', 'campus-directory', 'connect-home']) {
+  for (const id of ['nuni-ask', 'nuni-notifications', 'campus-directory', 'explore-screen', 'community-tabs']) {
     assert.match(nav, new RegExp(`id: ${id}`));
   }
   assert.match(nav, /- assertNotVisible:\n\s+id: tab-助理/);
@@ -118,12 +120,12 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
   const inbox = nav.slice(nav.indexOf('CAMPUS_LINK: campus://inbox'), nav.indexOf('navigation_profile_tab'));
   assert.match(inbox, /- tapOn:\n\s+id: messages-back[\s\S]+id: me-home[\s\S]+- assertNotVisible:\n\s+id: messages-back/);
-  assert.doesNotMatch(inbox, /- back\b|id: connect-home|optional:/);
+  assert.doesNotMatch(inbox, /- back\b|id: community-tabs|optional:/);
   const sources = [
     readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/CampusDirectoryScreen.tsx', 'utf8'),
-    readFileSync('apps/mobile/src/screens/ConnectHomeScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/MessagesLandingScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/ExploreScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/StudentTodayScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/AssistantConversationLayout.tsx', 'utf8'),
@@ -132,7 +134,7 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   ].join('\n');
   assert.match(sources, /testID=\{`tab-\$\{String\(route\.name\)\}`\}/);
   for (const id of [
-    'assistant-conversation-scroll', 'explore-screen', 'student-today', 'campus-directory', 'connect-home',
+    'assistant-conversation-scroll', 'explore-screen', 'student-today', 'campus-directory', 'community-tabs',
     'header-avatar-button', 'header-drawer-panel', 'me-home',
   ]) {
     assert.match(sources, new RegExp(`testID=["'\`]${id}\\b`));
@@ -149,8 +151,19 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
     /sign-in-student.yaml/,
   );
   const me = readFileSync('apps/mobile/.maestro/flows/07_me_features.yaml', 'utf8');
-  assert.match(me, /id: nuni-ask/);
-  assert.match(me, /CAMPUS_LINK: campus:\/\/explore/);
+  // 頁首頭像選單已移除：QR 碼與成就紀錄要從「我的」實際點入，連結只是路由補充。
+  for (const id of ['tab-我的', 'me-friends', 'me-achievements']) {
+    assert.match(me, new RegExp(`- tapOn:\\n\\s+id: ${id}`));
+  }
+  assert.match(me, /tapOn: '\^我的好友 QR\$'[\s\S]+tapOn: '\^掃描加好友\$'[\s\S]+掃描或貼上內容/);
+  assert.ok(me.indexOf('id: me-friends') < me.indexOf('campus://qrcode'), 'real QR entry runs before the link');
+  assert.ok(me.indexOf('id: me-achievements') < me.indexOf('campus://achievements'), 'real entry runs before the link');
+  assert.match(me, /CAMPUS_LINK: campus:\/\/qrcode/);
+  assert.match(me, /CAMPUS_LINK: campus:\/\/achievements/);
+  const meScreen = readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8');
+  assert.match(meScreen, /testID="me-achievements"/);
+  assert.match(meScreen, /hasPermission\([^)]*'achievements\.view'\)/);
+  assert.doesNotMatch(me, /header-avatar-button|header-drawer/);
 });
 
 test('guest onboarding exposes five tabs, with nuni and notifications in the toolbar', () => {

@@ -216,3 +216,27 @@ it('a slow anonymous Google start cannot clear a campus session completed while 
   expect(openCookie(SESSION_COOKIE, browserCookies.get(SESSION_COOKIE))?.sessionHandle).toBe(school.campusHandle);
   expect(school.deps.revoke).not.toHaveBeenCalled(); expect(fetcher).toHaveBeenCalledOnce();
 });
+
+it('binds invited store staff to the delivered account using the Google-verified email, without blocking sign-in', async () => {
+  const f = fixture();
+  const staged = stageGoogleLogin(f.session, f.login, f.now(), 'staff@example.com');
+  const state = new URL(staged.headers.get('location')!).searchParams.get('state')!;
+  const name = googleLoginPendingCookie(state);
+  const pending = openCookie(name, staged.cookies.get(name)!.value)!;
+  expect(pending.verifiedEmail).toBe('staff@example.com');
+  const bindStaff = vi.fn(async () => { throw new Error('store down'); });
+  const deliver = createGoogleLoginDeliveryRoute({ ...f.deps, bindStaff });
+  const cookie = `${LOGIN_COOKIE}=${sealCookie(LOGIN_COOKIE, f.login)}; ${name}=${sealCookie(name, pending)}`;
+  const delivered = await deliver(request(state, cookie));
+  expect(await delivered.json()).toEqual({ returnUrl: '/food?campus=pu#order' });
+  expect(bindStaff).toHaveBeenCalledWith(accountId, 'staff@example.com');
+  expect(delivered.cookies.has(SESSION_COOKIE)).toBe(true);
+});
+
+it('does not bind staff when the login carried no verified email', async () => {
+  const f = fixture();
+  const bindStaff = vi.fn(async () => {});
+  const deliver = createGoogleLoginDeliveryRoute({ ...f.deps, bindStaff });
+  await deliver(request(f.state, f.cookie()));
+  expect(bindStaff).not.toHaveBeenCalled();
+});

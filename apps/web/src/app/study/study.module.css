@@ -1,0 +1,9 @@
+.page {
+  display: grid;
+  gap: 24px;
+}
+
+.panel {
+  display: grid;
+  gap: 24px;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
-import { isTronClassCourseRole, parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { isTronClassCourseRole, parseTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 
 describe('TronClass course context', () => {
   it.each(['student', 'teacher'] as const)('keeps an explicit %s role scoped to its course', role => {
@@ -19,6 +19,49 @@ describe('TronClass course context', () => {
     { role: { value: 'teacher' } }, null, [], 'teacher',
   ])('keeps absent, ambiguous or undocumented source roles unknown: %j', row => {
     expect(parseTronClassCourseRole(row)).toBe('unknown');
+  });
+
+  it('reads instructor evidence only for a verified user id, from either alias, never by name', () => {
+    const row = { instructors: [{ id: '12', name: '同學甲' }], teachers: [] };
+    expect(tronClassCourseRoleEvidence(row)).toEqual({ role: 'unknown', instructor: false, explicit: false, denyStudent: false, complete: true });
+    expect(tronClassCourseRoleEvidence(row, 12)).toMatchObject({ role: 'teacher', instructor: true, denyStudent: true });
+    expect(tronClassCourseRoleEvidence({ teachers: [{ name: '同學甲' }] }, 12))
+      .toMatchObject({ role: 'unknown', instructor: false, denyStudent: true, complete: false });
+    expect(tronClassCourseRoleEvidence(row, 0)).toMatchObject({ role: 'unknown', denyStudent: true, complete: false });
+    expect(tronClassCourseRoleEvidence({ role: 'student', teachers: null }, 12)).toMatchObject({ role: 'student', denyStudent: false, complete: true });
+  });
+
+  const other = { id: 501, name: '林老師' };
+  it.each([
+    ['null', null], ['a name only', { name: '王老師' }], ['id zero', { id: 0, name: '王老師' }], ['an empty object', {}],
+    ['a negative id', { id: -3 }], ['a fractional id', { id: 1.5 }], ['a non-numeric id', { id: 'abc' }],
+    ['a zero-padded id', { id: '012' }], ['a bare id', 12], ['a list', [12]],
+  ])('cannot rule out the user when an instructor is listed with %s', (_case, person) => {
+    const unreadable = { role: 'unknown', denyStudent: true, complete: false };
+    for (const row of [
+      { role: 'student', instructors: [person] },
+      { role: 'student', instructors: [other], teachers: [person] },
+      { role: 'student', instructors: [other, person], teachers: [] },
+      { instructors: [person, other] },
+    ]) expect(tronClassCourseRoleEvidence(row, 12)).toMatchObject(unreadable);
+    // The user listed beside an unreadable person is still never a student here.
+    expect(tronClassCourseRoleEvidence({ instructors: [{ id: 12 }, person] }, 12))
+      .toMatchObject({ role: 'unknown', instructor: true, denyStudent: true, complete: false });
+    // Without a bound user id only the explicit role fields count.
+    expect(tronClassCourseRoleEvidence({ role: 'student', instructors: [person] }))
+      .toMatchObject({ role: 'student', denyStudent: false, complete: true });
+  });
+
+  it.each([
+    ['teaches the course', { instructors: [{ id: 12 }, other] }, { role: 'teacher', instructor: true, denyStudent: true }],
+    ['is an explicit student', { role: 'student', instructors: [other], teachers: [{ id: '502' }] },
+      { role: 'student', instructor: false, denyStudent: false }],
+    ['takes a course with no explicit role', { instructors: [other] }, { role: 'unknown', instructor: false, denyStudent: false }],
+    ['has empty instructor lists', { role: 'student', instructors: [], teachers: [] },
+      { role: 'student', instructor: false, denyStudent: false }],
+    ['has no instructor alias (older rows)', { role: 'student' }, { role: 'student', instructor: false, denyStudent: false }],
+  ])('keeps complete evidence when every listed instructor has a readable id: user %s', (_case, row, expected) => {
+    expect(tronClassCourseRoleEvidence(row, 12)).toMatchObject({ ...expected, complete: true });
   });
 
   it('does not accept inherited profile authority', () => {

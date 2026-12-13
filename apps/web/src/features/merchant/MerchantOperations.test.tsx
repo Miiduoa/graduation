@@ -861,7 +861,8 @@ it('cannot resume a store suspended by the administrator', async () => {
   await open();
   expect(screen.queryByRole('button', { name: '恢復接單' })).toBeNull();
   expect(screen.queryByRole('button', { name: '處理訂單與收銀' })).toBeNull();
-  expect(screen.getByText(/門市的營運狀態需要由場域管理者確認/)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '門市已由場域管理者停權' })).toBeTruthy();
+  expect(screen.queryByText(/門市的營運狀態需要由場域管理者確認/)).toBeNull();
 });
 
 it('expires the account boundary when authorization is revoked', async () => {

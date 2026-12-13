@@ -6,8 +6,8 @@
   display: grid;
   gap: 28px;
   width: 100%;
-  max-width: 34rem;
-  margin-inline-end: auto;
+  max-width: 480px;
+  margin-inline: auto;
   min-width: 0;
 }
 
@@ -17,11 +17,14 @@
   min-width: 0;
 }
 
-/* ── School account disclosure ── */
+/* ── School account card ── */
 .school {
+  display: grid;
+  gap: 16px;
   min-width: 0;
+  padding: 20px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 20px;
   background: var(--surface);
   overflow-wrap: anywhere;
 }
@@ -438,4 +441,29 @@ details[open] > summary > .disclosureChevron {
 :global(:root[data-reduced-motion='true'])
   :is(.schoolSummary, .rowLink, .services a, .disclosure > summary, .disclosureChevron) {
   transition: none;
+}
+
+/* 2026.12 redesign: plain section headings and the LA009 / LA010 status rows. */
+.sectionTitle {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.statusRow {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.progress strong {
+  display: block;
+  font-size: 16px;
+  line-height: 24px;
 }

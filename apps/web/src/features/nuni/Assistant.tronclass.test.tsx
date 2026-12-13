@@ -498,10 +498,11 @@ it('opens the existing preview for Agent preparation without resuming or executi
   expect(JSON.stringify(fetch.mock.calls)).not.toMatch(/local.pdf|這份作業何時截止/);
   fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
   await screen.findByText('目前僅開放作業準備。');
-  expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^確認(再次)?(繳交|送出)/ })).toBeNull();
   expect(screen.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
   expect((screen.getByRole('button', { name: '帶著草稿繼續處理' }) as HTMLButtonElement).disabled).toBe(false);
   expect(navigation.push).not.toHaveBeenCalled();
+  expect(screen.queryByText('核對繳交結果')).toBeNull();
   expect(screen.queryByText('繳交結果待確認')).toBeNull();
   expect(fetch.mock.calls.every(([, init]) => ['ask', 'prepare'].includes(String(body(init).action)))).toBe(true);
   expect(fetch.mock.calls.map(([, init]) => body(init))).toContainEqual({ action: 'prepare', courseId: 12, homeworkId: 51, revision });

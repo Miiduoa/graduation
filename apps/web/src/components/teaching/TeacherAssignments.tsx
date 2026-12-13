@@ -70,6 +70,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
   const [dueAt, setDueAt] = useState('');
   const [points, setPoints] = useState('100');
   const [allowLateSubmission, setAllowLateSubmission] = useState(false);
+  const [publishChecked, setPublishChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
@@ -146,6 +147,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
       setDueAt('');
       setPoints('100');
       setAllowLateSubmission(false);
+      setPublishChecked(false);
       setSaveSuccess('作業已發布，學生可從課程頁查看與繳交。');
       refresh();
     } catch (error) {
@@ -378,7 +380,6 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
       <header className={styles.heading}>
         <div>
           <h2>作業管理</h2>
-          <p>發布文字作業、查看繳交、個別評分與更正紀錄。作業分數不會自動寫入學期總成績。</p>
         </div>
       </header>
       <details className={styles.compose}>
@@ -414,8 +415,14 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
               disabled={saving} />
             允許截止後繳交
           </label>
-          <p className={styles.note}>送出後即正式發布，請先確認作業內容；目前不提供線上撤回。</p>
-          <button className={styles.action} type="submit" disabled={saving || !title.trim()}>
+          <label className={styles.check}>
+            <input type="checkbox" checked={publishChecked}
+              onChange={(event) => setPublishChecked(event.target.checked)}
+              disabled={saving} />
+            我已核對內容
+          </label>
+          <button className={styles.action} type="submit"
+            disabled={saving || !title.trim() || !publishChecked}>
             {saving ? '發布中…' : '發布作業'}
           </button>
         </form>
@@ -457,7 +464,6 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
             </div>}
             {editingAssignment === assignment.id ? (
               <form className={styles.form} onSubmit={(event) => void saveAssignmentEdit(event)}>
-                <p className={styles.note}>可修正說明、標題及截止設定；配分與已繳交的答案不會變動。</p>
                 <label>標題<input required maxLength={120} value={editDraft.title}
                   onChange={(event) => setEditDraft((d) => ({ ...d, title: event.target.value }))} /></label>
                 <label>說明<textarea rows={4} maxLength={10000} value={editDraft.description}
@@ -482,9 +488,6 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
                     <div className={styles.submissionList}>
                       <div className={styles.queueFilters} role="group" aria-label="篩選繳交狀態">
                         {GRADE_FILTERS.map((value) => {
-                          const count = review.submissions.filter((row) =>
-                            matchesGradeQueueFilter(row, value),
-                          ).length;
                           return (
                             <button
                               key={value}
@@ -493,14 +496,11 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh, c
                               aria-pressed={gradeFilter === value}
                               onClick={() => { setGradeFilter(value); setDraftNotice(''); }}
                             >
-                              {gradeQueueLabel(value)} {count}
+                              {gradeQueueLabel(value)}
                             </button>
                           );
                         })}
                       </div>
-                      {!continuous && <p className={styles.note}>
-                        預設先看尚未評分的繳交。發布後，學生才看得到分數。
-                      </p>}
                       {receipt && <p ref={receiptHeading} tabIndex={-1} role="status">{receipt}</p>}
                       {draftNotice && <p role="status">{draftNotice}</p>}
                       {continuous && queuedSubmissions.length > 0 && (

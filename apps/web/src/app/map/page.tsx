@@ -43,7 +43,7 @@ export default function MapPage(props: {
 
   return (
     <SiteShell
-      title={searchParams?.planner === '1' ? '規劃行程' : '校園地圖'}
+      title={searchParams?.planner === '1' ? '規劃行程' : '地圖'}
       schoolName={schoolName}
       compactHeading
     >
@@ -68,7 +68,6 @@ export default function MapPage(props: {
                   ? '無法確認所選學校'
                   : '先選擇一所學校'}
             </h2>
-            <p>選好學校後才讀取該校的建築與設施，不會沿用上一所學校的地點。</p>
           </section>
           {status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
         </>
@@ -76,7 +75,6 @@ export default function MapPage(props: {
 
       {needsSignIn && schoolId && (
         <p className="card">
-          登入 nuni 帳號後可查看此校園是否提供公開校園導航。{' '}
           <Link href={`/login?returnUrl=${encodeURIComponent(`/map?campus=${schoolId}`)}`}>
             登入或註冊
           </Link>
@@ -101,36 +99,11 @@ export default function MapPage(props: {
           </button>
         </section>
       )}
-      <div
-        style={{
-          margin: '16px 0',
-          padding: '14px 18px',
-          borderRadius: 'var(--radius)',
-          background: 'var(--accent-soft)',
-          border: '1px solid var(--border)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 14,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand)', marginBottom: 3 }}>
-            找校園地點
-          </div>
-          <div style={{ fontSize: 13, color: 'var(--text)' }}>
-            找不到建築或設施？用地圖搜尋，或打開校園目錄。
-          </div>
-        </div>
-        <Link
-          href={`/search${q ? `${q}&` : '?'}q=${encodeURIComponent('地點')}`}
-          className="btn"
-          style={{ fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}
-        >
-          詢問地點 →
+      <p>
+        <Link href={`/search${q ? `${q}&` : '?'}q=${encodeURIComponent('地點')}`} className="btn secondary">
+          搜尋地點
         </Link>
-      </div>
+      </p>
     </SiteShell>
   );
 }

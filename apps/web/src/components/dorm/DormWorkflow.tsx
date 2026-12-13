@@ -183,9 +183,12 @@ export function DormWorkflow({
   draft,
   submitOnly = false,
   initialStaff = false,
+  residentHref,
   onTonightLeaveChange,
   onOwnRepairsChange,
 }: {
+  /** Resident service page, offered only when this account is not a counselor here. */
+  residentHref?: string;
   schoolId: string;
   uid?: string | null;
   submitOnly?: boolean;
@@ -549,7 +552,10 @@ export function DormWorkflow({
       </Box>
     );
   if (readDenied) {
-    const deniedCopy = staffMode ? DORM_ACCESS_DENIED_COPY.staff : DORM_ACCESS_DENIED_COPY.resident;
+    // R460D: a counselor refusal names the missing building assignment as a status row.
+    const deniedCopy = staffMode
+      ? { title: '沒有此棟工作權限', body: '存取狀態：此帳號尚未取得此棟宿舍輔導員授權。' }
+      : DORM_ACCESS_DENIED_COPY.resident;
     return (
       <Box>
         <Label strong live>{deniedCopy.title}</Label>
@@ -607,7 +613,7 @@ export function DormWorkflow({
           {formatDormWorkflowTime(h.at)}
         </Label>
       ))}
-      {r.schoolReference && <Label>學校單號 {r.schoolReference}（輔導員填）</Label>}
+      {r.schoolReference && <Label>學校單號 {r.schoolReference}</Label>}
       {!!r.vendor && staff && <Label>廠商：{r.vendor}</Label>}
       {!!r.expectedDate && <Label>預計日期：{r.expectedDate}</Label>}
       {r.images?.map((url, i) => (
@@ -682,8 +688,24 @@ export function DormWorkflow({
   const staffPages: Array<[string, string]> = [];
   if (config.repairs) staffPages.push(['leaves', '外宿申請'], ['repairs', '問題備忘']);
   if (config.packages) staffPages.push(['residents', '住戶名冊'], ['packages', '包裹']);
+  // R461D (service not enabled) / R460D (no counselor assignment), as title + status row + actions.
   const staffExplanation = initialStaff && !(config.repairs || config.packages) ? (
-    <Label>此頁供宿舍輔導員使用；你的帳號目前沒有輔導員工作台；需要服務請到宿舍頁。</Label>
+    <Box>
+      <Label strong>{config.enabled ? '沒有此棟工作權限' : '本校宿舍服務尚未開通'}</Label>
+      <Label>
+        {config.enabled
+          ? '存取狀態：此帳號尚未取得此棟宿舍輔導員授權。'
+          : '服務狀態：校方尚未啟用此項宿舍工作流程。'}
+      </Label>
+      {config.enabled && (
+        <Btn
+          label="重新確認權限"
+          disabled={busy}
+          onPress={() => void refresh().catch(() => setNotice(READ_FAILED))}
+        />
+      )}
+      {residentHref && <a href={residentHref}>宿舍服務</a>}
+    </Box>
   ) : null;
   if (!config.enabled && !rows.repairs.length && !rows.leaves.length && !notice)
     return staffExplanation ?? <Label>本校宿舍服務尚未開通</Label>;
@@ -851,7 +873,6 @@ export function DormWorkflow({
               {rows.repairs.map((r) => ticket(r, false))}
               <Box>
                 <Label strong>外宿卡</Label>
-                <Label>棟別與寢室依校方住宿名冊帶入</Label>
                 <Input type="date" label="外宿日期 YYYY-MM-DD" value={get('leaveDate')}
                   min={taipeiDayKey(now) ?? undefined} disabled={busy}
                   onChange={(event) => set('leaveDate', event.target.value)} />
@@ -878,7 +899,7 @@ export function DormWorkflow({
         <>
           {config.admin && (
             <Box>
-              <Label strong>住服組總覽（不含學生個資）</Label>
+              <Label strong>住服組總覽</Label>
               <Label>
                 {summaryReady
                   ? dormWorkflowSummary(rows)
@@ -1055,7 +1076,6 @@ export function DormWorkflow({
                 }
               />
               {f('collectStudent', '核對學生領取碼上的學號')}
-              <Label>以下僅列末三碼相符的包裹；核銷以輸入的完整學號為準。</Label>
               {rows.packages
                 .filter(
                   (p) =>
@@ -1072,7 +1092,7 @@ export function DormWorkflow({
                 action: 'collectPackages',
                 studentId: get('collectStudent'),
               })}
-              <Label strong>逾期清單（每日 21:00 值班檢查）</Label>
+              <Label strong>逾期清單</Label>
               {rows.packages
                 .filter(
                   (p) => p.status === 'waiting' && now - parcelTime(p.arrivedAt) >= 3 * 86400000,
@@ -1127,7 +1147,7 @@ export function DormWorkflow({
                 <Box>
                   <Label strong>{get('announceTitle')}</Label>
                   <Label>{get('announceBody')}</Label>
-                  <Label>只通知 {get('announceBuilding')} 住宿生名冊內的人。</Label>
+                  <Label>發布棟別：{get('announceBuilding')}</Label>
                   {button(
                     pendingAnnouncement === JSON.stringify(announcement) ? '繼續傳送待處理的推播' : '確認發布本棟公告',
                     announcement,

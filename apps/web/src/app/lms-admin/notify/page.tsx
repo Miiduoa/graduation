@@ -3,6 +3,7 @@
 import { FormEvent, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { LmsAdminTabs } from '../LmsAdminTabs';
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 
@@ -76,8 +77,8 @@ export default function AdminNotifyPage() {
 
   return (
     <RequireAdmin>
-      <h2>發送站內通知 / 公告</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>站內通知僅支援純文字，公告可設定發布時間與對象。</p>
+      <LmsAdminTabs current="notify" />
+      <h2>發送通知</h2>
 
       <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
         {(['notification', 'announcement'] as const).map((m) => (

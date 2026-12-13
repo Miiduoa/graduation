@@ -165,7 +165,10 @@ test('TronClass IDs only reach the detail API and preserve source metadata', asy
   const result = await loadCourseHub({ ...scope, target: { source: 'tronclass', courseId: 321 } });
   expect(tcFetchCourseDetail).toHaveBeenCalledWith(321);
   expect(result.name).toBe('真實校方課程');
-  expect(result.details).toEqual(['ETH1', '授課教師']);
+  expect(result.details).toEqual([
+    { label: '課程代碼', value: 'ETH1' },
+    { label: '授課教師', value: '授課教師' },
+  ]);
   expect(getDocsFromServer).not.toHaveBeenCalled();
   expect(getDocFromServer).not.toHaveBeenCalledWith(expect.stringContaining('groups/'));
 });

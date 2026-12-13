@@ -292,7 +292,6 @@ function MerchantAccount({ context }: { context: string }) {
       <Text accessibilityRole="header" style={styles.heading}>
         店家工作台
       </Text>
-      <Text style={styles.text}>查看待處理事項、管理已授權門市，或追蹤進駐申請。</Text>
       {invalidSession ? (
         <>
           <Text accessibilityRole="alert" style={styles.text}>
@@ -407,7 +406,7 @@ function MerchantAccount({ context }: { context: string }) {
             {overview.programsUnavailable ? (
               <Text style={styles.text}>目前讀不到開放申請的場域，請重新載入店家資料。</Text>
             ) : !overview.programs.length ? (
-              <Text style={styles.text}>目前沒有開放申請的場域，請稍後再查看。</Text>
+              <Text accessibilityRole="header" style={styles.text}>目前未開放進駐申請</Text>
             ) : hasMerchantRecords && !addingLocation && !pending ? (
               needsInformationCount ? (
                 <>

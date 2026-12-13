@@ -54,6 +54,9 @@ export function primaryNavigationSection(
     return 'life';
   if (pathname === '/me' || pathname === '/services' || includesRoute(pathname, '/auth/account')) return 'me';
   if (includesRoute(pathname, '/auth/platform/class-workspace')) return 'study';
+  // 課務 hub and the cross-app 收藏 page (g03) are not catalogue services.
+  if (pathname === '/study') return 'study';
+  if (pathname === '/saved') return 'me';
   if (pathname === '/settings') return 'more';
   if (includesRoute(pathname, '/tronclass')) return 'study';
   if (pathname === '/search') return 'more';

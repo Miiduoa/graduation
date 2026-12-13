@@ -242,6 +242,7 @@ test.each(['continue', 'cancel'] as const)(
     jest.clearAllMocks();
     const nav = navigation();
     const view = render(<CampusAssistantScreen navigation={nav} />);
+    fireEvent.press(await view.findByRole('button', { name: '接續上次的任務' }));
     await view.findByText('找回的多筆行程');
     await view.findByRole('button', { name: '確認接續剩餘 2 筆行程' });
     expect(view.getByText('已核對 1／3 筆行程')).toBeTruthy();
@@ -279,6 +280,7 @@ test.each(['continue', 'cancel'] as const)(
       });
       view.unmount();
       const reopened = render(<CampusAssistantScreen navigation={nav} />);
+      fireEvent.press(await reopened.findByRole('button', { name: '接續上次的任務' }));
       await reopened.findByText('已核對 1／3 筆行程');
       expect(reopened.queryByRole('button', { name: '確認接續剩餘 2 筆行程' })).toBeNull();
       expect(ledgerWrites()).toHaveLength(0);
@@ -533,8 +535,8 @@ test.each([
 test('batch review survives mode changes, remains outside cloud history and restores without cloud mode or approval', async () => {
   const view = render(<CampusAssistantScreen />);
   await send(view, batchQuestion(2));
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
-  fireEvent.press(view.getByText('校園模式'));
+  fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
+  fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
   fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
   expect(view.getByRole('button', { name: '確認加入 2 筆行程' })).toBeTruthy();
   await send(view, '說明校園助理的使用方式');
@@ -547,10 +549,13 @@ test('batch review survives mode changes, remains outside cloud history and rest
   expect(ledgerWrites()).toHaveLength(0);
   view.unmount();
   const reopened = render(<CampusAssistantScreen />);
+  fireEvent.press(await reopened.findByRole('button', { name: '接續上次的任務' }));
   await reopened.findByText('找回的多筆行程');
   await reopened.findByRole('button', { name: '確認加入 2 筆行程' });
   expect(reopened.queryByText('靜宜大學 · 手機本地')).toBeNull();
-  expect(reopened.getByRole('radio', { name: '本機模式' })).toHaveAccessibilityState({ checked: true });
+  fireEvent.press(reopened.getByRole('button', { name: '工具與設定' }));
+  expect(reopened.getByRole('button', { name: '使用本機模式' })).toHaveAccessibilityState({ selected: true });
+  fireEvent.press(reopened.getByRole('button', { name: '返回對話' }));
   expect(reopened.queryByText('說明校園助理的使用方式')).toBeNull();
   expect(await readAssistantCalendarJournal(scope, () => true)).toHaveLength(0);
   expect(ledgerWrites()).toHaveLength(0);

@@ -151,6 +151,35 @@ it('links unread rows to their notification destination', async () => {
   expect(screen.queryByText('已讀不顯示')).toBeNull();
 });
 
+it('names the section 通知 with one text action to every notification and name-only rows', async () => {
+  render(<TodayUnreadNotifications unsigned={false} />);
+  const all = screen.getByRole('link', { name: '通知，全部' });
+  expect(all.textContent).toBe('全部');
+  expect(all.getAttribute('href')).toBe('/messages?view=all&schoolId=pu&campus=pu&school=PU');
+  await act(async () => {
+    state.watch!.receive({ notifications: [], unscopedCount: 0 });
+  });
+  // The empty state is one line; the heading action is the only way to the inbox.
+  expect(screen.getByText(TODAY_NOTIFY_EMPTY)).toBeTruthy();
+  expect(screen.getAllByRole('link')).toEqual([all]);
+  await act(async () => {
+    state.watch!.receive({
+      notifications: ['甲', '乙', '丙', '丁', '戊'].map((title, index) =>
+        notice({ id: 'n' + index, title, body: title + '的內文' }),
+      ),
+      unscopedCount: 0,
+    });
+  });
+  // Rows show the title only; no body preview or unread count.
+  expect(screen.queryByText(/的內文/)).toBeNull();
+  expect(screen.queryByText(/則未讀/)).toBeNull();
+  expect(screen.queryByText('丁')).toBeNull();
+  expect(screen.getByRole('link', { name: '其他未讀' }).getAttribute('href')).toBe(
+    '/messages?view=unread&schoolId=pu&campus=pu&school=PU',
+  );
+  expect(screen.queryByRole('link', { name: '查看全部通知' })).toBeNull();
+});
+
 it.each(['announcement-topic', 'free-lecture', 'assignment-due-tomorrow'])('keeps the two newest unread items and surfaces an older %s match', marker => {
   render(<TodayUnreadNotifications unsigned={false} />);
   const plain = ['最新作業', '測驗異動', '較早的作業'].map((title, index) => notice({ id: 'n' + index, title }));

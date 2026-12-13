@@ -267,3 +267,14 @@
 }
 
 .entryTitle { margin: 0; font-size: var(--font-h2-size); color: var(--text); }
+
+.inlineHost {
+  min-width: 0;
+}
+
+/* While its conversation is shown here, Today's composer steps aside. */
+.composer[hidden],
+.footer[hidden],
+.suggestionSlot[hidden] {
+  display: none;
+}

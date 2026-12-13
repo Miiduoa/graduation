@@ -87,8 +87,9 @@ test('頁首與既有匯入入口都在可捲動內容中，並標示目前資�
   await view.findByText('這天沒有校園活動或作業截止。');
   const scroll = within(view.getByTestId('campus-calendar-scroll'));
   expect(
-    scroll.getByText('校園活動、作業截止，以及在這裡匯入的 iCal。個人行程與每週課表分開查看。'),
-  ).toBeTruthy();
+    scroll.queryByText('校園活動、作業截止，以及在這裡匯入的 iCal。個人行程與每週課表分開查看。'),
+  ).toBeNull();
+  expect(scroll.queryByText('另外查看個人行程')).toBeNull();
   expect(
     scroll.getByRole('button', { name: '校園行事曆', selected: true, disabled: true }),
   ).toBeTruthy();

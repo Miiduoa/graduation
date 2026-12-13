@@ -310,7 +310,9 @@ function SettingsContent({
   const schoolReady = !selection || (
     !selection.loading && selection.catalogStatus === 'ready' && Boolean(selection.selectedSchoolId)
   );
-  const schoolLoginReady = useSignInOptions(selection?.selectedSchoolId ?? null, schoolReady, 'school').studentId;
+  const schoolSignIn = useSignInOptions(selection?.selectedSchoolId ?? null, schoolReady, 'school');
+  // 靜宜的 TronClass 登入也是學校帳號。
+  const schoolLoginReady = schoolSignIn.studentId || schoolSignIn.campusAccountLogin;
   const mounted = useRef(true);
   const profileLock = useRef(false);
   const pendingProfile = useRef<ProfileFormState | null>(null);
@@ -930,7 +932,6 @@ function SettingsContent({
         <div className={styles.group}>
           <SettingRow
             title="推播通知"
-            subtitle="接收推播需開啟裝置的通知權限。"
           >
             <Toggle
               label="推播通知"
@@ -1249,10 +1250,24 @@ function SettingsContent({
                 />
               </label>
             </div>
-            <div className={styles.preview}>
+            <div className={styles.preview} data-testid="accent-preview">
               <span className={styles.previewLabel}>{t('色彩預覽', 'Color preview')}</span>
-              <strong>nuni</strong>
-              <span className={styles.previewAccent}>你的校園日常</span>
+              <div className={styles.previewApp} aria-hidden="true">
+                <div className={styles.previewRail}>
+                  <strong>nuni</strong>
+                  <span className={styles.previewActive}>今天</span>
+                  <span>課務</span>
+                  <span>校園</span>
+                </div>
+                <div className={styles.previewBody}>
+                  <span className={styles.previewTitle}>今天</span>
+                  <div className={styles.previewCard}>
+                    <span className={styles.previewTag}>10:10</span>
+                    <b>資料結構</b>
+                    <span className={styles.previewAccent}>開啟課程</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -1267,7 +1282,6 @@ function SettingsContent({
         <div className={styles.group}>
           <SettingRow
             title="個人資料"
-            subtitle="自行填寫的資料無法作為校籍證明。"
           >
             <button type="button" className="btn" onClick={() => openSection('account')}>
               查看資料
@@ -1275,7 +1289,6 @@ function SettingsContent({
           </SettingRow>
           <SettingRow
             title="課程與訊息"
-            subtitle="個人頁的公開範圍無法調整。"
           >
             <span className={styles.value}>依成員資格</span>
           </SettingRow>
@@ -1306,7 +1319,7 @@ function SettingsContent({
     if (signingOut)
       return (
         <div className={styles.stack} role="status">
-          <SectionHeading title="正在登出帳號…">
+          <SectionHeading title="正在登出">
             正在結束此瀏覽器的登入，帳號資料已隱藏。
           </SectionHeading>
         </div>
@@ -1392,8 +1405,10 @@ function SettingsContent({
           </div>
         )}
         <div className={styles.group}>
-          <SettingRow title="登入方式" subtitle={loginMethod}>
-            <span className={styles.value}>{user ? '目前帳號' : '尚未登入'}</span>
+          <SettingRow title="登入方式">
+            <Link className={styles.value} href="/account/sign-in-methods">
+              {user ? loginMethod : '尚未登入'}
+            </Link>
           </SettingRow>
         </div>
         <form
@@ -1574,6 +1589,13 @@ function SettingsContent({
             transitionTypes={['nav-back']}
           >
             <span aria-hidden="true">←</span> 返回個人資料
+          </Link>
+          <Link
+            className={styles.profileLink}
+            href={campusServiceHref('/support', campusSearch)}
+            transitionTypes={['nav-forward']}
+          >
+            支援
           </Link>
         </aside>
         <div

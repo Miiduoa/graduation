@@ -87,9 +87,6 @@ export function SchoolAdminStores({ stores }: { stores: ReturnType<typeof useSch
         <div className={styles.toolbar}>
           <div className={styles.sectionIntro}>
             <h2 id="school-admin-stores-heading">校內店家</h2>
-            <p className={styles.muted}>
-              調整每家店的服務方式，以及學生是否看得到。新店家要先向平台申請並通過審核，才會出現在這裡。
-            </p>
           </div>
           <div className={styles.actions}>
             <Button

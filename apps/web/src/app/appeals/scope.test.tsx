@@ -91,6 +91,11 @@ function timetable(courses: typeof courseA[], schoolId: string) {
   return { courses, meta: {}, shareWithFriends: false, schoolId };
 }
 
+function pickCourse(value: string) {
+  fireEvent.change(screen.getByLabelText('課程'), { target: { value } });
+  fireEvent.change(screen.getByLabelText('申訴項目'), { target: { value: 'other' } });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   auth.user = { uid: 'stu' };
@@ -111,9 +116,9 @@ beforeEach(() => {
 it('school or account change clears private list and drafts immediately', async () => {
   const view = render(<AppealsPage />);
   await screen.findByText('A校申訴');
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'c-a' } });
+  pickCourse('c-a');
   fireEvent.change(screen.getByLabelText('主旨'), { target: { value: 'A校草稿主旨' } });
-  fireEvent.change(screen.getByLabelText('說明'), { target: { value: 'A校草稿說明文字' } });
+  fireEvent.change(screen.getByLabelText('申訴說明'), { target: { value: 'A校草稿說明文字' } });
 
   school.selectedSchoolId = 'nthu';
   view.rerender(<AppealsPage />);
@@ -121,6 +126,8 @@ it('school or account change clears private list and drafts immediately', async 
   expect(screen.queryByDisplayValue('A校草稿主旨')).toBeNull();
   expect(screen.queryByDisplayValue('A校草稿說明文字')).toBeNull();
   await screen.findByText('B校申訴');
+  expect(screen.queryByLabelText('主旨')).toBeNull();
+  fireEvent.change(screen.getByLabelText('申訴項目'), { target: { value: 'other' } });
   expect((screen.getByLabelText('主旨') as HTMLInputElement).value).toBe('');
 
   fireEvent.change(screen.getByLabelText('主旨'), { target: { value: 'B校草稿' } });
@@ -186,15 +193,15 @@ it('retained submit and withdraw callbacks are invalid before the next scope lay
   }
   const view = render(<SwitchCommit invoke={false} />);
   await screen.findByText('A校申訴');
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'c-a' } });
+  pickCourse('c-a');
   fireEvent.change(screen.getByLabelText('主旨'), { target: { value: '原學校草稿主旨' } });
-  fireEvent.change(screen.getByLabelText('說明'), { target: { value: '原學校草稿說明要保留' } });
+  fireEvent.change(screen.getByLabelText('申訴說明'), { target: { value: '原學校草稿說明要保留' } });
   // Retain actual React callbacks, as a delayed confirmation/queued action would.
   const handler = (button: HTMLElement): (() => void) => {
     const key = Object.keys(button).find((value) => value.startsWith('__reactProps$'))!;
     return (button as unknown as Record<string, { onClick: () => void }>)[key].onClick;
   };
-  const submit = handler(screen.getByRole('button', { name: '送出' }));
+  const submit = handler(screen.getByRole('button', { name: '確認送出申訴' }));
   const withdraw = handler(screen.getByRole('button', { name: '撤回' }));
   retained.invoke = () => { submit(); withdraw(); };
   school.selectedSchoolId = 'nthu';
@@ -216,12 +223,12 @@ it('pending submit cannot set new scope state or trigger new scope reads', async
   store.createCourseAppeal.mockReturnValue(pendingCreate.promise);
   const view = render(<AppealsPage />);
   await screen.findByText('A校申訴');
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'c-a' } });
+  pickCourse('c-a');
   fireEvent.change(screen.getByLabelText('主旨'), { target: { value: '跨校送出主旨' } });
-  fireEvent.change(screen.getByLabelText('說明'), {
+  fireEvent.change(screen.getByLabelText('申訴說明'), {
     target: { value: '跨校送出說明要夠長' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認送出申訴' }));
 
   school.selectedSchoolId = 'nthu';
   view.rerender(<AppealsPage />);
@@ -247,18 +254,19 @@ it('pending submit cannot set new scope state or trigger new scope reads', async
 it('same-scope rerender retains drafts', async () => {
   const view = render(<AppealsPage />);
   await screen.findByText('A校申訴');
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'c-a' } });
+  pickCourse('c-a');
   fireEvent.change(screen.getByLabelText('主旨'), { target: { value: '同範圍草稿' } });
-  fireEvent.change(screen.getByLabelText('說明'), { target: { value: '同範圍說明保留' } });
+  fireEvent.change(screen.getByLabelText('申訴說明'), { target: { value: '同範圍說明保留' } });
   view.rerender(<AppealsPage />);
   expect((screen.getByLabelText('主旨') as HTMLInputElement).value).toBe('同範圍草稿');
-  expect((screen.getByLabelText('說明') as HTMLTextAreaElement).value).toBe('同範圍說明保留');
-  expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('c-a');
+  expect((screen.getByLabelText('申訴說明') as HTMLTextAreaElement).value).toBe('同範圍說明保留');
+  expect((screen.getByLabelText('課程') as HTMLSelectElement).value).toBe('c-a');
 });
 
 it('presentation role changes clear the prior draft without granting a school identity', async () => {
   render(<AppealsPage />);
   await screen.findByText('A校申訴');
+  fireEvent.change(screen.getByLabelText('申訴項目'), { target: { value: 'other' } });
   fireEvent.change(screen.getByLabelText('主旨'), { target: { value: '原角色私有草稿' } });
   act(() => writeDemoRole('teacher'));
   expect(screen.queryByDisplayValue('原角色私有草稿')).toBeNull();
@@ -280,18 +288,18 @@ it('rejected submit keeps drafts and isolates busy/notice from a later school', 
   store.createCourseAppeal.mockReturnValue(pendingCreate.promise);
   const view = render(<AppealsPage />);
   await screen.findByText('A校申訴');
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'c-a' } });
+  pickCourse('c-a');
   fireEvent.change(screen.getByLabelText('主旨'), { target: { value: '失敗仍保留' } });
-  fireEvent.change(screen.getByLabelText('說明'), {
+  fireEvent.change(screen.getByLabelText('申訴說明'), {
     target: { value: '失敗時說明仍需保留住' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認送出申訴' }));
   expect(screen.getByRole('button', { name: '送出中…' })).toBeTruthy();
 
   await act(async () => pendingCreate.reject(new Error('unavailable')));
   expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe('這次沒有送出，請稍後再試。');
   expect((screen.getByLabelText('主旨') as HTMLInputElement).value).toBe('失敗仍保留');
-  expect(screen.getByRole('button', { name: '送出' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '確認送出申訴' })).toBeTruthy();
 
   school.selectedSchoolId = 'nthu';
   view.rerender(<AppealsPage />);
@@ -306,10 +314,10 @@ it('same-frame duplicate submit only sends once', async () => {
   store.createCourseAppeal.mockReturnValue(pendingCreate.promise);
   render(<AppealsPage />);
   await screen.findByText('A校申訴');
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'c-a' } });
+  pickCourse('c-a');
   fireEvent.change(screen.getByLabelText('主旨'), { target: { value: '連按只送一次' } });
-  fireEvent.change(screen.getByLabelText('說明'), { target: { value: '說明也要夠長才行' } });
-  const button = screen.getByRole('button', { name: '送出' });
+  fireEvent.change(screen.getByLabelText('申訴說明'), { target: { value: '說明也要夠長才行' } });
+  const button = screen.getByRole('button', { name: '確認送出申訴' });
   fireEvent.click(button);
   fireEvent.click(button);
   expect(store.createCourseAppeal).toHaveBeenCalledTimes(1);

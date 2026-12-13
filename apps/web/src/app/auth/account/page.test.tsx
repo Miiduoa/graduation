@@ -56,7 +56,11 @@ beforeEach(() => {
 it('shows the unsigned entry without the old preview card or long copy', async () => {
   render(<AccountPage />);
   expect(await screen.findByRole('button', { name: '登入校園帳號' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: '登入' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '選擇登入方式' })).toBeTruthy();
+  // LA001: no paragraph under the title.
+  expect(screen.queryByText(/有校園帳號可以向學校驗證身分/)).toBeNull();
+  expect(screen.getByRole('link', { name: '校方人員登入' }).getAttribute('href')).toBe('/auth/account?method=school');
+  expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe('/');
   const roles = screen.getByLabelText('其他身分與工作入口') as HTMLDetailsElement;
   expect(roles.open).toBe(false);
   expect(screen.getByRole('link', { name: '第一次申請店家進駐' }).closest('details')).toBe(roles);
@@ -405,6 +409,16 @@ it('sends a pending school logout to the account recovery action', async () => {
   }), { status: 401 }));
   render(<AccountPage />);
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/account'));
+});
+
+it('renders the M73 Google handoff card for method=google with only the account picker', async () => {
+  search.current = new URLSearchParams('method=google');
+  render(<AccountPage />);
+  expect(await screen.findByRole('heading', { name: '使用 Google 登入' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '選擇 Google 帳號' })).toBeTruthy();
+  expect(screen.queryByText('使用目前的帳號')).toBeNull();
+  expect(screen.getByRole('link', { name: '改用學校帳號' }).getAttribute('href')).toBe('/login');
+  expect(screen.queryByRole('button', { name: '登入校園帳號' })).toBeNull();
 });
 
 it('offers direct TronClass first on the legacy default account entry', async () => {

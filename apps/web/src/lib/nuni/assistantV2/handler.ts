@@ -19,7 +19,18 @@ import { beginProposal, cardIssuer, machineId, confirm, reconcile, revoke, issue
 import { createAdapter } from './adapter';
 import { directReads } from './directRead';
 import { directPlanRevision, selectPlanRevision, shiftPlanRevision } from './directPlanRevision';
-import { bounded, hash, history, id, object, text, V2Error, type Obj } from './contracts';
+import {
+  assistantModelConfig,
+  bounded,
+  estimateTokens,
+  hash,
+  history,
+  id,
+  object,
+  text,
+  V2Error,
+  type Obj,
+} from './contracts';
 import { deviceSituationContext } from './deviceSituationContext';
 import { hasRoleWorkspaceReader } from './roleWorkspaceReads';
 import { createProviderModel, fallbackReady, PROVIDER_USER_MESSAGES, providerUserMessage } from './groq';
@@ -111,11 +122,12 @@ function quota(now: number, amount: number) {
     dailyRequests = 0;
     dailyTokens = 0;
   }
+  const limit = assistantModelConfig();
   if (
-    requests >= 24 ||
-    tokens + amount > 7000 ||
-    dailyRequests >= 800 ||
-    dailyTokens + amount > 160000
+    requests >= limit.minuteRequests ||
+    tokens + amount > limit.minuteTokens ||
+    dailyRequests >= limit.dailyRequests ||
+    dailyTokens + amount > limit.dailyTokens
   )
     throw new V2Error(429, 'LOCAL_QUOTA_EXCEEDED', 60);
   requests++;
@@ -487,7 +499,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
             input = { ...input, messages: [...input.messages.slice(0, position), ...quoted, ...input.messages.slice(position)] };
           }
           const amount =
-            Buffer.byteLength(JSON.stringify({ messages: input.messages, tools: input.tools })) +
+            estimateTokens({ messages: input.messages, tools: input.tools }) +
             input.max_completion_tokens +
             128;
           quota(Date.now(), amount);

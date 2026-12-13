@@ -6,6 +6,7 @@ import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { schoolLoginHref } from '@/lib/navigation';
+import { campusLoginDestination } from '@/lib/accountDestination';
 import { useOptionalSelectedSchool } from './SelectedSchoolProvider';
 import { SchoolScopePlaceholder } from './SchoolScopePlaceholder';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
@@ -17,14 +18,18 @@ export const SCHOOL_ACCOUNT_REQUIRED_COPY = '這個功能要用學校帳號登�
 export const SWITCH_TO_SCHOOL_COPY =
   `改用學校帳號登入不會登出你的 ${ACCOUNT_TERMS.platformAccount}，這台瀏覽器上的課表也會留著。`;
 
-/** 申訴、找人、空堂邀約、老師工作台這些只認學校帳號的功能。學號未開通時不打開會失敗的表單。 */
+/**
+ * 申訴、找人、空堂邀約、老師工作台這些只認學校帳號的功能。靜宜的 TronClass 登入就是學校帳號：
+ * 登入後由 TronClassSchoolSessionBridge 換成學校身分。兩種登入都沒開時才說功能還沒接通。
+ */
 export function SchoolAccountRequired({
   returnUrl,
   alternative,
   headingLevel = 2,
 }: {
   returnUrl: string;
-  alternative: string;
+  /** Optional fallback line; omit it when the page has nothing more to say. */
+  alternative?: string;
   headingLevel?: 2 | 3;
 }) {
   const nuni = useOptionalNuniSession();
@@ -57,11 +62,26 @@ export function SchoolAccountRequired({
       </section>
     );
   }
+  if (options.campusAccountLogin) {
+    const platformSession = nuni && !nuni.loading && !nuni.error && !nuni.pendingLogout ? nuni.session : null;
+    // 已登入 nuni 卻沒有學校身分：帳號還沒連 TronClass，或連線需要重新確認，都在 TronClass 頁處理。
+    const href = platformSession
+      ? '/tronclass?campus=pu'
+      : `/auth/platform/campus?${new URLSearchParams({ returnUrl: campusLoginDestination(destination) })}`;
+    return (
+      <section className={styles.panel} aria-label="需要學校帳號">
+        <Heading>{SCHOOL_ACCOUNT_REQUIRED_COPY}</Heading>
+        <Link className="btn primary" href={href}>
+          {platformSession ? '連接 TronClass' : '使用靜宜 TronClass 登入'}
+        </Link>
+      </section>
+    );
+  }
   if (!options.studentId) {
     return (
       <section className={styles.panel} aria-label="功能還沒接通">
         <Heading>{SCHOOL_FEATURE_CLOSED_COPY}</Heading>
-        <p className={styles.notice}>{alternative}</p>
+        {alternative ? <p className={styles.notice}>{alternative}</p> : null}
       </section>
     );
   }

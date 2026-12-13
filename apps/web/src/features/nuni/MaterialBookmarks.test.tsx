@@ -54,7 +54,7 @@ afterEach(() => {
 
 it('keeps reading separate, saves only identity and time, and restores the bookmark after reopening', async () => {
   const view = render(<CourseMaterials workspace={workspace} />);
-  const save = await screen.findByRole('button', { name: `加入「${material.title}」的此裝置收藏` });
+  const save = await screen.findByRole('button', { name: `加入「${material.title}」的收藏` });
   await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: '閱讀' }));
   expect(save.getAttribute('aria-pressed')).toBe('false');
@@ -62,10 +62,10 @@ it('keeps reading separate, saves only identity and time, and restores the bookm
   fireEvent.click(save);
   expect(screen.getByText('收藏中…')).toBeTruthy();
   expect(save.getAttribute('aria-pressed')).toBe('false');
-  expect(await screen.findByText('已加入此裝置收藏，可從收藏清單再開啟。')).toBeTruthy();
+  expect(await screen.findByText('已加入收藏。')).toBeTruthy();
   const stored = JSON.parse(localStorage.getItem(storageKey())!);
   expect(stored.items).toEqual([{ courseId: workspace.id, materialId: material.id, savedAt: expect.any(String) }]);
-  expect(screen.getByRole('link', { name: '此裝置收藏' }).getAttribute('href')).toBe('/classroom/material-bookmarks');
+  expect(screen.getByRole('link', { name: '收藏' }).getAttribute('href')).toBe('/classroom/material-bookmarks');
   view.unmount();
   render(<MaterialBookmarks />);
   const row = await screen.findByRole('article', { name: material.title });
@@ -134,18 +134,18 @@ it('replaces the folder entrance when the account changes', async () => {
 
 it('does not report success on a storage failure and offers a working retry', async () => {
   render(<CourseMaterials workspace={workspace} />);
-  const save = await screen.findByRole('button', { name: `加入「${material.title}」的此裝置收藏` });
+  const save = await screen.findByRole('button', { name: `加入「${material.title}」的收藏` });
   await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));
   const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
   fireEvent.click(save);
   expect(await screen.findByRole('alert')).toBeTruthy();
-  expect(screen.queryByText('已加入此裝置收藏，可從收藏清單再開啟。')).toBeNull();
+  expect(screen.queryByText('已加入收藏。')).toBeNull();
   expect(save.getAttribute('aria-pressed')).toBe('false');
   expect(localStorage.getItem(storageKey())).toBeNull();
   expect(screen.getByRole('button', { name: '重新讀取收藏' })).toBeTruthy();
   write.mockRestore();
   fireEvent.click(save);
-  expect(await screen.findByText('已加入此裝置收藏，可從收藏清單再開啟。')).toBeTruthy();
+  expect(await screen.findByText('已加入收藏。')).toBeTruthy();
 });
 
 it('isolates card and list state when the account changes without changing the context', async () => {
@@ -156,7 +156,7 @@ it('isolates card and list state when the account changes without changing the c
   state.account += 1;
   view.rerender(<><CourseMaterials workspace={workspace} /><MaterialBookmarks /></>);
   expect(await screen.findByRole('heading', { name: '還沒有收藏的教材' })).toBeTruthy();
-  const save = await screen.findByRole('button', { name: `加入「${material.title}」的此裝置收藏` });
+  const save = await screen.findByRole('button', { name: `加入「${material.title}」的收藏` });
   expect(save.getAttribute('aria-pressed')).toBe('false');
   expect(screen.queryByRole('button', { name: `開啟「${material.title}」原教材` })).toBeNull();
   expect(JSON.parse(localStorage.getItem(materialBookmarkStorageKey(`bookmark-account-${firstAccount}`))!).items).toEqual([bookmark]);
@@ -169,7 +169,7 @@ it('shows an empty state with a next step and hides the list while logout is pen
   expect(state.request).not.toHaveBeenCalled();
   state.pendingLogout = true;
   view.rerender(<MaterialBookmarks />);
-  expect(screen.queryByRole('heading', { name: '此裝置收藏' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '收藏的教材' })).toBeNull();
 });
 
 it('freshly validates before navigation and uses the original material landing URL', async () => {
@@ -198,7 +198,7 @@ it('keeps course context through the saved list, original material and empty-lis
   expect(destination.pathname).toBe(`/classroom/course/${workspace.id}`);
   expect(Object.fromEntries(destination.searchParams)).toEqual({ ...context, view: 'materials' });
   expect(destination.hash).toBe(`#material-${material.id}`);
-  fireEvent.click(screen.getByRole('button', { name: `移除「${material.title}」的此裝置收藏` }));
+  fireEvent.click(screen.getByRole('button', { name: `移除「${material.title}」的收藏` }));
   await screen.findByRole('heading', { name: '還沒有收藏的教材' });
   expect(screen.getByRole('link', { name: '到我的課程找教材' }).getAttribute('href')).toBe(back.pathname + back.search);
 });
@@ -241,7 +241,7 @@ it('removes stale metadata and refuses navigation when permission is revoked aft
   expect(screen.queryByRole('heading', { name: material.title })).toBeNull();
   await screen.findByRole('heading', { name: '教材目前無法查看' });
   expect(state.push).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '移除這份教材的此裝置收藏' }));
+  fireEvent.click(screen.getByRole('button', { name: '移除這份教材的收藏' }));
   await screen.findByRole('heading', { name: '還沒有收藏的教材' });
   expect(JSON.parse(localStorage.getItem(storageKey())!).items).toEqual([]);
 });
@@ -280,15 +280,15 @@ it('keeps deleted materials removable and preserves the item when removal cannot
   render(<MaterialBookmarks />);
   await screen.findByRole('heading', { name: '教材目前無法查看' });
   const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
-  fireEvent.click(screen.getByRole('button', { name: '移除這份教材的此裝置收藏' }));
+  fireEvent.click(screen.getByRole('button', { name: '移除這份教材的收藏' }));
   await screen.findByRole('alert');
   expect(screen.getByRole('heading', { name: '教材目前無法查看' })).toBeTruthy();
-  expect(screen.queryByText('已移除此裝置收藏。')).toBeNull();
+  expect(screen.queryByText('已移除收藏。')).toBeNull();
   expect(JSON.parse(localStorage.getItem(storageKey())!).items).toEqual([bookmark]);
   write.mockRestore();
-  fireEvent.click(screen.getByRole('button', { name: '移除這份教材的此裝置收藏' }));
+  fireEvent.click(screen.getByRole('button', { name: '移除這份教材的收藏' }));
   await screen.findByRole('heading', { name: '還沒有收藏的教材' });
-  expect(await screen.findByText('已移除此裝置收藏。')).toBeTruthy();
+  expect(await screen.findByText('已移除收藏。')).toBeTruthy();
 });
 
 it('restarts an interrupted verification if removing the bookmark fails', async () => {
@@ -296,7 +296,7 @@ it('restarts an interrupted verification if removing the bookmark fails', async 
   let finish!: (value: unknown) => void;
   state.request.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; })).mockResolvedValue(page());
   render(<MaterialBookmarks />);
-  const remove = await screen.findByRole('button', { name: '移除這份教材的此裝置收藏' });
+  const remove = await screen.findByRole('button', { name: '移除這份教材的收藏' });
   const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
   fireEvent.click(remove);
   await screen.findByRole('alert');
@@ -359,7 +359,7 @@ it('limits simultaneous validations and skips removed queued bookmarks', async (
   const view = render(<MaterialBookmarks />);
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(3));
   const rows = screen.getAllByRole('article');
-  fireEvent.click(within(rows[3]).getByRole('button', { name: '移除這份教材的此裝置收藏' }));
+  fireEvent.click(within(rows[3]).getByRole('button', { name: '移除這份教材的收藏' }));
   await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(6));
   await act(async () => finish[0](page([])));
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(4));

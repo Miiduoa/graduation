@@ -102,12 +102,18 @@ test('NTHU school picker is lifted out of the home-indicator band before tap', (
 test('data export lookup anchors on the signed-in account before target-aware scrolling', () => {
   const settings = readFileSync(new URL('../../apps/mobile/.maestro/flows/08_settings.yaml', import.meta.url), 'utf8');
   const start = settings.indexOf('# The account assertion above');
-  const end = settings.indexOf('      - tapOn:', start);
+  // 2026.12 (M47/M48): 匯出我的資料 sits in 設定 › 隱私與資料 › 申請匯出與刪除資料.
+  // The lookup still starts from the account anchor and ends at the export tap.
+  const end = settings.indexOf('      - tapOn:\n          id: settings-export-data', start);
   assert.ok(start >= 0 && end > start);
   const lookup = settings.slice(start, end);
   const anchor = lookup.indexOf('id: settings-current-account');
-  const target = lookup.indexOf('id: settings-export-data', anchor);
-  assert.ok(anchor >= 0 && target > anchor);
+  const privacy = lookup.indexOf('id: settings-privacy', anchor);
+  const rights = lookup.indexOf('id: privacy-data-rights', privacy);
+  const target = lookup.indexOf('id: settings-export-data\n                direction: DOWN', rights);
+  assert.ok(anchor >= 0 && privacy > anchor && rights > privacy && target > rights);
+  assert.match(lookup, /scrollUntilVisible:\n\s+element:\n\s+id: settings-privacy\n\s+direction: DOWN/);
+  assert.match(lookup, /extendedWaitUntil:\n\s+visible:\n\s+id: data-rights/);
   assert.match(lookup, /when:\n\s+notVisible:\n\s+id: settings-export-data/);
   assert.match(lookup, /scrollUntilVisible:\n\s+element:\n\s+id: settings-current-account\n\s+direction: UP/);
   assert.match(lookup, /assertVisible:\n\s+id: settings-current-account/);
@@ -135,7 +141,7 @@ test('guest map returns toward the map shortcut after campus selection without d
   assert.match(after, /- assertVisible:\n\s+id: public-Map/);
   assert.match(after, /- tapOn:\n\s+id: public-Map/);
   assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: campus-map-screen/);
-  assert.match(after, /校區位置\|尚未提供校園地點\|目前無法讀取校園地點/);
+  assert.match(after, /校區位置\|尚無這所學校的地點資料\|校方地點資料暫時讀不到\|目前無法讀取校園地點/);
   assert.match(after, /- tapOn:\n\s+text: '返回'/);
   assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: login-landing/);
   assert.doesNotMatch(after, /optional:/);

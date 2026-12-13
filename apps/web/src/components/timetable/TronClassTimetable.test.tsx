@@ -306,8 +306,13 @@ it.each([
   if (reason === 'binding expiry') {
     state.api.status.mockResolvedValue(connection({ expiresAt: new Date(now + jump).toISOString() }));
   }
-  render(<TronClassTimetable />);
+  const { rerender } = render(<TronClassTimetable />);
   await screen.findByRole('article', { name: '資料庫管理' });
+  // On a slow runner React's scheduler can yield between showing the rows and
+  // running their effects, so findByRole may resolve first. A rerender inside
+  // act makes React run those pending effects, which arm the hook's refresh
+  // and binding timers, before the wall clock moves.
+  rerender(<TronClassTimetable />);
   const readsBeforeJump = state.api.courses.mock.calls.length;
   vi.mocked(Date.now).mockReturnValue(now + jump);
   await act(async () => vi.advanceTimersByTimeAsync(1000));

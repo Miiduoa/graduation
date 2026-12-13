@@ -334,7 +334,6 @@ export function WorkspaceList({
               <h2 id="course-directory-title">課程列表</h2>
               {items && (
                 <span className={styles.resultCount}>
-                  {query ? `${shown.length} 門符合搜尋` : ''}
                   <span id="course-list-refresh" role="status">
                     {reading || schoolBusy ? '正在更新…' : ''}
                   </span>
@@ -505,7 +504,7 @@ export function WorkspaceList({
           <section className={styles.sidePanel}>
             <div className={styles.sideTitle}>
               <CampusIcon name="library" size={20} />
-              <h2>此裝置收藏</h2>
+              <h2>收藏</h2>
             </div>
             <Link
               className={`${shared.button} ${shared.secondary}`}
@@ -587,7 +586,6 @@ export function WorkspaceList({
               </MutationForm>
             </div>
             <div id="create-course-form" hidden={action !== 'create'} className={shared.nextForm}>
-              <p className={styles.scopeNote}>你將成為這門課的負責老師，可以發布教材並邀請學生。</p>
               <MutationForm
                 label="確認建立課程"
                 submit={async (data, key) =>

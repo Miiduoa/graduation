@@ -692,7 +692,8 @@ it('two explicit confirmations precede public service link', async () => {
   expect(calls).toHaveLength(3);
   fireEvent.click(screen.getByText('確認服務，取得站內入口'));
   expect((await screen.findByText('開啟服務頁面')).getAttribute('href')).toBe('/map?schoolId=pu');
-  expect(screen.getByText(/直接查課程、時間、教室與未交作業/)).toBeTruthy();
+  // The intro paragraph was removed (AGENTS.md: no page intros).
+  expect(screen.queryByText(/直接查課程、時間、教室與未交作業/)).toBeNull();
 });
 it('school and account changes abort in-flight work and discard late responses', async () => {
   let resolvePreview: (value: Response) => void = () => {};

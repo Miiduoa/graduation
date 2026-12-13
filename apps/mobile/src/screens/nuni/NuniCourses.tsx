@@ -829,7 +829,7 @@ function CourseScope({
           bookmarks={bookmarks}
           bookmarkScope={bookmarkScope}
           active={active && focused}
-          backLabel={showBookmarks ? '返回此裝置收藏' : '返回我的課程'}
+          backLabel={showBookmarks ? '返回收藏' : '返回我的課程'}
           attendanceStore={attendanceStore}
           key={selected}
           id={selected}
@@ -868,7 +868,6 @@ function CourseScope({
       ) : (
         <>
           <View style={{ gap: 6 }}>
-            <Text style={{ color: theme.colors.muted, fontSize: 13, lineHeight: 20 }}>學習空間</Text>
             <Text
               accessibilityRole="header"
               style={{ color: theme.colors.text, fontSize: 30, fontWeight: '600', lineHeight: 39 }}
@@ -890,7 +889,7 @@ function CourseScope({
               }}
             />
             <Button
-              label={`此裝置收藏${bookmarks.ready ? ` · ${bookmarks.items.length}` : ''}`}
+              label="收藏"
               onPress={() => {
                 searchOffset.current = null;
                 pendingSearchReturn.current = null;
@@ -1024,7 +1023,7 @@ function CourseList({
       <View style={{ display: action === 'join' ? 'flex' : 'none' }}>
         <MutationForm
           draftKey="courses:join"
-          fields={[{ name: 'code', label: '老師提供的邀請碼', max: 24, min: 6 }]}
+          fields={[{ name: 'code', label: '邀請碼', placeholder: '輸入老師提供的代碼', max: 24, min: 6 }]}
           label="確認加入"
           submit={async ({ code }, key, active) => {
             const course = await classes.join(code, key);
@@ -1033,11 +1032,10 @@ function CourseList({
         />
       </View>
       <View style={{ display: action === 'create' ? 'flex' : 'none' }}>
-        <Copy>建立課程後，你可以發布教材與邀請學生。這不會取得校方教職員權限。</Copy>
         <MutationForm
           draftKey="courses:create"
-          fields={[{ name: 'title', label: '課程名稱', max: 120, min: 2 }]}
-          label="確認建立"
+          fields={[{ name: 'title', label: '課程名稱', placeholder: '例如：設計專題', max: 120, min: 2 }]}
+          label="確認建立課程"
           submit={async ({ title }, key, active) => {
             const course = await classes.create(title, key);
             if (active()) open(course.id);
@@ -1613,11 +1611,11 @@ function CourseDetail({
               作業或測驗已達本次載入上限，較早內容可能尚未完整顯示；數量只計算目前已載入的項目。
             </Copy>
           ) : null}
-          <Copy>
-            {teacher
-              ? '教學操作僅限這門課；不代表校方教職員身分。'
-              : `待繳作業 ${data.assignments.filter((item) => isPendingActivity(item, data.course)).length} · 待答測驗 ${data.quizzes.filter((item) => isPendingActivity(item, data.course)).length}`}
-          </Copy>
+          {teacher ? null : (
+            <Copy>
+              {`待繳作業 ${data.assignments.filter((item) => isPendingActivity(item, data.course)).length} · 待答測驗 ${data.quizzes.filter((item) => isPendingActivity(item, data.course)).length}`}
+            </Copy>
+          )}
           {missingLinkedWork ? (
             <Copy alert>
               {linkedQuizTab
@@ -2028,7 +2026,7 @@ function MaterialCard({
           scopeKey={bookmarkScope}
           active={active}
         />
-        <Button label="分享教材入口" onPress={() => {
+        <Button label="分享教材連結" onPress={() => {
           const link = `campus://campus-one?tab=courses&workspaceId=${encodeURIComponent(material.workspaceId)}&materialId=${encodeURIComponent(material.id)}`;
           void Share.share({ message: `${material.title}\n${link}\n開啟後需登入並有這門課的權限。` })
             .catch(() => Alert.alert('分享沒有完成', '請稍後再試一次。'));

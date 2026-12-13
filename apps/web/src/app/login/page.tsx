@@ -9,7 +9,8 @@ import { useWebLanguage } from '@/lib/useWebLanguage';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { SiteShell } from '@/components/SiteShell';
 import { Input, Select } from '@/components/ui/Input';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClassName } from '@/components/ui/Button';
+import { SummaryCard } from '@/components/ui/Summary';
 import { StatusView } from '@/components/ui/StatusView';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -27,12 +28,11 @@ import {
   readLoginReturnParam,
   sanitizeInternalPath,
 } from '@/lib/navigation';
-import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import loginStyles from './login.module.css';
-import { GoogleSignInFacts, NuniSignIn, SignInPolicyLinks } from '@/components/NuniSignIn';
+import { NuniSignIn } from '@/components/NuniSignIn';
 import { useNuniSession } from '@/features/nuni/Session';
-import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
-import { isPublicCampusPath, publicCampusServices } from '@/lib/publicCampusServices';
+import { campusLoginDestination, isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
+import { isPublicCampusPath } from '@/lib/publicCampusServices';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolLoginHttpError, schoolLoginFailureCopy } from '@/lib/schoolLoginErrorCopy';
 import { STUDENT_ID_PREPARING_COPY, useSignInOptions } from '@/lib/signInOptions';
@@ -64,56 +64,10 @@ function loginDestination(value: string | null): string {
   }
 }
 
-function DisclosureChevron() {
-  return (
-    <svg
-      className={loginStyles.disclosureChevron}
-      viewBox="0 0 20 20"
-      width="18"
-      height="18"
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path
-        d="m5.5 7.75 4.5 4.5 4.5-4.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function RowChevron() {
-  return (
-    <svg
-      className={loginStyles.rowChevron}
-      viewBox="0 0 20 20"
-      width="18"
-      height="18"
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path
-        d="m7.75 5.5 4.5 4.5-4.5 4.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-// The shared copy leads with the fact; show it as the state's title and the
-// rest (what still works) as its description.
+// The shared copy leads with the fact; only that fact is shown as the state's title.
 const notOpenBreak = STUDENT_ID_PREPARING_COPY.indexOf('。');
 const notOpenTitle =
   notOpenBreak > 0 ? STUDENT_ID_PREPARING_COPY.slice(0, notOpenBreak) : STUDENT_ID_PREPARING_COPY;
-const notOpenDetail = notOpenBreak > 0 ? STUDENT_ID_PREPARING_COPY.slice(notOpenBreak + 1) : '';
 
 function goAfterLogin(destination: string) {
   // App Router 的 router.replace 在登入後帳號／校園狀態更新時可能被取消，
@@ -153,6 +107,8 @@ function LoginForm({
   const [busy, setBusy] = useState(false);
   const [platformBusy, setPlatformBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [teacherForm, setTeacherForm] = useState(false);
   const previousSchoolId = useRef(selectedSchoolId);
   const schoolTask = reconnect || platformDestination(destination) !== destination;
   const schoolAvailable = options.studentId;
@@ -160,11 +116,9 @@ function LoginForm({
   const puStudentPaused = schoolAvailable && (!selectedSchoolId || selectedSchoolId === 'pu') &&
     !isPuEcampusDataFetchEnabled();
   const acceptsAccount = !puStudentPaused || isPuTeacherAccount(studentId.trim());
-  const schoolRequired = schoolTask && schoolAvailable;
   const hasSchoolIdentity = Boolean(
     user?.uid.startsWith('pu-') && (!selectedSchoolId || selectedSchoolId === 'pu'),
   );
-  const schoolUnavailable = schoolTask && !options.loading && !options.error && !schoolAvailable;
   // School destinations stay school-only; Google must not appear to fulfill them.
   const hideGoogle = schoolTask;
   const taskPath = new URL(destination, 'https://campus.local').pathname;
@@ -176,6 +130,13 @@ function LoginForm({
     selection.selectedSchool?.id === selectedSchoolId
       ? selection.selectedSchool
       : null;
+  // A TronClass sign-in is the school account: it signs in to nuni, connects the
+  // coursework and the session bridge restores the school identity from it.
+  const campusSchool = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
+    !options.loading && !options.error && isStudentLoginDestination(taskPath);
+  const campusTask = schoolTask && campusSchool;
+  const schoolRequired = schoolTask && (schoolAvailable || campusTask);
+  const schoolUnavailable = schoolTask && !options.loading && !options.error && !schoolAvailable && !campusTask;
   const campusSignIn = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
     !options.loading && !options.error && !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout &&
     !platformAuth.session && platformDestination(destination) === destination &&
@@ -183,8 +144,6 @@ function LoginForm({
   const generalEntry = !schoolTask && taskPath === '/';
   const guestEntry = generalEntry && !platformAuth.session && !platformAuth.loading &&
     !platformAuth.error && !platformAuth.pendingLogout;
-  const schoolFirst = guestEntry && !!confirmedSchool && !options.loading && !options.error &&
-    schoolAvailable && !puStudentPaused;
   const officialLms = confirmedSchool
     ? getSchoolTronClassEntry(confirmedSchool.id, confirmedSchool.name)
     : null;
@@ -199,9 +158,6 @@ function LoginForm({
     optionsLoading: options.loading,
     optionsError: Boolean(options.error),
   });
-  let schoolHeading = '用學校帳號登入';
-  if (puStudentPaused) schoolHeading = '靜宜教師登入';
-  else if (schoolTask) schoolHeading = '確認你的學校帳號';
   const continueSchoolSession = schoolRequired || (
     taskPath === '/tronclass' && !platformAuth.session && !platformAuth.loading &&
     !platformAuth.pendingLogout && !platformAuth.error
@@ -283,6 +239,7 @@ function LoginForm({
       if (!authenticated) throw new Error('登入服務尚未連線。');
       setPassword('');
       returning.current = true;
+      setConfirmed(true);
       goAfterLogin(destination);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -295,12 +252,6 @@ function LoginForm({
       }
     }
   }
-  // Auto-expand school sign-in only when it is the task or the chosen campus
-  // supports it; once the person toggles it, their choice wins so the panel
-  // never collapses under them while they change the school inside it.
-  const autoOpenSchool = schoolTask || schoolFirst;
-  const [schoolToggled, setSchoolToggled] = useState<boolean | null>(null);
-  const schoolOpen = schoolToggled ?? autoOpenSchool;
   if (merchantTask) {
     return (
       <SiteShell
@@ -325,7 +276,7 @@ function LoginForm({
       issue={issue}
       disabled={busy}
       showFacts={false}
-      campusLoginAvailable={selectedSchoolId ? Boolean(campusSignIn) : undefined}
+      campusLoginAvailable={campusSchool ? false : selectedSchoolId ? Boolean(campusSignIn) : undefined}
       onStart={() => {
         if (busyRef.current) return false;
         busyRef.current = 'platform';
@@ -337,12 +288,13 @@ function LoginForm({
   const schoolPicker = (selection?.schools?.length ?? 0) > 0 && (
     <Select
       id="login-school"
-      label="選擇學校"
+      label="學校"
+      inputSize="xl"
       value={selectedSchoolId ?? ''}
       onChange={(event) => selection?.selectSchool(event.target.value || null)}
       disabled={locked || !schoolDirectoryReady}
       options={[
-        { value: '', label: '全部校園／未指定' },
+        { value: '', label: '選擇學校' },
         ...(selection?.schools ?? []).map((school) => ({ value: school.id, label: school.name })),
       ]}
     />
@@ -360,43 +312,135 @@ function LoginForm({
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
-  const nuniWorkspaceLink = workspaceAvailable ? (
+  const nuniWorkspaceLink = workspaceAvailable && !campusSchool ? (
     <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
       {campusSignIn ? '查看靜宜玩課雲' : '在 nuni 連接靜宜玩課雲'}
     </Link>
   ) : null;
   const schoolPortals = officialLms ? (
-    <div className={loginStyles.portal}>
-      <p className={loginStyles.note}>
-        {campusSignIn ? '使用 TronClass 登入後，可從課程清單選擇要讀取的資料。' : workspaceAvailable
-          ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
-          : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}
-      </p>
-      <div className={loginStyles.actions}>
-        {nuniWorkspaceLink}
-        {externalLink(officialLms.url, `前往 ${officialLms.label}`)}
-      </div>
+    <div className={loginStyles.actions}>
+      {nuniWorkspaceLink}
+      {externalLink(officialLms.url, `前往 ${officialLms.label}`)}
     </div>
   ) : otherSchoolEntry || directoryEntry ? (
-    <div className={loginStyles.portal}>
-      {directoryEntry && <p className={loginStyles.note}>{TRONCLASS_LOGIN_DIRECTORY.description}</p>}
-      <div className={loginStyles.actions}>
-        {otherSchoolEntry?.links.map((link) => externalLink(link.url, `前往 ${link.label}`))}
-        {directoryEntry &&
-          externalLink(TRONCLASS_LOGIN_DIRECTORY.url, TRONCLASS_LOGIN_DIRECTORY.label)}
-      </div>
+    <div className={loginStyles.actions}>
+      {otherSchoolEntry?.links.map((link) => externalLink(link.url, `前往 ${link.label}`))}
+      {directoryEntry &&
+        externalLink(TRONCLASS_LOGIN_DIRECTORY.url, TRONCLASS_LOGIN_DIRECTORY.label)}
     </div>
   ) : null;
   const courseEntry =
-    !schoolTask && (nuniWorkspaceLink || schoolPortals) ? (
+    !schoolTask && !campusSchool && (nuniWorkspaceLink || schoolPortals) ? (
       <section className={loginStyles.courseEntry} aria-labelledby="school-course-title">
-        <div className={loginStyles.browseHead}>
-          <h2 id="school-course-title">我的學校課程</h2>
-          <p>連接 nuni 的靜宜玩課雲，或前往校方網站查看課程。</p>
-        </div>
+        <h2 id="school-course-title" className={loginStyles.sectionTitle}>
+          我的學校課程
+        </h2>
         {schoolPortals}
       </section>
     ) : null;
+  // Paused or not-enabled school login: the one way forward is a self import.
+  const importAction = (
+    <Link
+      href={importHref}
+      className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
+      transitionTypes={['nav-forward']}
+    >
+      匯入課表或成績
+    </Link>
+  );
+  const studentIdForm = schoolAvailable ? (
+    <form className={loginStyles.form} onSubmit={login} aria-busy={busy}>
+      {puStudentPaused && !campusSchool && (
+        <p role="status" className={loginStyles.statusRow}>
+          靜宜學生 E 校園登入暫停
+        </p>
+      )}
+      <Input
+        id="student-id"
+        name="studentId"
+        label={puStudentPaused ? '教師帳號' : '帳號'}
+        placeholder="輸入學號或教職員帳號"
+        inputSize="xl"
+        value={studentId}
+        onChange={(e) => {
+          setStudentId(e.target.value);
+          if (puStudentPaused && !isPuTeacherAccount(e.target.value.trim())) setPassword('');
+          setError('');
+        }}
+        maxLength={64}
+        required
+        autoComplete="username"
+        autoCapitalize="characters"
+        spellCheck={false}
+        disabled={locked}
+      />
+      <Input
+        id="password"
+        name="password"
+        label="密碼"
+        type="password"
+        placeholder="輸入密碼"
+        inputSize="xl"
+        value={password}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          setError('');
+        }}
+        required
+        autoComplete="current-password"
+        disabled={locked || !acceptsAccount}
+        error={error && !localEmulator ? error : undefined}
+      />
+      <AccountConsent disabled={locked} onChange={setConsented} />
+      {busy && (
+        <div role="status" className={loginStyles.progress}>
+          <strong>正在確認身分</strong>
+          <span>{puStudentPaused ? '正在確認教師帳號…' : '正在確認校園帳號…'}</span>
+        </div>
+      )}
+      <Button
+        variant="primary"
+        size="action"
+        type="submit"
+        fullWidth
+        loading={busy}
+        disabled={locked || !acceptsAccount || !studentId.trim() || !password || !consented}
+      >
+        {schoolLoading
+          ? '正在確認學校帳號…'
+          : busy
+            ? '登入中…'
+            : puStudentPaused
+              ? '使用教師帳號登入'
+              : reconnect
+                ? '登入並回到原頁面'
+                : '登入'}
+      </Button>
+      {puStudentPaused && importAction}
+    </form>
+  ) : null;
+  const campusReturn = `/auth/platform/campus?${new URLSearchParams({ returnUrl: campusLoginDestination(destination) })}`;
+  const campusEntry = platformAuth.loading || schoolLoading ? (
+    <StatusView kind="loading" size="inline" title="正在確認學校帳號…" />
+  ) : !platformAuth.session ? (
+    <Link
+      className={buttonClassName({ variant: 'primary', size: 'action', fullWidth: true })}
+      href={campusReturn}
+    >
+      使用靜宜 TronClass 登入
+    </Link>
+  ) : (
+    <div className={loginStyles.actions}>
+      {schoolTask && hasSchoolIdentity && (
+        <Link className="btn primary" href={destination}>
+          返回原頁面
+        </Link>
+      )}
+      <Link className={hasSchoolIdentity ? 'btn' : 'btn primary'} href="/tronclass?campus=pu">
+        {hasSchoolIdentity ? '重新連接 TronClass' : '連接 TronClass'}
+      </Link>
+    </div>
+  );
   let schoolState;
   if (options.loading) {
     schoolState = <StatusView kind="loading" size="inline" title="正在確認登入方式…" />;
@@ -407,78 +451,24 @@ function LoginForm({
         size="inline"
         headingLevel={3}
         title="暫時無法確認登入方式"
-        description="請重新連線後再試。"
+        details={[{ label: '狀態', value: '校園目錄讀取失敗' }]}
         retryLabel="重新確認登入方式"
         onRetry={options.retry}
       />
     );
-  } else if (schoolAvailable) {
+  } else if (campusSchool) {
     schoolState = (
-      <form className={loginStyles.form} onSubmit={login} aria-busy={busy}>
-        <p className={loginStyles.note}>
-          {puStudentPaused
-            ? '靜宜學生的 E 校園登入已暫停。你仍可匯入自己的課表與成績。教師可用校方教師帳號，透過玩課雲驗證身分。'
-            : '輸入學號與密碼，完成後返回原本的頁面。'}
-        </p>
-        <Input
-          id="student-id"
-          name="studentId"
-          label={puStudentPaused ? '教師帳號' : '學號'}
-          value={studentId}
-          onChange={(e) => {
-            setStudentId(e.target.value);
-            if (puStudentPaused && !isPuTeacherAccount(e.target.value.trim())) setPassword('');
-            setError('');
-          }}
-          maxLength={64}
-          required
-          autoComplete="username"
-          autoCapitalize="characters"
-          spellCheck={false}
-          disabled={locked}
-        />
-        <Input
-          id="password"
-          name="password"
-          label="密碼"
-          type="password"
-          value={password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            setError('');
-          }}
-          required
-          autoComplete="current-password"
-          disabled={locked || !acceptsAccount}
-        />
-        <AccountConsent disabled={locked} onChange={setConsented} />
-        {busy && (
-          <p role="status" className={loginStyles.progress}>
-            {puStudentPaused ? '正在驗證教師帳號…' : '正在驗證帳號與建立校務資料連線…'}
-          </p>
-        )}
-        {error && !localEmulator && (
-          <p role="alert" className={loginStyles.error}>
-            {error}
-          </p>
-        )}
-        <Button
-          variant={hideGoogle ? 'primary' : 'default'}
-          type="submit"
-          fullWidth
-          loading={busy}
-          disabled={locked || !acceptsAccount || !studentId.trim() || !password || !consented}
-        >
-          {schoolLoading
-            ? '正在確認學校帳號…'
-            : busy
-              ? '連線中…'
-              : puStudentPaused
-                ? '使用教師帳號登入'
-                : '連線學校帳號'}
-        </Button>
-      </form>
+      <>
+        {campusEntry}
+        {studentIdForm && (teacherForm ? studentIdForm : (
+          <Button type="button" size="action" fullWidth disabled={locked} onClick={() => setTeacherForm(true)}>
+            {puStudentPaused ? '使用教師帳號登入' : '使用學號登入'}
+          </Button>
+        ))}
+      </>
     );
+  } else if (schoolAvailable) {
+    schoolState = studentIdForm;
   } else if (schoolUnavailable) {
     schoolState = (
       <div role="status">
@@ -487,89 +477,67 @@ function LoginForm({
           size="inline"
           headingLevel={3}
           title="學校帳號登入目前未開放"
-          description="暫時無法連線這項服務。你原本要開啟的頁面已保留。"
+          action={undefined}
         />
+        {importAction}
       </div>
     );
   } else {
     schoolState = (
       <div role="status">
-        <StatusView
-          kind="unavailable"
-          size="inline"
-          headingLevel={3}
-          title={notOpenTitle}
-          description={notOpenDetail || undefined}
-        />
+        <StatusView kind="unavailable" size="inline" headingLevel={3} title={notOpenTitle} />
+        {importAction}
       </div>
     );
   }
-  const schoolMeta = puStudentPaused
-    ? '學生校務登入暫停'
-    : confirmedSchool
-      ? confirmedSchool.name
-      : '選擇你的學校';
   const schoolSignIn = (
-    <details
-      className={loginStyles.school}
-      aria-label="學校帳號登入"
-      open={schoolOpen}
-      onToggle={(event) => {
-        const next = event.currentTarget.open;
-        if (next !== schoolOpen) setSchoolToggled(next);
-      }}
-    >
-      <summary className={loginStyles.schoolSummary}>
-        <h2>{schoolHeading}</h2>
-        <span className={loginStyles.schoolMeta}>{schoolMeta}</span>
-        <DisclosureChevron />
-      </summary>
-      <div className={loginStyles.schoolBody}>
-        {schoolPicker}
-        <div className={loginStyles.schoolState}>{schoolState}</div>
-        <div className={loginStyles.importRoute}>
-          <Link href={importHref} className={loginStyles.rowLink} transitionTypes={['nav-forward']}>
-            <span className={loginStyles.rowText}>
-              <strong>前往資料匯入</strong>
-              <span>可自行匯入課表、成績與活動</span>
-            </span>
-            <RowChevron />
-          </Link>
-          <p className={loginStyles.hint}>
-            直接複製網頁表格貼上，或匯入從學校下載的 HTML、PDF、CSV 與截圖，不必提供學校密碼。
-          </p>
-        </div>
-      </div>
-    </details>
+    <section className={loginStyles.school} aria-label="學校帳號登入">
+      <h2 className={loginStyles.sectionTitle}>學校帳號</h2>
+      {schoolPicker}
+      <div className={loginStyles.schoolState}>{schoolState}</div>
+    </section>
   );
+  if (confirmed) {
+    // M03 校園身分已確認: shown while the page leaves; rows only state what the server confirmed.
+    return (
+      <SiteShell title="校園身分已確認">
+        <div className={loginStyles.flow}>
+          <SummaryCard
+            title={confirmedSchool?.name ?? '學校帳號'}
+            items={[{ label: '學校帳號', value: '已登入' }]}
+          />
+          <Button
+            variant="primary"
+            size="action"
+            fullWidth
+            onClick={() => goAfterLogin(destination)}
+          >
+            {destination !== '/' ? '回到原任務' : '開始使用'}
+          </Button>
+          {!platformAuth.session && !platformAuth.loading && (
+            <Link
+              href="/auth/platform/link/google"
+              className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+            >
+              綁定 Google
+            </Link>
+          )}
+        </div>
+      </SiteShell>
+    );
+  }
   return (
     <SiteShell
       title={
         reconnect && user && schoolAvailable
-          ? '重新連線學校帳號'
-          : schoolTask
-            ? '連線學校帳號'
-            : t('登入', 'Sign in')
-      }
-      subtitle={
-        campusSignIn ? undefined : schoolRequired
-          ? publicDestination
-            ? '你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。'
-            : '驗證學校帳號後，返回你原本的頁面。'
-          : schoolTask
-            ? `這個頁面要用學校帳號，${ACCOUNT_TERMS.platformAccount}無法代替。`
-            : destination !== '/'
-              ? '登入後會返回原本的頁面。'
-              : guestEntry
-                ? t('選擇學校查看課程入口，也可以登入 nuni。', 'Choose a school to see course entry points, or sign in to nuni.')
-                : t(`不登入也能看校園資訊。需要課程、交流或店家服務時，登入 ${ACCOUNT_TERMS.platformAccount}。`, `You can browse campus information without signing in. Sign in to ${ACCOUNT_TERMS.platformAccount} for courses, the campus board, or merchant services.`)
+          ? '重新登入'
+          : t('登入 nuni', 'Sign in to nuni')
       }
     >
       <div className={loginStyles.flow}>
         {localEmulator && (
           <section className={loginStyles.emulator} aria-label="本機測試登入">
             <h2>本機測試環境</h2>
-            <p>使用隔離的測試學生帳號登入 nuni。下一頁連接 TronClass 時，再另外輸入你本人的學校帳密。</p>
             <Button
               type="button"
               variant="primary"
@@ -590,60 +558,21 @@ function LoginForm({
             )}
           </section>
         )}
+        {reconnect && user && schoolAvailable && (
+          <StatusView kind="unavailable" size="inline" headingLevel={2} title="學校連線已過期" />
+        )}
         <div className={loginStyles.methods}>
-          {platformSignIn}
           {schoolSignIn}
+          {platformSignIn}
         </div>
         {courseEntry}
-        <section className={loginStyles.browse} aria-labelledby="guest-access-title">
-          <div className={loginStyles.browseHead}>
-            <h2 id="guest-access-title">先逛逛</h2>
-            <p>地圖、公車、公告、餐廳與圖書館不需登入，資料依各校來源提供。</p>
-          </div>
-          <Link href={guestDestination} className={loginStyles.rowLink}>
-            <span className={loginStyles.rowText}>
-              <strong>{t('不登入，繼續瀏覽', 'Continue as a guest')}</strong>
-            </span>
-            <RowChevron />
-          </Link>
-          <nav className={loginStyles.services} aria-label="不需登入的校園服務">
-            {publicCampusServices.map((service) => (
-              <Link key={service.href} href={href(service.href)}>
-                {service.title}
-              </Link>
-            ))}
-          </nav>
-        </section>
-        <div className={loginStyles.more}>
-          <details className={loginStyles.disclosure}>
-            <summary>
-              <strong>登入會分享什麼？</strong>
-              <DisclosureChevron />
-            </summary>
-            <div className={loginStyles.disclosureBody}>
-              {!hideGoogle && (
-                <>
-                  <h3>Google 帳號</h3>
-                  <GoogleSignInFacts />
-                </>
-              )}
-              <h3>學校帳號</h3>
-              <ul className={loginStyles.facts}>
-                <li>
-                  {puStudentPaused
-                    ? '教學課程依校方提供的授課紀錄顯示。學生課表、歷年成績與學分紀錄目前暫停讀取。'
-                    : '使用所選學校的帳號驗證身分，依學校當次提供的資料查看個人紀錄。課程成員、教師與平台管理權限會分別確認。'}
-                </li>
-                <li>
-                  密碼會透過加密連線送至驗證服務使用；不會存成個人匯入草稿。忘記密碼請前往學校原本的帳號服務處理。
-                </li>
-                <li>Google 帳號不會自動取得校務權限，兩個帳號分別管理。</li>
-              </ul>
-              <SignInPolicyLinks privacyHref={href('/privacy')} termsHref={href('/terms')} />
-            </div>
-          </details>
-          {!schoolTask && <AccountRoleLinks showSchool />}
-        </div>
+        <Link
+          href={guestDestination}
+          className={buttonClassName({ variant: 'ghost', size: 'action', fullWidth: true })}
+        >
+          {t('先逛逛', 'Browse first')}
+        </Link>
+        <div className={loginStyles.more}>{!schoolTask && <AccountRoleLinks showSchool />}</div>
         <nav className={loginStyles.footerLinks} aria-label="離開登入">
           {schoolTask && (
             <Link href={href('/login')} transitionTypes={['nav-back']}>

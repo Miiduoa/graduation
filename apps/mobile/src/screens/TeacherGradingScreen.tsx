@@ -1,5 +1,4 @@
 import React from 'react';
-import { Text } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
 import type { CourseSpace } from '../data';
@@ -9,7 +8,6 @@ import { canManageCourse } from '../services/courseWorkspace';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { Button, Card, ErrorState, LoadingState, Screen } from '../ui/components';
-import { theme } from '../ui/theme';
 import { safeNavigate } from '../utils/safeNavigate';
 import { CourseGradebookScreen } from './CourseGradebookScreen';
 
@@ -29,10 +27,7 @@ const routeId = (value: unknown) => typeof value === 'string' ? value.trim() : '
 
 function ChooseCourse({ navigation, unavailable = false }: { navigation: Props['navigation']; unavailable?: boolean }) {
   return <Screen>
-    <Card title="查看課程成績" subtitle={unavailable ? '目前無法開啟這門課的成績' : '請先選擇授課課程'}>
-      <Text style={{ color: theme.colors.muted, lineHeight: 22, marginBottom: 16 }}>
-        {unavailable ? '請從你的授課清單重新選擇課程，確認目前可查看的成績。' : '從授課清單開啟課程，查看學生繳交與評分紀錄。'}
-      </Text>
+    <Card title="查看課程成績" subtitle={unavailable ? '目前無法開啟這門課的成績' : undefined}>
       <Button text="選擇授課課程" kind="primary" onPress={() => { safeNavigate(navigation, 'LearnHome'); }} />
     </Card>
   </Screen>;

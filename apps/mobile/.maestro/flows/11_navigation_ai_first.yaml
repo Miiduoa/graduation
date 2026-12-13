@@ -1,5 +1,5 @@
 appId: ${APP_ID}
-name: Authenticated navigation shell and drawer
+name: Authenticated navigation shell
 tags: [smoke, navigation]
 ---
 - runFlow: ../helpers/sign-in-student.yaml
@@ -30,7 +30,7 @@ tags: [smoke, navigation]
     id: tab-訊息
 - extendedWaitUntil:
     visible:
-      id: connect-home
+      id: community-tabs
     timeout: 30000
 - assertVisible: '^發表$'
 - assertVisible: '^訊息$'
@@ -53,35 +53,24 @@ tags: [smoke, navigation]
     timeout: 30000
 - assertNotVisible:
     id: student-today
-- extendedWaitUntil:
-    visible:
-      id: header-avatar-button
-    timeout: 20000
+# 新版設計移除頁首頭像選單；個人身分改在「我的」分頁首頁確認。
 - tapOn:
-    id: header-avatar-button
-- extendedWaitUntil:
-    visible: '個人'
-    timeout: 10000
-- assertVisible: '測試學生甲'
-- assertVisible: '個人資料'
-- assertVisible:
-    id: header-drawer-panel
-- takeScreenshot: header_drawer_open
-- tapOn: '關閉抽屜'
-# The drawer closes asynchronously before the native modal releases the tab bar.
-# Verify that the panel actually disappears and that the underlying tab is visible
-# before the next gesture. Keep every existing tab visibility assertion.
-- extendedWaitUntil:
-    notVisible:
-      id: header-drawer-panel
-    timeout: 8000
+    id: tab-我的
 - extendedWaitUntil:
     visible:
-      id: tab-學習
-    timeout: 8000
+      id: me-home
+    timeout: 30000
+- assertVisible: '測試學生甲'
+- assertVisible:
+    id: me-identity-status
+    text: '^校園身分已確認$'
+- assertNotVisible:
+    id: explore-screen
+- assertVisible:
+    id: tab-學習
 - assertVisible:
     id: tab-Today
-- takeScreenshot: navigation_after_drawer_close
+- takeScreenshot: navigation_profile_home
 # Tab visibility alone cannot prove navigation: every tab stays mounted.
 # Verify actual student destination content and the previous screen's exit.
 - tapOn:
@@ -119,8 +108,10 @@ tags: [smoke, navigation]
     file: ../helpers/open-campus-link.yaml
     env:
       CAMPUS_LINK: campus://inbox
+# 從「我的」開啟交流時，頁面左上角有自己的返回鍵。
 - extendedWaitUntil:
-    visible: '^前往校園社群$'
+    visible:
+      id: messages-back
     timeout: 30000
 - assertNotVisible:
     id: explore-screen
@@ -137,7 +128,6 @@ tags: [smoke, navigation]
     timeout: 30000
 - assertNotVisible:
     id: messages-back
-- assertNotVisible: '^前往校園社群$'
 - assertVisible:
     id: tab-Today
 - takeScreenshot: navigation_profile_tab

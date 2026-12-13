@@ -140,9 +140,6 @@ export function AdminSchoolReview({
           <div className={styles.reviewHeading}>
             <div>
               <h2 id="school-review-queue-heading">{selectedId ? '申請詳情' : '待審申請'}</h2>
-              <p className={styles.muted}>
-                核准後會建立學校資料，但不會自動開通，也不會自動給任何人管理權限。
-              </p>
             </div>
             <div className={styles.actions}>
               {selectedId && onSelect && (

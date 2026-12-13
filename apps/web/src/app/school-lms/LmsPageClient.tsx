@@ -201,8 +201,16 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl, integrationEnabled }:
                 {!integrationEnabled && <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲<ExternalMark /></a>}
               </div>
             </section>
+          ) : needsLogin && !options.loading && !options.studentId && integrationEnabled ? (
+            // 已用 TronClass 登入的學校身分沒有學號登入的 WOW Class 連線；作業與教材在玩課雲頁讀。
+            <section className={styles.status} role="status">
+              <h2>作業與教材在玩課雲頁查看</h2>
+              <div className={styles.actions}>
+                <Link className="btn primary" href={tronClassWorkspaceHref()}>開啟我的玩課雲課程</Link>
+              </div>
+            </section>
           ) : needsLogin && !options.loading && !options.studentId ? (
-            <SchoolAccountRequired returnUrl={returnUrl} alternative={integrationEnabled ? '可使用上方的 nuni 工作區查看課務。' : '請先至玩課雲查看作業。'} />
+            <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至玩課雲查看作業。" />
           ) : (
             <section className={styles.status} role="alert">
               <h2>{needsLogin ? '請重新連線 WOW Class' : '暫時無法讀取玩課雲資料'}</h2>

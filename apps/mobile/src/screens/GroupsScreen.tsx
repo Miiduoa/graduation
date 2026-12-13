@@ -11,6 +11,7 @@ import {
   ErrorState,
 } from '../ui/components';
 import { ClubDirectory } from './ClubDirectory';
+import { ClubsScreen } from './ClubsScreen';
 import { normalizeJoinCode, formatJoinCode, isValidJoinCode } from '../utils/joinCode';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme, getThemeVersion, subscribeToTheme } from '../ui/theme';
@@ -174,6 +175,8 @@ function getDemoCourseMetaForIds(ids: string[]): Group[] {
 export function GroupsScreen(props: any) {
   const { school, selectionReady } = useSchool();
   const { user } = useAuth();
+  // 社團 (M44) has its own screen; the legacy route name keeps working.
+  if (props?.route?.name === 'Clubs') return <ClubsScreen {...props} />;
   return (
     <GroupsContent
       key={JSON.stringify([user?.uid, school.id, selectionReady !== false])}

@@ -72,6 +72,8 @@ vi.mock('@/lib/myOrders', () => ({
   watchMyOrders: (...args: unknown[]) => harness.legacyRead(...args),
   watchMyOrder: vi.fn(),
 }));
+// 到店付款訂單另有自己的測試（src/features/foodCounter）。
+vi.mock('@/features/foodCounter/CounterMyOrders', () => ({ CounterMyOrders: () => null }));
 vi.mock('qrcode', () => ({
   default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,AA==') },
 }));

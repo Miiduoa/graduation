@@ -9,6 +9,7 @@ import {
   type AttendanceRegister, type RegisterFilter, type RegisterStatus,
 } from '@/lib/attendanceRegister';
 import { Button } from './ui/Button';
+import { SummaryList } from './ui/Summary';
 import styles from './attendance-register.module.css';
 import liveStyles from './attendance-register-live.module.css';
 
@@ -36,7 +37,7 @@ export function AttendanceRegisterPanel(props: Props) {
   return (
     <section className={styles.register} aria-label="全班出席名冊">
       <div className={styles.heading}>
-        <div><h4>全班出席</h4><p>對照目前修課名冊，不把未簽到當成缺席。</p></div>
+        <div><h4>出席名冊</h4></div>
         <Button variant="outline" disabled={props.disabled} aria-expanded={open}
           aria-controls={`register-${props.sessionId}`}
           onClick={() => setOpen((value) => !value)}>
@@ -48,7 +49,7 @@ export function AttendanceRegisterPanel(props: Props) {
           <div className={liveStyles.control}>
             <div>
               <strong>{liveMode ? '即時名冊已開啟' : '手動查核名冊'}</strong>
-              <p id={`register-live-hint-${props.sessionId}`}>
+              <p id={`register-live-hint-${props.sessionId}`} hidden>
                 {liveMode
                   ? '學生簽到、教師更正與修課異動會自動更新；背景與離線時暫停。'
                   : '開啟後不用反覆重新整理；會使用資料庫讀取額度，收合名冊即停止。'}
@@ -152,8 +153,18 @@ function RegisterContents({
   return (
     <div className={styles.content}>
       <div className={styles.toolbar}>
-        <p>{data.membersComplete === false ? '已讀取修課' : '目前修課'} {data.rows.length} 人 · {data.active ? '點名進行中' : '點名已結束'}<br />
-          <small>查核於 {time(data.checkedAt)}；{liveMode ? '自動更新中，匯出仍為當下快照。' : '不是自動更新的即時名單。'}</small></p>
+        <div>
+          <p>{data.active ? '點名進行中' : '點名已結束'}</p>
+          {data.complete ? (
+            <SummaryList
+              items={[
+                { label: '已到', value: `${counts.present + counts.late} 人` },
+                { label: '請假', value: `${counts.excused} 人` },
+                { label: '待核對', value: `${counts.unconfirmed + counts.unavailable} 人` },
+              ]}
+            />
+          ) : null}
+        </div>
         <div className={styles.actions}>
           <Button onClick={onRefresh} disabled={disabled}>更新全班名冊</Button>
           <Button onClick={download} disabled={disabled || !data.complete || !visible.length}>匯出篩選名冊</Button>
@@ -163,7 +174,6 @@ function RegisterContents({
         {filters.map((value) => (
           <button key={value} type="button" aria-pressed={filter === value} onClick={() => onFilter(value)}>
             {value === 'all' ? '全部' : REGISTER_LABELS[value as RegisterStatus]}
-            <span>{value === 'all' ? data.rows.length : counts[value as RegisterStatus]}</span>
           </button>
         ))}
       </div>
@@ -180,16 +190,16 @@ function RegisterContents({
       {data.complete && hasUnverified && <p role="status" className={styles.warning}>
         部分紀錄的身分或時間無法核實，暫不開放直接更正；請由管理者檢查資料。
       </p>}
-      <p className={styles.result} role="status">符合條件 {visible.length} 人</p>
+      {search.trim() ? <p className={styles.result} role="status">符合條件 {visible.length} 人</p> : null}
       {visible.length ? <ul className={styles.rows} aria-label="學生出席明細">
         {visible.slice(0, shown).map((row) => (
           <li key={row.uid}>
             <div className={styles.person}><strong>{row.displayName}</strong><small>{row.studentId || row.uid}</small></div>
             <div className={styles.state}>
               <span className={styles.badge} data-status={row.status}>{REGISTER_LABELS[row.status]}</span>
-              <small>{row.source === 'manual' ? `教師核定 ${time(row.correctedAt)}` :
-                row.source === 'qr' ? `QR 簽到 ${time(row.checkedInAt)}` :
-                row.status === 'unconfirmed' ? '尚未找到個人紀錄' : row.status === 'unavailable' ? '資料需要重新核對' : '已核實紀錄'}</small>
+              {row.source === 'manual' || row.source === 'qr' ? (
+                <small>{row.source === 'manual' ? `教師核定 ${time(row.correctedAt)}` : `QR 簽到 ${time(row.checkedInAt)}`}</small>
+              ) : null}
             </div>
             <Button variant="outline" disabled={disabled || row.status === 'unavailable'}
               aria-label={`更正 ${row.displayName} ${row.studentId || row.uid}`}
@@ -199,7 +209,6 @@ function RegisterContents({
       </ul> : <p className={styles.message}>{data.rows.length ? '沒有符合條件的學生。' : '目前沒有有效修課學生。'}</p>}
       {visible.length > shown && <Button onClick={onMore}>顯示更多學生（剩餘 {visible.length - shown} 人）</Button>}
       {exportError && <p role="alert" className={styles.warning}>{exportError}</p>}
-      <p className={styles.footnote}>依目前有效修課成員顯示，不代表學期初名冊；尚無紀錄與待核實都不是缺席。匯出包含所有符合篩選條件的學生，不限於目前展開的列數。</p>
     </div>
   );
 }

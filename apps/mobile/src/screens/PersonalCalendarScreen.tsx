@@ -1,15 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import {
   buildPersonalEventsCalendar,
@@ -20,7 +11,6 @@ import {
   filterPersonalEvents,
   personalEventDraftIssues,
   personalEventExportNotice,
-  personalEventPersistenceCopy,
   personalEventRowFromDraft,
   personalEventSaveError,
   personalEventSourceLabel,
@@ -28,10 +18,24 @@ import {
   type PersonalEventDraft,
   type PersonalImportRecord,
 } from '@campus/shared';
-import { PersonalMonthCalendar } from './PersonalMonthCalendar';
-import { Screen, Button } from '../ui/components';
+import { PersonalMonthCalendar, calendarDayLabel } from './PersonalMonthCalendar';
+import { Screen } from '../ui/components';
 import { theme } from '../ui/theme';
-import { TextAction } from '../ui/interactive/TextAction';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import {
+  ActionButton,
+  ActionFooter,
+  ButtonPair,
+  FieldInput,
+  PageTitle,
+  SectionHeading,
+  SegmentedTabs,
+  StatePanel,
+  SummaryCard,
+  TimelineRow,
+  kitSize,
+  kitType,
+} from '../ui/kit';
 import { useRevokedCampusEventDraftOwner } from '../state/personalImportAuthority';
 import { usePersonalImportScope } from '../state/personalImportScope';
 import { useNuniSession } from '../state/nuniSession';
@@ -53,7 +57,6 @@ import { safeNavigate } from '../utils/safeNavigate';
 import {
   ALL_DAY_REMINDER_HOUR,
   ALL_DAY_REMINDER_MINUTE,
-  PERSONAL_EVENT_REMINDER_DEVICE_NOTE,
   TIMED_LEAD_OPTIONS,
   reminderPreferenceLabel,
   reminderStatusCopy,
@@ -199,7 +202,7 @@ export function CampusEventCalendarDraftScreen() {
       nuniGeneration={campusEvent.owner.startsWith('nuni:') ? nuniGeneration : undefined}
       schoolName={school.name}
       initialDraft={campusEvent.draft}
-      stackTitled
+      stackTitled={false}
     />
   );
 }
@@ -318,14 +321,19 @@ function PersonalCalendarWorkspace({
   const ledgerReady = useRef(ready);
   const [calendar, setCalendar] = useState(() => ({
     month: (initialDraft ?? emptyPersonalEventDraft()).date.slice(0, 7),
-    calendarView: 'month' as 'month' | 'list',
+    calendarView: 'month' as CalendarView,
     selectedDate: '',
   }));
   const { month, calendarView, selectedDate } = calendar;
   const changeMonth = (value: string) =>
     setCalendar((current) => ({ ...current, month: value, selectedDate: '' }));
   const selectDate = useCallback((date: string) => {
-    setCalendar((current) => ({ ...current, month: date.slice(0, 7), selectedDate: date }));
+    setCalendar((current) => ({
+      ...current,
+      month: date.slice(0, 7),
+      selectedDate: date,
+      calendarView: current.calendarView === 'list' ? 'month' : current.calendarView,
+    }));
   }, []);
   const showMonthList = () =>
     setCalendar((current) => ({ ...current, calendarView: 'list', selectedDate: '' }));
@@ -341,7 +349,13 @@ function PersonalCalendarWorkspace({
   const [reminders, setReminders] = useState<Record<string, PersonalEventReminderEntry>>({});
   const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
   const [reminderBlocked, setReminderBlocked] = useState<string | null>(null);
+  const [multiDay, setMultiDay] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [leaveRequest, setLeaveRequest] = useState<{ action?: unknown } | null>(null);
+  const deleteConfirmationScope = useRef<typeof currentScope.current | null>(null);
+  const draftOrigin = useRef(JSON.stringify(draft));
   const focusedOnce = useRef<string | null>(null);
+  const openedFromFocus = useRef(false);
 
   useLayoutEffect(() => {
     active.current = true;
@@ -485,40 +499,94 @@ function PersonalCalendarWorkspace({
     );
     focusedOnce.current = focusEventId;
     if (!record) {
-      setNotice('找不到這筆個人行程，可能已刪除、已改期，或屬於其他帳號／校園。');
+      setFormError('找不到這筆個人行程，可能已刪除、已改期，或屬於其他帳號／校園。');
       return;
     }
     if (record.date && record.date.length >= 7) selectDate(record.date);
+    const next = draftFromPersonalEvent(record);
     setMode('edit');
     setBaseline(record);
-    setDraft(draftFromPersonalEvent(record));
+    // Opened from another screen: an untouched editor is clean, and back returns there.
+    draftOrigin.current = JSON.stringify(next);
+    openedFromFocus.current = true;
+    setDraft(next);
+    setMultiDay(false);
     setFormError('');
-    setNotice('已開啟指定的個人行程（此裝置）。');
+    setNotice('');
   }, [focusEventId, load, scope, selectDate]);
 
   const openCreate = () => {
+    openedFromFocus.current = false;
     setMode('create');
     setBaseline(null);
     const next = emptyPersonalEventDraft();
     next.date = selectedDate || (next.date.startsWith(month) ? next.date : `${month}-01`);
+    draftOrigin.current = JSON.stringify(next);
     setDraft(next);
+    setMultiDay(false);
     setFormError('');
     setNotice('');
   };
 
   const openEdit = (row: PersonalImportRecord) => {
+    const next = draftFromPersonalEvent(row);
+    openedFromFocus.current = false;
     setMode('edit');
     setBaseline(row);
-    setDraft(draftFromPersonalEvent(row));
+    draftOrigin.current = JSON.stringify(next);
+    setDraft(next);
+    setMultiDay(false);
     setFormError('');
     setNotice('');
   };
 
   const cancelForm = () => {
+    openedFromFocus.current = false;
     setMode('idle');
     setFromCampusEvent(false);
     setBaseline(null);
     setFormError('');
+    setMultiDay(false);
+    setConfirmDelete(false);
+    setLeaveRequest(null);
+  };
+
+  // The shared top bar's back chevron is the editor's cancel. A clean editor
+  // closes back to the calendar; an edited one asks first (LA517).
+  const editorState = useRef({ open: false, dirty: false, saving: false, campus: false });
+  editorState.current = {
+    open: mode === 'create' || mode === 'edit',
+    dirty: JSON.stringify(draft) !== draftOrigin.current,
+    saving,
+    campus: fromCampusEvent || openedFromFocus.current,
+  };
+  useEffect(() => {
+    const nav = navigation as unknown as {
+      addListener?: (
+        event: 'beforeRemove',
+        handler: (e: { preventDefault: () => void; data?: { action?: unknown } }) => void,
+      ) => (() => void) | undefined;
+    };
+    const unsubscribe = nav.addListener?.('beforeRemove', (event) => {
+      const state = editorState.current;
+      if (!state.open) return;
+      if (state.campus && !state.dirty) return;
+      event.preventDefault();
+      if (state.saving) return;
+      if (state.dirty) setLeaveRequest({ action: event.data?.action });
+      else cancelForm();
+    });
+    return () => unsubscribe?.();
+  }, [navigation]);
+
+  const discardAndLeave = () => {
+    const action = leaveRequest?.action;
+    if (editorState.current.campus && action) {
+      editorState.current = { ...editorState.current, open: false };
+      (navigation as unknown as { dispatch?: (a: unknown) => void }).dispatch?.(action);
+      return;
+    }
+    cancelForm();
   };
 
   const mutationLock = useRef(false);
@@ -565,7 +633,12 @@ function PersonalCalendarWorkspace({
         // Even reselecting the same day while saving takes precedence over following the write.
         setCalendar((current) =>
           current === calendar
-            ? { ...current, month: revealDate.slice(0, 7), selectedDate: revealDate }
+            ? {
+                ...current,
+                month: revealDate.slice(0, 7),
+                selectedDate: revealDate,
+                calendarView: current.calendarView === 'list' ? 'month' : current.calendarView,
+              }
             : current,
         );
       }
@@ -623,26 +696,28 @@ function PersonalCalendarWorkspace({
     });
   };
 
-  const removeSelected = () => {
+  /** LA291: the confirmation is bound to the account/school verified when it opened. */
+  const openRemoveConfirm = () => {
     if (!scope || !baseline || !canMutate) return;
-    const confirmationScope = currentScope.current;
-    Alert.alert('刪除行程？', `確定刪除「${baseline.title}」？刪除後無法復原。`, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '刪除',
-        style: 'destructive',
-        onPress: () => {
-          void runMutation(
-            scope,
-            async (guard) => {
-              await deletePersonalImport(scope, baseline, guard);
-              return { notice: '已刪除這筆個人行程。' };
-            },
-            confirmationScope,
-          );
-        },
+    deleteConfirmationScope.current = currentScope.current;
+    setFormError('');
+    setConfirmDelete(true);
+  };
+
+  const confirmRemove = () => {
+    const confirmationScope = deleteConfirmationScope.current;
+    if (!scope || !baseline || !confirmationScope) {
+      setFormError('目前無法確認行事曆可寫入，請稍後再試。');
+      return;
+    }
+    void runMutation(
+      scope,
+      async (guard) => {
+        await deletePersonalImport(scope, baseline, guard);
+        return { notice: '已刪除這筆個人行程。' };
       },
-    ]);
+      confirmationScope,
+    );
   };
 
   const exportRecords = async (target: PersonalImportRecord[], filename: string) => {
@@ -673,14 +748,6 @@ function PersonalCalendarWorkspace({
       'campus-one-personal-events.ics',
     );
 
-  const exportSelectedOnly = () => {
-    if (!baseline || load.status !== 'ready') return;
-    void exportRecords(
-      load.records.filter((row) => row.id === baseline.id && row.kind === 'events'),
-      'campus-one-personal-event.ics',
-    );
-  };
-
   const applyReminder = async (
     record: PersonalImportRecord,
     action: (isCurrent: () => boolean) => Promise<{
@@ -698,8 +765,16 @@ function PersonalCalendarWorkspace({
       if (!isCurrent()) return;
       setReminders((prev) => ({ ...prev, [record.id]: result.entry }));
       const statusNote = reminderStatusCopy(result.entry.status, result.entry.lastError);
+      const notificationsOff =
+        result.entry.preference.enabled &&
+        !result.permission.granted &&
+        !result.permission.unsupported &&
+        !result.permission.canAskAgain;
       // Never claim scheduled/off success after a failed required transition.
-      if (
+      if (notificationsOff) {
+        // OS notifications off: the 提醒 field offers 開啟系統通知設定.
+        setNotice('通知已關閉');
+      } else if (
         result.entry.status === 'error' ||
         result.entry.status === 'permission_needed' ||
         result.entry.status === 'limit_deferred' ||
@@ -712,16 +787,6 @@ function PersonalCalendarWorkspace({
         !result.permission.unsupported
       ) {
         setNotice(statusNote);
-        if (!result.permission.canAskAgain) {
-          Alert.alert(
-            '此裝置通知已關閉',
-            '提醒設定仍保留在此裝置。可到系統設定開啟通知後再重試。',
-            [
-              { text: '稍後', style: 'cancel' },
-              { text: '前往設定', onPress: openPersonalReminderSettings },
-            ],
-          );
-        }
       } else {
         setNotice(statusNote);
       }
@@ -734,167 +799,150 @@ function PersonalCalendarWorkspace({
     }
   };
 
-  const field = (
-    label: string,
-    value: string,
-    onChange: (value: string) => void,
-    options?: { multiline?: boolean; placeholder?: string },
-  ) => (
-    <View style={{ gap: 6 }}>
-      <Text style={{ color: theme.colors.textSecondary, fontSize: 13, fontWeight: '600' }}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        editable={!saving}
-        placeholder={options?.placeholder}
-        multiline={options?.multiline}
-        onChangeText={onChange}
-        style={{
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          borderRadius: theme.radius.md,
-          paddingHorizontal: 12,
-          paddingVertical: 10,
-          color: theme.colors.text,
-          backgroundColor: theme.colors.surface,
-        }}
-      />
-    </View>
-  );
-
   const reminderControls = (record: PersonalImportRecord) => {
     const entry = reminders[record.id];
     const enabled = !!entry?.preference.enabled;
     const busy = reminderBusyId === record.id;
-    const status = entry ? reminderStatusCopy(entry.status, entry.lastError) : '此裝置提醒：關閉';
+    const failed =
+      entry &&
+      (entry.status === 'error' ||
+        entry.status === 'permission_needed' ||
+        entry.status === 'limit_deferred' ||
+        entry.status === 'corrupt_blocked');
+    const statusError = reminderBlocked || (failed ? reminderStatusCopy(entry.status, entry.lastError) : '');
     const needsRetry =
       entry &&
       (entry.status === 'error' ||
         entry.status === 'permission_needed' ||
         entry.status === 'pending' ||
         entry.status === 'limit_deferred');
+    const currentLabel = entry ? reminderOptionLabel(entry.preference) : '不提醒';
+    const options: { key: string; label: string; selected: boolean; onPress: () => void }[] = [
+      {
+        key: 'off',
+        label: '不提醒',
+        selected: !enabled,
+        onPress: () => {
+          if (!scope || !enabled) return;
+          void applyReminder(record, (isCurrent) =>
+            disablePersonalEventReminder(scopedCopy(scope), record, isCurrent),
+          );
+        },
+      },
+      ...(record.allDay
+        ? [
+            {
+              key: 'allDay',
+              label: ALL_DAY_REMINDER_OPTION,
+              selected: enabled,
+              onPress: () => {
+                if (!scope || enabled) return;
+                void applyReminder(record, (isCurrent) =>
+                  enableAllDayPersonalEventReminder(scopedCopy(scope), record, isCurrent),
+                );
+              },
+            },
+          ]
+        : TIMED_LEAD_OPTIONS.map((lead) => ({
+            key: String(lead),
+            label: timedLeadLabel(lead),
+            selected: !!(
+              enabled &&
+              entry?.preference.enabled &&
+              entry.preference.mode === 'timed' &&
+              entry.preference.leadMinutes === lead
+            ),
+            onPress: () => {
+              if (!scope) return;
+              void applyReminder(record, (isCurrent) =>
+                enableTimedPersonalEventReminder(
+                  scopedCopy(scope),
+                  record,
+                  lead as TimedLeadMinutes,
+                  isCurrent,
+                ),
+              );
+            },
+          }))),
+    ];
 
     return (
-      <View
-        style={{
-          gap: 8,
-          marginTop: 4,
-          paddingTop: 12,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: theme.colors.separator,
-        }}
-        accessibilityLabel={`提醒設定 ${record.title}`}
-      >
-        <Text style={{ color: theme.colors.textSecondary, fontSize: 13, fontWeight: '600' }}>
-          此裝置提醒
-        </Text>
-        <Text style={{ color: theme.colors.muted, fontSize: 13, lineHeight: 18 }}>
-          {PERSONAL_EVENT_REMINDER_DEVICE_NOTE}
-        </Text>
-        {reminderBlocked ? (
-          <View style={{ gap: 4 }}>
-            <Text style={{ color: theme.colors.danger, fontSize: 13 }}>{reminderBlocked}</Text>
-            <TextAction
-              label="重試提醒同步"
+      <View style={{ gap: 8 }} accessibilityLabel={`提醒，${currentLabel}`}>
+        <Text style={{ ...kitType.small, fontWeight: '500', color: theme.colors.text }}>提醒</Text>
+        <View
+          accessibilityRole="radiogroup"
+          style={{
+            borderRadius: kitSize.controlRadius,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: statusError ? theme.colors.danger : theme.colors.border,
+            backgroundColor: theme.colors.surface,
+            overflow: 'hidden',
+          }}
+        >
+          {options.map((option, index) => (
+            <ActionPressable
+              key={option.key}
+              pressScale={1}
+              accessibilityRole="button"
+              accessibilityLabel={option.label}
+              accessibilityHint="只在這部裝置提醒"
+              accessibilityState={{ selected: option.selected, disabled: !canMutate || busy }}
               disabled={!canMutate || busy}
-              onPress={() => {
-                if (!scope) return;
-                const isCurrent = beginVerifiedOperation(personalImportStorageKey(scope));
-                if (!isCurrent) return;
-                clearPersonalEventReminderRuntimeFailure(scope);
-                setReminderBlocked(null);
-                void reconcilePersonalEventReminders(scopedCopy(scope), {
-                  active: isCurrent,
-                })
-                  .then(() => {
-                    if (isCurrent()) return refreshReminders();
-                  })
-                  .catch((error) => {
-                    if (!isCurrent()) return;
-                    const message = userFacingReminderFailureMessage(error);
-                    publishPersonalEventReminderRuntimeFailure(scope, message);
-                    setReminderBlocked(message);
-                  });
-              }}
-            />
-          </View>
+              onPress={option.onPress}
+              style={({ pressed }) => ({
+                minHeight: kitSize.touch + 4,
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 16,
+                borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
+                borderTopColor: theme.colors.separator,
+                backgroundColor: pressed ? theme.colors.surface2 : 'transparent',
+                opacity: !canMutate || busy ? 0.6 : 1,
+              })}
+            >
+              <Text style={{ ...kitType.body, flex: 1, color: theme.colors.text }}>{option.label}</Text>
+              {option.selected ? (
+                <Ionicons name="checkmark" size={20} color={theme.colors.accent} accessible={false} />
+              ) : null}
+            </ActionPressable>
+          ))}
+        </View>
+        {statusError ? (
+          <Text accessibilityRole="alert" style={{ ...kitType.small, color: theme.colors.danger }}>
+            {statusError}
+          </Text>
         ) : null}
-        <Text style={{ color: theme.colors.text, fontSize: 14 }}>
-          {entry ? reminderPreferenceLabel(entry.preference) : '此裝置提醒：關閉'}
-        </Text>
-        <Text style={{ color: theme.colors.muted, fontSize: 13 }}>{status}</Text>
-        {record.allDay ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Chip
-              selected={enabled}
-              text={
-                enabled
-                  ? `關閉此裝置提醒`
-                  : `啟用：當天 ${String(ALL_DAY_REMINDER_HOUR).padStart(2, '0')}:${String(ALL_DAY_REMINDER_MINUTE).padStart(2, '0')}（台灣時間）`
-              }
-              disabled={!canMutate || busy}
-              onPress={() => {
-                if (!scope) return;
-                if (enabled) {
-                  void applyReminder(record, (isCurrent) =>
-                    disablePersonalEventReminder(scopedCopy(scope), record, isCurrent),
-                  );
-                } else {
-                  void applyReminder(record, (isCurrent) =>
-                    enableAllDayPersonalEventReminder(scopedCopy(scope), record, isCurrent),
-                  );
-                }
-              }}
-            />
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {TIMED_LEAD_OPTIONS.map((lead) => {
-              const selected = !!(
-                enabled &&
-                entry?.preference.enabled &&
-                entry.preference.mode === 'timed' &&
-                entry.preference.leadMinutes === lead
-              );
-              const label = lead === 0 ? '開始時' : `提前 ${lead} 分`;
-              return (
-                <Chip
-                  key={lead}
-                  selected={selected}
-                  text={selected ? `✓ ${label}` : label}
-                  disabled={!canMutate || busy}
-                  onPress={() => {
-                    if (!scope) return;
-                    void applyReminder(record, (isCurrent) =>
-                      enableTimedPersonalEventReminder(
-                        scopedCopy(scope),
-                        record,
-                        lead as TimedLeadMinutes,
-                        isCurrent,
-                      ),
-                    );
-                  }}
-                />
-              );
-            })}
-            {enabled ? (
-              <TextAction
-                label="關閉此裝置提醒"
-                disabled={!canMutate || busy}
-                onPress={() => {
-                  if (!scope) return;
-                  void applyReminder(record, (isCurrent) =>
-                    disablePersonalEventReminder(scopedCopy(scope), record, isCurrent),
-                  );
-                }}
-              />
-            ) : null}
-          </View>
-        )}
+        {reminderBlocked ? (
+          <ActionButton
+            label="重試提醒同步"
+            variant="ghost"
+            disabled={!canMutate || busy}
+            onPress={() => {
+              if (!scope) return;
+              const isCurrent = beginVerifiedOperation(personalImportStorageKey(scope));
+              if (!isCurrent) return;
+              clearPersonalEventReminderRuntimeFailure(scope);
+              setReminderBlocked(null);
+              void reconcilePersonalEventReminders(scopedCopy(scope), {
+                active: isCurrent,
+              })
+                .then(() => {
+                  if (isCurrent()) return refreshReminders();
+                })
+                .catch((error) => {
+                  if (!isCurrent()) return;
+                  const message = userFacingReminderFailureMessage(error);
+                  publishPersonalEventReminderRuntimeFailure(scope, message);
+                  setReminderBlocked(message);
+                });
+            }}
+          />
+        ) : null}
         {needsRetry ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 20 }}>
-            <TextAction
-              label="重試此裝置提醒"
+          <ButtonPair>
+            <ActionButton
+              label="重試提醒"
+              variant="ghost"
               disabled={!canMutate || busy}
               onPress={() => {
                 if (!scope) return;
@@ -904,13 +952,14 @@ function PersonalCalendarWorkspace({
               }}
             />
             {Platform.OS !== 'web' ? (
-              <TextAction
+              <ActionButton
                 label="開啟系統通知設定"
+                variant="ghost"
                 disabled={busy}
                 onPress={openPersonalReminderSettings}
               />
             ) : null}
-          </View>
+          </ButtonPair>
         ) : null}
       </View>
     );
@@ -921,157 +970,113 @@ function PersonalCalendarWorkspace({
   if (initialDraft && writesRevoked && !saving && !formError && !notice) {
     return (
       <Screen>
-        <Text style={{ color: theme.colors.text }}>請回到目前校園的活動頁重新開啟草稿。</Text>
+        <Text style={{ ...kitType.body, color: theme.colors.text }}>請回到目前校園的活動頁重新開啟草稿。</Text>
       </Screen>
     );
   }
   if (initialDraft && !scope && !saving && !formError && !notice) {
     return (
       <Screen>
-        <Text style={{ color: theme.colors.muted }}>正在確認帳號與校園…</Text>
+        <Text style={{ ...kitType.small, color: theme.colors.textSecondary }}>正在確認帳號與校園…</Text>
       </Screen>
     );
   }
-  const hairline = StyleSheet.hairlineWidth;
-  const meta = { color: theme.colors.muted, fontSize: 13, lineHeight: 19 } as const;
 
-  return (
-    <Screen title={initialDraft || stackTitled ? undefined : '個人行事曆'}>
-      <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 40 }}>
-        <View style={{ gap: 6 }}>
-          <Text style={{ color: theme.colors.textSecondary, lineHeight: 22 }}>
-            這裡是 {schoolName} 的個人行程，不是學校正式紀錄。
-            {load.status === 'ready'
-              ? personalEventPersistenceCopy(load.syncEnabled)
-              : '確認帳號與校園後再編輯。'}
-          </Text>
-          <Text style={meta}>
-            匯入或匯出行事曆檔只是整理自己的安排，不會完成報名，也不會自動設定提醒。提醒需在此裝置另行開啟。
-          </Text>
-        </View>
-        {!fromCampusEvent && (
-          <>
-            <View style={{ gap: 4 }}>
-              <Button text="新增行程" kind="primary" disabled={!canMutate} onPress={openCreate} />
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 20 }}>
-                <TextAction
-                  label="從截圖或檔案匯入"
-                  onPress={() => {
-                    safeNavigate(navigation, 'PersonalImport', { kind: 'events' });
-                  }}
-                />
-                <TextAction label="匯出所選月份" disabled={!ready} onPress={exportCurrentList} />
-              </View>
-            </View>
-            <View
-              style={{
-                gap: 4,
-                paddingTop: 12,
-                borderTopWidth: hairline,
-                borderTopColor: theme.colors.separator,
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text accessibilityRole="header" style={{ color: theme.colors.text, fontSize: 20, fontWeight: '700' }}>
-                  {month}
-                </Text>
-                <View style={{ flexDirection: 'row', columnGap: 16 }}>
-                  <TextAction label="上一月" onPress={() => changeMonth(shiftCalendarMonth(month, -1))} />
-                  <TextAction label="回今天" onPress={() => selectDate(emptyPersonalEventDraft().date)} />
-                  <TextAction label="下一月" onPress={() => changeMonth(shiftCalendarMonth(month, 1))} />
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Chip
-                  text="月格"
-                  selected={calendarView === 'month'}
-                  onPress={() => setCalendar((current) => ({ ...current, calendarView: 'month' }))}
-                />
-                <Chip
-                  text="列表"
-                  selected={calendarView === 'list'}
-                  onPress={showMonthList}
-                />
-              </View>
-            </View>
-            {ready && calendarView === 'month' ? (
-              <PersonalMonthCalendar
-                key={month}
-                records={monthEvents}
-                month={month}
-                selectedDate={selectedDate}
-                onDate={selectDate}
-                onEdit={openEdit}
-                disabled={!canMutate}
+  const editorOpen = mode === 'create' || mode === 'edit';
+  const statusLines = (
+    <>
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" style={{ ...kitType.small, fontWeight: '600', color: theme.colors.accent }}>
+          {notice}
+        </Text>
+      ) : null}
+      {formError ? (
+        <Text accessibilityRole="alert" style={{ ...kitType.small, color: theme.colors.danger }}>
+          {formError}
+        </Text>
+      ) : null}
+    </>
+  );
+
+  if (editorOpen) {
+    const issueFor = (fieldName: string) => {
+      const issue = draftIssues.find((item) => item.field === fieldName);
+      if (!issue) return undefined;
+      return issue.code === 'reversed-event' && fieldName === 'endTime' ? REVERSED_TIME_COPY : issue.message;
+    };
+    const otherIssues = draftIssues.filter(
+      (issue) => !['title', 'date', 'endDate', 'startTime', 'endTime'].includes(String(issue.field)),
+    );
+    const showEndDate = draft.allDay || multiDay || !!draft.endDate;
+    const campusEndMissing = fromCampusEvent && !draft.allDay && !draft.endTime.trim();
+    const saveDisabled = !canMutate || draftIssues.length > 0;
+
+    if (confirmDelete && baseline) {
+      return (
+        <Screen>
+          <View style={{ flex: 1 }}>
+            <ScrollView contentContainerStyle={{ gap: 20, paddingBottom: 40 }}>
+              <PageTitle title="刪除行程" />
+              <SummaryCard
+                rows={[
+                  { label: '行程', value: baseline.title },
+                  { label: '時間', value: eventTimeSummary(baseline) },
+                ]}
               />
-            ) : null}
-            {selectedDate ? (
-              <View style={{ gap: 2 }}>
-                <Text accessibilityRole="header" style={{ color: theme.colors.text, fontSize: 16, fontWeight: '600' }}>
-                  {selectedDate} 的行程
-                </Text>
-                <TextAction
-                  label="查看整月列表"
-                  onPress={showMonthList}
-                />
-              </View>
-            ) : null}
-          </>
-        )}
-        {!scope ? <Text style={{ color: theme.colors.muted }}>正在確認帳號…</Text> : null}
-        {load.status === 'loading' ? (
-          <Text style={{ color: theme.colors.muted }}>正在讀取行程…</Text>
-        ) : null}
-        {load.status === 'error' ? (
-          <>
-            <Text style={{ color: theme.colors.danger }}>
-              {load.message} 讀取失敗時不會清空或覆寫現有資料；暫時無法新增或刪除。
-            </Text>
-            <TextAction label="重試讀取" onPress={() => void refresh()} />
-          </>
-        ) : null}
-        {notice ? <Text style={{ color: theme.colors.accent, fontWeight: '600' }}>{notice}</Text> : null}
-        {formError ? <Text style={{ color: theme.colors.danger }}>{formError}</Text> : null}
+              <ActionButton label="保留行程" variant="secondary" onPress={() => setConfirmDelete(false)} />
+              {statusLines}
+            </ScrollView>
+            <ActionFooter>
+              <ActionButton
+                label="確認刪除"
+                variant="danger"
+                loading={saving}
+                onPress={confirmRemove}
+              />
+            </ActionFooter>
+          </View>
+        </Screen>
+      );
+    }
 
-        {(mode === 'create' || mode === 'edit') && (
-          <View
-            style={{
-              gap: 12,
-              paddingTop: 16,
-              borderTopWidth: hairline,
-              borderTopColor: theme.colors.separator,
-            }}
+    return (
+      <Screen>
+        <View style={{ flex: 1 }}>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: 20, paddingBottom: 40 }}
           >
-            <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '700', color: theme.colors.text }}>
-              {fromCampusEvent
-                ? '確認活動行程'
-                : mode === 'create'
-                  ? '新增行程'
-                  : `編輯 ${baseline?.title || '行程'}`}
-            </Text>
-            {fromCampusEvent ? (
-              <Text style={{ color: theme.colors.muted }}>
-                {initialDraft?.endTime
-                  ? '已帶入活動頁公布的資料（台灣時間），可修改後儲存。'
-                  : '活動只公布了開始時間（台灣時間）。請填寫你預計離開的時間再儲存。'}
-              </Text>
-            ) : null}
-            {field('標題', draft.title, (title) => setDraft({ ...draft, title }))}
-            {field('日期（YYYY-MM-DD）', draft.date, (date) => setDraft({ ...draft, date }))}
-            {field(
-              draft.allDay ? '結束日期（不含當天，可留空）' : '結束日期（跨日才填）',
-              draft.endDate,
-              (endDate) => setDraft({ ...draft, endDate }),
-            )}
+            <PageTitle title={mode === 'create' ? '新增行程' : '編輯行程'} />
+            {statusLines}
+            <FieldInput
+              label="行程名稱"
+              accessibilityLabel="行程名稱"
+              value={draft.title}
+              editable={!saving}
+              onChangeText={(title) => setDraft({ ...draft, title })}
+              error={issueFor('title')}
+            />
+            <FieldInput
+              label="日期"
+              accessibilityLabel="日期"
+              accessibilityHint="格式：年-月-日，例如 2026-12-11"
+              placeholder="YYYY-MM-DD"
+              value={draft.date}
+              editable={!saving}
+              onChangeText={(date) => setDraft({ ...draft, date })}
+              error={issueFor('date')}
+            />
             <View
               style={{
+                minHeight: kitSize.touch + 8,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
               }}
             >
-              <Text style={{ color: theme.colors.text }}>全天</Text>
+              <Text style={{ ...kitType.label, color: theme.colors.text }}>全天</Text>
               <Switch
+                accessibilityLabel="全天"
                 value={draft.allDay}
                 disabled={saving}
                 trackColor={{ true: theme.colors.accent }}
@@ -1087,155 +1092,354 @@ function PersonalCalendarWorkspace({
               />
             </View>
             {!draft.allDay ? (
-              <>
-                {field('開始時間（HH:MM）', draft.startTime, (startTime) =>
-                  setDraft({ ...draft, startTime }),
-                )}
-                {field('結束時間（HH:MM）', draft.endTime, (endTime) =>
-                  setDraft({ ...draft, endTime }),
-                )}
-              </>
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <FieldInput
+                    label="開始"
+                    accessibilityLabel="開始"
+                    accessibilityHint="24 小時制，例如 15:00"
+                    placeholder="HH:MM"
+                    value={draft.startTime}
+                    editable={!saving}
+                    onChangeText={(startTime) => setDraft({ ...draft, startTime })}
+                    error={issueFor('startTime')}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <FieldInput
+                    label="結束"
+                    accessibilityLabel="結束"
+                    accessibilityHint="24 小時制，例如 16:00"
+                    placeholder="HH:MM"
+                    value={draft.endTime}
+                    editable={!saving}
+                    onChangeText={(endTime) => setDraft({ ...draft, endTime })}
+                    error={
+                      issueFor('endTime') ??
+                      (campusEndMissing ? '活動只公布了開始時間，請填寫你預計離開的時間' : undefined)
+                    }
+                  />
+                </View>
+              </View>
             ) : null}
-            {field('地點（選填）', draft.location, (location) => setDraft({ ...draft, location }))}
-            {draftIssues.map((issue) => (
-              <Text key={`${issue.code}-${issue.field}`} style={{ color: theme.colors.danger }}>
+            {showEndDate ? (
+              <FieldInput
+                label="結束日期"
+                accessibilityLabel="結束日期"
+                accessibilityHint={draft.allDay ? '不含當天，可留空' : '跨日行程才需要填'}
+                placeholder="YYYY-MM-DD"
+                value={draft.endDate}
+                editable={!saving}
+                onChangeText={(endDate) => setDraft({ ...draft, endDate })}
+                error={issueFor('endDate')}
+              />
+            ) : (
+              <ActionButton
+                label="跨日"
+                variant="ghost"
+                icon="calendar-outline"
+                accessibilityHint="加上結束日期"
+                disabled={saving}
+                onPress={() => setMultiDay(true)}
+              />
+            )}
+            <FieldInput
+              label="地點"
+              accessibilityLabel="地點"
+              value={draft.location}
+              editable={!saving}
+              onChangeText={(location) => setDraft({ ...draft, location })}
+            />
+            {otherIssues.map((issue) => (
+              <Text
+                key={`${issue.code}-${issue.field}`}
+                accessibilityRole="alert"
+                style={{ ...kitType.small, color: theme.colors.danger }}
+              >
                 {issue.message}
               </Text>
             ))}
             {verifiedKey && mode === 'edit' && baseline ? reminderControls(baseline) : null}
-            <View style={{ gap: 4 }}>
-              {mode === 'create' ? (
-                <Button
-                  text={saving ? '儲存中…' : '儲存行程'}
-                  kind="primary"
-                  disabled={!canMutate || draftIssues.length > 0}
-                  onPress={saveCreate}
-                />
-              ) : (
-                <Button
-                  text={saving ? '儲存中…' : '儲存修改'}
-                  kind="primary"
-                  disabled={!canMutate || draftIssues.length > 0}
-                  onPress={saveEdit}
-                />
-              )}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 20 }}>
-                {mode === 'edit' ? (
-                  <>
-                    <TextAction label="匯出這筆" disabled={!ready} onPress={exportSelectedOnly} />
-                    <TextAction
-                      label="刪除這筆"
-                      tone="danger"
-                      disabled={!canMutate}
-                      onPress={removeSelected}
-                    />
-                  </>
-                ) : null}
-                <TextAction label="取消" tone="neutral" disabled={saving} onPress={cancelForm} />
-              </View>
-            </View>
-          </View>
-        )}
+            {mode === 'edit' ? (
+              <ActionButton
+                label="刪除行程"
+                variant="danger"
+                disabled={!canMutate}
+                onPress={openRemoveConfirm}
+              />
+            ) : null}
+            {leaveRequest ? (
+              <SummaryCard title="保留未儲存的行程" rows={[{ label: '草稿', value: draft.title || '未命名行程' }]}>
+                <ButtonPair>
+                  <ActionButton label="放棄修改" variant="ghost" onPress={discardAndLeave} />
+                  <ActionButton label="繼續編輯" variant="secondary" onPress={() => setLeaveRequest(null)} />
+                </ButtonPair>
+              </SummaryCard>
+            ) : null}
+          </ScrollView>
+          <ActionFooter>
+            <ActionButton
+              label="儲存行程"
+              loading={saving}
+              disabled={saveDisabled}
+              onPress={mode === 'create' ? saveCreate : saveEdit}
+            />
+          </ActionFooter>
+        </View>
+      </Screen>
+    );
+  }
 
-        {ready && !fromCampusEvent && !events.length ? (
-          <Text style={{ color: theme.colors.muted }}>
-            {selectedDate ? '這一天還沒有行程。' : '這個月還沒有行程。'}
-            按「新增行程」直接建立，或從截圖／檔案匯入。
+  const today = emptyPersonalEventDraft().date;
+  const focusDate =
+    calendarView === 'day'
+      ? selectedDate || today
+      : selectedDate || (today.startsWith(month) ? today : '');
+  const dayRows = focusDate && load.status === 'ready'
+    ? personalEventsOnDate(filterPersonalEvents(load.records, focusDate.slice(0, 7)), focusDate)
+    : [];
+  const listRows = calendarView === 'list' ? monthEvents : dayRows;
+  const showToday = month !== today.slice(0, 7) || (!!selectedDate && selectedDate !== today);
+  const monthTitle = `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5, 7))} 月`;
+  const selectView = (view: CalendarView) => {
+    if (view === 'list') showMonthList();
+    else setCalendar((current) => ({ ...current, calendarView: view }));
+  };
+
+  return (
+    <Screen>
+      <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 40 }}>
+        {stackTitled ? null : <PageTitle title="行事曆" />}
+        <SegmentedTabs<CalendarView>
+          accessibilityLabel="行事曆檢視"
+          tabs={[
+            { id: 'month', label: '月份' },
+            { id: 'day', label: '今日' },
+            { id: 'list', label: '清單' },
+          ]}
+          selected={calendarView}
+          onSelect={selectView}
+        />
+        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: kitSize.touch }}>
+          <Text
+            testID="calendar-month-title"
+            accessibilityRole="header"
+            style={{ ...kitType.subheading, color: theme.colors.text, flex: 1 }}
+          >
+            {calendarView === 'day' ? calendarDayLabel(focusDate) : monthTitle}
+          </Text>
+          {calendarView === 'day' ? null : (
+            <>
+              <IconAction
+                icon="chevron-back"
+                label="上一個月"
+                onPress={() => changeMonth(shiftCalendarMonth(month, -1))}
+              />
+              <IconAction
+                icon="chevron-forward"
+                label="下一個月"
+                onPress={() => changeMonth(shiftCalendarMonth(month, 1))}
+              />
+            </>
+          )}
+          {showToday ? (
+            <TextButton label="回今天" onPress={() => selectDate(today)} />
+          ) : null}
+          <TextButton
+            label="新增"
+            accessibilityLabel="新增行程"
+            disabled={!canMutate}
+            onPress={openCreate}
+          />
+        </View>
+        {!scope ? (
+          <Text style={{ ...kitType.small, color: theme.colors.textSecondary }}>正在確認帳號…</Text>
+        ) : null}
+        {load.status === 'loading' && scope ? (
+          <StatePanel kind="loading" title="正在讀取行程…" variant="plain" />
+        ) : null}
+        {load.status === 'error' ? (
+          <StatePanel
+            kind="error"
+            title="行程讀取失敗"
+            message={load.message}
+            secondaryAction={{ label: '重試讀取', onPress: () => void refresh() }}
+          />
+        ) : null}
+        {statusLines}
+        {ready && calendarView === 'month' ? (
+          <PersonalMonthCalendar
+            key={month}
+            records={monthEvents}
+            month={month}
+            selectedDate={selectedDate}
+            today={today}
+            onDate={selectDate}
+          />
+        ) : null}
+        {ready && calendarView === 'month' && focusDate ? (
+          <SectionHeading title={calendarDayLabel(focusDate)} />
+        ) : null}
+        {ready && (calendarView !== 'month' || focusDate) && !listRows.length ? (
+          <Text style={{ ...kitType.small, color: theme.colors.textSecondary }}>
+            {calendarView === 'list' ? '這個月沒有行程' : '這一天沒有行程'}
           </Text>
         ) : null}
-        <View>
-          {(calendarView === 'list' || selectedDate ? events : []).map((event) => {
-            const isOpen = baseline?.id === event.id;
-            return (
-              <Pressable
+        {ready ? (
+          <View style={{ gap: 12 }}>
+            {(calendarView === 'month' && !focusDate ? [] : listRows).map((event) => (
+              <TimelineRow
                 key={event.id}
-                accessibilityRole="button"
-                accessibilityState={isOpen ? { selected: true } : undefined}
-                disabled={!ready || saving}
-                onPress={() => openEdit(event)}
-                style={({ pressed }) => ({
-                  gap: 3,
-                  paddingVertical: 14,
-                  paddingLeft: isOpen ? 10 : 0,
-                  borderTopWidth: hairline,
-                  borderTopColor: theme.colors.separator,
-                  borderLeftWidth: isOpen ? 3 : 0,
-                  borderLeftColor: theme.colors.accent,
-                  backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
-                })}
-              >
-                <Text style={{ color: theme.colors.text, fontSize: 17, lineHeight: 24, fontWeight: '700' }}>
-                  {event.title}
-                </Text>
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 14 }}>
-                  {event.date}
-                  {event.endDate && event.endDate !== event.date
-                    ? ` 至 ${event.endDate}${event.allDay ? '（不含結束日）' : ''}`
-                    : ''}
-                </Text>
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 14 }}>
-                  {event.allDay ? '全天' : `${event.startTime}–${event.endTime}`} ·{' '}
-                  {event.location || '地點未填'}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                  {personalEventSourceLabel(event)}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                  {reminders[event.id]
+                time={calendarView === 'list' ? shortDate(event.date) : eventTimeColumn(event, focusDate)}
+                title={event.title}
+                meta={eventMeta(event, calendarView === 'list')}
+                onPress={ready && !saving ? () => openEdit(event) : undefined}
+                accessibilityHint={[
+                  personalEventSourceLabel(event),
+                  reminders[event.id]
                     ? reminderPreferenceLabel(reminders[event.id]!.preference)
-                    : '此裝置提醒：關閉'}
-                </Text>
-              </Pressable>
-            );
-          })}
+                    : '此裝置提醒：關閉',
+                  '點兩下編輯',
+                ].join('，')}
+              />
+            ))}
+          </View>
+        ) : null}
+        <View style={{ gap: 12, paddingTop: 8 }}>
+          <ActionButton
+            label="從截圖或檔案匯入"
+            variant="ghost"
+            icon="document-attach-outline"
+            onPress={() => {
+              safeNavigate(navigation, 'PersonalImport', { kind: 'events' });
+            }}
+          />
+          <ActionButton
+            label="匯出所選月份"
+            variant="ghost"
+            icon="share-outline"
+            disabled={!ready}
+            onPress={exportCurrentList}
+          />
         </View>
       </ScrollView>
     </Screen>
   );
 }
 
+type CalendarView = 'month' | 'day' | 'list';
 
-/** Single-choice chip: forest fill only when selected. */
-function Chip({
-  text,
-  selected,
+const REVERSED_TIME_COPY = '結束時間須晚於開始時間，跨日行程請填結束日期';
+const ALL_DAY_REMINDER_OPTION = `當天 ${String(ALL_DAY_REMINDER_HOUR).padStart(2, '0')}:${String(ALL_DAY_REMINDER_MINUTE).padStart(2, '0')}`;
+
+function timedLeadLabel(lead: number): string {
+  if (lead === 0) return '開始時';
+  if (lead === 60) return '開始前 1 小時';
+  return `開始前 ${lead} 分鐘`;
+}
+
+function reminderOptionLabel(preference: PersonalEventReminderEntry['preference']): string {
+  if (!preference.enabled) return '不提醒';
+  if (preference.mode === 'allDay') return ALL_DAY_REMINDER_OPTION;
+  return timedLeadLabel(preference.leadMinutes);
+}
+
+function shortDate(date: string | undefined): string {
+  if (!date) return '';
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+}
+
+function minutesOf(time: string | undefined): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time || '');
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** Time column: start time, 全天, or 「續」 for a timed event that began on an earlier day. */
+function eventTimeColumn(event: PersonalImportRecord, onDate: string): string {
+  if (event.allDay) return '全天';
+  if (event.date && onDate && event.date < onDate) return '續';
+  return event.startTime || '';
+}
+
+/** One secondary line: place and duration / range (allowed secondary text). */
+function eventMeta(event: PersonalImportRecord, withTime: boolean): string | undefined {
+  const parts: string[] = [];
+  const multiDay = !!event.endDate && event.endDate !== event.date;
+  if (withTime) {
+    parts.push(event.allDay ? '全天' : `${event.startTime || ''}–${event.endTime || ''}`);
+  }
+  if (multiDay) parts.push(`至 ${shortDate(event.endDate)}`);
+  if (event.location) parts.push(event.location);
+  if (!withTime && !event.allDay && !multiDay) {
+    const start = minutesOf(event.startTime);
+    const end = minutesOf(event.endTime);
+    if (start !== null && end !== null && end > start) parts.push(`${end - start} 分鐘`);
+  }
+  return parts.length ? parts.join('・') : undefined;
+}
+
+function eventTimeSummary(event: PersonalImportRecord): string {
+  const date = event.date ? `${shortDate(event.date)}` : '';
+  const end = event.endDate && event.endDate !== event.date ? ` 至 ${shortDate(event.endDate)}` : '';
+  if (event.allDay) return `${date}${end} 全天`;
+  return `${date} ${event.startTime || ''}–${event.endTime || ''}${end}`.trim();
+}
+
+function IconAction({
+  icon,
+  label,
   onPress,
-  disabled = false,
 }: {
-  text: string;
-  selected: boolean;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
   onPress: () => void;
-  disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <ActionPressable
+      pressScale={1}
       accessibilityRole="button"
-      accessibilityState={{ selected, disabled }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{ width: kitSize.touch, height: kitSize.touch, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Ionicons name={icon} size={22} color={theme.colors.text} accessible={false} />
+    </ActionPressable>
+  );
+}
+
+function TextButton({
+  label,
+  onPress,
+  disabled = false,
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+}) {
+  return (
+    <ActionPressable
+      pressScale={1}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={{
-        minHeight: 44,
+        minHeight: kitSize.touch,
+        minWidth: kitSize.touch,
+        paddingHorizontal: 8,
+        alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: 14,
-        borderRadius: theme.radius.md,
-        borderWidth: 1,
-        borderColor: selected ? theme.colors.accent : theme.colors.border,
-        backgroundColor: selected ? theme.colors.accent : 'transparent',
         opacity: disabled ? 0.5 : 1,
       }}
     >
-      <Text
-        style={{
-          fontSize: 14,
-          fontWeight: selected ? '700' : '400',
-          color: selected ? theme.colors.onAccent : theme.colors.text,
-        }}
-      >
-        {text}
-      </Text>
-    </Pressable>
+      <Text style={{ ...kitType.small, fontWeight: '600', color: theme.colors.accent }}>{label}</Text>
+    </ActionPressable>
   );
 }
+
 
 function scopedCopy(scope: { owner: string; schoolId: string }) {
   return { owner: scope.owner, schoolId: scope.schoolId };

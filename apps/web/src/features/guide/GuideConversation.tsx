@@ -301,11 +301,6 @@ export function GuideConversation({
       {empty && (
         <div className={styles.welcome}>
           <h3>{t("想知道什麼，直接問","What would you like to know?")}</h3>
-          <p>
-            {language === 'en-US' ? `Ask about dining, directions, buses and the library${schoolName ? ` at ${schoolName}` : ''}, or the timetable saved on this device.` : schoolName
-              ? `${schoolName}的餐廳、地點、公車、圖書館，還有你存在這台裝置的課表，都可以問。`
-              : '餐廳、地點、公車、圖書館，還有你存在這台裝置的課表，都可以問。'}
-          </p>
           <div className={styles.chips} role="group" aria-label={t("可以這樣問","Try a question")}>
             {GUIDE_STARTERS.map((starter) => (
               <button key={starter} type="button" onClick={() => ask(guideStarterText(starter, t))}>
@@ -391,7 +386,6 @@ export function GuideConversation({
           <LoginLink returnPath={returnPath} onNavigateClick={navigateLink}>
             {t("登入帳號","Sign in")}
           </LoginLink>
-          {t('後，還能查作業、成績與通知，並請助理代辦事情。',' to check assignments, grades and notifications or ask Nuni to help with a task.')}
         </p>
       </div>
     </section>

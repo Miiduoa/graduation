@@ -22,7 +22,6 @@ export function CampusStudyAgendaCard({ agenda, disabled, onOpenRoute, renderAss
     agenda.days.slice(0, 1).map((day) => day.date),
   ));
   const [showOutside, setShowOutside] = useState(false);
-  const hasScheduledClasses = agenda.days.some((day) => day.scheduledClasses !== undefined);
   const includesQuizzes = agenda.quizzesAvailable !== undefined;
   const toggle = (date: string) => setOpenDates((previous) => {
     const next = new Set(previous);
@@ -33,12 +32,6 @@ export function CampusStudyAgendaCard({ agenda, disabled, onOpenRoute, renderAss
     <View style={{ gap: 10 }}>
       <Text accessibilityRole="header" style={{ color: aiTokens.text, fontSize: 16, fontWeight: '700' }}>
         逐日安排
-      </Text>
-      <Text style={{ color: aiTokens.muted, fontSize: 12, lineHeight: 20 }}>
-        {hasScheduledClasses
-          ? '台灣時間。課程、課間時段與重疊依手機保存的課表整理；尚未排除私人行程或通勤，也不代表校方即時狀態。'
-          : '台灣時間。課程僅來自手機副本；空堂是節次差集，不代表此刻可用，也未排除私人行程。'}
-        {includesQuizzes ? '作業與測驗僅限已同步來源；測驗參考期限不是開考時間。' : '作業僅限已同步來源。'}
       </Text>
       {agenda.days.map((day) => {
         const expanded = openDates.has(day.date);

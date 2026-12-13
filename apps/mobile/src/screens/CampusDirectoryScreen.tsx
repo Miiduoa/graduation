@@ -1,253 +1,251 @@
+/**
+ * 校園分頁首頁（CampusDirectory 路由，Figma M26 樣式）。
+ * 標題「校園」、目前學校（可切換）、搜尋欄與服務方塊。搜尋時列出相符的服務與完整服務目錄，
+ * 並提供「在地圖搜尋」；只有搜尋中才顯示筆數。
+ *
+ * 訪客（`guest`）看得到所有方塊：需要學校帳號的服務（例如附近餐廳、社團）改開
+ * 「需要學校連線」頁，條件只放在 accessibilityHint，不在方塊上加說明文字。
+ */
 import React, { useState } from 'react';
-import {
-  Keyboard,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { useSchool } from '../state/school';
-import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { ServiceTile, ServiceTileGrid } from '../components/campus/ServiceTile';
+import { AIScreen } from '../ui/aiFirst';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { useAnimateNextLayout } from '../ui/motion';
+import { EntryGroup, EntryRow, FieldInput, PageTitle, StatePanel, kitType } from '../ui/kit';
+import { canNavigateToMobileService } from '../services/assistantServiceNavigation';
 import { safeNavigate } from '../utils/safeNavigate';
+import { campusHomeServices } from './guestCampusServices';
+import { filterCampusDirectory } from './CampusHubScreen';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
-import type { PreAuthStackParamList } from './preAuthTypes';
 
+type Props = ServiceScreenProps & { guest?: boolean };
+type Navigation = Props['navigation'];
+type IconName = React.ComponentProps<typeof EntryRow>['icon'];
+
+/** 一個可開啟的入口；`route` 為空代表訪客需先連接學校帳號。 */
 type Entry = {
-  label: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  screen: string;
-  guest?: keyof PreAuthStackParamList;
+  key: string;
+  name: string;
+  icon: IconName;
   keywords: string;
+  route?: string;
+  params?: Record<string, unknown>;
+  hint?: string;
 };
 
-const services: readonly Entry[] = [
-  {
-    label: '地圖',
-    icon: 'map-outline',
-    screen: 'MapV2',
-    guest: 'Map',
-    keywords: '位置 導航 教室 大樓 map',
-  },
-  {
-    label: '公車',
-    icon: 'bus-outline',
-    screen: 'BusV2',
-    guest: 'BusSchedule',
-    keywords: '站牌 交通 校車 到站 bus',
-  },
-  {
-    label: '附近餐廳',
-    icon: 'restaurant-outline',
-    screen: '餐廳總覽',
-    keywords: '美食 吃 食堂 菜單 點餐 restaurant',
-  },
-  {
-    label: '圖書館',
-    icon: 'book-outline',
-    screen: 'Library',
-    guest: 'Library',
-    keywords: '借書 館藏 自習 library',
-  },
-  {
-    label: '宿舍',
-    icon: 'home-outline',
-    screen: 'Dormitory',
-    guest: 'Dormitory',
-    keywords: '住宿 外宿 洗衣 報修 寢室',
-  },
-  {
-    label: '失物招領',
-    icon: 'bag-handle-outline',
-    screen: 'PlatformLostFound',
-    guest: 'PlatformLostFound',
-    keywords: '遺失 拾獲 尋物',
-  },
-  {
-    label: '校園活動',
-    icon: 'calendar-outline',
-    screen: '活動總覽',
-    guest: '活動總覽',
-    keywords: '講座 報名',
-  },
-  { label: '社團', icon: 'people-outline', screen: 'Clubs', keywords: '社課 同好' },
-  {
-    label: '職涯與實習',
-    icon: 'briefcase-outline',
-    screen: 'Career',
-    guest: 'Career',
-    keywords: '就業 打工 工讀 求職',
-  },
-  {
-    label: '學校資訊',
-    icon: 'school-outline',
-    screen: 'SchoolInfo',
-    guest: 'SchoolInfo',
-    keywords: '總機 電話 地址 官網',
-  },
-  {
-    label: '全部校園服務',
-    icon: 'grid-outline',
-    screen: 'CampusHome',
-    guest: 'Explore',
-    keywords: '公告 健康 設施 服務',
-  },
-  {
-    label: '探索',
-    icon: 'compass-outline',
-    screen: 'Explore',
-    guest: 'Explore',
-    keywords: '助理 學習 工作',
-  },
-];
+const SCHOOL_REQUIRED_HINT = '需要連接學校帳號';
 
-export function CampusDirectoryScreen({
-  navigation,
-  guest = false,
-}: ServiceScreenProps & { guest?: boolean }) {
-  const { school } = useSchool();
-  const s = useThemeStyleSheet(createStyles);
-  const { fontScale, width } = useWindowDimensions();
-  const [input, setInput] = useState('');
-  const query = input.normalize('NFKC').trim().toLowerCase();
-  const matches = services.filter((item) => {
-    if (guest && item.screen === 'Explore') return false;
-    return query.split(/\s+/).every((part) => (item.label + ' ' + item.keywords).includes(part));
+export function CampusDirectoryScreen(props: Props) {
+  const { school, selectionReady } = useSchool();
+  // A school change starts a fresh search.
+  return <CampusDirectoryContent key={JSON.stringify([school.id, selectionReady])} {...props} />;
+}
+
+function firstRoute(navigation: Navigation, routes: readonly string[]) {
+  return routes.find((route) => canNavigateToMobileService(navigation, route));
+}
+
+function normalize(text: string) {
+  return text.normalize('NFKC').toLocaleLowerCase();
+}
+
+/** The tiles, in Figma order. Signed-in stacks hide a tile only when no route is registered. */
+function tileEntries(navigation: Navigation, guest: boolean): Entry[] {
+  return campusHomeServices.flatMap((service): Entry[] => {
+    const route = firstRoute(navigation, service.routes);
+    if (!route && !guest) return [];
+    return [
+      {
+        key: service.id,
+        name: service.title,
+        icon: service.icon,
+        keywords: service.keywords,
+        route,
+        hint: route ? undefined : SCHOOL_REQUIRED_HINT,
+      },
+    ];
   });
-  const open = (item: Entry) => {
+}
+
+/** 「查看所有服務」 and 探索: signed-in opens the full catalog, a guest opens the public exploration page. */
+function moreEntries(navigation: Navigation, guest: boolean): Entry[] {
+  const entries: Entry[] = [];
+  const all = firstRoute(navigation, guest ? ['Explore'] : ['CampusHome', 'Explore']);
+  if (all) {
+    entries.push({ key: 'all', name: '查看所有服務', icon: 'grid-outline', keywords: '全部校園服務 公告 健康 設施 服務', route: all });
+  }
+  if (!guest && canNavigateToMobileService(navigation, 'Explore')) {
+    entries.push({ key: 'explore', name: '探索', icon: 'compass-outline', keywords: '助理 學習 工作', route: 'Explore' });
+  }
+  return entries;
+}
+
+function searchEntries(navigation: Navigation, guest: boolean, terms: string[], schoolId: string): Entry[] {
+  const results: Entry[] = [];
+  const seen = new Set<string>();
+  const add = (entry: Entry) => {
+    const routeKey = entry.route ?? `school:${entry.name}`;
+    if (seen.has(routeKey) || seen.has(entry.name)) return;
+    seen.add(routeKey);
+    seen.add(entry.name);
+    results.push(entry);
+  };
+  const matches = (text: string) => terms.every((term) => normalize(text).includes(term));
+  for (const entry of [...tileEntries(navigation, guest), ...moreEntries(navigation, guest)]) {
+    if (matches(`${entry.name} ${entry.keywords}`)) add(entry);
+  }
+  for (const section of filterCampusDirectory(terms.join(' '), schoolId)) {
+    for (const item of section.items) {
+      if (!canNavigateToMobileService(navigation, item.screen)) continue;
+      add({
+        key: `${item.screen}:${item.label}`,
+        name: item.label,
+        icon: item.icon,
+        keywords: '',
+        route: item.screen,
+        params: item.params,
+        hint: [item.description, item.scopeNote].filter(Boolean).join('，') || undefined,
+      });
+    }
+  }
+  return results;
+}
+
+function CampusDirectoryContent({ navigation, guest = false }: Props) {
+  const s = useThemeStyleSheet(createStyles);
+  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const animateNext = useAnimateNextLayout();
+  const { school } = useSchool();
+  const [query, setQuery] = useState('');
+  const terms = normalize(query).trim().split(/\s+/u).filter(Boolean);
+  const searching = terms.length > 0;
+  const tiles = tileEntries(navigation, guest);
+  const more = moreEntries(navigation, guest);
+  const results = searching ? searchEntries(navigation, guest, terms, school.id) : [];
+  const mapRoute = searching ? firstRoute(navigation, guest ? ['Map'] : ['MapV2', 'Map']) : undefined;
+
+  const open = (entry: Entry) => {
     Keyboard.dismiss();
-    if (guest && !item.guest) {
-      safeNavigate(navigation, 'SchoolConnection', { feature: item.label });
+    if (!entry.route) {
+      safeNavigate(navigation, 'SchoolConnection', { feature: entry.name });
       return;
     }
-    safeNavigate(navigation, guest ? item.guest! : item.screen);
+    safeNavigate(navigation, entry.route, entry.params);
   };
   const searchMap = () => {
-    if (query)
-      safeNavigate(navigation, guest ? 'Map' : 'MapV2', {
-        query: input.trim(),
-        schoolId: school.id,
-      });
+    if (!mapRoute) return;
+    Keyboard.dismiss();
+    safeNavigate(navigation, mapRoute, { query: query.trim(), schoolId: school.id });
   };
+  const changeQuery = (next: string) => {
+    animateNext();
+    setQuery(next);
+  };
+  const allServices = more.find((entry) => entry.key === 'all');
 
   return (
-    <SafeAreaView style={s.page} edges={['top', 'left', 'right']}>
-      <ScrollView
-        testID="campus-directory"
-        contentContainerStyle={s.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text accessibilityRole="header" style={s.title}>
-          校園
-        </Text>
-        <SchoolBrowsingControl variant="masthead" />
-        <View style={s.search}>
-          <Text style={s.fieldLabel}>搜尋</Text>
-          <TextInput
-            accessibilityLabel="搜尋地點、餐廳與服務"
-            placeholder="搜尋地點、餐廳與服務"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={input}
-            maxLength={120}
-            onChangeText={setInput}
-            onSubmitEditing={() => (matches.length === 1 ? open(matches[0]) : searchMap())}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            style={s.field}
-          />
-        </View>
-        {query ? (
-          <ActionPressable
-            accessibilityRole="button"
+    <AIScreen
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={s.content}
+      bottomPadding={bottomPadding}
+      testID="campus-directory"
+    >
+      {/* With the content gap this leaves 20px above the title. */}
+      <View />
+      <PageTitle title="校園" />
+      <SchoolBrowsingControl variant="scope" />
+      <FieldInput
+        label="搜尋"
+        accessibilityLabel="搜尋地點、餐廳與服務"
+        placeholder="搜尋地點、餐廳與服務"
+        value={query}
+        onChangeText={changeQuery}
+        maxLength={120}
+        returnKeyType="search"
+        onSubmitEditing={() => (results.length === 1 ? open(results[0]) : searchMap())}
+        autoCorrect={false}
+        autoCapitalize="none"
+        clearButtonMode="while-editing"
+        testID="campus-search"
+      />
+      {searching && mapRoute ? (
+        <EntryGroup>
+          <EntryRow
+            icon="location-outline"
+            name={`在地圖搜尋「${query.trim()}」`}
             onPress={searchMap}
-            style={({ pressed }) => [s.mapSearch, pressed && s.pressed]}
-          >
-            <Ionicons name="location-outline" size={20} color={theme.colors.accent} />
-            <Text style={s.mapLabel}>在地圖搜尋「{input.trim()}」</Text>
-          </ActionPressable>
-        ) : null}
-        <View style={s.grid}>
-          {matches.map((item) => (
-            <ActionPressable
-              key={item.screen}
-              accessibilityRole="button"
-              accessibilityLabel={item.label}
-              accessibilityHint={guest && !item.guest ? '需要連接學校帳號' : undefined}
-              onPress={() => open(item)}
-              style={({ pressed }) => [
-                s.tile,
-                (fontScale > 1.4 || width < 330) && s.full,
-                pressed && s.pressed,
-              ]}
-            >
-              <Ionicons name={item.icon} size={22} color={theme.colors.accent} />
-              <View style={s.row}>
-                <Text style={s.label}>{item.label}</Text>
-                <Ionicons name="chevron-forward" size={20} color={theme.colors.textSecondary} />
-              </View>
-            </ActionPressable>
-          ))}
+            testID="campus-map-search"
+          />
+        </EntryGroup>
+      ) : null}
+      {searching ? (
+        results.length ? (
+          <View style={s.section}>
+            <Text accessibilityLiveRegion="polite" style={s.count}>找到 {results.length} 項</Text>
+            <EntryGroup testID="campus-search-results">
+              {results.map((entry) => (
+                <EntryRow
+                  key={entry.key}
+                  icon={entry.icon}
+                  name={entry.name}
+                  accessibilityLabel={`開啟${entry.name}`}
+                  accessibilityHint={entry.hint}
+                  onPress={() => open(entry)}
+                />
+              ))}
+            </EntryGroup>
+          </View>
+        ) : (
+          <StatePanel
+            kind="empty"
+            title="找不到相關服務"
+            message="試試「圖書館」、「公車」或「公告」。"
+            primaryAction={{ label: '清除搜尋', onPress: () => changeQuery('') }}
+            secondaryAction={allServices ? { label: '查看所有服務', onPress: () => open(allServices) } : undefined}
+            testID="campus-search-empty"
+          />
+        )
+      ) : (
+        <View style={s.section}>
+          <ServiceTileGrid testID="campus-service-grid">
+            {tiles.map((entry) => (
+              <ServiceTile
+                key={entry.key}
+                name={entry.name}
+                icon={entry.icon as React.ComponentProps<typeof ServiceTile>['icon']}
+                accessibilityHint={entry.hint}
+                onPress={() => open(entry)}
+                testID={`campus-tile-${entry.key}`}
+              />
+            ))}
+          </ServiceTileGrid>
+          {more.length ? (
+            <EntryGroup testID="campus-directory-more">
+              {more.map((entry) => (
+                <EntryRow
+                  key={entry.key}
+                  icon={entry.icon}
+                  name={entry.name}
+                  onPress={() => open(entry)}
+                  testID={`campus-directory-${entry.key}`}
+                />
+              ))}
+            </EntryGroup>
+          ) : null}
         </View>
-        {query && !matches.length ? (
-          <ActionPressable
-            accessibilityRole="button"
-            onPress={() => setInput('')}
-            style={s.mapSearch}
-          >
-            <Text style={s.mapLabel}>找不到符合的服務，清除搜尋</Text>
-          </ActionPressable>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+      )}
+    </AIScreen>
   );
 }
 
 const createStyles = () =>
   StyleSheet.create({
-    page: { flex: 1, backgroundColor: theme.colors.bg },
-    content: {
-      gap: 16,
-      paddingHorizontal: 20,
-      paddingTop: 16,
-      paddingBottom: 30,
-      alignSelf: 'center',
-      width: '100%',
-      maxWidth: 680,
-    },
-    title: { fontSize: 30, lineHeight: 38, color: theme.colors.text, fontWeight: '700' },
-    search: { gap: 8 },
-    fieldLabel: { color: theme.colors.text, fontSize: 15, lineHeight: 22, fontWeight: '500' },
-    field: {
-      minHeight: 56,
-      paddingHorizontal: 16,
-      borderRadius: 14,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      color: theme.colors.text,
-      fontSize: 16,
-    },
-    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-    tile: {
-      flexBasis: '47%',
-      flexGrow: 1,
-      padding: 16,
-      minHeight: 96,
-      borderRadius: 20,
-      gap: 16,
-      justifyContent: 'space-between',
-      backgroundColor: theme.colors.surface,
-    },
-    full: { flexBasis: '100%' },
-    pressed: { backgroundColor: theme.colors.surfaceInteractiveStrong },
-    row: { flexDirection: 'row', gap: 4, alignItems: 'center' },
-    label: { flex: 1, color: theme.colors.text, fontSize: 16, lineHeight: 24, fontWeight: '500' },
-    mapSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
-    mapLabel: { flex: 1, color: theme.colors.accent, fontSize: 16, fontWeight: '600' },
+    content: { paddingHorizontal: theme.layout.screenHorizontalPadding, gap: 20 },
+    section: { gap: 12 },
+    count: { ...kitType.small, color: theme.colors.textSecondary },
   });

@@ -18,6 +18,7 @@ const assistantLinking: PathConfig<AssistantTabParamList> = {
     AIChat: 'assistant',
     AssistantAwareness: 'assistant/awareness',
     AssistantMemory: 'assistant/memory',
+    AssistantTaskLog: 'assistant/tasks',
   },
 };
 

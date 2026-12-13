@@ -103,3 +103,10 @@ artifacts/teacher-review/
 artifacts/native-account-design/
 artifacts/teacher-gradebook/
 artifacts/login-consent-flow/
+artifacts/contextual-home/
+artifacts/credit-review-browser/
+artifacts/first-value/
+artifacts/admin-workspace-browser/
+
+# Real timetable screenshots for import evaluation contain personal data.
+scripts/import-ai/pu-eval/real/

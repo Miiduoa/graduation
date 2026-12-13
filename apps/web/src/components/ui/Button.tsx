@@ -3,8 +3,23 @@
 import { forwardRef, ButtonHTMLAttributes, ReactNode } from 'react';
 import styles from './Button.module.css';
 
-type ButtonVariant = 'default' | 'primary' | 'success' | 'danger' | 'ghost' | 'outline';
-type ButtonSize = 'sm' | 'md' | 'lg';
+/**
+ * Figma 2026.12 mapping: Primary = `primary`, Secondary = `secondary` (soft green),
+ * Ghost (white) = `default`, Danger = `danger`, text-only = `ghost`.
+ * `inverse` / `onBrand` sit on a brand-filled card (NextActionCard).
+ */
+type ButtonVariant =
+  | 'default'
+  | 'primary'
+  | 'secondary'
+  | 'success'
+  | 'danger'
+  | 'ghost'
+  | 'outline'
+  | 'inverse'
+  | 'onBrand';
+/** `action` is the 52px / radius 16 Figma button. */
+type ButtonSize = 'sm' | 'md' | 'lg' | 'action';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -63,6 +78,20 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
 Button.displayName = 'Button';
 
+/**
+ * The same classes for a link that looks like a button (`<Link className={buttonClassName(...)}>`),
+ * so link actions keep the Figma variants without a global stylesheet.
+ */
+function buttonClassName({
+  variant = 'default',
+  size = 'md',
+  fullWidth = false,
+}: { variant?: ButtonVariant; size?: ButtonSize; fullWidth?: boolean } = {}): string {
+  return ['btn', styles.button, styles[variant], styles[size], fullWidth ? styles.fullWidth : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
 function LoadingSpinner({ size = 15 }: { size?: number }) {
   return (
     <svg
@@ -94,5 +123,5 @@ function LoadingSpinner({ size = 15 }: { size?: number }) {
   );
 }
 
-export { Button, LoadingSpinner };
+export { Button, LoadingSpinner, buttonClassName };
 export type { ButtonProps, ButtonVariant, ButtonSize };

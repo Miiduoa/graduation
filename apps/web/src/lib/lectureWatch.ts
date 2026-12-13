@@ -27,7 +27,8 @@ import { getAuth, getDb } from './firebase';
 import { readPersonalImports } from './personalImports';
 import { readPersonalTimetableOnDevice } from './timetable/store';
 
-export type LectureScope = { uid: string; schoolId: string };
+/** owner is the personal timetable owner; a TronClass sign-in keeps it on the nuni account. */
+export type LectureScope = { uid: string; schoolId: string; owner?: string };
 type Availability = ReturnType<typeof buildLectureAvailability>;
 export type SavedLectureWatch = LectureWatchWindow & {
   sourceId: string;
@@ -106,7 +107,7 @@ export function readDeviceLectureAvailability(
   window: LectureWatchWindow,
   now = new Date(),
 ) {
-  const owner = 'school:' + scope.uid;
+  const owner = scope.owner ?? 'school:' + scope.uid;
   const imported = readPersonalImports({ owner, schoolId: scope.schoolId });
   const { timetable, found } = readPersonalTimetableOnDevice(scope.schoolId, owner);
   const records = withScopedClassExceptions(
