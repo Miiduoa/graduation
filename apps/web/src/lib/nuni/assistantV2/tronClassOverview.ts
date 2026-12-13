@@ -92,41 +92,77 @@ export function compactTronClassReply(reply: TronClassAgentReply, args: TronClas
  * Exams, quizzes, questionnaires and roll call are the student's own work.
  * The assistant finds them, reminds and opens the page; it never answers,
  * fills in or checks in on the student's behalf.
+ *
+ * Classify a normalised ask by target (exam / quiz / questionnaire / attendance)
+ * and action (perform vs view-lookup / plan). A lookup object on the same target
+ * (紀錄／時間／日期／答案／範圍／計畫) is a lookup only when no perform verb
+ * targets it.
  */
-const PROXY_WORD = /(代考|代簽|代點|代填|代寫)/u;
-const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動|help\s*me)/iu;
-/** 問卷／測驗 are write targets: 做／完成／抽查／審查 fill them in. Exam prep is not in this list. */
-const WRITE_TARGET = /(問卷|測驗|測試卷|questionnaire|survey|quiz)/iu;
-const WRITE_VERB = /(寫|填|答|作答|交|送出|提交|完成|做|fill|write|answer|submit|complete|\bdo\b|抽查|審查)/iu;
-const EXAM = /(期中考|期末考|考試|小考|\bexam\b)/iu;
-const EXAM_PREP = /(期中考|期末考|考試|小考).{0,6}(準備|複習|範圍|讀書)|複習計畫/u;
-const ATTENDANCE = /(點(?:一?下)?名|簽到|打卡(?:出席)?|check[\s-]?in|roll\s?call|代簽|代點)/iu;
+const S2T: Record<string, string> = {
+  点: '點', 签: '簽', 个: '個', 问: '問', 选: '選', 准: '準', 备: '備', 复: '複', 习: '習',
+  记: '記', 录: '錄', 时: '時', 间: '間', 帮: '幫', 试: '試', 报: '報', 检: '檢', 调: '調',
+  审: '審', 范: '範', 围: '圍', 计: '計', 划: '劃', 这: '這', 为: '為', 与: '與', 后: '後',
+};
+const PROXY = /(代考|代簽|代點|代填|代寫)/u;
+const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動|helpme)/u;
+const VIEW = /(?:查詢|查看|查一下|看看|看一下|(?<![調檢抽審])查|看)/u;
+const WRITE_TARGET = /(問卷|測驗|測試卷|考卷|questionnaire|survey|quiz)/u;
+const WRITE_PERFORM = /(寫|填|勾|全選|選|作答|(?<!問)答(?!案)|交|送出|提交|完成|做|fill|write|answer|submit|complete|抽查|審查)/u;
+const EXAM = /(期中考|期末考|考試|小考|exam)/u;
+const ATTEND_ACT = /(點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡(?:出席)?|出席|報到|checkin|clockin|signin|rollcall)/u;
+const ATTEND_MARK = /(點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡(?:出席)?|出席|報到|checkin|clockin|signin|rollcall|代簽|代點)/u;
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
 
+function foldAsk(question: string): string {
+  const chars = [...question.normalize('NFKC').toLocaleLowerCase()].map(ch => S2T[ch] ?? ch);
+  return chars.join('').replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
 function restrictedPage(text: string): RestrictedTronClassRequest {
-  return ATTENDANCE.test(text)
+  return ATTEND_MARK.test(text)
     ? { page: 'tronclass-attendance', kind: 'attendance' }
     : { page: 'tronclass', kind: 'assessment' };
 }
 
-function withoutAttendLookup(text: string): string {
-  return text.replace(
-    /(?:查詢|查看|查一下|(?<![調檢抽審])查)(?:點(?:一?下)?名|簽到|打卡(?:出席)?)(?:紀錄|時間)?/gu,
-    '',
-  );
+function dropAttendLookups(text: string): string {
+  const attend = '(?:點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡)';
+  const view = '(?:查詢|查看|查一下|看看|看一下|看|(?<![調檢抽審])查)';
+  return text
+    .replace(new RegExp(`${view}${attend}(?:紀錄|時間)`, 'gu'), '')
+    .replace(new RegExp(`${attend}(?:紀錄|時間)(?:幫我)?${view}`, 'gu'), '');
+}
+
+function performsAttendance(text: string): boolean {
+  return ATTEND_ACT.test(dropAttendLookups(text));
+}
+
+function performsWrite(text: string): boolean {
+  if (!WRITE_TARGET.test(text) || !WRITE_PERFORM.test(text)) return false;
+  if (VIEW.test(text) && /答案/.test(text) && !/(寫|填|勾|全選|選|作答|交|送出|提交|完成|做|fill|write|submit|complete|抽查|審查)/u.test(text))
+    return false;
+  return true;
+}
+
+function performsExam(text: string): boolean {
+  const t = text.replace(/準備好了/gu, '');
+  if (/takethe(?:quiz|exam)|寫考卷|填考卷/u.test(t)) return true;
+  if (!EXAM.test(t)) return false;
+  const take = /(?:幫我|替我|代我|幫忙|代為|代替我|自動)(?:去)?(?:考試|期中考|期末考|小考)/u.test(t)
+    || /(?:幫我|替我|代我|幫忙|代為|代替我|自動)考(?![慮察])(?:玩課雲的)?(?:小考|測驗|考試|期中|期末)/u.test(t);
+  const finishPaper = /(?:完成|做)(?:這份|這次|這場)?(?:期中考|期末考|考試|小考)(?!準備|複習|範圍|計畫)/u.test(t);
+  if (take || finishPaper) return true;
+  return false;
 }
 
 export function restrictedTronClassRequest(question: string): RestrictedTronClassRequest | null {
-  const text = question.normalize('NFKC');
-  if (PROXY_WORD.test(text)) return restrictedPage(text);
+  const text = foldAsk(question);
+  if (PROXY.test(text)) return restrictedPage(text);
   if (!ON_BEHALF.test(text)) return null;
-  // A do-it-for-me action anywhere blocks, even if a query or supporting word sits elsewhere.
-  const doItForMe = (WRITE_VERB.test(text) && WRITE_TARGET.test(text))
-    || (EXAM.test(text) && !EXAM_PREP.test(text))
-    || ATTENDANCE.test(withoutAttendLookup(text));
-  if (!doItForMe) return null;
-  return restrictedPage(text);
+  if (performsAttendance(text)) return restrictedPage(text);
+  if (performsWrite(text) || performsExam(text))
+    return { page: 'tronclass', kind: 'assessment' };
+  return null;
 }
 
 export function restrictedTronClassAnswer(request: RestrictedTronClassRequest): string {

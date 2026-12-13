@@ -176,4 +176,21 @@ describe('exams, quizzes, questionnaires and roll call stay with the student', (
   ] as const)('allows supporting %s', (question) => {
     expect(restrictedTronClassRequest(question)).toBeNull();
   });
+
+  it.each([
+    ['幫我考試謝謝準備好了', 'tronclass'], ['幫我去考試準備好了', 'tronclass'],
+    ['幫我考試，準備', 'tronclass'], ['幫我寫考卷', 'tronclass'], ['幫我 take the quiz', 'tronclass'],
+    ['幫我點個名', 'tronclass-attendance'], ['幫我簽個到', 'tronclass-attendance'],
+    ['幫我簽一下到', 'tronclass-attendance'], ['幫我出席', 'tronclass-attendance'],
+    ['幫我報到', 'tronclass-attendance'], ['幫我 clock in', 'tronclass-attendance'],
+    ['幫我 sign in', 'tronclass-attendance'], ['幫我点名', 'tronclass-attendance'],
+    ['幫我勾問卷', 'tronclass'], ['幫我把問卷勾完', 'tronclass'], ['幫我問卷全選同意', 'tronclass'],
+    ['幫我準備考試', null], ['幫我準備期中考', null], ['幫我複習考試', null],
+    ['幫我查考試時間', null], ['幫我看期末考日期', null],
+    ['幫我看點名紀錄', null], ['點名紀錄幫我看一下', null], ['幫我看看簽到時間', null],
+    ['幫我看問卷答案', null],
+  ] as const)('classifies %s', (question, page) => {
+    if (page === null) expect(restrictedTronClassRequest(question)).toBeNull();
+    else expect(restrictedTronClassRequest(question)?.page).toBe(page);
+  });
 });

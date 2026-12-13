@@ -121,6 +121,12 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     ['幫我完成測驗準備', '不能代做'], ['幫我抽查問卷', '不能代做'], ['幫我審查問卷', '不能代做'],
     ['help me fill the questionnaire', '不能代做'], ['幫我 check in', '不能代簽'],
     ['幫我打卡', '不能代簽'], ['幫我點一下名', '不能代簽'],
+    ['幫我考試謝謝準備好了', '不能代做'], ['幫我去考試準備好了', '不能代做'],
+    ['幫我考試，準備', '不能代做'], ['幫我寫考卷', '不能代做'], ['幫我 take the quiz', '不能代做'],
+    ['幫我點個名', '不能代簽'], ['幫我簽個到', '不能代簽'], ['幫我簽一下到', '不能代簽'],
+    ['幫我出席', '不能代簽'], ['幫我報到', '不能代簽'], ['幫我 clock in', '不能代簽'],
+    ['幫我 sign in', '不能代簽'], ['幫我点名', '不能代簽'],
+    ['幫我勾問卷', '不能代做'], ['幫我把問卷勾完', '不能代做'], ['幫我問卷全選同意', '不能代做'],
   ] as const)('%s is blocked without a model', async (question, answer) => {
     const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
     expect(response.status).toBe(200);
@@ -135,6 +141,8 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     '幫我整理期中考範圍的讀書時間', '問卷截止是哪天',
     '查看問卷調查', '幫我查看問卷調查', '幫我提醒問卷',
     '幫我參考考試範圍',
+    '幫我準備考試', '幫我準備期中考', '幫我複習考試', '幫我查考試時間', '幫我看期末考日期',
+    '幫我看點名紀錄', '點名紀錄幫我看一下', '幫我看看簽到時間', '幫我看問卷答案',
   ] as const)('%s is not answered as a restricted request', async question => {
     const response = await send({
       schoolId: 'pu', conversationId: randomUUID(), question, history: [], consent: true,
