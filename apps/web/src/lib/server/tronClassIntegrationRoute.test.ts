@@ -89,12 +89,14 @@ it.each(['sync', 'courses'])('preserves legacy %s responses and explicitly negot
   const legacyBody = await legacy.json();
   expect(legacyBody.courses[0]).not.toHaveProperty('courseRole');
   expect(legacyBody.courses[0]).not.toHaveProperty('schedule');
+  expect(legacyBody.courses[0]).not.toHaveProperty('studentAuthorized');
   expect(bindings.assertCurrent).toHaveBeenLastCalledWith(ownerKey, revision);
   const current = await request({ action, courseContextVersion: 1 });
   expect(current.status).toBe(200);
   const currentBody = await current.json();
   expect(currentBody).toEqual({ ...legacyBody,
     courses: [{ ...legacyBody.courses[0], courseRole: 'student', schedule: '星期三下午' }] });
+  expect(currentBody.courses[0]).not.toHaveProperty('studentAuthorized');
   expect(bindings.assertCurrent).toHaveBeenLastCalledWith(ownerKey, revision);
 });
 

@@ -157,13 +157,16 @@ function courseContextVersion(value: unknown): 1 | undefined {
 }
 
 function courseContextResponse<T extends { courses: TronClassCourseSummary[] }>(value: T, version: 1 | undefined): T {
-  if (version === 1 || !Array.isArray(value?.courses)) return value;
-  // Released native clients reject extra course-index fields. Opt in to the
-  // additive context contract; an unknown version keeps the legacy shape.
+  if (!Array.isArray(value?.courses)) return value;
   return { ...value, courses: value.courses.map(row => {
     const course = { ...row };
-    delete course.courseRole;
-    delete course.schedule;
+    delete course.studentAuthorized;
+    // Released native clients reject extra course-index fields. Opt in to the
+    // additive context contract; an unknown version keeps the legacy shape.
+    if (version !== 1) {
+      delete course.courseRole;
+      delete course.schedule;
+    }
     return course;
   }) };
 }

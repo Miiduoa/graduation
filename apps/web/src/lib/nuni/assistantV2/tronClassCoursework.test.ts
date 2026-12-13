@@ -33,7 +33,7 @@ function schoolSource() {
     account: '1234567@pu.edu.tw', role: 'student', studentId: '1234567', displayName: '合成學生' };
   const snapshot: TronClassSnapshot = { revision, fetchedAt: new Date(now).toISOString(), partial: false, errors: [],
     courses: [{ id: 12, name: '合成資料結構', code: 'CS301', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student',
-      href: 'https://tronclass.pu.edu.tw/course/12' }],
+      studentAuthorized: true, href: 'https://tronclass.pu.edu.tw/course/12' }],
     homework: [{ id: 51, courseId: 12, courseName: '合成資料結構', title: '樹與圖作業',
       deadline: '2026-11-05T23:59:00+08:00', deadlineLabel: '11/5 23:59', description: '完成樹與圖練習',
       submitted: false, href: 'https://tronclass.pu.edu.tw/course/12/learning-activity/full-screen#/51' }],
@@ -86,6 +86,17 @@ describe('TronClass exact coursework authority', () => {
     const f = schoolSource();
     if (role === undefined) delete f.snapshot.courses[0].courseRole;
     else f.snapshot.courses[0].courseRole = role;
+    delete f.snapshot.courses[0].studentAuthorized;
+    await expect(readTronClassCourseworkSource(f.input, f.dependencies))
+      .rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
+    const options = f.read.mock.calls[0][1]!;
+    expect(options.acceptCourseIndex?.(f.snapshot)).toBe(false);
+  });
+
+  it('does not treat a display-only listed student as a homework grant', async () => {
+    const f = schoolSource();
+    delete f.snapshot.courses[0].studentAuthorized;
+    f.snapshot.courses[0].courseRole = 'student';
     await expect(readTronClassCourseworkSource(f.input, f.dependencies))
       .rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
     const options = f.read.mock.calls[0][1]!;

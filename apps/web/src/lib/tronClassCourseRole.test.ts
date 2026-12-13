@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
-import { isTronClassCourseRole, listedTronClassCourseRole, parseTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import { authorizedTronClassStudentRole, isTronClassCourseRole, listedTronClassCourseRole, parseTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 
 describe('TronClass course context', () => {
   it.each(['student', 'teacher'] as const)('keeps an explicit %s role scoped to its course', role => {
@@ -23,7 +23,9 @@ describe('TronClass course context', () => {
 
   it('reads instructor evidence only for a verified user id, from either alias, never by name', () => {
     const row = { instructors: [{ id: '12', name: '同學甲' }], teachers: [] };
-    expect(tronClassCourseRoleEvidence(row)).toEqual({ role: 'unknown', instructor: false, explicit: false, denyStudent: false, complete: true });
+    expect(tronClassCourseRoleEvidence(row)).toEqual({
+      role: 'unknown', instructor: false, explicit: false, denyStudent: false, complete: true, instructorLists: false,
+    });
     expect(tronClassCourseRoleEvidence(row, 12)).toMatchObject({ role: 'teacher', instructor: true, denyStudent: true });
     expect(tronClassCourseRoleEvidence({ teachers: [{ name: '同學甲' }] }, 12))
       .toMatchObject({ role: 'unknown', instructor: false, denyStudent: true, complete: false });
@@ -35,11 +37,27 @@ describe('TronClass course context', () => {
     const other = { id: 501, name: '林老師' };
     const listed = { instructors: [other], teachers: [other] };
     const evidence = tronClassCourseRoleEvidence(listed, 12);
-    expect(evidence).toMatchObject({ role: 'unknown', instructor: false, explicit: false, complete: true, denyStudent: false });
+    expect(evidence).toMatchObject({
+      role: 'unknown', instructor: false, explicit: false, complete: true, denyStudent: false, instructorLists: true,
+    });
     expect(listedTronClassCourseRole(evidence, 12)).toBe('student');
+    expect(authorizedTronClassStudentRole(evidence)).toBe(false);
     expect(listedTronClassCourseRole(evidence)).toBe('unknown');
     expect(listedTronClassCourseRole(tronClassCourseRoleEvidence({ role: 'ta' }, 12), 12)).toBe('unknown');
     expect(listedTronClassCourseRole(tronClassCourseRoleEvidence({ instructors: [{ id: 12 }] }, 12), 12)).toBe('teacher');
+  });
+
+  it('does not treat missing instructor aliases as complete non-instructor evidence', () => {
+    const missing = tronClassCourseRoleEvidence({ status: 'ongoing' }, 12);
+    expect(missing).toMatchObject({
+      role: 'unknown', instructor: false, explicit: false, complete: true, denyStudent: false, instructorLists: false,
+    });
+    expect(listedTronClassCourseRole(missing, 12)).toBe('unknown');
+    expect(authorizedTronClassStudentRole(missing)).toBe(false);
+    const explicit = tronClassCourseRoleEvidence({ role: 'student' }, 12);
+    expect(explicit).toMatchObject({ instructorLists: false, complete: true, role: 'student' });
+    expect(listedTronClassCourseRole(explicit, 12)).toBe('student');
+    expect(authorizedTronClassStudentRole(explicit)).toBe(true);
   });
 
   const other = { id: 501, name: '林老師' };
@@ -89,6 +107,14 @@ describe('TronClass course context', () => {
     const value = { ...index, courses: [{ ...course, courseRole }] };
     expect(isTronClassCourseRole(courseRole)).toBe(true);
     expect(decodeTronClassCourseIndex(value)).toEqual(value);
+  });
+
+  it('ignores a leaked server homework grant on the client course index', () => {
+    const decoded = decodeTronClassCourseIndex({
+      ...index, courses: [{ ...course, courseRole: 'student', studentAuthorized: true }],
+    });
+    expect(decoded?.courses[0]).toEqual({ ...course, courseRole: 'student' });
+    expect(decoded?.courses[0]).not.toHaveProperty('studentAuthorized');
   });
 
   it('preserves older responses without inferring student enrollment', () => {

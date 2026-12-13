@@ -377,7 +377,17 @@ export async function handleTronClassSchoolSession(
     const authenticate = dependencies.authenticate ?? authenticateTronClassActor;
     const actor = await authenticate(request);
     cancelled(request.signal);
-    (dependencies.rateLimit ?? limiter.check)(actor.ownerKey);
+    try {
+      (dependencies.rateLimit ?? limiter.check)(actor.ownerKey);
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'resource-exhausted') {
+        const remaining = dependencies.rateLimit
+          ? retryAfterMsFromError(error)
+          : limiter.remainingPerMinuteMs(actor.ownerKey);
+        throw new NuniError(429, 'TRONCLASS_RATE_LIMITED', remaining);
+      }
+      throw error;
+    }
     const input: unknown = await boundedJson(request, 1024);
     cancelled(request.signal);
     if (!input || typeof input !== 'object' || Array.isArray(input) ||

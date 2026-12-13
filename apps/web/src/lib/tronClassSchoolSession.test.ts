@@ -36,6 +36,7 @@ afterEach(async () => {
 function fixture(initial: SchoolSessionUser | null = null) {
   let current = initial;
   let owner = 'a';
+  let loading = false;
   const changes = vi.fn();
   const signOut = vi.fn(async (target: SchoolSessionUser) => { if (current === target) current = null; });
   const signIn = vi.fn(async (token: string) => {
@@ -50,13 +51,17 @@ function fixture(initial: SchoolSessionUser | null = null) {
   });
   controllers.push(controller);
   const scope = (name: string): SchoolSessionScope => ({
-    key: `${name}:context`, ownerKey: `platform:${name}`, isCurrent: () => owner === name,
+    key: `${name}:context`, ownerKey: `platform:${name}`, isCurrent: () => !loading && owner === name,
     status: vi.fn(async () => ({ connected: true, revision, account: `account-${name}`, expiresAt: new Date(Date.now() + 10_000).toISOString() })),
     exchange: vi.fn(async () => receipt(`school-${name}`)),
   });
-  return { controller, scope, changes, signOut, signIn, refresh, verifyExisting,
+  const copyScope = (base: SchoolSessionScope): SchoolSessionScope => ({
+    key: base.key, ownerKey: base.ownerKey, isCurrent: base.isCurrent, status: base.status, exchange: base.exchange,
+  });
+  return { controller, scope, copyScope, changes, signOut, signIn, refresh, verifyExisting,
     current: () => current, setCurrent: (next: SchoolSessionUser | null) => { current = next; },
-    setOwner: (next: string) => { owner = next; } };
+    setOwner: (next: string) => { owner = next; },
+    setLoading: (next: boolean) => { loading = next; } };
 }
 
 describe('TronClass school session bridge', () => {
@@ -807,6 +812,77 @@ describe('TronClass school session bridge', () => {
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(scope.exchange).toHaveBeenCalledTimes(1);
     await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('keeps a rate-limit retry when the timer fires while platform loading makes isCurrent false', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 10_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.setLoading(true);
+    f.controller.setScope(undefined);
+    expect(scope.isCurrent()).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.setLoading(false);
+    f.controller.setScope(f.copyScope(scope));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+    expect(readSchoolSessionPending()).toBe(false);
+  });
+
+  it('keeps a rate-limit retry after restoring a new scope object with the same key', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 10_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.setLoading(true);
+    f.controller.setScope(undefined);
+    f.setLoading(false);
+    const restored = f.copyScope(scope);
+    expect(restored).not.toBe(scope);
+    expect(restored.key).toBe(scope.key);
+    f.controller.setScope(restored);
+    expect(readSchoolSessionPending()).toBe(false);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('does not auto-refresh before Retry-After, including visibility refresh', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, 120_000))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(61_000);
+    await f.controller.refresh();
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    f.controller.setScope(undefined);
+    f.controller.setScope(f.copyScope(scope));
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(58_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
     expect(scope.exchange).toHaveBeenCalledTimes(2);
     expect(f.current()?.uid).toBe('school-a');
   });

@@ -71,8 +71,9 @@ it('exposes the remaining per-minute window without changing the reject shape', 
     expect(error).toMatchObject({
       code: 'resource-exhausted',
       message: 'Too many requests',
-      details: { retryAfterMs: 60_000 },
     });
+    expect(error).not.toHaveProperty('details', expect.objectContaining({ retryAfterMs: expect.anything() }));
+    expect((error as { details?: unknown }).details).toBeUndefined();
   }
   now += 15_000;
   expect(limiter.remainingPerMinuteMs('alice')).toBe(45_000);

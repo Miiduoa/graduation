@@ -109,9 +109,7 @@ export function createUidRateLimiter(
       const state = getOrCreate(uid, now);
       rotate(state.perMinute, now, UID_RATE_LIMIT.minuteMs);
       if (state.perMinute.count >= requestsPerMinute) {
-        throw new HttpsError('resource-exhausted', 'Too many requests', {
-          retryAfterMs: remainingWindowMs(state.perMinute, now, UID_RATE_LIMIT.minuteMs),
-        });
+        throw new HttpsError('resource-exhausted', 'Too many requests');
       }
       state.perMinute.count += 1;
     },

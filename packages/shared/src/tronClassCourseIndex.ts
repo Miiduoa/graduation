@@ -13,6 +13,8 @@ export type TronClassCourseSummary = {
   href: string;
   /** Context only, not authorization. Omitted by older servers; treat as unknown. */
   courseRole?: TronClassCourseRole;
+  /** Server-only homework/planning grant. Never decoded from the client contract. */
+  studentAuthorized?: boolean;
 };
 
 export type TronClassCourseIndexError = {
@@ -50,7 +52,7 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
   const courses: TronClassCourseSummary[] = [];
   const seen = new Set<number>();
   for (const row of value.courses) {
-    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'schedule', 'status', 'href', 'courseRole']) ||
+    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'schedule', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
       typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id) ||
       !text(row.name, 300) || !row.name.trim() || !text(row.code, 100) ||
       !Array.isArray(row.teachers) || row.teachers.length > 30 ||

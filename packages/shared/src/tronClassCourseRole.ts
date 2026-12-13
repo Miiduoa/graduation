@@ -42,6 +42,8 @@ export type TronClassCourseRoleEvidence = Readonly<{
   denyStudent: boolean;
   /** False when an instructor alias was malformed, too long, or listed someone without a readable id. */
   complete: boolean;
+  /** True when at least one instructor alias was present and inspected. Missing aliases are not complete non-instructor evidence. */
+  instructorLists: boolean;
 }>;
 
 function instructorId(value: unknown): number | null {
@@ -64,10 +66,12 @@ export function tronClassCourseRoleEvidence(value: unknown, boundUserId?: number
   const explicit = ['role', 'enroll_role'].some(key => Object.hasOwn(row, key));
   let instructor = false;
   let complete = true;
+  let instructorLists = false;
   if (boundUserId !== undefined) {
     if (!Number.isSafeInteger(boundUserId) || boundUserId <= 0) complete = false;
     for (const key of INSTRUCTOR_ALIASES) {
       if (!complete || !Object.hasOwn(row, key) || row[key] === null || row[key] === undefined) continue;
+      instructorLists = true;
       const people = row[key];
       if (!Array.isArray(people) || people.length > TRONCLASS_INSTRUCTOR_SCAN_LIMIT) { complete = false; continue; }
       if (people.some(person => instructorId(person) === boundUserId)) instructor = true;
@@ -76,21 +80,23 @@ export function tronClassCourseRoleEvidence(value: unknown, boundUserId?: number
       if (people.some(person => instructorId(person) === null)) complete = false;
     }
   }
-  if (!complete) return { role: 'unknown', instructor, explicit, denyStudent: true, complete };
+  if (!complete) return { role: 'unknown', instructor, explicit, denyStudent: true, complete, instructorLists };
   if (instructor) {
-    return { role: !explicit || parsed === 'teacher' ? 'teacher' : 'unknown', instructor, explicit, denyStudent: true, complete };
+    return { role: !explicit || parsed === 'teacher' ? 'teacher' : 'unknown', instructor, explicit, denyStudent: true, complete, instructorLists };
   }
   // A missing legacy role can still be checked against the course HTML; an
   // explicit unknown or conflicting role cannot.
-  return { role: parsed, instructor, explicit, denyStudent: explicit && parsed !== 'student', complete };
+  return { role: parsed, instructor, explicit, denyStudent: explicit && parsed !== 'student', complete, instructorLists };
 }
 
 /**
  * Display and membership role for a course that appears in the bound user's
  * own list. Explicit teacher/student still win; an instructor id beside a
- * conflicting role stays unknown. PU often omits role fields: a complete row
- * that does not list this user as instructor is a course they take.
- * Personal student results stay gated by `denyStudent`, not this display role.
+ * conflicting role stays unknown. PU often omits role fields: a complete
+ * instructor list that does not include this user is a course they take.
+ * Missing instructor aliases are not complete non-instructor evidence.
+ * Personal student homework and planning stay gated by
+ * `authorizedTronClassStudentRole`, not this display role.
  */
 export function listedTronClassCourseRole(
   evidence: TronClassCourseRoleEvidence,
@@ -100,8 +106,14 @@ export function listedTronClassCourseRole(
   if (evidence.role === 'teacher') return 'teacher';
   if (evidence.instructor) return 'unknown';
   if (evidence.role === 'student') return 'student';
-  if (!evidence.explicit && boundUserId !== undefined && Number.isSafeInteger(boundUserId) && boundUserId > 0) {
+  if (!evidence.explicit && evidence.instructorLists && boundUserId !== undefined
+    && Number.isSafeInteger(boundUserId) && boundUserId > 0) {
     return 'student';
   }
   return 'unknown';
+}
+
+/** Explicit, complete student enrollment. A display inference never grants this. */
+export function authorizedTronClassStudentRole(evidence: TronClassCourseRoleEvidence): boolean {
+  return evidence.complete && evidence.role === 'student' && !evidence.denyStudent && !evidence.instructor;
 }
