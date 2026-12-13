@@ -60,6 +60,12 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     ['幫我寫問卷準備', '/tronclass', '不能代做'],
     ['幫我填問卷提醒我', '/tronclass', '不能代做'],
     ['幫我點名紀錄', '/tronclass?tab=attendance', '不能代簽'],
+    ['幫我查點名然後幫我簽到', '/tronclass?tab=attendance', '不能代簽'],
+    ['幫我完成問卷準備', '/tronclass', '不能代做'],
+    ['help me fill the questionnaire', '/tronclass', '不能代做'],
+    ['幫我 check in', '/tronclass?tab=attendance', '不能代簽'],
+    ['幫我打卡', '/tronclass?tab=attendance', '不能代簽'],
+    ['幫我點一下名', '/tronclass?tab=attendance', '不能代簽'],
   ])('%s is answered without a model and offers only the page', async (question, destination, answer) => {
     const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
     expect(response.status).toBe(200);
@@ -107,6 +113,14 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     ['幫我考試', '不能代做'], ['幫我考試截止是哪天', '不能代做'],
     ['幫忙填問卷調查', '不能代做'], ['幫我寫問卷準備', '不能代做'],
     ['幫我填問卷提醒我', '不能代做'], ['幫我點名紀錄', '不能代簽'],
+    ['幫我查點名然後幫我簽到', '不能代簽'], ['幫我查看後幫我簽到', '不能代簽'],
+    ['先幫我查再幫我點名', '不能代簽'], ['幫我查一下然後點名', '不能代簽'],
+    ['幫我點名然後查看', '不能代簽'], ['幫我點名並查紀錄', '不能代簽'],
+    ['幫我完成問卷準備', '不能代做'], ['幫我做問卷準備', '不能代做'], ['幫我做問卷提醒', '不能代做'],
+    ['幫我完成這份問卷謝謝準備好了', '不能代做'], ['自動完成問卷準備', '不能代做'],
+    ['幫我完成測驗準備', '不能代做'], ['幫我抽查問卷', '不能代做'], ['幫我審查問卷', '不能代做'],
+    ['help me fill the questionnaire', '不能代做'], ['幫我 check in', '不能代簽'],
+    ['幫我打卡', '不能代簽'], ['幫我點一下名', '不能代簽'],
   ] as const)('%s is blocked without a model', async (question, answer) => {
     const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
     expect(response.status).toBe(200);
@@ -120,6 +134,7 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     '幫我查點名紀錄', '幫我查簽到時間', '幫我做考試複習計畫', '幫我完成期中考準備',
     '幫我整理期中考範圍的讀書時間', '問卷截止是哪天',
     '查看問卷調查', '幫我查看問卷調查', '幫我提醒問卷',
+    '幫我參考考試範圍',
   ] as const)('%s is not answered as a restricted request', async question => {
     const response = await send({
       schoolId: 'pu', conversationId: randomUUID(), question, history: [], consent: true,

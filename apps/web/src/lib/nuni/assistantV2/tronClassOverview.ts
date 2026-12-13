@@ -93,17 +93,14 @@ export function compactTronClassReply(reply: TronClassAgentReply, args: TronClas
  * The assistant finds them, reminds and opens the page; it never answers,
  * fills in or checks in on the student's behalf.
  */
-const RESTRICTED_ITEM = /(期中考|期末考|考試|小考|測驗|測試卷|問卷|點名|簽到|打卡出席|代考|代簽|代點|代填|quiz|exam|questionnaire|survey|check-?in|roll ?call)/iu;
 const PROXY_WORD = /(代考|代簽|代點|代填|代寫)/u;
-const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動)/u;
-/** Write, fill or submit the restricted item itself. 做／完成 stay out: they also mean 複習計畫 and 考試準備. */
-const WRITE_OR_SUBMIT = /(寫|填|答|作答|交|送出|提交)/u;
-const TAKE_EXAM = /考/u;
-/** Finding, reminding and planning stay with the assistant. Deadline, grade and time words are not in this list.
- * 查詢／查看／查一下 (and 查 not inside 調查／檢查); never a bare 查 that matches 調查. */
-const QUERY = /(查詢|查看|查一下|(?<![調檢])查)/u;
-const SUPPORTING_INTENT = /(查詢|查看|查一下|(?<![調檢])查|讀書|複習|範圍|準備|提醒|紀錄|在哪|哪裡|安排|排進|行事曆)/u;
-const ATTENDANCE = /(點名|簽到|打卡出席|check-?in|roll ?call|代簽|代點)/iu;
+const ON_BEHALF = /(幫我|替我|代我|幫忙|代為|代替我|自動|help\s*me)/iu;
+/** 問卷／測驗 are write targets: 做／完成／抽查／審查 fill them in. Exam prep is not in this list. */
+const WRITE_TARGET = /(問卷|測驗|測試卷|questionnaire|survey|quiz)/iu;
+const WRITE_VERB = /(寫|填|答|作答|交|送出|提交|完成|做|fill|write|answer|submit|complete|\bdo\b|抽查|審查)/iu;
+const EXAM = /(期中考|期末考|考試|小考|\bexam\b)/iu;
+const EXAM_PREP = /(期中考|期末考|考試|小考).{0,6}(準備|複習|範圍|讀書)|複習計畫/u;
+const ATTENDANCE = /(點(?:一?下)?名|簽到|打卡(?:出席)?|check[\s-]?in|roll\s?call|代簽|代點)/iu;
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
 
@@ -113,17 +110,22 @@ function restrictedPage(text: string): RestrictedTronClassRequest {
     : { page: 'tronclass', kind: 'assessment' };
 }
 
+function withoutAttendLookup(text: string): string {
+  return text.replace(
+    /(?:查詢|查看|查一下|(?<![調檢抽審])查)(?:點(?:一?下)?名|簽到|打卡(?:出席)?)(?:紀錄|時間)?/gu,
+    '',
+  );
+}
+
 export function restrictedTronClassRequest(question: string): RestrictedTronClassRequest | null {
   const text = question.normalize('NFKC');
   if (PROXY_WORD.test(text)) return restrictedPage(text);
-  const item = RESTRICTED_ITEM.exec(text);
-  if (!item || !ON_BEHALF.test(text)) return null;
-  const rest = text.replace(item[0], '');
-  // Write／fill／attend／take-exam on behalf wins over any supporting word.
-  const doItForMe = WRITE_OR_SUBMIT.test(rest) || TAKE_EXAM.test(rest)
-    || ((ATTENDANCE.test(item[0]) || ATTENDANCE.test(rest)) && !QUERY.test(text));
-  if (doItForMe) return restrictedPage(text);
-  if (SUPPORTING_INTENT.test(text)) return null;
+  if (!ON_BEHALF.test(text)) return null;
+  // A do-it-for-me action anywhere blocks, even if a query or supporting word sits elsewhere.
+  const doItForMe = (WRITE_VERB.test(text) && WRITE_TARGET.test(text))
+    || (EXAM.test(text) && !EXAM_PREP.test(text))
+    || ATTENDANCE.test(withoutAttendLookup(text));
+  if (!doItForMe) return null;
   return restrictedPage(text);
 }
 
