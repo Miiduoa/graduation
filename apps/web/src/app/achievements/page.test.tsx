@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import AchievementsPage from './page';
 import { loadMyAchievements, normalizeAchievements } from '@/lib/achievements';
@@ -60,6 +60,75 @@ test('empty, failed and no-school states stay distinct', async () => {
   expect(await screen.findByText('尚未確認學校')).toBeTruthy();
   expect(screen.getByRole('heading', { name: '確認學校後查看個人成就' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '登入後查看個人成就' })).toBeNull();
+});
+
+test('a read failure reported by the loader offers retry, never the empty state', async () => {
+  vi.mocked(loadMyAchievements).mockResolvedValueOnce({ status: 'error', schoolId: 'school-a' });
+  render(<AchievementsPage />);
+  expect(await screen.findByRole('heading', { name: '成就紀錄暫時無法讀取' })).toBeTruthy();
+  expect(screen.queryByText('目前沒有可顯示的成就紀錄')).toBeNull();
+  vi.mocked(loadMyAchievements).mockResolvedValueOnce({ status: 'ready', schoolId: 'school-a', rows: [] });
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
+  expect(await screen.findByRole('heading', { name: '目前沒有可顯示的成就紀錄' })).toBeTruthy();
+});
+
+test('unresolved catalog IDs with nothing to show are a retryable failure', async () => {
+  vi.mocked(loadMyAchievements).mockResolvedValueOnce({
+    status: 'partial',
+    schoolId: 'school-a',
+    rows: [],
+    reason: 'catalog',
+    unresolved: 1,
+  });
+  render(<AchievementsPage />);
+  expect(await screen.findByRole('heading', { name: '成就紀錄暫時無法讀取' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新讀取' })).toBeTruthy();
+  expect(screen.queryByText('目前沒有可顯示的成就紀錄')).toBeNull();
+});
+
+test('partial results show the rows that were read together with a retry', async () => {
+  vi.mocked(loadMyAchievements).mockResolvedValueOnce({
+    status: 'partial',
+    schoolId: 'school-a',
+    rows: [{ id: 'l1', name: '舊版紀錄', completed: true }],
+    reason: 'source',
+    unresolved: 0,
+  });
+  render(<AchievementsPage />);
+  expect(await screen.findByText('舊版紀錄')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '部分成就紀錄暫時無法讀取' })).toBeTruthy();
+  vi.mocked(loadMyAchievements).mockResolvedValueOnce({
+    status: 'ready',
+    schoolId: 'school-a',
+    rows: [{ id: 'l1', name: '舊版紀錄', completed: true }],
+  });
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
+  expect(await screen.findByText('舊版紀錄')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '部分成就紀錄暫時無法讀取' })).toBeNull();
+});
+
+test('the same account switching school replaces the list keyed on the new school', async () => {
+  vi.mocked(loadMyAchievements).mockResolvedValueOnce({
+    status: 'ready',
+    schoolId: 'school-a',
+    rows: [{ id: 'a1', name: '舊學校成就', completed: true }],
+  });
+  render(<AchievementsPage />);
+  const first = (await screen.findByText('舊學校成就')).closest('[data-school]');
+  expect(first?.getAttribute('data-school')).toBe('school-a');
+  vi.mocked(loadMyAchievements).mockResolvedValueOnce({
+    status: 'ready',
+    schoolId: 'school-b',
+    rows: [{ id: 'b1', name: '新學校成就', completed: false }],
+  });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const next = (await screen.findByText('新學校成就')).closest('[data-school]');
+  expect(next?.getAttribute('data-school')).toBe('school-b');
+  expect(next).not.toBe(first);
+  expect(screen.queryByText('舊學校成就')).toBeNull();
+  expect(loadMyAchievements).toHaveBeenLastCalledWith('user-a');
 });
 
 test('normalization drops other accounts, other schools and catalog-only badges', () => {
