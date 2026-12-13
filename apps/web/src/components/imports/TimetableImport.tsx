@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   parsePersonalImport,
   periodProfileForSchool,
@@ -27,6 +27,11 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { savePersonalImportBatch, undoPersonalImports } from '@/lib/personalImports';
+import {
+  createTimetableImportScopeGuard,
+  timetableImportScopeIdentity,
+  type TimetableImportScopeGuard,
+} from '@/lib/timetableImportScope';
 import {
   createTronClassClient,
   tronClassErrorMessage,
@@ -62,9 +67,15 @@ function loginHref(campus: string) {
 }
 
 /** Reads the student's own TronClass course list; never writes to TronClass. */
-function useTronClassCourses(enabled: boolean, context: string | null, attempt: number): Source {
+function useTronClassCourses(
+  enabled: boolean,
+  context: string | null,
+  attempt: number,
+  owner: string,
+  schoolId: string,
+): Source {
   const [source, setSource] = useState<{ key: string; value: Source } | null>(null);
-  const key = `${enabled}:${context}:${attempt}`;
+  const key = `${enabled}:${owner}:${schoolId}:${context}:${attempt}`;
   useEffect(() => {
     if (!enabled || !context) return;
     const controller = new AbortController();
@@ -131,15 +142,28 @@ export function TimetableImport() {
   const nuni = useOptionalNuniSession();
   const connectEnabled = useTronClassConnectEnabled();
   const { scope } = context;
-  const sessionOwner = useRef(scope.owner);
-  useLayoutEffect(() => {
-    sessionOwner.current = scope.owner;
-  }, [scope.owner]);
-  const currentSessionOwner = useCallback(() => sessionOwner.current, []);
+  const sessionReady = !!nuni && !nuni.loading && !nuni.pendingLogout;
+  const committed = {
+    owner: scope.owner,
+    schoolId: scope.schoolId,
+    ready: sessionReady && !context.loading,
+  };
+  const identity = timetableImportScopeIdentity(committed);
+  const [guard] = useState(() => createTimetableImportScopeGuard(committed));
+  const [seenIdentity, setSeenIdentity] = useState(identity);
+  if (seenIdentity !== identity) {
+    setSeenIdentity(identity);
+    guard.commit(committed);
+  }
+  useEffect(
+    () => () => {
+      guard.dispose();
+    },
+    [guard],
+  );
   const profile = periodProfileForSchool(scope.schoolId);
   const ledger = usePersonalImports(scope, !context.loading);
   const [attempt, setAttempt] = useState(0);
-  const sessionReady = !!nuni && !nuni.loading && !nuni.pendingLogout;
   const providence = isProvidenceSchoolId(scope.schoolId);
   // Guests do not get the connect entry; ask whether campus login is open so
   // they can sign in with TronClass instead of typing the timetable.
@@ -155,9 +179,12 @@ export function TimetableImport() {
     tronClassSchool && sessionReady && !context.loading,
     nuni?.session?.context ?? null,
     attempt,
+    scope.owner,
+    scope.schoolId,
   );
   const waiting =
     context.loading ||
+    !!nuni?.pendingLogout ||
     (providence && !sessionReady) ||
     (providence && !connectEnabled && !nuni?.session && guestOptions.loading);
   const campus = scope.schoolId === 'personal' ? '' : scope.schoolId;
@@ -200,10 +227,12 @@ export function TimetableImport() {
       )}
       {source.phase === 'ready' ? (
         <TronClassReview
+          key={identity}
           courses={source.courses}
           partial={source.partial}
           scope={scope}
-          sessionOwner={currentSessionOwner}
+          scopeKey={identity}
+          guard={guard}
           profile={profile}
           records={ledger.records}
           ledgerReady={ledger.ready}
@@ -214,8 +243,10 @@ export function TimetableImport() {
         />
       ) : (
         <ManualImport
+          key={identity}
           scope={scope}
-          sessionOwner={currentSessionOwner}
+          scopeKey={identity}
+          guard={guard}
           profile={profile}
           records={ledger.records}
           ledgerReady={ledger.ready}
@@ -231,7 +262,8 @@ export function TimetableImport() {
 
 type ReviewContext = {
   scope: { owner: string; schoolId: string };
-  sessionOwner: () => string;
+  scopeKey: string;
+  guard: TimetableImportScopeGuard;
   profile?: PeriodProfileId;
   records: PersonalImportRecord[];
   ledgerReady: boolean;
@@ -277,7 +309,7 @@ function TronClassReview({
   );
   return (
     <ReviewWorkspace
-      key={`${review.scope.owner}:${chosen}`}
+      key={`${review.scopeKey}:${chosen}`}
       {...review}
       heading="TronClass 課程"
       initial={drafts}
@@ -311,12 +343,6 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
   const [drafts, setDrafts] = useState<Item['row'][] | null>(null);
   const [message, setMessage] = useState('');
   const [version, setVersion] = useState(0);
-  const [owner, setOwner] = useState(review.scope.owner);
-  if (review.scope.owner !== owner) {
-    setOwner(review.scope.owner);
-    setDrafts(null);
-    setMessage('');
-  }
   const textarea = useRef<HTMLTextAreaElement>(null);
   const leavePaste = useCallback(() => {
     setDrafts(null);
@@ -377,7 +403,7 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
   if (drafts)
     return (
       <ReviewWorkspace
-        key={`${review.scope.owner}:${version}`}
+        key={`${review.scopeKey}:${version}`}
         {...review}
         heading="貼上的課表"
         initial={drafts.map((row) => ({ row, needsReview: false, scheduleText: row.source.rawText }))}
@@ -449,7 +475,7 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
 
 function ReviewWorkspace({
   scope,
-  sessionOwner,
+  guard,
   profile,
   records,
   ledgerReady,
@@ -472,14 +498,13 @@ function ReviewWorkspace({
   onReload?: () => void;
   onBack?: () => void;
 }) {
-  const [openedOwner] = useState(scope.owner);
+  const [reviewActive] = useState(() => guard.capture());
   const mounted = useRef(true);
   const [items, setItems] = useState<Item[]>(() => toItems(initial, profile));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [done, setDone] = useState<{ batchId: string; added: number } | null>(null);
   const [undone, setUndone] = useState(false);
-  const reviewActive = () => sessionOwner() === openedOwner;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -487,13 +512,13 @@ function ReviewWorkspace({
     };
   }, []);
   useEffect(() => {
-    if (scope.owner === openedOwner) return;
+    if (reviewActive()) return;
     setItems([]);
     setDone(null);
     setUndone(false);
     setSaveError('');
     onBack?.();
-  }, [scope.owner, openedOwner, onBack]);
+  }, [scope.owner, scope.schoolId, reviewActive, onBack]);
   const slots = periodSlots(profile ?? 'pu');
   const savedIds = useMemo(
     () => new Set(items.filter((item) => isSaved(item.row, records, profile)).map((item) => item.row.id)),

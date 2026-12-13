@@ -95,6 +95,8 @@ function installLocks() {
 
 beforeEach(() => {
   state.nuni.session = { platformAccountId: 'pa_1', context: 'c'.repeat(43), courseworkRevision: revision };
+  state.nuni.loading = false;
+  state.nuni.pendingLogout = false;
   state.connect = true;
   state.scope = { owner: 'platform:pa_1', schoolId: 'pu' };
   state.records = [];
@@ -270,4 +272,141 @@ it('rejects undo after the session owner changes and does not write the new ledg
   await expect(state.undo.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
   expect(localStorage.getItem(personalImportsStorageKey(otherOwner))).toBeNull();
   expect(localStorage.getItem(personalImportsStorageKey({ owner: 'platform:pa_1', schoolId: 'pu' }))).toBeTruthy();
+});
+
+const alice = { owner: 'platform:pa_1', schoolId: 'pu' };
+const ntu = { owner: 'platform:pa_1', schoolId: 'ntu' };
+
+function holdSave() {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  state.save.mockImplementation(async (scope, rows, active) => {
+    await held;
+    return actualImports.save!(scope, rows, active);
+  });
+  return { release };
+}
+
+function holdUndo() {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  state.save.mockImplementation((scope, rows, active) => actualImports.save!(scope, rows, active));
+  state.undo.mockImplementation(async (scope, batchId, active) => {
+    await held;
+    return actualImports.undo!(scope, batchId, active);
+  });
+  return { release };
+}
+
+it('rejects a save after the same owner switches school and does not write the new campus', async () => {
+  const { release } = holdSave();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  state.scope = ntu;
+  view.rerender(<TimetableImport />);
+  release();
+  await expect(state.save.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(ntu))).toBeNull();
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeNull();
+});
+
+it('rejects a save after pendingLogout and does not write the ledger', async () => {
+  const { release } = holdSave();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  state.nuni.pendingLogout = true;
+  view.rerender(<TimetableImport />);
+  release();
+  await expect(state.save.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeNull();
+});
+
+it('rejects a save after the import screen unmounts and does not write the ledger', async () => {
+  const { release } = holdSave();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  view.unmount();
+  release();
+  await expect(state.save.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeNull();
+});
+
+it('rejects a save after A→B→A and does not write the original ledger', async () => {
+  const { release } = holdSave();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  switchOwner(view);
+  state.scope = alice;
+  view.rerender(<TimetableImport />);
+  release();
+  await expect(state.save.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(otherOwner))).toBeNull();
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeNull();
+});
+
+it('rejects undo after A→B→A and does not write the other ledger', async () => {
+  const { release } = holdUndo();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '復原' }));
+  await waitFor(() => expect(state.undo).toHaveBeenCalled());
+  switchOwner(view);
+  state.scope = alice;
+  view.rerender(<TimetableImport />);
+  release();
+  await expect(state.undo.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(otherOwner))).toBeNull();
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeTruthy();
+});
+
+it('clears pasted timetable text when the account switches on the same mount', async () => {
+  state.connect = false;
+  state.nuni.session = null;
+  const view = render(<TimetableImport />);
+  const box = await screen.findByLabelText('從校務系統複製的課表');
+  fireEvent.change(box, { target: { value: '星期一 第2-4節 程式設計 / 張老師 / 資訊館301' } });
+  expect((screen.getByLabelText('從校務系統複製的課表') as HTMLTextAreaElement).value).toContain('程式設計');
+  switchOwner(view);
+  expect((screen.getByLabelText('從校務系統複製的課表') as HTMLTextAreaElement).value).toBe('');
+});
+
+it('saves when the scope stays the same while the lock is held', async () => {
+  const { release } = holdSave();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  view.rerender(<TimetableImport />);
+  release();
+  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeTruthy();
+});
+
+it('undoes when the scope stays the same while the lock is held', async () => {
+  const { release } = holdUndo();
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  fireEvent.click(screen.getByRole('button', { name: '復原' }));
+  await waitFor(() => expect(state.undo).toHaveBeenCalled());
+  view.rerender(<TimetableImport />);
+  release();
+  await screen.findByRole('heading', { name: '已復原這次匯入' });
+  expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeTruthy();
 });
