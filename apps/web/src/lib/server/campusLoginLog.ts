@@ -34,6 +34,7 @@ export function logCampusLoginFailure(details: {
   typedDigitsArePrefix?: boolean;
   typedDigitsAreSubstring?: boolean;
   typedDigitsAreStudentNoStripEnds?: boolean;
+  distinctStudentNumberCount?: number;
   consentReason?:
     | 'wrong_body_shape'
     | 'extra_key'

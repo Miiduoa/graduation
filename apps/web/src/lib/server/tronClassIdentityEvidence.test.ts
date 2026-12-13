@@ -350,6 +350,7 @@ it('reports student-number vs s-account shape without writing either identifier'
     typedDigitsArePrefix: false,
     typedDigitsAreSubstring: true,
     typedDigitsAreStudentNoStripEnds: true,
+    distinctStudentNumberCount: 1,
     wouldMatchIf: {
       stringifyInt: false,
       studentNoStripEnds: true,
@@ -383,6 +384,55 @@ it('reports suffix-only and prefix-only student numbers as unmatched conflicts',
     .not.toMatch(/117654321|7654321|s7654321/i);
   expect(JSON.stringify(campusIdentityEvidenceLogFields(prefix)))
     .not.toMatch(/765432199|7654321/i);
+});
+
+it('rejects two full student numbers that both strip to the typed s-account', () => {
+  expect(parse(
+    { id: 44, user_no: '176543219', user: { user_no: '276543210' } }, 's7654321',
+  )).toBeNull();
+  expect(campus(
+    { id: 44, user_no: '176543219', user: { user_no: '276543210' } }, 's7654321',
+  )).toBeNull();
+  expect(parse(
+    { id: 44, login_name: 's7654321', user_no: '176543219', user: { user_no: '276543210' } }, 's7654321',
+  )).toBeNull();
+  expect(campus(
+    { id: 44, user_no: '1876543210', user: { user_no: '2876543219' } }, 's87654321',
+  )).toBeNull();
+});
+
+it('accepts the same full student number twice on one profile', () => {
+  expect(parse(
+    { id: 44, user_no: '176543219', user: { user_no: '176543219' } }, 's7654321',
+  )).toEqual({
+    schoolId: 'pu', source: 'authenticated-profile',
+    issuer: 'https://tronclass.pu.edu.tw', subject: '44',
+  });
+  expect(campus(
+    { id: 44, user_no: '1876543210', user: { user_no: '1876543210' } }, 's87654321',
+  )).toEqual({
+    schoolId: 'pu', source: 'authenticated-profile',
+    issuer: 'https://tronclass.pu.edu.tw', subject: '44',
+  });
+});
+
+it('reports distinct full student numbers without writing either identifier', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, user_no: '176543219', user: { user_no: '276543210' } }, 's7654321',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: false });
+  expect(inspection).toMatchObject({
+    matchingCount: 2,
+    conflictCount: 1,
+    canonicalizableCount: 2,
+    distinctStudentNumberCount: 2,
+    typedLength: 8,
+    typedCanonicalLength: 7,
+    typedDigitsAreStudentNoStripEnds: true,
+    wouldMatchIf: { studentNoStripEnds: false },
+  });
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(inspection)))
+    .not.toMatch(/176543219|276543210|7654321|s7654321/i);
 });
 
 it('rejects an invalid user object even alongside a matching compatibility login', () => {
@@ -450,4 +500,8 @@ it('never lets the mailbox stand in for anything but a differing student number'
   // The mailbox is never a login field by itself, and never changes the subject.
   expect(campus({ id: 44, email: 's1234567@pu.edu.tw' }, 's1234567')).toBeNull();
   expect(campus({ ...puProfile, user_id: 45 }, 's1234567')).toBeNull();
+  // Two full student numbers that both differ from the typed account: mailbox cannot pick one.
+  expect(campus({
+    id: 44, user_no: '411012345', user: { user_no: '411012346' }, email: 's1234567@pu.edu.tw',
+  }, 's1234567')).toBeNull();
 });

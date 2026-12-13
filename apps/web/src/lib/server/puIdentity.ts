@@ -73,6 +73,15 @@ export function puLoginIdentifiersAgree(account: string, loginCanonical: string)
     puStudentNumberAgreesWithCampusAccount(loginCanonical, account);
 }
 
+export function puStudentNumberDigits(canonical: string): string | null {
+  return STUDENT_NUMBER_DIGITS.test(canonical) ? canonical : null;
+}
+
+/** Distinct 9–10 digit 學號 values. Two full numbers can share a middle and both fit one s-account. */
+export function puDistinctStudentNumberCount(canonicals: readonly string[]): number {
+  return new Set(canonicals.filter((value) => STUDENT_NUMBER_DIGITS.test(value))).size;
+}
+
 /**
  * e 校園登入表單的 uid 沒有 maxlength 或 pattern，官方說明帳號欄只填靜宜帳號、不要加
  * @pu.edu.tw。有 s 前綴時先送小寫 s＋數字；否則先送數字。帳密錯誤時可再試另一種一次。

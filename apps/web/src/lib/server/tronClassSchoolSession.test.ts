@@ -394,6 +394,42 @@ describe('TronClass verified school session', () => {
     expect(test.store.docs.has(`users/${UID}`)).toBe(false);
   });
 
+  it('uses the unique full student number as the campus card and school UID', async () => {
+    const test = setup();
+    test.bound.account = 's7654321';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    test.verifyIdentity.mockResolvedValue({
+      ...test.identity, account: '7654321', studentId: '176543219',
+    });
+    const uid = 'pu-176543219';
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ uid, role: 'student' });
+    expect(test.mint.mock.calls[0][0]).toBe(uid);
+    expect(test.mint.mock.calls[0][1]).toMatchObject({
+      role: 'student', campusCardStudentId: '176543219',
+    });
+    expect(test.store.docs.get(`users/${uid}`)).toMatchObject({
+      email: '176543219@pu.edu.tw', studentId: '176543219',
+    });
+    const claims = test.mint.mock.calls[0][1];
+    expect(cardIdentity({ ...claims, uid, firebase: { sign_in_provider: 'custom' }, auth_time: NOW / 1000 }, 'pu', NOW))
+      .toEqual({ schoolId: 'pu', studentId: '176543219' });
+  });
+
+  it('rejects a student card number that does not agree with the bound campus account', async () => {
+    const test = setup();
+    test.bound.account = 's7654321';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    test.verifyIdentity.mockResolvedValue({
+      ...test.identity, account: '7654321', studentId: '999999999',
+    });
+    const response = await test.request();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
   it('keeps a verified teacher as teacher and never issues a student-card claim', async () => {
     const test = setup();
     test.bound.account = 'Professor.Wang@pu.edu.tw';

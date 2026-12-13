@@ -74,8 +74,38 @@ describe('authenticated TronClass school profile', () => {
     expect(await run(
       { id: 57, user_no: '176543219', role: 'student', student_id: '176543219' }, bound,
     ).result).toMatchObject({
-      subject: '57', account: '7654321', role: 'student', studentId: '7654321',
+      subject: '57', account: '7654321', role: 'student', studentId: '176543219',
     });
+  });
+
+  it('accepts a 10-digit student number that strips to the bound s-account', async () => {
+    const bound = { ...binding, account: 's87654321' };
+    expect(await run(
+      { id: 57, user_no: '1876543210', role: 'student', student_id: '1876543210' }, bound,
+    ).result).toMatchObject({
+      subject: '57', account: '87654321', role: 'student', studentId: '1876543210',
+    });
+  });
+
+  it('accepts the same full student number on login and nested fields', async () => {
+    const bound = { ...binding, account: 's7654321' };
+    expect(await run(
+      { id: 57, user_no: '176543219', user: { user_no: '176543219' }, role: 'student' }, bound,
+    ).result).toMatchObject({ account: '7654321', studentId: '176543219' });
+  });
+
+  it('rejects two full student numbers that both strip to the bound s-account', async () => {
+    const nine = { ...binding, account: 's7654321' };
+    await expect(run(
+      { id: 57, user_no: '176543219', user: { user_no: '276543210' }, role: 'student' }, nine,
+    ).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    await expect(run(
+      { id: 57, user_no: '176543219', student_id: '276543210', role: 'student' }, nine,
+    ).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    const ten = { ...binding, account: 's87654321' };
+    await expect(run(
+      { id: 57, user_no: '1876543210', user: { user_no: '2876543219' }, role: 'student' }, ten,
+    ).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
   });
 
   it.each([

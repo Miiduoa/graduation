@@ -448,6 +448,22 @@ it('accepts a 9-digit student-number user_no on native login for the typed s-acc
     .resolves.toMatchObject({ userId: 44, role: 'student' });
 });
 
+it('rejects native login when nested user_no is a different full student number', async () => {
+  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
+    ? jsonResponse(200, {}, { 'set-cookie': 'session=login-session; Path=/' })
+    : jsonResponse(200, { id: 44, user_no: '176543219', user: { user_no: '276543210' } }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s7654321', SECRET))
+    .rejects.toMatchObject({ kind: 'credentials' });
+});
+
+it('rejects native login when two 10-digit student numbers share the typed middle', async () => {
+  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
+    ? jsonResponse(200, {}, { 'set-cookie': 'session=login-session; Path=/' })
+    : jsonResponse(200, { id: 44, user_no: '1876543210', user: { user_no: '2876543219' } }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s87654321', SECRET))
+    .rejects.toMatchObject({ kind: 'credentials' });
+});
+
 it.each([
   { login_name: 's1234567', user_no: 's1234568' },
   { login_name: 's1234568', user_no: 's1234567' },
@@ -789,6 +805,22 @@ it('accepts CAS profile evidence whose user_no is the 9-digit student number of 
       userId: 44, role: '',
       identityEvidence: { schoolId: 'pu', source: 'authenticated-profile', subject: '44' },
     });
+});
+
+it('rejects CAS profile evidence with two full student numbers that share the typed middle', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('s7654321', {
+    id: 44, user_no: '176543219', user: { user_no: '276543210' },
+  }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s7654321', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+});
+
+it('rejects CAS profile evidence with two 10-digit student numbers that share the typed middle', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('s87654321', {
+    id: 44, user_no: '1876543210', user: { user_no: '2876543219' },
+  }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s87654321', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
 });
 
 it('logs digit-relation booleans when a 9-digit user_no is only a suffix of the typed account', async () => {

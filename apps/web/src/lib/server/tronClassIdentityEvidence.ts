@@ -1,7 +1,7 @@
 // The caller must obtain profile data through the pinned, authenticated server gateway.
 import {
   canonicalizePuCampusAccount, canonicalizePuStudentId, isPuTeacherAccount,
-  puLoginIdentifiersAgree,
+  puDistinctStudentNumberCount, puLoginIdentifiersAgree,
 } from './puIdentity';
 
 const LOGIN_FIELDS = ['login_name', 'user_name', 'userName', 'user_no'] as const;
@@ -63,6 +63,7 @@ export type TronClassIdentityLoginShape = {
   typedDigitsArePrefix: boolean;
   typedDigitsAreSubstring: boolean;
   typedDigitsAreStudentNoStripEnds: boolean;
+  distinctStudentNumberCount: number;
 };
 
 export type TronClassIdentityEvidenceInspection = {
@@ -144,6 +145,7 @@ function emptyShape(requestedAccount: string, typedCanonicalLength = 0): TronCla
     typedDigitsArePrefix: false,
     typedDigitsAreSubstring: false,
     typedDigitsAreStudentNoStripEnds: false,
+    distinctStudentNumberCount: 0,
   };
 }
 
@@ -234,6 +236,7 @@ function failClosedMatch(
   const agree = options.identifiersAgree ?? ((wanted: string, canonical: string) => wanted === canonical);
   let present = false;
   let matched = true;
+  const canonicals: string[] = [];
   for (const field of fields) {
     const raw = textOf(field.value);
     if (raw === null) {
@@ -250,9 +253,10 @@ function failClosedMatch(
       continue;
     }
     present = true;
+    canonicals.push(canonical);
     if (!agree(account, canonical)) matched = false;
   }
-  return present && matched;
+  return present && matched && puDistinctStudentNumberCount(canonicals) <= 1;
 }
 
 function emptyDigitRelation() {
@@ -307,6 +311,7 @@ function inspectProfileLogin(
   let unreadableCount = 0;
   const conflicting: Array<{ key: string; length: number }> = [];
   let relation = emptyDigitRelation();
+  const canonicals: string[] = [];
   for (const field of fields) {
     loginValueTypes[field.key] = loginValueType(field.value);
     loginValueLengths[field.key] = loginValueLength(field.value);
@@ -330,6 +335,7 @@ function inspectProfileLogin(
     }
     loginFieldPresent = true;
     canonicalizableCount += 1;
+    canonicals.push(canonical);
     relation = mergeDigitRelation(relation, digitRelation(account, canonical));
     if (puLoginIdentifiersAgree(account, canonical)) matchingCount += 1;
     else {
@@ -338,11 +344,17 @@ function inspectProfileLogin(
       loginMatched = false;
     }
   }
+  const distinctStudentNumberCount = puDistinctStudentNumberCount(canonicals);
+  if (distinctStudentNumberCount > 1) {
+    conflictCount += 1;
+    loginMatched = false;
+  }
   const mailbox = inspectSchoolMailbox(profile, nested, account, canonicalize);
   // The school mailbox may stand in only for a differing student number: every other login
   // field must still match, nothing may be unreadable, and no o365st/staff alias may conflict.
-  const matchedBySchoolMailbox = !loginMatched && loginFieldPresent && mailbox.matched &&
-    !mailbox.conflict && unreadableCount === 0 && alternateConflictCount === 0 &&
+  // Two distinct full student numbers still reject; a mailbox cannot choose among them.
+  const matchedBySchoolMailbox = distinctStudentNumberCount <= 1 && !loginMatched && loginFieldPresent &&
+    mailbox.matched && !mailbox.conflict && unreadableCount === 0 && alternateConflictCount === 0 &&
     conflicting.length > 0 &&
     conflicting.every((field) => STUDENT_NUMBER_FIELDS.has(field.key) && field.length !== account.length);
   return {
@@ -391,6 +403,7 @@ function inspectProfileLogin(
     schoolMailboxMatched: mailbox.matched,
     matchedBySchoolMailbox,
     ...relation,
+    distinctStudentNumberCount,
   };
 }
 
@@ -431,6 +444,7 @@ export function campusIdentityEvidenceLogFields(
     typedDigitsArePrefix: inspection.typedDigitsArePrefix,
     typedDigitsAreSubstring: inspection.typedDigitsAreSubstring,
     typedDigitsAreStudentNoStripEnds: inspection.typedDigitsAreStudentNoStripEnds,
+    distinctStudentNumberCount: inspection.distinctStudentNumberCount,
   };
 }
 

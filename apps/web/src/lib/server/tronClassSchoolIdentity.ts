@@ -3,7 +3,10 @@ import https from 'node:https';
 import type { ClientRequest } from 'node:http';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassBoundSession } from './tronClassBinding';
-import { canonicalizePuCampusAccount, canonicalizePuStudentId, puLoginIdentifiersAgree } from './puIdentity';
+import {
+  canonicalizePuCampusAccount, canonicalizePuStudentId, puDistinctStudentNumberCount,
+  puLoginIdentifiersAgree, puStudentNumberDigits,
+} from './puIdentity';
 import {
   createPuRelayFetch, readPuEdgeRelayAltConfig, readPuEdgeRelayConfig, selectPuEdgeRelayRoute,
   type FetchLike,
@@ -18,6 +21,7 @@ const COOKIE_VALUE = /^[\x21-\x3a\x3c-\x7e]+$/u;
 const TEACHER_ROLES = new Set(['teacher', 'instructor', 'faculty', 'professor']);
 const ROLE_FIELDS = ['role', 'user_type', 'userType'] as const;
 const STUDENT_FIELDS = ['student_id', 'studentId', 'student_no', 'studentNo', 'student_number', 'studentNumber'] as const;
+const LOGIN_NUMBER_FIELDS = ['login_name', 'user_name', 'userName', 'user_no'] as const;
 
 export type TronClassSchoolIdentity = Readonly<{
   schoolId: 'pu';
@@ -263,6 +267,7 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
   const account = canonicalizePuCampusAccount(bound.account);
   if (!account) return unverified();
   const candidateStudentId = canonicalizePuStudentId(account);
+  const fullStudentNumbers: string[] = [];
   for (const source of sources) {
     for (const key of STUDENT_FIELDS) {
       if (!Object.hasOwn(source, key) || source[key] === null || source[key] === '') continue;
@@ -274,8 +279,18 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
       if (!candidateStudentId || !fieldId || !puLoginIdentifiersAgree(candidateStudentId, fieldId)) {
         return unverified();
       }
+      const full = puStudentNumberDigits(fieldId);
+      if (full) fullStudentNumbers.push(full);
+    }
+    for (const key of LOGIN_NUMBER_FIELDS) {
+      if (!Object.hasOwn(source, key) || source[key] === null || source[key] === '') continue;
+      const fieldId = canonicalizePuStudentId(source[key]);
+      const full = fieldId ? puStudentNumberDigits(fieldId) : null;
+      if (full) fullStudentNumbers.push(full);
     }
   }
+  if (puDistinctStudentNumberCount(fullStudentNumbers) > 1) return unverified();
+  const uniqueFull = puStudentNumberDigits(fullStudentNumbers[0] ?? '');
   const role = profileRole(sources);
   const name = sources.flatMap(source => [source.name, source.display_name, source.displayName])
     .find(value => typeof value === 'string' && value.trim());
@@ -283,7 +298,7 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
   const affiliation = profileAffiliation(sources);
   return Object.freeze({
     schoolId: 'pu', issuer: TRONCLASS_IDENTITY_ORIGIN, subject: evidence.subject, account, role,
-    studentId: role === 'student' ? candidateStudentId : null, displayName,
+    studentId: role === 'student' ? (uniqueFull ?? candidateStudentId) : null, displayName,
     ...(affiliation ? { affiliation } : {}),
   });
 }

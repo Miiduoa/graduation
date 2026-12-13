@@ -9,8 +9,10 @@ import {
   isPuTeacherAccount,
   normalizePuStudentId,
   providenceAlcatUidCandidates,
+  puDistinctStudentNumberCount,
   puLoginIdentifiersAgree,
   puStudentNumberAgreesWithCampusAccount,
+  puStudentNumberDigits,
 } from './puIdentity';
 
 it('accepts 7 to 10 digit Providence student ids', () => {
@@ -73,6 +75,17 @@ it('maps a 9–10 digit student number to the campus account by stripping head a
   expect(puStudentNumberAgreesWithCampusAccount('7654321', '176543219')).toBe(false);
   expect(puLoginIdentifiersAgree('7654321', '7654322')).toBe(false);
   expect(puLoginIdentifiersAgree('changyi', '176543219')).toBe(false);
+});
+
+it('counts distinct 9–10 digit student numbers; short accounts are not student numbers', () => {
+  expect(puStudentNumberDigits('176543219')).toBe('176543219');
+  expect(puStudentNumberDigits('1876543210')).toBe('1876543210');
+  expect(puStudentNumberDigits('7654321')).toBeNull();
+  expect(puStudentNumberDigits('87654321')).toBeNull();
+  expect(puDistinctStudentNumberCount(['176543219', '176543219', '7654321'])).toBe(1);
+  expect(puDistinctStudentNumberCount(['176543219', '276543210'])).toBe(2);
+  expect(puDistinctStudentNumberCount(['1876543210', '2876543219'])).toBe(2);
+  expect(puDistinctStudentNumberCount(['7654321', 's7654321'])).toBe(0);
 });
 
 it('sends the typed alcat uid first and offers the other s/digit form once', () => {
