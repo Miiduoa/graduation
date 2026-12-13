@@ -5,8 +5,6 @@ const STUDENT_DIGITS = /^[0-9]{7,10}$/;
 const STUDENT_S_PREFIX = /^[sS]([0-9]{7,10})$/;
 const STUDENT_EMAIL = /^([0-9]{7,10})@pu\.edu\.tw$/i;
 const STUDENT_S_EMAIL = /^[sS]([0-9]{7,10})@pu\.edu\.tw$/i;
-const CAMPUS_ACCOUNT_DIGITS = /^[0-9]{7,8}$/;
-const STUDENT_NUMBER_DIGITS = /^[0-9]{9,10}$/;
 const TEACHER_ACCOUNT = /^[A-Za-z][A-Za-z0-9._-]{1,31}$/;
 
 export function normalizePuAccount(value: unknown): string {
@@ -47,38 +45,6 @@ export function canonicalizePuCampusAccount(value: unknown): string | null {
   if (student) return student;
   const local = account.replace(/@pu\.edu\.tw$/, '');
   return !local.includes('@') && isPuTeacherAccount(local) ? local : null;
-}
-
-/**
- * 靜宜帳號（去 s 後 7–8 碼）與學號（9–10 碼）是兩種識別，不是同一串數字。
- * 公開說明有「帳號是學號去頭/去尾+s」（9→7、10→8），但 #1200 實測 profile
- * `user_no` 411012345 去頭去尾不是信箱帳號 1234567，故此規則不能當唯一鍵、
- * 也不能拿來當學校 UID。有學校信箱時以信箱綁定為準；去頭去尾只是沒有信箱時
- * 的額外核對。主體仍是已驗證 session 回傳的 profile id。
- */
-export function puStudentNumberAgreesWithCampusAccount(
-  studentNumber: string, campusAccountDigits: string,
-): boolean {
-  return STUDENT_NUMBER_DIGITS.test(studentNumber) &&
-    CAMPUS_ACCOUNT_DIGITS.test(campusAccountDigits) &&
-    studentNumber.length === campusAccountDigits.length + 2 &&
-    studentNumber.slice(1, -1) === campusAccountDigits;
-}
-
-/** Same-form equality, or 學號↔靜宜帳號去頭去尾. Teacher locals only match themselves. */
-export function puLoginIdentifiersAgree(account: string, loginCanonical: string): boolean {
-  if (account === loginCanonical) return true;
-  return puStudentNumberAgreesWithCampusAccount(account, loginCanonical) ||
-    puStudentNumberAgreesWithCampusAccount(loginCanonical, account);
-}
-
-export function puStudentNumberDigits(canonical: string): string | null {
-  return STUDENT_NUMBER_DIGITS.test(canonical) ? canonical : null;
-}
-
-/** Distinct 9–10 digit 學號 values. Two full numbers can share a middle and both fit one s-account. */
-export function puDistinctStudentNumberCount(canonicals: readonly string[]): number {
-  return new Set(canonicals.filter((value) => STUDENT_NUMBER_DIGITS.test(value))).size;
 }
 
 /**

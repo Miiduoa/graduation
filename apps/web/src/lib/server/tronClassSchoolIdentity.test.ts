@@ -69,72 +69,6 @@ describe('authenticated TronClass school profile', () => {
     expect(result).not.toHaveProperty('affiliation');
   });
 
-  it('accepts a 9-digit student number that strips to the bound s-account', async () => {
-    const bound = { ...binding, account: 's7654321' };
-    expect(await run(
-      { id: 57, user_no: '176543219', role: 'student', student_id: '176543219' }, bound,
-    ).result).toMatchObject({
-      subject: '57', account: '7654321', role: 'student', studentId: '7654321',
-    });
-  });
-
-  it('accepts a 10-digit student number that strips to the bound s-account', async () => {
-    const bound = { ...binding, account: 's87654321' };
-    expect(await run(
-      { id: 57, user_no: '1876543210', role: 'student', student_id: '1876543210' }, bound,
-    ).result).toMatchObject({
-      subject: '57', account: '87654321', role: 'student', studentId: '87654321',
-    });
-  });
-
-  it('accepts the same full student number on login and nested fields', async () => {
-    const bound = { ...binding, account: 's7654321' };
-    expect(await run(
-      { id: 57, user_no: '176543219', user: { user_no: '176543219' }, role: 'student' }, bound,
-    ).result).toMatchObject({ account: '7654321', studentId: '7654321' });
-  });
-
-  it('keeps the short campus account as studentId for the school-mailbox profile', async () => {
-    expect(await run({
-      id: 57, user_no: '411012345', email: 's1234567@pu.edu.tw', role: 'student',
-    }).result).toMatchObject({
-      subject: '57', account: '1234567', role: 'student', studentId: '1234567',
-    });
-  });
-
-  it('rejects a strip-ends user_no when the school mailbox names another account', async () => {
-    const bound = { ...binding, account: 's7654321' };
-    await expect(run(
-      { id: 57, user_no: '176543219', email: 's7654322@pu.edu.tw', role: 'student' }, bound,
-    ).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
-    await expect(run({
-      id: 57, user_no: '176543219',
-      email: 's7654321@pu.edu.tw', user: { email: 's7654322@pu.edu.tw' }, role: 'student',
-    }, bound).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
-  });
-
-  it('still accepts a typed full student number beside a different school mailbox', async () => {
-    expect(await run({
-      id: 57, user_no: '411012345', email: 's1234567@pu.edu.tw', role: 'student',
-    }, { ...binding, account: '411012345' }).result).toMatchObject({
-      account: '411012345', studentId: '411012345',
-    });
-  });
-
-  it('rejects two full student numbers that both strip to the bound s-account', async () => {
-    const nine = { ...binding, account: 's7654321' };
-    await expect(run(
-      { id: 57, user_no: '176543219', user: { user_no: '276543210' }, role: 'student' }, nine,
-    ).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
-    await expect(run(
-      { id: 57, user_no: '176543219', student_id: '276543210', role: 'student' }, nine,
-    ).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
-    const ten = { ...binding, account: 's87654321' };
-    await expect(run(
-      { id: 57, user_no: '1876543210', user: { user_no: '2876543219' }, role: 'student' }, ten,
-    ).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
-  });
-
   it.each([
     { user_no: 'S1234567@pu.edu.tw', login_name: null },
     { user_no: '1234567', login_name: '', user: { user_name: 's1234567' } },
@@ -183,20 +117,28 @@ describe('authenticated TronClass school profile', () => {
     null, [], 'profile',
     { ...profile, id: 58 },
     { ...profile, id: '57' },
+    { ...profile, id: undefined },
     { ...profile, user_id: 58 },
     { ...profile, user: { id: 58 } },
+    { ...profile, user: 'someone' },
+  ])('rejects a profile that is not the bound TronClass user (%j)', async body => {
+    await expect(run(body).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+  });
+
+  it.each([
     { ...profile, login_name: 's7654321' },
     { ...profile, user: { user_name: 's7654321' } },
     { ...profile, login_name: 's1234567@evil.example' },
     { id: 57, email: 's1234567@pu.edu.tw', role: 'student' },
     { id: 57, user: { login_name: 's7654321' }, role: 'student' },
+    { id: 57, user_no: '410123456', email: 's1098765@pu.edu.tw', role: 'student' },
     { ...profile, student_id: '7654321' },
     { ...profile, studentId: ['1234567'] },
     { ...profile, student_number: {} },
     { ...profile, student_no: 7654321 },
     { ...profile, user: { studentId: '7654321' } },
-  ])('rejects insufficient or conflicting identity evidence (%j)', async body => {
-    await expect(run(body).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+  ])('takes the bound TronClass user without comparing profile account fields to the typed account (%j)', async body => {
+    expect(await run(body).result).toMatchObject({ schoolId: 'pu', subject: '57', role: 'student', studentId: '1234567' });
   });
 
   it('takes a cleaned name from the school response and never uses an old binding name', async () => {
