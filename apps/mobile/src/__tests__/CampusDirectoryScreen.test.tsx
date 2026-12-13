@@ -67,11 +67,14 @@ test('signed-in rows open the campus stack routes the tiles had', () => {
   }
 });
 
-test('the earlier tile names still find their rows', () => {
-  const navigation = nav(SCHOOL_ROUTES);
-  const view = render(<CampusDirectoryScreen navigation={navigation} />);
+test.each([false, true])('the earlier names still find their rows, as on the web (guest: %s)', (guest) => {
+  const navigation = nav(guest ? GUEST_ROUTES : SCHOOL_ROUTES);
+  const view = render(<CampusDirectoryScreen navigation={navigation} guest={guest} />);
   const search = view.getByLabelText('找服務、地點或店家');
-  for (const [old, name] of [['附近餐廳', '校園餐飲'], ['校園活動', '活動'], ['查看所有服務', '全部服務']]) {
+  for (const [old, name] of [
+    ['附近餐廳', '校園餐飲'], ['校園活動', '活動'], ['查看所有服務', '全部服務'],
+    ['搜尋校園服務', '全部服務'], ['搜尋　校園服務', '全部服務'], ['地圖', '校園地圖'],
+  ]) {
     fireEvent.changeText(search, old);
     expect(view.getByRole('button', { name: `開啟${name}` })).toBeTruthy();
   }

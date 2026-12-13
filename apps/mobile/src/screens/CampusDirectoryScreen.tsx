@@ -87,7 +87,7 @@ function moreEntries(navigation: Navigation, guest: boolean): Entry[] {
   const entries: Entry[] = [];
   const all = firstRoute(navigation, guest ? ['Explore'] : ['CampusHome', 'Explore']);
   if (all) {
-    entries.push({ key: 'all', name: '全部服務', icon: 'grid-outline', keywords: '查看所有服務 全部校園服務 公告 健康 設施 服務', route: all });
+    entries.push({ key: 'all', name: '全部服務', icon: 'grid-outline', keywords: '查看所有服務 搜尋校園服務 全部校園服務 公告 健康 設施 服務', route: all });
   }
   if (!guest && canNavigateToMobileService(navigation, 'Explore')) {
     entries.push({ key: 'explore', name: '探索', icon: 'compass-outline', keywords: '助理 學習 工作', route: 'Explore' });
