@@ -13,7 +13,7 @@ type View =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'no-school' }
-  | { status: 'ready'; rows: AchievementRecord[] };
+  | { status: 'ready'; schoolId: string; rows: AchievementRecord[]; partial: boolean };
 
 const COURSES_HREF = '/today';
 const PROFILE_HREF = '/profile';
@@ -48,20 +48,39 @@ export default function AchievementsPage() {
 function AchievementList({ uid }: { uid: string }) {
   const [view, setView] = useState<View>({ status: 'loading' });
   const generation = useRef(0);
-  const load = useCallback(async () => {
-    const request = ++generation.current;
-    setView({ status: 'loading' });
-    try {
-      const result = await loadMyAchievements(uid);
-      if (request !== generation.current) return;
-      setView(result.status === 'no-school' ? result : { status: 'ready', rows: result.rows });
-    } catch {
-      if (request === generation.current) setView({ status: 'error' });
-    }
-  }, [uid]);
+  const load = useCallback(
+    async (quiet = false) => {
+      const request = ++generation.current;
+      if (!quiet) setView({ status: 'loading' });
+      try {
+        const result = await loadMyAchievements(uid);
+        if (request !== generation.current) return;
+        if (result.status === 'no-school' || result.status === 'error')
+          setView(result.status === 'error' ? { status: 'error' } : result);
+        else if (result.status === 'partial' && !result.rows.length) setView({ status: 'error' });
+        else
+          setView({
+            status: 'ready',
+            schoolId: result.schoolId,
+            rows: result.rows,
+            partial: result.status === 'partial',
+          });
+      } catch {
+        if (request === generation.current) setView({ status: 'error' });
+      }
+    },
+    [uid],
+  );
   useEffect(() => {
     void load();
+    // The account's school is read from the profile on every load; coming back to the tab
+    // re-reads it so a school switch elsewhere replaces the list instead of keeping old rows.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
+      document.removeEventListener('visibilitychange', onVisible);
       generation.current += 1;
     };
   }, [load]);
@@ -102,7 +121,14 @@ function AchievementList({ uid }: { uid: string }) {
       />
     );
   return (
-    <div className={styles.stack}>
+    <div className={styles.stack} key={`${uid}|${view.schoolId}`} data-school={view.schoolId}>
+      {view.partial ? (
+        <StateCard
+          kind="error"
+          title="部分成就紀錄暫時無法讀取"
+          primaryAction={{ label: '重新讀取', onClick: () => void load() }}
+        />
+      ) : null}
       <ul className={styles.list} aria-label="我的成就紀錄">
         {view.rows.map((row) => (
           <li key={row.id} className={styles.item}>
