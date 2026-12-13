@@ -1,4 +1,5 @@
 import { browserRequest } from '@/features/nuni/Session';
+import { FoodCounterEnabledProvider } from '@/components/FoodCounterEnabledProvider';
 import { menuFixture } from '@/features/food/foodTestFixtures';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -22,8 +23,6 @@ const state = vi.hoisted(() => ({
 vi.mock('@/components/AuthGuard', () => ({
   useAuth: () => ({ user: state.uid ? { uid: state.uid } : null }),
 }));
-// 到店付款的接單狀態另有測試（src/features/foodCounter）。
-vi.mock('@/features/foodCounter/useCounterAccepting', () => ({ useCounterAccepting: () => new Set<string>() }));
 vi.mock('@/features/nuni/Session', () => ({
   useOptionalNuniSession: () => ({
     session: state.uid ? { platformAccountId: state.uid, context: 'ctx' } : null,
@@ -479,5 +478,45 @@ it('opens menu reminders in the current school from the restaurant directory', a
   await receive();
   expect(screen.getByRole('link', { name: '我的菜單提醒' }).getAttribute('href')).toBe(
     '/cafeteria/reminders?schoolId=pu',
+  );
+});
+
+it('does not show pay-at-store ordering when the food-counter flag is off', async () => {
+  vi.mocked(browserRequest).mockResolvedValue({
+    stores: [{ tenantId: 'pu', locationId: 'stall', name: '校內咖啡店', accepting: true }],
+  });
+  await receive({
+    cafeterias: [{ id: 'stall', name: '校內咖啡店', reviewStatus: 'verified' }],
+    menus: [],
+  });
+  expect(screen.queryByRole('link', { name: '點餐' })).toBeNull();
+  expect(vi.mocked(browserRequest).mock.calls.every(([path]) => !String(path).startsWith('food-counter'))).toBe(
+    true,
+  );
+});
+
+it('shows pay-at-store ordering when the food-counter flag is on and the shop is accepting', async () => {
+  vi.mocked(browserRequest).mockImplementation(async (path: string) => {
+    if (String(path).startsWith('food-counter')) {
+      return { stores: [{ tenantId: 'pu', locationId: 'stall', name: '校內咖啡店', accepting: true }] };
+    }
+    return { realms: [], locations: [] };
+  });
+  state.catalog = {
+    cafeterias: [{ id: 'stall', name: '校內咖啡店', reviewStatus: 'verified' }],
+    menus: [],
+  };
+  await act(async () => {
+    render(
+      <FoodCounterEnabledProvider enabled>
+        <CafeteriaPage />
+      </FoodCounterEnabledProvider>,
+    );
+  });
+  expect((await screen.findByRole('link', { name: '點餐' })).getAttribute('href')).toBe(
+    '/cafeteria/stall/order?schoolId=pu',
+  );
+  expect(vi.mocked(browserRequest).mock.calls.some(([path]) => String(path).startsWith('food-counter'))).toBe(
+    true,
   );
 });

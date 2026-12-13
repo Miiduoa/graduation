@@ -1,6 +1,7 @@
 -- 到店付款點餐的資料庫回歸：在可丟棄的 PostgreSQL 執行
 --   psql -v ON_ERROR_STOP=1 -f supabase/tests/food_counter_ordering.test.sql
--- 需要已套用 20261212152358_food_counter_ordering.sql。任一檢查失敗即中止。
+-- 需要已套用 20261212152358_food_counter_ordering.sql 與
+-- 20261212204100_food_counter_account_email_unique.sql。任一檢查失敗即中止。
 
 begin;
 
@@ -28,6 +29,19 @@ select public.food_counter_bind_email('pa_11111111-1111-1111-1111-111111111111',
 do $$ begin
   if not public.food_counter_is_staff('pu', 'pu-yami', 'pa_11111111-1111-1111-1111-111111111111') then
     raise exception 'sign-in must bind the invite';
+  end if;
+end $$;
+
+-- 同一信箱再綁到別的帳號時，只留下最新的帳號。
+select public.food_counter_bind_email('pa_aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'shared@example.com');
+select public.food_counter_bind_email('pa_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'shared@example.com');
+do $$ begin
+  if (select count(*) from food_counter_account_emails where email = 'shared@example.com') <> 1 then
+    raise exception 'email must be unique';
+  end if;
+  if (select platform_account_id from food_counter_account_emails where email = 'shared@example.com')
+       <> 'pa_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' then
+    raise exception 'newest binding must win';
   end if;
 end $$;
 
@@ -126,12 +140,58 @@ select pg_temp.expect_error($$select public.food_counter_remove_staff((select id
 -- 移除後可重新邀請同一個信箱。
 select public.food_counter_invite_staff('pu', 'pu-yami', 'YAMI快餐', 'owner@example.com', 'op');
 
+-- 已綁定店員：之後同一信箱改綁到別的帳號時，店員列仍留在原帳號。
+select public.food_counter_invite_staff('pu', 'pu-yami', 'YAMI快餐', 'keep@example.com', 'op');
+
+do $$ begin
+  if not has_table_privilege('service_role', 'public.food_counter_account_emails', 'DELETE') then
+    raise exception 'service_role must delete food_counter_account_emails';
+  end if;
+end $$;
+
+-- 正式路徑是 service_role RPC：初次綁定、同帳號重登、不同帳號同信箱。
+set local role service_role;
+select public.food_counter_bind_email('pa_55555555-5555-5555-5555-555555555555', 'role@example.com');
+select public.food_counter_bind_email('pa_55555555-5555-5555-5555-555555555555', 'role@example.com');
+select public.food_counter_bind_email('pa_66666666-6666-6666-6666-666666666666', 'role@example.com');
+select public.food_counter_bind_email('pa_77777777-7777-7777-7777-777777777777', 'keep@example.com');
+select public.food_counter_bind_email('pa_88888888-8888-8888-8888-888888888888', 'keep@example.com');
+reset role;
+
+do $$ begin
+  if (select count(*) from food_counter_account_emails where email = 'role@example.com') <> 1 then
+    raise exception 'service_role bind must keep email unique';
+  end if;
+  if (select platform_account_id from food_counter_account_emails where email = 'role@example.com')
+       <> 'pa_66666666-6666-6666-6666-666666666666' then
+    raise exception 'service_role newest binding must win';
+  end if;
+  if (select platform_account_id from food_counter_staff where email = 'keep@example.com' and removed_at is null)
+       <> 'pa_77777777-7777-7777-7777-777777777777' then
+    raise exception 'bound staff must stay on the original account';
+  end if;
+  if (select platform_account_id from food_counter_account_emails where email = 'keep@example.com')
+       <> 'pa_88888888-8888-8888-8888-888888888888' then
+    raise exception 'email rebinding must not require staff transfer';
+  end if;
+  if not exists (select 1 from food_counter_orders where id = (select id from first_order)) then
+    raise exception 'bind_email must not delete orders';
+  end if;
+  if not exists (select 1 from food_counter_staff where email = 'keep@example.com' and removed_at is null) then
+    raise exception 'bind_email must not remove staff';
+  end if;
+end $$;
+
 -- 外部角色沒有任何權限。
 do $$ begin
   if has_table_privilege('anon', 'public.food_counter_orders', 'select')
      or has_table_privilege('authenticated', 'public.food_counter_staff', 'select')
+     or has_table_privilege('anon', 'public.food_counter_account_emails', 'delete')
+     or has_table_privilege('authenticated', 'public.food_counter_account_emails', 'delete')
      or has_function_privilege('anon', 'public.food_counter_place_order(text,text,text,uuid,jsonb,text)', 'execute')
-     or has_function_privilege('authenticated', 'public.food_counter_invite_staff(text,text,text,text,text)', 'execute') then
+     or has_function_privilege('authenticated', 'public.food_counter_invite_staff(text,text,text,text,text)', 'execute')
+     or has_function_privilege('anon', 'public.food_counter_bind_email(text,text)', 'execute')
+     or has_function_privilege('authenticated', 'public.food_counter_bind_email(text,text)', 'execute') then
     raise exception 'anon/authenticated must not reach food counter data';
   end if;
 end $$;

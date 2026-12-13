@@ -11,6 +11,13 @@ it('reads configuration only from a safe HTTPS Supabase URL', () => {
   expect(readFoodCounterConfig({ SUPABASE_URL: 'https://x.supabase.co/', SUPABASE_SERVICE_ROLE_KEY: 'k' })).toEqual({
     url: 'https://x.supabase.co', serviceRoleKey: 'k',
   });
+  expect(
+    readFoodCounterConfig({
+      SUPABASE_URL: 'https://x.supabase.co/',
+      SUPABASE_SERVICE_ROLE_KEY: 'k',
+      FOOD_COUNTER_ENABLED: 'true',
+    }),
+  ).toEqual({ url: 'https://x.supabase.co', serviceRoleKey: 'k' });
   expect(readFoodCounterConfig({ SUPABASE_URL: 'http://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k' })).toBeNull();
   expect(readFoodCounterConfig({ SUPABASE_URL: 'https://x.supabase.co' })).toBeNull();
 });

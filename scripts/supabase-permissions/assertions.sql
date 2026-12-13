@@ -129,7 +129,7 @@ insert into expected_access values
   -- 到店付款點餐：只有 Web 伺服器（service_role）經由下列函式寫入。
   ('food_counter_stores', 'r', '', '', 'SIU'),
   ('food_counter_staff', 'r', '', '', 'SIU'),
-  ('food_counter_account_emails', 'r', '', '', 'SIU'),
+  ('food_counter_account_emails', 'r', '', '', 'SIUD'),
   ('food_counter_menu_items', 'r', '', '', 'SIUD'),
   ('food_counter_orders', 'r', '', '', 'SIU');
 
