@@ -41,10 +41,12 @@ test('lists saved posts by name only and opens them', async () => {
 
 test('nothing saved reads 還沒有收藏, and each tab has its own honest state', async () => {
   jest.mocked(loadCampusPostBookmarks).mockResolvedValue({ ids: [], posts: [] });
-  const view = render(<SavedScreen />);
+  const view = render(<SavedScreen navigation={{ navigate: jest.fn() }} />);
   expect(await view.findByText('還沒有收藏')).toBeTruthy();
   fireEvent.press(view.getByRole('tab', { name: '貼文' }));
   expect(view.getByText('還沒有收藏的貼文')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '前往交流' }));
+  expect(safeNavigate).toHaveBeenCalledWith(expect.anything(), 'Inbox');
   fireEvent.press(view.getByRole('tab', { name: '地點' }));
   // The map has no favourite action, so places are not enabled rather than empty.
   expect(view.getByText('地點收藏尚未開放')).toBeTruthy();

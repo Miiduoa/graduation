@@ -48,6 +48,7 @@ export function MessagesStack() {
     <Stack.Navigator id={undefined} initialRouteName="ConnectHome" screenOptions={screenOptions} screenLayout={screenLayout}>
       {/* 交流分頁首頁（Figma）：沿用 ConnectHome 路由名稱，畫面為 MessagesLandingScreen。 */}
       <Stack.Screen name="ConnectHome" component={MessagesLandingScreen} options={{ title: '交流', headerShown: false }} />
+      {/* Inbox 深連結與社群入口開交流 landing；抽屜「訊息」改走 Dms。 */}
       <Stack.Screen
         name="Inbox"
         component={MessagesLandingScreen}
