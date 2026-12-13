@@ -171,7 +171,7 @@ const readyCourseworkView = (): TronClassCourseworkView => ({ phase: 'ready', co
   revision: 'a'.repeat(32), account: 'school-alice', userName: '學生', expiresAt: null },
   snapshot: { revision: 'a'.repeat(32), fetchedAt: new Date().toISOString(),
     courses: [{ id: 12, name: '資料庫', code: '', teachers: [], semester: null, status: 'ongoing',
-      href: 'https://tronclass.pu.edu.tw/course/12/content', courseRole: 'student' }],
+      href: 'https://tronclass.pu.edu.tw/course/12/content', courseRole: 'student', studentAuthorized: true }],
     homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '校方期末報告',
       deadline: '2099-01-02T12:00:00Z', deadlineLabel: '', submitted: false, description: '', href: '' }],
     announcements: [], materials: [], errors: [], partial: false }, message: '', reconnect: false });
@@ -1548,7 +1548,7 @@ it.each([false, true])('keeps school student work in the unified home when platf
   state.coursework.view = { phase: 'ready', reconnect: false, message: '',
     connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: '同學', expiresAt: null },
     snapshot: { revision, fetchedAt: new Date().toISOString(), partial: false, errors: [],
-      courses: [{ id: 12, courseRole: 'student', name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
+      courses: [{ id: 12, courseRole: 'student', studentAuthorized: true, name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
       homework: [{ id: 51, courseId: 12, courseName: '校方資料庫', title: '校方期末報告',
         deadline: '2099-01-02T12:00:00+08:00', deadlineLabel: '', submitted: false, description: '', href: '' }],
       announcements: [], materials: [] } };
@@ -1618,7 +1618,7 @@ it('uses the shared school read once for Today and exact planning targets, then 
   const connection = { schoolId: 'pu' as const, connected: true as const, revision, account: 'student', userName: '同學', expiresAt: null };
   state.coursework.view = { phase: 'ready', reconnect: false, message: '', connection, snapshot: {
     revision, fetchedAt: new Date().toISOString(), partial: false, errors: [],
-    courses: [{ id: 12, courseRole: 'student', name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
+    courses: [{ id: 12, courseRole: 'student', studentAuthorized: true, name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
     homework: [{ id: 51, courseId: 12, courseName: '校方資料庫', title: '校方期末實作',
       deadline: new Date(Date.now() + 86_400_000).toISOString(), submitted: false,
       deadlineLabel: '', description: '', href: 'https://untrusted.example' }], announcements: [], materials: [] } };

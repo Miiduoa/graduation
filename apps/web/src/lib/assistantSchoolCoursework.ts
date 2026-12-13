@@ -1,4 +1,5 @@
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
+import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import type { PersonalImportScope } from './personalImports';
 import type { AssistantSchoolCourseworkSource } from './assistantCoursework';
@@ -66,7 +67,7 @@ export async function readAssistantSchoolCoursework(
     const verified = readTronClassSnapshot(snapshotScope, connection);
     if (!verified || verified.fetchedAt !== snapshot.fetchedAt)
       return unavailable('學校課程資料已更新或過期，請重新查詢。');
-    const students = new Map(verified.courses.filter(course => course.courseRole === 'student')
+    const students = new Map(verified.courses.filter(authorizedTronClassStudentCourse)
       .map(course => [course.id, course]));
     const projection = tronClassHomeData(verified);
     if (!projection.courses.length && (verified.courses.length || verified.homework.length))

@@ -32,7 +32,7 @@ vi.mock('@/components/SiteShell', () => ({
 
 const revision = 'd'.repeat(32);
 const course = { id: 12, name: '資訊管理', code: 'IM101', teachers: [], semester: '115-1',
-  status: 'ongoing', courseRole: 'student' as TronClassCourseRole, href: 'https://tronclass.pu.edu.tw/course/12/content' };
+  status: 'ongoing', courseRole: 'student' as TronClassCourseRole, studentAuthorized: true, href: 'https://tronclass.pu.edu.tw/course/12/content' };
 const homework = { id: 51, courseId: 12, courseName: course.name, title: '期末作業', deadline: null,
   deadlineLabel: '', submitted: false, description: '作業說明', href: 'https://tronclass.pu.edu.tw/course/12/content#/activity/51' };
 const snapshot: TronClassSnapshot = { revision, fetchedAt: '2026-12-04T01:00:00.000Z', courses: [course], homework: [homework],
