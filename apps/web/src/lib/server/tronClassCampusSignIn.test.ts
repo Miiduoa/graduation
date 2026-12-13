@@ -247,6 +247,69 @@ describe('authenticated profile to the existing platform identity', () => {
     expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
   });
 
+  it('maps a native-login 400 that cannot continue through CAS to a named school failure', async () => {
+    const f = fixture();
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: 'native login disabled' }), {
+      status: 400, headers: { 'Content-Type': 'application/json' },
+    }));
+    const signIn = createTronClassCampusSignIn({
+      ...f.dependencies, login: createPuCampusGateway({ fetch: fetchMock }).loginTronClass,
+    });
+    await expect(signIn(input())).rejects.toMatchObject({ status: 503, code: 'CAMPUS_LOGIN_UNAVAILABLE' });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
+    expect(JSON.stringify(f.request.mock.calls)).not.toContain(PASSWORD);
+  });
+
+  it('completes campus sign-in through identity CAS after native /api/login 400', async () => {
+    const f = fixture();
+    const casHtml = '<form action="https://identity.pu.edu.tw/auth/realms/pu/login-actions/authenticate"><input type="hidden" name="credentialId" value=""></form>';
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      const href = String(url);
+      const method = String(init?.method || 'GET').toUpperCase();
+      if (href.endsWith('/api/login') && method === 'POST') {
+        expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+        expect(String(init?.body || '')).toBe(JSON.stringify({ user_name: 's1234567', password: PASSWORD }));
+        return new Response(JSON.stringify({ error: 'native login disabled' }), {
+          status: 400, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (href.startsWith('https://tronclass.pu.edu.tw/login')) {
+        return new Response('', {
+          status: 302,
+          headers: { Location: 'https://identity.pu.edu.tw/auth/realms/pu/protocol/cas/login' },
+        });
+      }
+      if (href.includes('identity.pu.edu.tw') && method !== 'POST') {
+        return new Response(casHtml, { status: 200, headers: { 'Content-Type': 'text/html' } });
+      }
+      if (href.includes('/login-actions/authenticate') && method === 'POST') {
+        expect(String(init?.body || '')).toContain(`username=${encodeURIComponent('s1234567')}`);
+        return new Response('', {
+          status: 302,
+          headers: { Location: 'https://tronclass.pu.edu.tw/user/index?ticket=ST-fixture' },
+        });
+      }
+      if (href.startsWith('https://tronclass.pu.edu.tw/user/index')) {
+        return new Response('<html></html>', {
+          status: 200, headers: { 'Content-Type': 'text/html', 'set-cookie': 'session=tc-cas; Path=/' },
+        });
+      }
+      if (href.endsWith('/api/profile')) {
+        return new Response(JSON.stringify({ id: 57, login_name: 's1234567', role: 'student' }), {
+          status: 200, headers: { 'Content-Type': 'application/json', 'set-cookie': 'session=tc-cas; Path=/' },
+        });
+      }
+      throw new Error(`unexpected ${method} ${href}`);
+    });
+    const signIn = createTronClassCampusSignIn({
+      ...f.dependencies, login: createPuCampusGateway({ fetch: fetchMock }).loginTronClass,
+    });
+    await expect(signIn(input())).resolves.toMatchObject({ platformAccountId: ACCOUNT, created: true });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/complete', 'sessions/current']);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/login'))).toBe(true);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('identity.pu.edu.tw'))).toBe(true);
+  });
+
   it('cleans up a completed session that resolves to a different canonical owner', async () => {
     const f = fixture();
     f.request.mockImplementation(async (path) => {
