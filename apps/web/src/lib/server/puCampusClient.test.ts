@@ -1044,11 +1044,14 @@ it.each([
 it('accepts normal Expires date commas during strict session rotation', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
-    ? jsonResponse(200, {}, { 'set-cookie': 'session=old; Expires=Tue, 01 Jan 2030 00:00:00 GMT; Path=/' })
-    : jsonResponse(200, { id: 44, login_name: 's1234567' }, {
-      'set-cookie': 'session=rotated; Expires=Tue, 01 Jan 2030 00:00:00 GMT; Path=/',
-    }));
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    void init;
+    return url.endsWith('/api/login')
+      ? jsonResponse(200, {}, { 'set-cookie': 'session=old; Expires=Tue, 01 Jan 2030 00:00:00 GMT; Path=/' })
+      : jsonResponse(200, { id: 44, login_name: 's1234567' }, {
+        'set-cookie': 'session=rotated; Expires=Tue, 01 Jan 2030 00:00:00 GMT; Path=/',
+      });
+  });
   await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET, {
     route: 'student', requireStudentIdentityEvidence: true,
   })).resolves.toMatchObject({ cookies: { session: 'rotated' }, identityEvidence: { subject: '44' } });
