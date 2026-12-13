@@ -423,8 +423,11 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
     const recent = (allowance.get(key) || []).filter((t) => t > now - 3600000);
     if (active.has(sessionKey)) throw new V2Error(429, 'ASSISTANT_BUSY', 5);
     // A conversation is multi-turn by nature: a follow-up or two in the same
-    // minute is normal use, not abuse. The model quota above still bounds cost.
-    if (recent.length >= 60 || recent.filter((t) => t > now - 60000).length >= 12)
+    // minute is normal use, not abuse. Structured previews keep their tighter
+    // allowance; chat gets room to actually converse. Model quota bounds cost.
+    const hourlyLimit = allowance === planHits ? 10 : 60;
+    const minuteLimit = allowance === planHits ? 3 : 12;
+    if (recent.length >= hourlyLimit || recent.filter((t) => t > now - 60000).length >= minuteLimit)
       throw new V2Error(429, 'LOCAL_ACCOUNT_LIMIT', 60);
     allowance.set(key, [...recent, now]);
     active.add(sessionKey);
