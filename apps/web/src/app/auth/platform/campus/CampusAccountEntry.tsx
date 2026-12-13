@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useNuniSession } from '@/features/nuni/Session';
 import { campusLoginDestination } from '@/lib/accountDestination';
+import { publicCampusLoginCode } from '@/lib/nuni/campusLoginCodes';
 import { POLICY_VERSION } from '@/lib/legal';
 import { loginHref } from '@/lib/navigation';
 import { ACCOUNT_LOGIN_LOCK as LOGIN_LOCK, ACCOUNT_LOGIN_FLOW_TOKEN as FLOW_TOKEN,
@@ -157,7 +158,7 @@ async function readReply(
             'ACCOUNT_UNAVAILABLE',
           ].includes(code)),
       code,
-      known ? '' : unknownReference(phase, code || `HTTP${response.status}`),
+      known ? '' : unknownReference(phase, publicCampusLoginCode(code) ?? `HTTP${response.status}`),
     );
   }
   if (contentType !== 'application/json') throw unknownFailure(phase, `HTTP${response.status}`);

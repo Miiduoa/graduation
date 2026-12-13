@@ -647,6 +647,18 @@ describe('campus account entry boundaries', () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['20261213004217', 'S-HTTP502'],
+    ['SYNTHETICUPPERCASETOKENVALUE0042', 'S-HTTP502'],
+  ])('replaces an unlisted code-shaped value %s with the HTTP status', async (code, reference) => {
+    mocks.fetch.mockResolvedValue(response({ error: { code } }, 502));
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownWith(reference));
+    expect(document.body.textContent).not.toContain(code);
+  });
+
   it('keeps known guidance free of a reference code', async () => {
     mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_UNAVAILABLE' }, 503));
     render(entry());
