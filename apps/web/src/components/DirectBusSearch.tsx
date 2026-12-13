@@ -119,7 +119,6 @@ export function DirectBusSearch({ schoolId }: { schoolId: string }) {
       <header className={css.directHead}>
         <p className={css.eyebrow}>靜宜直達公車</p>
         <h2 id="direct-bus-title" className={css.directTitle}>去哪裡</h2>
-        <p className={css.directLead}>輸入或點目的地，先找不用轉乘的公車；沒有直達或轉乘明顯較快時會列出轉乘建議。</p>
       </header>
       <form
         className={css.directForm}
@@ -145,7 +144,7 @@ export function DirectBusSearch({ schoolId }: { schoolId: string }) {
           {busy ? '查詢中…' : '找直達公車'}
         </button>
       </form>
-      <div className={css.directChips} role="group" aria-label="常用目的地">
+      <div className={css.directChips} role="group" aria-label="常用目的地" data-scroll-row="">
         {PROVIDENCE_DIRECT_CHIPS.map((chip) => (
           <button
             key={chip.query}
