@@ -340,7 +340,7 @@ export function ClubPortal({
       )}
 
       {view?.requestCursor && (
-        <button type="button" disabled={busy} onClick={() => void loadMore('request')}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void loadMore('request')}>
           載入更多待審申請
         </button>
       )}

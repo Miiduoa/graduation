@@ -80,7 +80,7 @@ export function AppErrorFallback({ error, onRetry }: { error: Error | null; onRe
         accessibilityRole="header"
         style={{ ...theme.typography.title3, color: theme.colors.text, textAlign: 'center' }}
       >
-        畫面暫時無法顯示
+        頁面暫時無法載入
       </Text>
       <Text
         style={{
@@ -91,12 +91,13 @@ export function AppErrorFallback({ error, onRetry }: { error: Error | null; onRe
           maxWidth: 320,
         }}
       >
-        重新嘗試；若一直出現，請重新開啟 App。
+        這次讀取失敗，請再試一次。
       </Text>
       <ActionPressable
         onPress={onRetry}
         accessibilityRole="button"
-        accessibilityLabel="重新嘗試"
+        accessibilityLabel="重新讀取"
+        accessibilityHint="若一直出現，請重新開啟 App"
         style={({ pressed }) => ({
           marginTop: theme.space.sm,
           minHeight: 44,
@@ -110,7 +111,7 @@ export function AppErrorFallback({ error, onRetry }: { error: Error | null; onRe
         })}
       >
         <Text style={{ ...theme.typography.headline, fontSize: 16, color: theme.colors.onAccent }}>
-          重新嘗試
+          重新讀取
         </Text>
       </ActionPressable>
       <ActionPressable

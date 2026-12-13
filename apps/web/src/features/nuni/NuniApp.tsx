@@ -578,6 +578,19 @@ function Workspace({ id }: { id: string }) {
                     <MutationForm
                       label="發布作業"
                       success="作業已發布，學生可以從這門課查看並繳交。"
+                      failureTitle="發布文字作業未完成"
+                      review={{
+                        title: '確認發布文字作業',
+                        rows: (form) => [
+                          { label: '課程', value: data.workspace.title },
+                          { label: '作業標題', value: String(form.get('title') || '').trim() },
+                          { label: '作業說明', value: String(form.get('instructions') || '').trim() },
+                          {
+                            label: '截止時間',
+                            value: String(form.get('dueAt') || '').replace('T', ' ') || '未設定',
+                          },
+                        ],
+                      }}
                       submit={async (form, key) => {
                         const due = String(form.get('dueAt') || '');
                         await classes.createAssignment(id, {

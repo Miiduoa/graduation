@@ -55,6 +55,16 @@ export function useClasses(beginRequest?: BeginCourseRequest) {
 
 export type MutationFormIntent = 'primary' | 'secondary';
 
+/** Review step shown before the first send (e.g. 確認發布文字測驗). */
+export type MutationFormReview = {
+  title: string;
+  /** Summary rows built from the filled form. */
+  rows: (data: FormData) => { label: string; value: string }[];
+  /** Extra acknowledgement shown above 「我已核對內容」, e.g. 我了解結束後學生無法新增或更新回答. */
+  acknowledgement?: string;
+  backLabel?: string;
+};
+
 export function MutationForm({
   label,
   secondaryLabel,
@@ -62,8 +72,14 @@ export function MutationForm({
   submit,
   success,
   submitDisabled,
+  review,
+  failureTitle,
 }: {
   label: string;
+  /** Adds a review + 「我已核對內容」 step before the first send. Retries skip it. */
+  review?: MutationFormReview;
+  /** Heading for a failed or unconfirmed write, e.g. 發布文字測驗未完成. */
+  failureTitle?: string;
   /** Optional continuous-review action; only offered when not retrying an uncertain submit. */
   secondaryLabel?: string;
   children: ReactNode;
@@ -75,6 +91,9 @@ export function MutationForm({
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [reviewing, setReviewing] = useState<FormData | null>(null);
+  const [checked, setChecked] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const attempt = useRef<{ data: FormData; key: string; intent: MutationFormIntent } | null>(null);
   const running = useRef(false);
   const mounted = useRef(true);
@@ -92,8 +111,26 @@ export function MutationForm({
     const intent: MutationFormIntent =
       attempt.current?.intent ??
       (submitter?.value === 'secondary' ? 'secondary' : 'primary');
+    if (review && !attempt.current) {
+      setError('');
+      setDone(false);
+      setChecked(false);
+      setReviewing(new FormData(form));
+      return;
+    }
     if (!attempt.current)
       attempt.current = { data: new FormData(form), key: crypto.randomUUID(), intent };
+    await run(form);
+  }
+  async function confirmReview() {
+    const form = formRef.current;
+    if (!form || !reviewing || !checked || running.current) return;
+    attempt.current = { data: reviewing, key: crypto.randomUUID(), intent: 'primary' };
+    await run(form);
+    if (mounted.current) setReviewing(null);
+  }
+  async function run(form: HTMLFormElement) {
+    if (!attempt.current) return;
     running.current = true;
     setBusy(true);
     setError('');
@@ -119,23 +156,73 @@ export function MutationForm({
       if (mounted.current) setBusy(false);
     }
   }
+  const inReview = !!reviewing && !error;
   return (
-    <form className={styles.form} onSubmit={onSubmit}>
-      <fieldset disabled={busy || uncertain}>{children}</fieldset>
+    <form className={styles.form} onSubmit={onSubmit} ref={formRef}>
+      <fieldset disabled={busy || uncertain} hidden={inReview}>
+        {children}
+      </fieldset>
+      {inReview && review && reviewing && (
+        <section className={styles.review} aria-label={review.title}>
+          <h4>{review.title}</h4>
+          <dl>
+            {review.rows(reviewing).map((row) => (
+              <div key={row.label}>
+                <dt>{row.label}</dt>
+                <dd>{row.value || '—'}</dd>
+              </div>
+            ))}
+          </dl>
+          {review.acknowledgement && (
+            <p className={styles.muted}>{review.acknowledgement}</p>
+          )}
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={busy}
+              onChange={(event) => setChecked(event.target.checked)}
+            />
+            <span>我已核對內容</span>
+          </label>
+          <div className={styles.actions}>
+            <button
+              className={styles.button}
+              type="button"
+              disabled={busy || !checked || submitDisabled}
+              onClick={() => void confirmReview()}
+            >
+              {busy ? '處理中…' : label}
+            </button>
+            <button
+              className={`${styles.button} ${styles.secondary}`}
+              type="button"
+              disabled={busy}
+              onClick={() => setReviewing(null)}
+            >
+              {review.backLabel ?? '返回修改'}
+            </button>
+          </div>
+        </section>
+      )}
       {error && (
-        <p role="alert">
-          {error}
-          {uncertain && ' 重試會確認同一筆送出結果，不會另建一筆。'}
-        </p>
+        <div role="alert">
+          {failureTitle && <h4>{failureTitle}</h4>}
+          <p>
+            {error}
+            {uncertain && ' 重試會確認同一筆送出結果，不會另建一筆。'}
+          </p>
+          {uncertain && <p>資料未確認儲存，已保留本次填寫內容。</p>}
+        </div>
       )}
       {done && success && (
         <p role="status" className={styles.receipt}>
           {success}
         </p>
       )}
-      <div className={styles.actions}>
+      <div className={styles.actions} hidden={inReview}>
         <button className={styles.button} disabled={busy || submitDisabled} type="submit" value="primary">
-          {busy ? '處理中…' : uncertain ? '確認送出結果' : label}
+          {busy ? '處理中…' : uncertain ? '確認送出結果' : review ? '確認內容' : label}
         </button>
         {secondaryLabel && !uncertain ? (
           <button
