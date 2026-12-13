@@ -12,10 +12,12 @@ import {
 } from '../schoolLoginTimeouts';
 import { createPuRelayFetch, normalizeRelayHostname, normalizeRelayTarget } from './puEdgeRelay';
 import {
-  matchesTronClassCampusProfileLogin, parseTronClassCampusIdentityEvidence, parseTronClassStudentIdentityEvidence,
-  type TronClassProfileEvidence,
+  inspectTronClassCampusIdentityEvidence, inspectTronClassStudentIdentityEvidence,
+  matchesTronClassCampusProfileLogin, parseTronClassCampusIdentityEvidence,
+  parseTronClassStudentIdentityEvidence, type TronClassProfileEvidence,
 } from './tronClassIdentityEvidence';
 import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
+import { logCampusLoginFailure } from './campusLoginLog';
 
 const ALCAT_ORIGIN = 'https://alcat.pu.edu.tw';
 const TRONCLASS_ORIGIN = 'https://tronclass.pu.edu.tw';
@@ -182,7 +184,13 @@ function mergeStrictTronClassCookies(
   jar: StrictTronClassCookies, headers: Headers, requestUrl: string, receivedAt: number,
   context: CampusErrorDetails,
 ): void {
-  const reject = () => {
+  const reject = (reason: 'folded' | 'duplicate' | 'name' | 'invalid') => {
+    logCampusLoginFailure({
+      code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+      stage: context.stage || 'verify',
+      sessionCookieCount: sessionUpdates,
+      sessionPathCoversProfile: reason !== 'folded' && reason !== 'duplicate',
+    });
     throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
       ...context, code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
     });
@@ -195,15 +203,19 @@ function mergeStrictTronClassCookies(
   for (const line of lines) {
     // A folded header can hide a session update behind an unrelated first cookie.
     // Normal Expires date commas have no following cookie-pair and remain valid.
-    if (/,\s*[^;,=\s]+=/.test(line)) reject();
+    if (/,\s*[^;,=\s]+=/.test(line)) reject('folded');
     const [pair, ...attributes] = line.split(';').map(part => part.trim());
     const separator = pair.indexOf('=');
     const name = pair.slice(0, separator);
     const value = pair.slice(separator + 1);
     const session = name.toLowerCase() === 'session';
-    if (session && (name !== 'session' || ++sessionUpdates > 1)) reject();
-    const invalid = () => { if (session) reject(); };
-    if (separator <= 0 || !COOKIE_NAME.test(name) || !COOKIE_VALUE.test(value)) { invalid(); continue; }
+    if (session && name !== 'session') reject('name');
+    if (session && ++sessionUpdates > 1) reject('duplicate');
+    const covering = (path: string) => cookiePathMatches(path, '/api/profile');
+    if (separator <= 0 || !COOKIE_NAME.test(name) || !COOKIE_VALUE.test(value)) {
+      if (session) reject('invalid');
+      continue;
+    }
     const scoped = new Map<string, string>();
     let malformed = false;
     for (const attribute of attributes) {
@@ -213,29 +225,38 @@ function mergeStrictTronClassCookies(
       if (index < 0 || scoped.has(key)) malformed = true;
       scoped.set(key, index < 0 ? '' : attribute.slice(index + 1).trim());
     }
+    // Duplicate Path/Domain is ambiguous even if the last value looks out of scope.
+    if (session && malformed) reject('invalid');
     // A strict identity cookie cannot acquire authority from another host or ambiguous scope.
     const domain = scoped.get('domain')?.replace(/^\./, '').toLowerCase();
     const path = scoped.get('path') ?? (origin.pathname.slice(0, origin.pathname.lastIndexOf('/')) || '/');
     if (malformed || (domain !== undefined && domain !== origin.hostname) || !path.startsWith('/')) {
-      invalid(); continue;
+      continue;
     }
     let expiresAt: number | null = null;
     const maxAge = scoped.get('max-age');
     if (maxAge !== undefined) {
       const seconds = Number(maxAge);
       if (!/^-?\d+$/.test(maxAge) || !Number.isSafeInteger(seconds) ||
-          !Number.isSafeInteger(receivedAt + seconds * 1000)) { invalid(); continue; }
+          !Number.isSafeInteger(receivedAt + seconds * 1000)) {
+        if (session && covering(path)) reject('invalid');
+        continue;
+      }
       expiresAt = seconds <= 0 ? 0 : receivedAt + seconds * 1000;
     } else if (scoped.has('expires')) {
       expiresAt = Date.parse(scoped.get('expires')!);
-      if (!Number.isFinite(expiresAt)) { invalid(); continue; }
+      if (!Number.isFinite(expiresAt)) {
+        if (session && covering(path)) reject('invalid');
+        continue;
+      }
     }
     if (session) {
-      if (!cookiePathMatches(path, '/api/profile')) reject();
+      if (!covering(path)) continue;
       const previous = jar.get(name);
       if (previous && (previous.expiresAt === null || previous.expiresAt > Date.now()) && previous.path !== path) {
-        // Two live cookies with the same name and different paths would be ambiguous on the wire.
-        reject();
+        // Keep the covering cookie already in the jar. A later Path=/api rotation from
+        // /api/profile must not create a second live session in the flat binding jar.
+        continue;
       }
     }
     if (!value || (expiresAt !== null && expiresAt <= Date.now())) jar.delete(name);
@@ -601,6 +622,60 @@ function authenticatedJson(page: SentPage): Record<string, unknown> | null {
   return asRecord(page.json);
 }
 
+function parsePinnedProfileEvidence(
+  profileData: Record<string, unknown> | null,
+  account: string,
+  identityEvidence: 'student' | 'campus',
+): TronClassProfileEvidence | null {
+  switch (identityEvidence) {
+    case 'student':
+      return parseTronClassStudentIdentityEvidence(profileData, account);
+    case 'campus':
+      return parseTronClassCampusIdentityEvidence(profileData, account);
+    default: {
+      const exhaustive: never = identityEvidence;
+      throw exhaustive;
+    }
+  }
+}
+
+function inspectPinnedProfileEvidence(
+  profileData: Record<string, unknown> | null,
+  account: string,
+  identityEvidence: 'student' | 'campus',
+) {
+  switch (identityEvidence) {
+    case 'student':
+      return inspectTronClassStudentIdentityEvidence(profileData, account);
+    case 'campus':
+      return inspectTronClassCampusIdentityEvidence(profileData, account);
+    default: {
+      const exhaustive: never = identityEvidence;
+      throw exhaustive;
+    }
+  }
+}
+
+function inspectStrictProfilePage(
+  page: SentPage,
+  account: string,
+  identityEvidence: 'student' | 'campus',
+) {
+  const sessionCookieCount = Object.keys(page.cookies)
+    .filter(key => key.toLowerCase() === 'session').length;
+  const jsonContentType = /^application\/json(?:\s*;|$)/i.test(page.contentType ?? '');
+  const profileUrlPinned = page.url === TRONCLASS_PROFILE_URL;
+  const profileData = authenticatedJson(page);
+  const inspection = inspectPinnedProfileEvidence(profileData, account, identityEvidence);
+  const session = page.cookies.session;
+  const evidence = page.status === 200 && profileUrlPinned && jsonContentType &&
+    sessionCookieCount === 1 &&
+    typeof session === 'string' && /^[\x21-\x3a\x3c-\x7e]+$/u.test(session)
+    ? parsePinnedProfileEvidence(profileData, account, identityEvidence)
+    : null;
+  return { evidence, inspection, sessionCookieCount, jsonContentType, profileUrlPinned, profileData };
+}
+
 export function isTransientCampusError(error: unknown): boolean {
   if (error instanceof PuCampusError) {
     return error.kind === 'timeout' || error.kind === 'unavailable';
@@ -955,13 +1030,17 @@ export function createPuCampusGateway(
     identityEvidence: 'student' | 'campus' | null = null,
     strictCookies?: StrictTronClassCookies,
   ): Promise<TronClassSession | null> {
+    const profileHeaders = {
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      Referer: `${lmsOrigin}/user/index`,
+    };
+    const sentSession = strictCookies
+      ? strictCookieValues(strictCookies, TRONCLASS_PROFILE_URL).session
+      : cookies.session;
     const profilePage = await send(`${lmsOrigin}/api/profile`, {
       cookies,
-      headers: {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        Referer: `${lmsOrigin}/user/index`,
-      },
+      headers: profileHeaders,
       timeoutMs: timeoutMsRemaining,
       deadline,
       signal,
@@ -978,21 +1057,88 @@ export function createPuCampusGateway(
     if (identityEvidence) {
       // The general compatibility parser may recover IDs from the login response or HTML.
       // That is not sufficient evidence for a new account identity.
-      const evidence = profilePage.status === 200 &&
-        profilePage.url === TRONCLASS_ORIGIN + '/api/profile' &&
-        /^application\/json(?:\s*;|$)/i.test(profilePage.contentType ?? '') &&
-        Object.keys(profilePage.cookies).filter(key => key.toLowerCase() === 'session').length === 1 &&
-        typeof profilePage.cookies.session === 'string' && /^[\x21-\x3a\x3c-\x7e]+$/u.test(profilePage.cookies.session)
-        ? (identityEvidence === 'student'
-          ? parseTronClassStudentIdentityEvidence(profileData, account)
-          : parseTronClassCampusIdentityEvidence(profileData, account)) : null;
-      if (!evidence) return null;
+      const first = inspectStrictProfilePage(profilePage, account, identityEvidence);
+      if (!first.evidence) {
+        logCampusLoginFailure({
+          code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+          stage: 'verify',
+          hasId: first.inspection.hasId,
+          loginFieldPresent: first.inspection.loginFieldPresent,
+          loginMatched: first.inspection.loginMatched,
+          sessionCookieCount: first.sessionCookieCount,
+          jsonContentType: first.jsonContentType,
+          profileUrlPinned: first.profileUrlPinned,
+        });
+        return null;
+      }
+      const persistedSession = profilePage.cookies.session;
+      if (persistedSession !== sentSession) {
+        const confirmTimeoutMs = deadline !== undefined
+          ? Math.min(timeoutMsRemaining, Math.max(0, deadline - Date.now()))
+          : timeoutMsRemaining;
+        if (deadline !== undefined && Date.now() >= deadline) {
+          throw new PuCampusError('timeout', '學校系統無回應', {
+            route, stage: 'verify', code: 'DEADLINE',
+          });
+        }
+        const confirmPage = await send(`${lmsOrigin}/api/profile`, {
+          cookies: {},
+          headers: profileHeaders,
+          timeoutMs: confirmTimeoutMs,
+          deadline,
+          signal,
+          context: { route, stage: 'verify' },
+          strictCookies,
+        });
+        // A 401 after rotation is missing persisted-cookie evidence, not a wrong password.
+        if (confirmPage.status === 401 || confirmPage.status === 403 || confirmPage.status === 302) {
+          logCampusLoginFailure({
+            code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+            stage: 'verify',
+            sessionRotated: true,
+            identityMatched: false,
+          });
+          return null;
+        }
+        const confirm = inspectStrictProfilePage(confirmPage, account, identityEvidence);
+        const sessionRotatedAgain = confirmPage.cookies.session !== persistedSession;
+        const identityMatched = Boolean(
+          confirm.evidence &&
+          confirm.evidence.schoolId === first.evidence.schoolId &&
+          confirm.evidence.source === first.evidence.source &&
+          confirm.evidence.issuer === first.evidence.issuer &&
+          confirm.evidence.subject === first.evidence.subject,
+        );
+        if (!confirm.evidence || sessionRotatedAgain || !identityMatched) {
+          logCampusLoginFailure({
+            code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+            stage: 'verify',
+            hasId: confirm.inspection.hasId,
+            loginFieldPresent: confirm.inspection.loginFieldPresent,
+            loginMatched: confirm.inspection.loginMatched,
+            sessionCookieCount: confirm.sessionCookieCount,
+            jsonContentType: confirm.jsonContentType,
+            profileUrlPinned: confirm.profileUrlPinned,
+            sessionRotated: true,
+            identityMatched,
+            sessionRotatedAgain,
+          });
+          return null;
+        }
+        return {
+          cookies: confirmPage.cookies,
+          userId: Number(confirm.evidence.subject),
+          userName: displayNameFrom(confirm.profileData!, account),
+          role: '', // LMS profile evidence does not establish school membership or any role.
+          identityEvidence: confirm.evidence,
+        };
+      }
       return {
         cookies: profilePage.cookies,
-        userId: Number(evidence.subject),
-        userName: displayNameFrom(profileData!, account),
+        userId: Number(first.evidence.subject),
+        userName: displayNameFrom(first.profileData!, account),
         role: '', // LMS profile evidence does not establish school membership or any role.
-        identityEvidence: evidence,
+        identityEvidence: first.evidence,
       };
     }
     if (profileData && identityBelongsToAccount(account, profileData)) {
