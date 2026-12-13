@@ -595,17 +595,18 @@ it.each([
   expect(main.querySelectorAll(':scope > a[aria-current="page"]')).toHaveLength(1);
 });
 
-it('marks the header settings control as current without assigning 我的', () => {
+it('marks the header settings control as current and keeps 設定 inside 我的', () => {
   navigation.pathname = '/settings';
   render(<AppHeader />);
   const settings = screen.getAllByRole('link', { name: '設定' }).find((link) => link.getAttribute('title') === '設定');
   expect(settings?.getAttribute('aria-current')).toBe('page');
-  expect(screen.getByRole('link', { name: '我的' }).getAttribute('aria-current')).toBeNull();
+  expect(screen.getByRole('link', { name: '我的' }).getAttribute('aria-current')).toBe('page');
   expect(
     screen
       .getByRole('navigation', { name: '主要導覽' })
       .querySelectorAll(':scope > a[aria-current="page"]'),
-  ).toHaveLength(0);
+  ).toHaveLength(1);
+  expect(screen.getByText('搜尋與所有服務').closest('summary')!.hasAttribute('aria-current')).toBe(false);
 });
 
 it('marks the service directory as 更多 without assigning it to another section', () => {

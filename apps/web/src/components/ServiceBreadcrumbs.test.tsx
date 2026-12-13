@@ -61,6 +61,18 @@ it('returns a personal document to the account center', () => {
   );
 });
 
+it.each([
+  ['/settings', '設定'],
+  ['/school/account', '校方帳號'],
+])('returns %s to 我的 with a visible trail', (pathname, title) => {
+  navigation.pathname = pathname;
+  render(<ServiceBreadcrumbs title={title} />);
+  const nav = screen.getByRole('navigation', { name: '目前位置' });
+  expect(within(nav).getByRole('link', { name: '我的' }).getAttribute('href')).toBe('/profile?campus=nthu');
+  expect(within(nav).getAllByRole('link')).toHaveLength(1);
+  expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe(title);
+});
+
 it('returns from the timetable to the course overview with only the browsing campus', () => {
   navigation.pathname = '/timetable';
   navigation.search = 'campus=pu&term=115%7C1&token=private';
