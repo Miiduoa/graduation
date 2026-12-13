@@ -39,6 +39,7 @@ function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase';
     role: 'student', studentId: '410000001', displayName: '同學甲',
   };
   const store = options.store ?? createMemoryGroupStore([]);
+  const clock = { now: NOW };
   store.docs.set(`_tronClassBindings/${hash(ownerKey)}`, {
       ownerKey, schoolId: 'pu', state: 'connected', revision: REVISION,
       account: bound.account, userId: 44, expiresAt: NOW + 60_000,
@@ -48,6 +49,7 @@ function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase';
   const assertCurrent = vi.fn(async () => {
     const row = store.docs.get(`_tronClassBindings/${hash(ownerKey)}`);
     if (row?.state !== 'connected' || row.revision !== REVISION) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    if (!(Number(row?.expiresAt) > clock.now)) throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
   });
   const refreshCookies = vi.fn<(_ownerKey: string, _bound: TronClassBoundSession, _cookies: Readonly<Record<string, string>>) => Promise<void>>(async () => {});
   const verifyIdentity = vi.fn<typeof verifyTronClassSchoolIdentity>(async () => identity);
@@ -55,14 +57,14 @@ function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase';
   const mint = vi.fn<(_uid: string, _claims: Record<string, string>) => Promise<string>>(async () => 'fixture-custom-token');
   const dependencies = {
     db: store.db, authenticate, bindings: { requireBinding, assertCurrent, refreshCookies }, verifyIdentity, verifyOwner, mint,
-    now: () => NOW, rateLimit: vi.fn(),
+    now: () => clock.now, rateLimit: vi.fn(),
   };
   const request = (input: unknown = { expectedRevision: REVISION }, signal?: AbortSignal, url = 'https://nuni.tw/api/tronclass/school-session') =>
     handleTronClassSchoolSession(new NextRequest(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw' },
       body: JSON.stringify(input), signal,
     }), dependencies);
-  return { store, bound, identity, dependencies, authenticate, requireBinding, assertCurrent, refreshCookies, verifyIdentity, verifyOwner, mint, request };
+  return { store, bound, identity, dependencies, authenticate, requireBinding, assertCurrent, refreshCookies, verifyIdentity, verifyOwner, mint, request, clock };
 }
 
 beforeEach(() => vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true'));
@@ -590,7 +592,8 @@ describe('TronClass verified school session', () => {
   it('does not reauthenticate or deliver a token after cancellation during the final binding recheck', async () => {
     const test = setup();
     const abort = new AbortController();
-    test.assertCurrent.mockImplementationOnce(async () => {}).mockImplementationOnce(async () => { abort.abort(); });
+    test.assertCurrent.mockImplementationOnce(async () => {}).mockImplementationOnce(async () => {})
+      .mockImplementationOnce(async () => { abort.abort(); });
     const response = await test.request(undefined, abort.signal);
     expect(response.status).toBe(499);
     expect(await response.json()).toEqual({ error: 'CAMPUS_LOGIN_CANCELLED' });
@@ -663,9 +666,7 @@ describe('TronClass school session when the connection expires during the write'
 
   /** A clock the test moves, used for both the proof time and the commit-time check. */
   function controlledClock(test: ReturnType<typeof setup>) {
-    const clock = { now: NOW };
-    test.dependencies.now = () => clock.now;
-    return clock;
+    return test.clock;
   }
 
   /** Runs the real store transaction and moves the clock when a document is read inside it. */
@@ -715,8 +716,8 @@ describe('TronClass school session when the connection expires during the write'
   }
 
   async function expectNothingCommitted(test: ReturnType<typeof setup>, response: Response) {
-    expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ error: 'TRONCLASS_BINDING_CHANGED' });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ error: 'TRONCLASS_RECONNECT_REQUIRED' });
     // Only the connection row from the fixture: no profile, membership, identity, source or grant.
     expect([...test.store.docs.keys()]).toEqual([BINDING_PATH]);
     expect(test.mint).not.toHaveBeenCalled();
@@ -766,5 +767,35 @@ describe('TronClass school session when the connection expires during the write'
     expect(test.store.docs.has(`users/${UID}`)).toBe(true);
     expect(test.store.docs.has(IDENTITY_PATH)).toBe(true);
     expect(test.store.docs.has(SOURCE_PATH)).toBe(true);
+  });
+
+  it('expires after commit, before mint -> no token / grant revoked', async () => {
+    const test = setup();
+    const clock = controlledClock(test);
+    const original = test.assertCurrent.getMockImplementation()!;
+    let checks = 0;
+    test.assertCurrent.mockImplementation(async () => {
+      checks += 1;
+      if (checks === 2) clock.now = CONNECTION_EXPIRES_AT;
+      return original();
+    });
+    const response = await test.request();
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ error: 'TRONCLASS_RECONNECT_REQUIRED' });
+    expect(test.mint).not.toHaveBeenCalled();
+    expect(test.store.docs.get(GRANT_PATH)?.state).toBe('revoked');
+    expect(test.store.docs.get(`users/${UID}`)?.tronClassSchoolGrants).not.toHaveProperty(GRANT);
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)?.tronClassSchoolGrants).not.toHaveProperty(GRANT);
+  });
+
+  it('does not treat an unusable clock as a still-valid connection', async () => {
+    const test = setup();
+    const clock = controlledClock(test);
+    moveClockOnRead(test, clock, BINDING_PATH, Number.NaN);
+    const response = await test.request();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: 'TRONCLASS_AUTH_UNAVAILABLE' });
+    expect([...test.store.docs.keys()]).toEqual([BINDING_PATH]);
+    expect(test.mint).not.toHaveBeenCalled();
   });
 });
