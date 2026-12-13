@@ -2,7 +2,8 @@
  * AppTopBar — 學校殼層每個畫面共用的頂部列（Figma 2026-12「Phone chrome」）。
  * ═══════════════════════════════════════════════════════════════════════
  * 56dp 高：
- * - 左：分頁首頁顯示「nuni」字標；推入的畫面改為返回（44×44 觸控區）。
+ * - 左：分頁首頁顯示「nuni」字標；推入的畫面、跨分頁開啟而落在堆疊最底層的畫面
+ *   改為返回（44×44 觸控區）。
  * - 右：「問 nuni」膠囊（淡綠底、品牌色字，開啟助理）＋ 44×44 通知鈴。
  *   助理畫面本身（M15）只有返回與通知鈴，沒有「問 nuni」。
  *
@@ -29,6 +30,7 @@ import { useStackScreenOptions } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { isRouteRegistered } from '../utils/routeRegistry';
+import { homeScreenForTab } from '../app/tabHome';
 
 /** Top bar text grows with the system size up to 1.3× so the bar never covers content. */
 const CHROME_MAX_FONT_SCALE = 1.3;
@@ -182,26 +184,46 @@ export function AppTopBar({
 
 // ── 導覽整合 ─────────────────────────────────────────────
 
+type ChromeNavigationState = {
+  key?: string;
+  index?: number;
+  type?: string;
+  routes: readonly { key: string; name: string; state?: { key?: string } }[];
+};
+
 type ChromeNavigation = {
   navigate: (name: string, params?: Record<string, unknown>) => void;
   goBack: () => void;
   canGoBack: () => boolean;
-  getState: () => { routes: readonly { key: string; name: string }[]; type?: string };
+  getState: () => ChromeNavigationState;
   getParent: () => ChromeNavigation | undefined;
 };
 
 /** 這個畫面在頂部列顯示返回（推入的畫面），還是字標（分頁首頁）。 */
 export function topBarLeadingFor(
-  navigation: Pick<ChromeNavigation, 'getState' | 'getParent'>,
+  navigation: Pick<ChromeNavigation, 'getState' | 'getParent'> &
+    Partial<Pick<ChromeNavigation, 'canGoBack'>>,
   route: { key: string; name: string },
 ): 'brand' | 'back' {
   // 助理不是分頁：從任何畫面開啟，一律可以返回。
   if (ASSISTANT_ROUTES.has(route.name)) return 'back';
   try {
-    const routes = navigation.getState()?.routes ?? [];
-    if (routes.findIndex((item) => item.key === route.key) > 0) return 'back';
+    const state = navigation.getState();
+    const routes = state?.routes ?? [];
+    const index = routes.findIndex((item) => item.key === route.key);
+    if (index > 0) return 'back';
+    const parentState = navigation.getParent()?.getState();
     // 掛在另一個堆疊裡的子堆疊（例如課務內的學分試算）的首頁也是推入的畫面。
-    if (navigation.getParent()?.getState()?.type === 'stack') return 'back';
+    if (parentState?.type === 'stack') return 'back';
+    // 跨分頁開啟的畫面可能單獨落在另一個分頁堆疊的最底層。它不是該分頁的首頁，
+    // 分頁有返回紀錄時仍顯示返回；按下沿分頁紀錄回到開啟它的畫面。
+    if (index === 0 && parentState?.type === 'tab' && navigation.canGoBack?.()) {
+      const tab =
+        parentState.routes.find((item) => !!state?.key && item.state?.key === state.key) ??
+        parentState.routes[parentState.index ?? -1];
+      const home = tab ? homeScreenForTab(tab.name) : undefined;
+      if (home && route.name !== home) return 'back';
+    }
   } catch {
     /* 單獨渲染（測試）時沒有導覽狀態 */
   }
