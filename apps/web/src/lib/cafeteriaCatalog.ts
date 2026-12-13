@@ -7,6 +7,7 @@ import {
 } from '@campus/shared/src/cafeteriaCatalog';
 
 export type CatalogCafeteria = Cafeteria & {
+  distanceMeters?: number | undefined;
   sourceLabel?: string | undefined;
   reviewStatus?: CafeteriaReviewStatus;
 };
@@ -18,6 +19,7 @@ function toCafeteria(row: CafeteriaCatalogRecord): CatalogCafeteria {
     schoolId: row.schoolId,
     location: row.location,
     openingHours: row.openingHours,
+    distanceMeters: row.distanceMeters,
     intro: row.intro,
     websiteUrl: row.websiteUrl,
     orderingUrl: row.orderingUrl,

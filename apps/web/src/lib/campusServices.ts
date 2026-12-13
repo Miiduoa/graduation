@@ -305,7 +305,7 @@ export const CAMPUS_SERVICES = [
     text: '選餐點、查訂單、出示取餐憑證；餐廳菜單見次級入口',
     href: '/food',
     access: 'platform',
-    keywords: '點餐 訂單 取餐 外帶 food order pickup 餐廳 午餐 晚餐 餐點',
+    keywords: '點餐 訂餐 訂單 取餐 外帶 food order pickup 餐廳 午餐 晚餐 早餐 學餐 吃飯 餐點',
     category: 'campus',
   },
   {
@@ -313,7 +313,7 @@ export const CAMPUS_SERVICES = [
     text: '查看餐廳與菜單資料',
     href: '/cafeteria',
     access: 'public',
-    keywords: '午餐 晚餐 餐點 food 食堂',
+    keywords: '午餐 晚餐 早餐 訂餐 點餐 學餐 吃飯 餐點 food 食堂',
     category: 'campus',
     parentHref: '/food',
   },

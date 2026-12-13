@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { diningOpenState, sortDiningForLunch } from '@campus/shared/src/diningSort';
+
+// 2026-12-14 is a Monday; 12:00 Taipei = 04:00 UTC.
+const mondayNoonTaipei = new Date('2026-12-14T04:00:00Z');
+
+describe('dining open state', () => {
+  it('reads weekday hours in Taipei time', () => {
+    expect(diningOpenState('平日 11:00–14:00', mondayNoonTaipei)).toBe('open');
+    expect(diningOpenState('平日 17:00–20:00', mondayNoonTaipei)).toBe('closed');
+    expect(diningOpenState('週六 11:00–14:00', mondayNoonTaipei)).toBe('closed');
+    expect(diningOpenState('11:00–14:00、17:00–20:00', mondayNoonTaipei)).toBe('open');
+  });
+
+  it('keeps unreadable hours unknown instead of guessing', () => {
+    expect(diningOpenState('營業時間待確認', mondayNoonTaipei)).toBe('unknown');
+    expect(diningOpenState('', mondayNoonTaipei)).toBe('unknown');
+    expect(diningOpenState(undefined, mondayNoonTaipei)).toBe('unknown');
+  });
+});
+
+describe('lunch sorting', () => {
+  it('puts open shops first, then nearest, unknown hours before closed', () => {
+    const shops = [
+      { name: '已打烊近店', openingHours: '平日 07:00–10:00', distanceMeters: 50 },
+      { name: '營業中遠店', openingHours: '平日 11:00–14:00', distanceMeters: 800 },
+      { name: '時間未確認店', openingHours: '待確認', distanceMeters: 100 },
+      { name: '營業中近店', openingHours: '平日 11:00–14:00', distanceMeters: 200 },
+      { name: '營業中距離未知店', openingHours: '平日 11:00–14:00' },
+    ];
+    expect(sortDiningForLunch(shops, mondayNoonTaipei).map((shop) => shop.name)).toEqual([
+      '營業中近店',
+      '營業中遠店',
+      '營業中距離未知店',
+      '時間未確認店',
+      '已打烊近店',
+    ]);
+  });
+});
