@@ -551,7 +551,7 @@ export function HeaderDrawerHost() {
                 disabled={closing}
                 icon="ic_notifications"
                 label="訊息"
-                onPress={() => requestClose(() => rootNavigateNested('訊息', 'Inbox'))}
+                onPress={() => requestClose(() => rootNavigateNested('訊息', 'Dms'))}
               />
               <DrawerRow
                 disabled={closing}

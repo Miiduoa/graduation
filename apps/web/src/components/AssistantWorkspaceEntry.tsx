@@ -88,6 +88,16 @@ export function AssistantWorkspaceEntry({
   const auth = useAuth();
   const nuni = useNuniSession();
   const signals = useTodayAssistantSignals();
+  // The conversation opens right here, under this heading, not in a panel over Today.
+  const answering = workspace.open && workspace.presentation === 'inline';
+  // The inline answer area registers itself with the workspace once mounted.
+  const inlineHostRef = useRef<HTMLDivElement>(null);
+  const registerInlineHost = workspace.registerInlineHost;
+  useLayoutEffect(() => {
+    if (!registerInlineHost) return;
+    registerInlineHost(inlineHostRef.current);
+    return () => registerInlineHost(null);
+  }, [registerInlineHost]);
   const personal = Boolean(auth.user || nuni.session) && campus.status === 'ready';
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
   const placeholder = workspace.guest
@@ -104,23 +114,34 @@ export function AssistantWorkspaceEntry({
       : workflow.suggestions.slice(0, 3);
   const open = () => {
     if (workspace.paused) return;
-    // A visitor's question is answered right away from public campus data.
-    // A signed-in draft is only carried into the assistant, never sent here.
+    // Submitting here asks the question: a visitor's is answered from public
+    // campus data, a signed-in one is sent by the conversation that opens below.
     const typed = workspace.draft.trim();
     if (workspace.guest && typed) {
       queueGuideQuestion(workspace.draft);
       workspace.setDraft('');
     }
-    // A draft already written means the person came to type it, not to read what was noticed.
     workspace.openWorkspace({
       workContext: preferredWorkContext,
-      ...(!workspace.guest && typed ? { toType: true } : {}),
+      ...(typed ? (workspace.guest ? { asked: true } : { send: true }) : {}),
     });
   };
   useImperativeHandle(ref, () => ({ openAssistant: open }));
   useEffect(() => {
     onOpenChange?.(workspace.open);
   }, [onOpenChange, workspace.open]);
+
+  // Closing the conversation here shows the composer again; focus returns to it
+  // once it is visible, unless the person already moved elsewhere.
+  const wasAnswering = useRef(answering);
+  useLayoutEffect(() => {
+    const closed = wasAnswering.current && !answering;
+    wasAnswering.current = answering;
+    if (!closed) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || !active.checkVisibility?.())
+      field.current?.focus({ preventScroll: true });
+  }, [answering]);
 
   // '/' focuses the composer from anywhere on Today, except while typing.
   const canFocus = !workspace.paused && !workspace.open;
@@ -148,7 +169,7 @@ export function AssistantWorkspaceEntry({
   const hint = workspace.paused
     ? t('正在確認登入與校園…', 'Checking your account and campus…')
     : workspace.guest
-      ? t('不用登入，校園的事直接問', 'Ask about campus without signing in.')
+      ? ''
       : personal
         ? ''
         : t(
@@ -161,7 +182,9 @@ export function AssistantWorkspaceEntry({
       <h2 id={`${id}-title`} className={styles.entryTitle}>
         {t('問 nuni', 'Ask Nuni')}
       </h2>
+      <div ref={inlineHostRef} className={styles.inlineHost} />
       <form
+        hidden={answering}
         className={styles.composer}
         aria-label={t('開始校園任務', 'Start a campus task')}
         onSubmit={(event) => {
@@ -205,19 +228,23 @@ export function AssistantWorkspaceEntry({
           aria-controls="campus-assistant-workspace"
           aria-expanded={workspace.open}
         >
-          <span className={styles.submitLabel}>{t('開啟助理', 'Open assistant')}</span>
+          <span className={styles.submitLabel}>{t('送出', 'Ask')}</span>
           <CampusIcon name="arrow" size={18} />
         </button>
       </form>
-      <div className={styles.footer}>
-        <p id={`${id}-hint`} className={styles.hint} role={workspace.paused ? 'status' : undefined}>
+      <div className={styles.footer} hidden={answering}>
+        <p
+          id={`${id}-hint`}
+          className={hint ? styles.hint : styles.srOnly}
+          role={workspace.paused ? 'status' : undefined}
+        >
           {hint}
         </p>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>
           {t('探索用法', 'Explore examples')}
         </Link>
       </div>
-      <div className={styles.suggestionSlot}>
+      <div className={styles.suggestionSlot} hidden={answering}>
         {!workspace.paused && (
           // While there is a draft the starters step aside but keep their
           // space (even when they wrap), so typing never moves the page.
@@ -235,7 +262,7 @@ export function AssistantWorkspaceEntry({
                 onClick={() => {
                   if (workspace.guest) {
                     queueGuideQuestion(guideStarterText(text, t));
-                    workspace.openWorkspace({ workContext: preferredWorkContext });
+                    workspace.openWorkspace({ workContext: preferredWorkContext, asked: true });
                     return;
                   }
                   workspace.setDraft(text);

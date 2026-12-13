@@ -137,6 +137,15 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl, integra
         {officialLink}
       </div>
     </section>
+  ) : state === 'error' && needsLogin && !options.loading && !options.studentId && integrationEnabled ? (
+    // 已用 TronClass 登入的學校身分沒有學號登入的 WOW Class 連線；這份作業在玩課雲頁讀。
+    <section className={styles.status} role="status">
+      <h2>這份作業在玩課雲頁查看</h2>
+      <div className={styles.actions}>
+        <Link className="btn primary" href={tronClassWorkspaceHref(courseId, homeworkId)}>在 nuni 開啟作業</Link>
+        <Link className="btn" href={listUrl}>回到作業清單</Link>
+      </div>
+    </section>
   ) : state === 'error' ? (
     <section className={styles.status} role="alert">
       <h2>{needsLogin ? '請重新連線 WOW Class' : '暫時無法讀取作業說明'}</h2>

@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { lectureWatchSchoolId } from '@campus/shared/src/lectureWatch';
 import { useAuth } from './AuthGuard';
+import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
+import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
 import { usePersonalImportScope } from '@/lib/usePersonalImports';
 import { LECTURE_WATCH_CHANGE, refreshLectureWatch, type LectureScope } from '@/lib/lectureWatch';
 import { PERSONAL_IMPORT_CHANGE } from '@/lib/personalImports';
@@ -11,17 +13,22 @@ import { PERSONAL_TIMETABLE_CHANGE } from '@/lib/timetable/store';
 export function useLectureWatchScope() {
   const { user } = useAuth();
   const { scope, canPrepareSchoolDraft } = usePersonalImportScope();
+  const schoolScope = useContext(SchoolSessionOwnerContext);
   const uid = user?.uid;
   const schoolId = scope.schoolId;
+  // A TronClass sign-in keeps the nuni account as the personal owner; its admitted
+  // school identity belongs to the same person, so lecture reminders follow it.
+  const tronClassOwner = !!user && scope.owner.startsWith('platform:') &&
+    hasAdmittedTronClassSchoolSession(user, schoolScope);
   return useMemo(
     () =>
       uid &&
       canPrepareSchoolDraft &&
-      scope.owner === 'school:' + uid &&
+      (scope.owner === 'school:' + uid || tronClassOwner) &&
       lectureWatchSchoolId(schoolId)
-        ? { uid, schoolId }
+        ? { uid, schoolId, ...(tronClassOwner ? { owner: scope.owner } : {}) }
         : null,
-    [uid, canPrepareSchoolDraft, scope.owner, schoolId],
+    [uid, canPrepareSchoolDraft, scope.owner, schoolId, tronClassOwner],
   );
 }
 
@@ -63,7 +70,7 @@ export function LectureWatchBridge() {
     };
     const timetableChanged = (event: Event) => {
       const detail = (event as CustomEvent<{ owner: string; schoolId: string }>).detail;
-      if (detail?.owner === 'school:' + scope.uid && detail.schoolId === scope.schoolId)
+      if (detail?.owner === (scope.owner ?? 'school:' + scope.uid) && detail.schoolId === scope.schoolId)
         void refresh();
     };
     let midnight: ReturnType<typeof setTimeout>;

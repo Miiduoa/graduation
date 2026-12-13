@@ -27,7 +27,7 @@ import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNaviga
 import { workspaceChoices } from '@/lib/desktopWorkspaces';
 import styles from './profileHome.module.css';
 
-type Profile = Partial<Record<'displayName' | 'department', string>>;
+type Profile = Partial<Record<'displayName' | 'department' | 'grade' | 'className', string>>;
 type ProfileState =
   | { status: 'loading' }
   | { status: 'error'; error: unknown }
@@ -35,7 +35,7 @@ type ProfileState =
 
 function readProfile(data: Record<string, unknown>): Profile {
   const profile: Profile = {};
-  for (const key of ['displayName', 'department'] as const) {
+  for (const key of ['displayName', 'department', 'grade', 'className'] as const) {
     if (typeof data[key] === 'string') profile[key] = data[key].trim();
   }
   return profile;
@@ -139,7 +139,7 @@ function SchoolProfileCard({
     );
   const profile = state.profile;
   const name = profile?.displayName || user.displayName?.trim() || '我的帳號';
-  const affiliation = [schoolName, profile?.department].filter(Boolean).join('・');
+  const affiliation = [schoolName, profile?.department, profile?.grade, profile?.className].filter(Boolean).join('・');
   return (
     <div className={styles.card}>
       <Identity name={name} affiliation={affiliation} />

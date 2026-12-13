@@ -19,6 +19,7 @@ import {
   OFFICIAL_ACADEMIC_SOURCE_LABEL,
 } from '@/lib/academicOfficialSchool';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
+import { isPuEcampusDataFetchEnabled, PU_ECAMPUS_DATA_PAUSED_MESSAGE } from '@campus/shared/src/puEcampusDataPolicy';
 import styles from './academic.module.css';
 import { PersonalImportSummary } from '@/components/imports/PersonalImportSummary';
 import { AcademicRefreshControls } from './AcademicRefreshControls';
@@ -83,8 +84,11 @@ function RecordContent<K extends AcademicKind>({
   if (state.status === 'error' || !state.snapshot) {
     const reconnect = state.reason === 'reconnect';
     const permission = state.reason === 'permission';
-    const unconfigured = state.reason === 'unconfigured';
-    if (reconnect || permission) {
+    // A TronClass sign-in is the school account but carries no E校園 session; while
+    // E校園 reads are paused that is the school side being closed, not a login to redo.
+    const paused = reconnect && !options.loading && !options.studentId && !isPuEcampusDataFetchEnabled();
+    const unconfigured = state.reason === 'unconfigured' || paused;
+    if ((reconnect || permission) && !paused) {
       if (options.loading) {
         return (
           <div className={styles.status} role="status">
@@ -100,7 +104,9 @@ function RecordContent<K extends AcademicKind>({
       <section className={styles.status} role={unconfigured ? 'status' : 'alert'}>
         <p className={styles.eyebrow}>學校資料</p>
         <h2>
-          {reconnect
+          {paused
+            ? 'E校園資料擷取已暫停'
+            : reconnect
             ? '請重新連線學校帳號'
             : permission
               ? '目前帳號無法讀取這份資料'
@@ -111,7 +117,9 @@ function RecordContent<K extends AcademicKind>({
                   : '暫時無法讀取學校資料'}
         </h2>
         <p>
-          {reconnect
+          {paused
+            ? PU_ECAMPUS_DATA_PAUSED_MESSAGE
+            : reconnect
             ? '學校登入已到期，重新登入後就能更新課表與成績。'
             : permission
               ? '請確認目前使用的是你的學校帳號。'
@@ -120,7 +128,7 @@ function RecordContent<K extends AcademicKind>({
                 : `${loadFailureCopy(state.error, { online: navigator.onLine })}。這次未取得資料，不會以舊紀錄代替。`}
         </p>
         <div className={styles.actions}>
-          {reconnect || permission ? (
+          {(reconnect || permission) && !paused ? (
             <Link
               className="btn primary"
               href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}

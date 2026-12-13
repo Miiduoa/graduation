@@ -2,6 +2,8 @@ appId: ${APP_ID}
 ---
 # A hierarchy change after a native header tap does not prove navigation occurred.
 # Retry only this transition, and never tap again once the destination is visible.
+# iOS: the native header owns the back action (BackButton). A screen that draws
+# its own header exposes 「返回」 instead, and the edge swipe is the last resort.
 - retry:
     maxRetries: 2
     commands:
@@ -18,15 +20,57 @@ appId: ${APP_ID}
             notVisible:
               id: login-landing
           commands:
-            - assertVisible:
-                id: BackButton
-                enabled: true
+            - hideKeyboard
             - waitForAnimationToEnd
-            - tapOn:
-                id: BackButton
-                enabled: true
-                retryTapIfNoChange: true
-      - assertVisible:
-          id: login-landing
+            - runFlow:
+                when:
+                  visible:
+                    id: BackButton
+                    enabled: true
+                commands:
+                  - tapOn:
+                      id: BackButton
+                      enabled: true
+                      retryTapIfNoChange: true
+                  - waitForAnimationToEnd
+            # With headerBackButtonDisplayMode 'minimal' the native back control is
+            # labelled by the system (Back / 返回) and may not expose BackButton.
+            - runFlow:
+                when:
+                  notVisible:
+                    id: login-landing
+                  visible: '^返回$|^Back$'
+                commands:
+                  - tapOn:
+                      text: '^返回$|^Back$'
+                      retryTapIfNoChange: true
+                  - waitForAnimationToEnd
+            # 訪客頁面都在「我的」分頁的堆疊或其他公開分頁；點「我的」回到它的首頁登入頁。
+            - runFlow:
+                when:
+                  notVisible:
+                    id: login-landing
+                  visible:
+                    id: public-tab-我的
+                commands:
+                  - tapOn:
+                      id: public-tab-我的
+                      enabled: true
+                  - waitForAnimationToEnd:
+                      timeout: 3000
+            - runFlow:
+                when:
+                  notVisible:
+                    id: login-landing
+                commands:
+                  - swipe:
+                      start: 1%, 50%
+                      end: 85%, 50%
+                      duration: 400
+                  - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible:
+            id: login-landing
+          timeout: 10000
 - assertNotVisible:
     id: BackButton

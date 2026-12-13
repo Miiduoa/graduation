@@ -425,6 +425,7 @@ export function CampusPersonalization({
             {expired ? (
               <div>
                 <h4>設定的期間已結束</h4>
+                {/* ui-gate: allow-helper-copy 期間結束日期 */}
                 <p className={styles.hint}>
                   先前設定的{phaseLabel(override.kind)}已在 {override.endDate} 結束。
                 </p>

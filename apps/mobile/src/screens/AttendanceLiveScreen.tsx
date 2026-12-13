@@ -488,6 +488,7 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
           <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header">
             {demoSessionTitle(session.mode)}
           </Text>
+          {/* ui-gate: allow-helper-copy 課程名稱標示這場示範點名屬於哪門課 */}
           <Text style={s.headerSubtitle} numberOfLines={1}>
             {session.courseName}
           </Text>

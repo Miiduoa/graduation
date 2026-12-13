@@ -125,7 +125,6 @@ function AchievementList({ uid }: { uid: string }) {
                 {row.completed ? '已完成' : '已記錄'}
               </span>
             </div>
-            {row.description ? <p className={styles.description}>{row.description}</p> : null}
           </li>
         ))}
       </ul>

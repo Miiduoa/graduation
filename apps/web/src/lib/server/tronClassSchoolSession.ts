@@ -18,12 +18,40 @@ import {
   canonicalizePuCampusAccount, canonicalizePuStudentId,
 } from './puIdentity';
 import { createUidRateLimiter } from './uidRateLimit';
+import { scheduleAfterResponse } from './scheduleAfterResponse';
+import { matchTronClassCourses, recordTronClassCourseMatches, type CourseMatchFirestore } from './tronClassCourseMatching';
 
 export const TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const revisionPattern = /^[a-f0-9]{32}$/;
 const limiter = createUidRateLimiter({ requestsPerMinute: 6 });
 type Bindings = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent' | 'refreshCookies'>;
 type Mint = (uid: string, claims: Record<string, string>) => Promise<string>;
+export type CourseMatcher = (input: {
+  bound: TronClassBoundSession;
+  uid: string;
+  grantId: string;
+  issuanceId: string;
+  signal: AbortSignal;
+}) => Promise<unknown>;
+type AfterResponse = (task: () => Promise<void>) => void;
+
+const COURSE_MATCH_TIMEOUT_MS = 8_000;
+
+/** Read the user's own course list over the verified TronClass session and record their role per course. */
+async function matchCoursesFromTronClass({ bound, uid, grantId, issuanceId, signal }: Parameters<CourseMatcher>[0]) {
+  const [{ tronClassLmsReadonlySource }, admin] = await Promise.all([
+    import('./tronClassLmsSource'),
+    getFirebaseAdmin(),
+  ]);
+  if (!admin?.db) return;
+  const raw = await tronClassLmsReadonlySource.fetchCourses(
+    bound.cookies, { userId: bound.userId, status: 'ongoing' }, { signal, timeoutMs: COURSE_MATCH_TIMEOUT_MS },
+  );
+  await recordTronClassCourseMatches(admin.db as unknown as CourseMatchFirestore, {
+    uid, grantId, issuanceId, bindingRevision: bound.revision, tronClassUserId: bound.userId,
+    result: matchTronClassCourses(raw, bound.userId),
+  });
+}
 
 export type TronClassSchoolSessionDependencies = {
   authenticate?: typeof authenticateTronClassActor;
@@ -34,6 +62,9 @@ export type TronClassSchoolSessionDependencies = {
   mint?: Mint;
   now?: () => number;
   rateLimit?: (ownerKey: string) => void;
+  /** Tests inject a fake db; the course match then runs only when injected too. */
+  matchCourses?: CourseMatcher | null;
+  afterResponse?: AfterResponse;
 };
 
 function hash(value: string): string { return createHash('sha256').update(value).digest('hex'); }
@@ -203,10 +234,15 @@ async function writeSchoolIdentity(
       displayName: identity.displayName || identity.account,
       role: identity.role,
       ...(account.studentId ? { studentId: account.studentId } : {}),
+      // TronClass 個人資料帶的系所、年級、班級取代已停用的 E 校園來源；沒給的欄位保留使用者自填值。
+      ...(identity.affiliation?.department ? { department: identity.affiliation.department } : {}),
+      ...(identity.affiliation?.grade ? { grade: identity.affiliation.grade } : {}),
+      ...(identity.affiliation?.className ? { className: identity.affiliation.className } : {}),
     },
     membershipFields: {
       displayName: identity.displayName || identity.account,
       ...(account.studentId ? { studentId: account.studentId } : {}),
+      ...(identity.affiliation?.department ? { department: identity.affiliation.department } : {}),
     },
   });
   return { ...account, role: identity.role, grantId, issuanceId, ...committedWindow };
@@ -370,6 +406,22 @@ export async function handleTronClassSchoolSession(
       if (finalActor.ownerKey !== actor.ownerKey || finalActor.provider !== actor.provider) changed();
       if (actor.provider === 'platform') await verifyOwner(request, actor, identity.subject);
       cancelled(request.signal);
+      const matchCourses = dependencies.matchCourses !== undefined ? dependencies.matchCourses
+        : dependencies.db ? null : matchCoursesFromTronClass;
+      if (matchCourses) {
+        // Course matching runs after the response and is best effort: it never delays or blocks sign-in.
+        const matchedBound = identity.updatedCookies ? { ...bound, cookies: { ...identity.updatedCookies } } : bound;
+        (dependencies.afterResponse ?? scheduleAfterResponse)(async () => {
+          try {
+            await matchCourses({
+              bound: matchedBound, uid: school.uid, grantId: school.grantId, issuanceId: school.issuanceId,
+              signal: AbortSignal.timeout(COURSE_MATCH_TIMEOUT_MS + 2_000),
+            });
+          } catch (error) {
+            console.warn('[tronclass] course match skipped', error instanceof Error ? error.name : 'error');
+          }
+        });
+      }
       return response(200, {
         schoolId: 'pu', uid: school.uid, role: school.role, customToken,
         bindingRevision: bound.revision, verifiedAt: school.verifiedAt, expiresAt: school.expiresAt,

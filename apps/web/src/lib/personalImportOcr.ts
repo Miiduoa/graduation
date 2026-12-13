@@ -11,10 +11,17 @@ import {
 } from '@campus/shared';
 import { isPersonalImportCloudMaskSafe } from '@campus/shared/src/imports/aiCloud';
 import { recognizeRuledTimetableGrid } from '@campus/shared/src/imports/ruledTimetableGrid';
+import type { PeriodProfileId } from '@campus/shared/src/timetable/schoolPeriods';
+import {
+  prepareTimetableImage,
+  readTimetableOcr,
+  timetableReadingScore,
+  type PreparedTimetableImage,
+} from '@campus/shared/src/imports/timetableImage';
 
 type Worker = {
   recognize: (
-    file: File,
+    file: File | HTMLCanvasElement,
     options?: object,
     output?: { text: boolean; tsv: boolean },
   ) => Promise<{ data: { text: string; tsv?: string } }>;
@@ -64,11 +71,46 @@ function loadEngine(): Promise<Engine> {
   return enginePromise;
 }
 
+/** Sparse-text segmentation keeps table cells apart instead of reading across rows. */
+const TIMETABLE_PAGE_SEGMENTATION = '11';
+
+/** Scale and clean a timetable screenshot so OCR sees black text on white, with grid lines removed. */
+async function prepareTimetableFile(
+  file: File,
+): Promise<{ canvas: HTMLCanvasElement; image: PreparedTimetableImage } | null> {
+  let bitmap: ImageBitmap | undefined;
+  const source = document.createElement('canvas');
+  try {
+    bitmap = await createImageBitmap(file);
+    source.width = bitmap.width;
+    source.height = bitmap.height;
+    const context = source.getContext('2d', { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(bitmap, 0, 0);
+    const image = prepareTimetableImage(context.getImageData(0, 0, source.width, source.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const output = canvas.getContext('2d');
+    if (!output) return null;
+    output.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0);
+    return { canvas, image };
+  } catch {
+    // A browser without pixel readback falls back to reading the original image.
+    return null;
+  } finally {
+    bitmap?.close();
+    source.width = 0;
+    source.height = 0;
+  }
+}
+
 export async function recognizePersonalImportImage(
   file: File,
   signal: AbortSignal,
   progress: (message: string) => void,
   kind?: PersonalImportKind,
+  profile: PeriodProfileId = 'pu',
 ): Promise<string> {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
     throw new Error('請選 PNG、JPEG 或 WebP 圖片。');
@@ -124,6 +166,32 @@ export async function recognizePersonalImportImage(
     }
     worker = created;
     await worker.setParameters({ preserve_interword_spaces: '1' });
+    if (kind === 'timetable') {
+      const prepared = await prepareTimetableFile(file);
+      if (stopped) throw new Error('已取消');
+      if (prepared) {
+        await worker.setParameters({ tessedit_pageseg_mode: TIMETABLE_PAGE_SEGMENTATION });
+        const { data } = await worker.recognize(prepared.canvas, {}, { text: true, tsv: true });
+        if (stopped) throw new Error('已取消');
+        let rows = data.tsv ? readTimetableOcr(data.tsv, prepared.image, profile) : null;
+        // Printed grids with long cells read better as whole blocks: try that too and keep the cleaner result.
+        if (prepared.image.tables.some((table) => table.xs.length >= 6 && table.ys.length >= 6)) {
+          await worker.setParameters({ tessedit_pageseg_mode: '3' });
+          const second = await worker.recognize(prepared.canvas, {}, { text: true, tsv: true });
+          if (stopped) throw new Error('已取消');
+          const other = second.data.tsv ? readTimetableOcr(second.data.tsv, prepared.image, profile) : null;
+          if (timetableReadingScore(other) > timetableReadingScore(rows)) rows = other;
+        }
+        prepared.canvas.width = 0;
+        prepared.canvas.height = 0;
+        if (rows) {
+          progress('已對上課表格線，正在整理各格的課程。');
+          return rows;
+        }
+        if (!checkWeekGrid) return data.text;
+        await worker.setParameters({ tessedit_pageseg_mode: '3' });
+      }
+    }
     const { data } = checkWeekGrid
       ? await worker.recognize(file, {}, { text: true, tsv: true })
       : await worker.recognize(file);

@@ -14,13 +14,29 @@ export function workspaceContextForRole(role: ResolvedDashboardRole): AssistantW
 
 let draftSequence = 0;
 
-/** A fresh draft handoff never sends the question or changes an account role. */
+/** Entries submitted on this phone's own composer. Only these are asked on
+ * arrival; a link carrying the same ID was not typed here and stays a draft. */
+const submittedEntries = new Set<string>();
+
+/** A fresh draft handoff never changes an account role. */
 export function workspaceDraftParams(prompt: string, workContext: AssistantWorkContext) {
   return {
     prompt: prompt.trim().slice(0, 1000),
     taskProfile: assistantTaskProfileForWorkContext(workContext),
     draftEntryId: `workspace-${Date.now()}-${++draftSequence}`,
   };
+}
+
+/** The question was submitted on Today: the assistant asks it once when it opens. */
+export function workspaceQuestionParams(prompt: string, workContext: AssistantWorkContext) {
+  const params = workspaceDraftParams(prompt, workContext);
+  submittedEntries.add(params.draftEntryId);
+  return params;
+}
+
+/** True once for an entry submitted on this phone; every later check is false. */
+export function takeSubmittedWorkspaceEntry(entryId: string): boolean {
+  return submittedEntries.delete(entryId);
 }
 
 /** The native assistant currently handles work reads through their real service

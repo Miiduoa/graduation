@@ -321,6 +321,7 @@ export function MembersWorkspace({
         return (
           <section role="alert" aria-label="會員已不在本校名單">
             <SummaryCard title="會員已不在本校名單" items={[{ label: '會員', value: member.displayName }]}>
+              {/* ui-gate: allow-helper-copy 寫入結果：角色未更新 */}
               <p className={styles.note}>沒有更新這個帳號的角色。</p>
               <WriteFlowActions primary={{ label: '重新讀取會員名單', onClick: reload }} />
             </SummaryCard>
@@ -378,6 +379,7 @@ export function MembersWorkspace({
           ]}
         />
       )}
+      {/* ui-gate: allow-helper-copy 只在搜尋時顯示符合數量 */}
       {searching ? <p className={styles.note} role="status">{`符合 ${filtered.length} 位`}</p> : null}
       {list.moreError ? <p className={styles.error} role="alert">載入更多會員失敗</p> : null}
       {list.cursor ? (

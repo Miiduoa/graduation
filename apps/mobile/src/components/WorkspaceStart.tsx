@@ -3,7 +3,7 @@ import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { Ionicons } from '@expo/vector-icons';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { safeNavigate } from '../utils/safeNavigate';
-import { mobileWorkspaceSuggestions, workspaceDraftParams } from '../services/workspaceEntry';
+import { mobileWorkspaceSuggestions, workspaceQuestionParams } from '../services/workspaceEntry';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { WorkspaceSuggestions } from './WorkspaceSuggestions';
@@ -31,7 +31,8 @@ function WorkspaceComposer({ navigation, workContext = 'student', assistantRoute
   const open = () => {
     if (!canContinue) return;
     Keyboard.dismiss();
-    safeNavigate(navigation, assistantRoute, workspaceDraftParams(draft, workContext));
+    // Submitting here asks the question; the assistant opens with it already sent.
+    safeNavigate(navigation, assistantRoute, workspaceQuestionParams(draft, workContext));
   };
   return (
     <View style={s.start} testID="workspace-start">
@@ -51,9 +52,10 @@ function WorkspaceComposer({ navigation, workContext = 'student', assistantRoute
             placeholder={workContext === 'student' ? '問 nuni 課表或校園服務' : prompts[0]}
             placeholderTextColor={theme.colors.muted} value={draft} onChangeText={setDraft}
             maxLength={1000} multiline scrollEnabled={false} style={s.input}
+            submitBehavior="submit" returnKeyType="send" onSubmitEditing={open}
           />
-          <Pressable accessibilityRole="button" accessibilityLabel="帶著問題開啟 nuni"
-            accessibilityHint="在對話中核對後送出。" accessibilityState={{ disabled: !canContinue }}
+          <Pressable accessibilityRole="button" accessibilityLabel="送出問題"
+            accessibilityState={{ disabled: !canContinue }}
             disabled={!canContinue} onPress={open}
             style={({ pressed }) => [s.submit, pressed && s.pressed]}>
             <Ionicons name={canContinue ? 'arrow-forward-circle' : 'arrow-forward-circle-outline'}

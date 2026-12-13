@@ -60,13 +60,6 @@
   color: var(--success);
 }
 
-.description {
-  margin: 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--muted);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

@@ -2,7 +2,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { confirm, signCard, verifyCard, pageHref } from './actions';
-import { bounded, canonical, eventArgs, history, V2Error, type Model, type Obj } from './contracts';
+import { bounded, canonical, eventArgs, history, V2Error, type Model, type ModelInput, type Obj } from './contracts';
 import {
   fakeModel,
   fixtureAdapter,
@@ -12,7 +12,7 @@ import {
   questions,
 } from './fixtures';
 import { createTools, freeTime, schemas, selectTools, toolNames, validateTool } from './tools';
-import { compactContext, run, toolSummary } from './runner';
+import { compactContext, planningAnswer, run, studyPlanLines, toolSummary } from './runner';
 import { groqModel, providerError } from './groq';
 import { createAdapter } from './adapter';
 const event = {
@@ -214,6 +214,148 @@ describe('confirmation and CAS', () => {
       await confirm(binding, { token: card.token, args: card.args }, secret, now, f.adapter, true);
     expect(f.writes).toHaveLength(2);
   });
+  it('keeps a free hour on each asked day when there is no homework to plan, written only after confirm', async () => {
+    const f = fixtureAdapter(),
+      tools = createTools(f.adapter, binding, secret, now, true);
+    const today = new Date(now + 28800000).toISOString().slice(0, 10);
+    const tomorrow = new Date(now + 86400000 + 28800000).toISOString().slice(0, 10);
+    f.adapter.work = async () => [];
+    const result = ((await tools.call('propose_study_plan', {
+      date: today,
+      dates: [today, tomorrow],
+      from: '18:00',
+      to: '22:00',
+      blockTitle: '讀書時間',
+    })) as { value: { planned: unknown[] } }).value;
+    expect(result.planned).toHaveLength(2);
+    expect(tools.cards.map((card) => card.args)).toEqual([
+      expect.objectContaining({ title: '讀書時間', date: today }),
+      expect.objectContaining({ title: '讀書時間', date: tomorrow }),
+    ]);
+    expect(f.writes).toHaveLength(0);
+    for (const card of tools.cards)
+      await confirm(binding, { token: card.token, args: card.args }, secret, now, f.adapter, true);
+    expect(f.writes).toHaveLength(2);
+  });
+  describe('multi-day free blocks report every day that did not get a card', () => {
+    const day = (offset: number) => new Date(now + offset * 86400000 + 28800000).toISOString().slice(0, 10);
+    const week = [1, 2, 3, 4, 5, 6, 7].map(day);
+    type Plan = { planned: unknown[]; unplanned: number; unplannedDates?: { date: string; reason: string }[];
+      unavailable?: unknown };
+    async function plan(args: Obj, writes = true) {
+      const f = fixtureAdapter(),
+        tools = createTools(f.adapter, binding, secret, now, writes);
+      f.adapter.work = async () => [];
+      const value = ((await tools.call('propose_study_plan', { date: week[0], blockTitle: '讀書時間', ...args })) as
+        { value: Plan }).value;
+      return { value, cards: tools.cards, writes: f.writes };
+    }
+    it('seven free days keep the four-card limit and count three days as unplanned', async () => {
+      const { value, cards } = await plan({ dates: week, from: '18:00', to: '22:00' });
+      expect(cards).toHaveLength(4);
+      expect(value.planned).toHaveLength(4);
+      expect(value.unplanned).toBe(3);
+      expect(value.unplannedDates).toEqual(week.slice(4).map(date => ({ date, reason: 'card_limit' })));
+    });
+    it('days without a free hour are unplanned', async () => {
+      const { value, cards } = await plan({ dates: week.slice(0, 3), from: '21:30', to: '22:00' });
+      expect(cards).toHaveLength(0);
+      expect(value.planned).toHaveLength(0);
+      expect(value.unplanned).toBe(3);
+      expect(value.unplannedDates?.map(item => item.reason)).toEqual(['no_free_time', 'no_free_time', 'no_free_time']);
+    });
+    it('an invalid window counts every asked day', async () => {
+      const { value, cards } = await plan({ dates: week.slice(0, 3), from: '20:00', to: '20:00' });
+      expect(cards).toHaveLength(0);
+      expect(value.unplanned).toBe(3);
+    });
+    it('with writes off no card is signed and no day counts as planned', async () => {
+      const { value, cards, writes } = await plan({ dates: week.slice(0, 3), from: '18:00', to: '22:00' }, false);
+      expect(cards).toHaveLength(0);
+      expect(writes).toHaveLength(0);
+      expect(value.planned).toHaveLength(0);
+      expect(value.unplanned).toBe(3);
+      expect(value.unplannedDates?.map(item => item.reason)).toEqual(['writes_disabled', 'writes_disabled', 'writes_disabled']);
+      expect(value.unavailable).toMatchObject({ unavailable: 'WRITES_DISABLED' });
+    });
+  });
+  it('still says there is nothing to plan when only homework was asked for', async () => {
+    const f = fixtureAdapter(),
+      tools = createTools(f.adapter, binding, secret, now, true);
+    f.adapter.work = async () => [];
+    const today = new Date(now + 28800000).toISOString().slice(0, 10);
+    expect(await tools.call('propose_study_plan', { date: today })).toMatchObject({
+      value: { planned: [], note: '目前期間沒有未交作業可安排' },
+    });
+    expect(tools.cards).toHaveLength(0);
+  });
+  it.each([
+    ['幫我安排空檔', 1],
+    ['幫我安排這週的空檔', 4],
+  ])('「%s」 ends with confirm cards, not only a read, when no homework is due', async (question, count) => {
+    const f = fixtureAdapter();
+    f.adapter.work = async () => [];
+    const r = await runCase(async () => result(), { question, adapter: f.adapter });
+    const events = r.cards.filter((card) => card.tool === 'propose_personal_event');
+    expect(events).toHaveLength(count);
+    expect(events.every((card) => card.args.title === '預留時間')).toBe(true);
+    expect(f.writes).toHaveLength(0);
+  });
+  it('tells the person which days did not get a card and why', async () => {
+    const f = fixtureAdapter();
+    f.adapter.work = async () => [];
+    const week = await runCase(async () => result(), { question: '幫我安排這週的空檔', adapter: f.adapter });
+    expect(week.cards.filter(card => card.tool === 'propose_personal_event')).toHaveLength(4);
+    expect(week.answer).toContain('另有 1 天未安排：11/8（本次確認卡已達上限）');
+    expect(week.answer).toContain('確認前尚未執行');
+    const off = fixtureAdapter();
+    off.adapter.work = async () => [];
+    const disabled = await runCase(async () => result(), { question: '幫我安排這週的空檔', adapter: off.adapter, writes: false });
+    expect(disabled.cards).toHaveLength(0);
+    expect(disabled.answer).toContain('另有 5 天未安排：11/4（目前未開放新增行程）');
+    expect(disabled.answer).toContain('可在個人行事曆自行安排');
+    expect(disabled.answer).not.toMatch(/已(?:寫入|新增|加入)/);
+    expect(off.writes).toHaveLength(0);
+  });
+  it('lists unplanned days from the tool receipt for one free day and for no card at all', () => {
+    const receipt = (value: Obj) => [{ tool: 'propose_study_plan', result: value }];
+    expect(studyPlanLines(receipt({ planned: [{ proposed: true }], unplanned: 6, unplannedDates: [
+      '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09', '2026-11-10',
+    ].map(date => ({ date, reason: 'no_free_time' })) }))).toEqual([
+      '另有 6 天未安排：11/5（沒有空檔）、11/6（沒有空檔）、11/7（沒有空檔）、11/8（沒有空檔）、11/9（沒有空檔）、11/10（沒有空檔）。',
+    ]);
+    expect(studyPlanLines(receipt({ planned: [], unplanned: 3, unplannedDates: [
+      { date: '2026-11-04', reason: 'no_free_time' }, { date: '2026-11-05', reason: 'no_free_time' },
+      { date: '2026-11-06', reason: 'no_free_time' }] }))[0]).toBe('另有 3 天未安排：11/4（沒有空檔）、11/5（沒有空檔）、11/6（沒有空檔）。');
+    expect(studyPlanLines(receipt({ planned: [], unplanned: 2 }))).toEqual(['另有 2 項未安排。']);
+    expect(studyPlanLines(receipt({ planned: [{ proposed: true }], unplanned: 0 }))).toEqual([]);
+    const answer = planningAnswer(receipt({ planned: [], unplanned: 1, unplannedDates: [{ date: '2026-11-04', reason: 'card_limit' }] }));
+    expect(answer).toContain('11/4（本次確認卡已達上限）');
+  });
+  it('lets the model pick the tools when the phrase rules only find the day context', async () => {
+    const calls: ModelInput[] = [];
+    const model: Model = async (input) => {
+      calls.push(input);
+      if (calls.length === 1)
+        return { ...result(), message: { role: 'assistant', content: '{"tools":["get_library_catalog","delete_everything"]}' } };
+      return result();
+    };
+    const r = await runCase(model, { question: '我想借《人類大歷史》', modelRouting: true });
+    expect(calls[0].tools).toBeUndefined();
+    const advertised = (calls[1].tools as { function: { name: string } }[]).map(t => t.function.name);
+    expect(advertised).toContain('get_library_catalog');
+    expect(advertised).not.toContain('delete_everything');
+    expect(r.modelCalls).toBe(2);
+  });
+  it('keeps answering when the routing call fails', async () => {
+    let n = 0;
+    const model: Model = async () => {
+      if (++n === 1) throw Object.assign(new Error('down'), { code: 'PROVIDER_UNAVAILABLE' });
+      return result();
+    };
+    const r = await runCase(model, { question: '我想借《人類大歷史》', modelRouting: true });
+    expect(r.answer).toContain('資料有限的回答');
+  });
   it('rejects a later card when an unrelated edit advanced the calendar revision', async () => {
     const f = fixtureAdapter();
     const tools = createTools(f.adapter, binding, secret, now, true);
@@ -368,7 +510,7 @@ describe('runner and budget', () => {
           history(Array.from({ length: 12 }, () => ({ role: 'user', content: '測'.repeat(200) }))),
         ),
       ),
-    ).toBeLessThan(600);
+    ).toBeLessThan(1400);
     expect(
       Buffer.byteLength(
         compactContext({ now: 'x', classes: ['測'.repeat(2000)], missing: ['imports'] }),

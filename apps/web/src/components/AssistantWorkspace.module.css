@@ -37,7 +37,7 @@
 /* Closing: `hidden` is set at once (and the panel is inert), the box fades
    and sinks, then `display: none` lands when the transition ends. Browsers
    without discrete display transitions hide it instantly. */
-.wsPanel:not(.wsPagePanel)[hidden] {
+.wsPanel:not(.wsPagePanel, .wsInlinePanel)[hidden] {
   opacity: 0;
   translate: 0 8px;
   pointer-events: none;
@@ -434,5 +434,49 @@
 @media (max-width: 480px) {
   .wsPagePanel .wsExpand span:last-child {
     display: none;
+  }
+}
+
+/* Asked on Today: the same conversation sits under Today's heading, in the
+   page's flow, instead of a panel over it. */
+.wsInlinePanel {
+  position: relative;
+  z-index: auto;
+  inset: auto;
+  width: 100%;
+  height: min(72dvh, 760px);
+  max-height: none;
+  margin: 0;
+  border-radius: 20px;
+  box-shadow: none;
+  animation: none;
+}
+
+/* Today's「問 nuni」heading already names this region for sighted people. */
+.wsInlinePanel .wsHeading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wsInlinePanel .wsHeader {
+  justify-content: flex-end;
+  padding-block: 8px;
+}
+
+.wsInlinePanel .wsBody {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 760px) {
+  .wsInlinePanel {
+    height: calc(100dvh - var(--mobile-nav-offset, 76px) - 96px);
+    border-radius: 16px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0;
   }
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { TIMETABLE_IMAGE_HEADER } from '@campus/shared/src/imports/timetableImage';
 import { hasFlattenedScreenshotWeek, parsePersonalImport } from '@campus/shared/src/imports/parser';
 import {
   parsePersonalImportAiResponse,
@@ -204,7 +205,13 @@ export async function runPersonalImportAi(
     if (!request.retry && request.input.image) {
       progress(provider || '正在這台裝置讀取圖片文字，原圖不會上傳。');
       try {
-        source = await recognizePersonalImportImage(request.input.image, signal, progress, options.kind);
+        source = await recognizePersonalImportImage(
+          request.input.image,
+          signal,
+          progress,
+          options.kind,
+          options.periodProfile,
+        );
         if (!source.trim()) throw new Error('圖片文字辨識未取得文字。');
       } catch (error) {
         if (signal.aborted) throw cancelled();
@@ -226,6 +233,10 @@ export async function runPersonalImportAi(
     }
     if (signal.aborted) throw cancelled();
     if (!request.retry) originalSource = source;
+    if (!request.retry && options.kind === 'timetable' && source.startsWith(TIMETABLE_IMAGE_HEADER)) {
+      // Rows already read from the screenshot's layout: parse them here, nothing leaves the device.
+      return { ...parsePersonalImport(source, options), sourceText: source };
+    }
     if (
       !request.retry &&
       options.kind === 'timetable' &&

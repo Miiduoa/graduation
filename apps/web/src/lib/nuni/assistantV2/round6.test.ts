@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
-import { bytes, type ModelInput } from './contracts';
+import { bytes, estimateTokens, type ModelInput } from './contracts';
 import { providerError } from './groq';
 import { partialAnswer, run, scheduleIntent, verifyProposalAnswer } from './runner';
 import { createTools, selectTools } from './tools';
@@ -187,7 +187,7 @@ it('retains rejected-generation reservations and stops when the remaining budget
   const r = await run({ question: '規劃明天作業', history: [], binding, adapter: fixtureAdapter().adapter,
     secret, now, writes: true, signal: new AbortController().signal, log: () => {},
     model: async (input) => {
-      reservations += bytes({ messages: input.messages, tools: input.tools }) + input.max_completion_tokens + 128;
+      reservations += estimateTokens({ messages: input.messages, tools: input.tools }) + input.max_completion_tokens + 128;
       expect(reservations).toBeLessThanOrEqual(7000);
       if (++calls <= 2) throw providerError(400, '{"error":{"code":"tool_use_failed"}}');
       expect(input.tools).toBeUndefined();

@@ -2246,6 +2246,17 @@ service cloud.firestore {
         && resource.data.status == 'pending';
     }
 
+    // TronClass course membership matched at sign-in (who teaches and who takes each course),
+    // and each user's last matched set used to revoke courses they no longer have.
+    // Written only by the server from the user's own verified course list. Course context only:
+    // it grants no review or roster permission, and clients never read or write it.
+    match /schools/{schoolId}/tronClassCourses/{courseId} {
+      allow read, write: if false;
+    }
+    match /schools/{schoolId}/tronClassMembers/{uid} {
+      allow read, write: if false;
+    }
+
     // 哪位老師教哪一門開課（代號＝課名｜老師）：學校管理者設定，老師只看得到自己有教的那幾筆
     match /schools/{schoolId}/courseTeachers/{offeringId} {
       allow get: if isSchoolMember(schoolId) && (

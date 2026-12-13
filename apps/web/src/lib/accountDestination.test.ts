@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { platformDestination } from './accountDestination';
+import { campusLoginDestination, platformDestination } from './accountDestination';
 
 it.each([
   '/profile',
@@ -198,4 +198,30 @@ it.each([
   '/classroom/school/41?campus=pu&q=' + 'a'.repeat(1300),
 ])('rejects an invalid or ambiguous school course destination: %s', (path) => {
   expect(platformDestination(path)).toBe('/classroom');
+});
+
+it.each([
+  ['/friends?schoolId=pu', '/friends?schoolId=pu'],
+  ['/appeals?schoolId=pu', '/appeals?schoolId=pu'],
+  ['/school-courses?campus=pu', '/school-courses?campus=pu'],
+  ['/grades?tab=semester&campus=pu', '/grades?tab=semester&campus=pu'],
+  ['/tronclass?campus=pu', '/tronclass?campus=pu'],
+  ['/merchant/workspace', '/classroom'],
+  ['/admin/ops', '/classroom'],
+  ['/school/admin', '/classroom'],
+  ['/login?returnUrl=%2Ffriends', '/classroom'],
+  ['/auth/platform/campus', '/classroom'],
+  ['/api/fn/x', '/classroom'],
+  ['https://evil.example/friends', '/classroom'],
+  ['//evil.example/friends', '/classroom'],
+])('campus sign-in keeps the school task %s', (value, expected) => {
+  expect(campusLoginDestination(value)).toBe(expected);
+});
+
+it.each([
+  '/classroom/school/41?campus=nthu&homework=7',
+  '/classroom/school/41?campus=pu&homework=7&homework=8',
+  '/classroom/login',
+])('campus sign-in still validates classroom routes: %s', (value) => {
+  expect(campusLoginDestination(value)).toBe('/classroom');
 });

@@ -53,6 +53,9 @@ export type SchoolLoginProfileInput = {
   studentId?: string;
   /** Omit when the identity source supplies no department; an explicit empty string clears it. */
   department?: string;
+  /** 年級與班級同上：來源沒給就省略，保留使用者自己填的值。 */
+  grade?: string;
+  className?: string;
   role: string;
 };
 
@@ -146,6 +149,8 @@ export async function writeSchoolLoginProfile({
         ...(profile.studentId ? { studentId: profile.studentId } : {}),
         ...(typeof profile.department === 'string' ? { department: profile.department }
           : userDoc.exists ? {} : { department: '' }),
+        ...(typeof profile.grade === 'string' ? { grade: profile.grade } : {}),
+        ...(typeof profile.className === 'string' ? { className: profile.className } : {}),
         role: resolved.role,
         primaryRole: resolved.role,
         schoolId: membershipSchoolId,
