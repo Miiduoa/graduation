@@ -20,7 +20,7 @@ export function checkDormResidentsCsv(
   csv: string,
   building?: string,
 ): { rows: DormResidentImportRow[]; problems: DormResidentCsvProblem[] } {
-  const lines = csv.replace(/^﻿/, '').split(/\r?\n/);
+  const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/);
   const rows: DormResidentImportRow[] = [];
   const problems: DormResidentCsvProblem[] = [];
   const seen = new Set<string>();

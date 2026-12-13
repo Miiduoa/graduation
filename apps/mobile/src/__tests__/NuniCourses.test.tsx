@@ -3384,7 +3384,8 @@ describe('teacher stops accepting work from the app', () => {
       ).length;
     const before = reads();
     confirmClose(view, '校園訪談');
-    await view.findByTestId('write-denied');
+    const denied = await view.findByTestId('write-denied');
+    expect(within(denied).getByText('沒有這項操作的權限')).toBeTruthy();
     expect(reads()).toBe(before);
     expect(view.queryByTestId('write-done')).toBeNull();
     expect(view.queryByText(/目前已停止收件/)).toBeNull();

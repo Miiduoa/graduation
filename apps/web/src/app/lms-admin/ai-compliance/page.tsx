@@ -43,7 +43,7 @@ function browserDataPolicyClient(): DataPolicyClient {
 }
 
 export default function AiCompliancePage() {
-  const client = useMemo(browserDataPolicyClient, []);
+  const client = useMemo(() => browserDataPolicyClient(), []);
   return (
     <RequireAdmin>
       <DataPolicyPanel client={client} />

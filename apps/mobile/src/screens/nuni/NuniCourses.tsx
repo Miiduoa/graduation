@@ -106,7 +106,7 @@ import {
   WriteResultPanel,
   type WriteOutcome,
 } from '../../components/WriteStepPanels';
-import { ActionButton as KitActionButton, SummaryCard } from '../../ui/kit';
+import { ActionButton as KitActionButton, StatePanel, SummaryCard } from '../../ui/kit';
 import { NavigationContext } from '@react-navigation/native';
 import { CrossCourseMaterialSearch, useCourseSearchState } from './CrossCourseMaterialSearch';
 import { createNuniClassroom } from '@campus/shared/src/nuniClassroom';
@@ -114,7 +114,6 @@ import { NuniAttendance, createAttendanceStore } from './NuniAttendance';
 import { useMaterialBookmarks } from '../../state/materialBookmarks';
 import { MaterialBookmarkButton, MaterialBookmarks } from './MaterialBookmarks';
 import { REFERENCE_DUE_ERROR, REFERENCE_DUE_FORMAT, parseReferenceDue } from './publishInput';
-import { StatePanel } from '../../ui/kit';
 
 type Classes = ReturnType<typeof createNuniClasses>;
 type Field = {

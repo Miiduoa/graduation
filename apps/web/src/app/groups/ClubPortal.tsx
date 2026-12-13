@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CLUB_REVIEW_COPY } from '@campus/shared/src/clubMembershipReview';
 import { ClubMembershipReview } from './ClubMembershipReview';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
-import { clubProfileFields, clubEventInput } from '@campus/shared/src/clubForms';
+import { clubProfileFields } from '@campus/shared/src/clubForms';
 import { clubEventPayload } from '@campus/shared/src/clubEventDraft';
 import { ClubEventComposer } from './ClubEventComposer';
 import { callClubPortal } from './clubPortalService';
@@ -446,22 +446,8 @@ export function ClubPortal({
       string
     >;
     try {
-      const fields = action === 'createEvent' ? clubEventInput(values) : values;
-      if (action === 'createEvent') {
-        const start = Number(fields.startsAt);
-        const end = Number(fields.endsAt);
-        const deadline = Number(fields.registrationDeadline);
-        const cancellation = Number(fields.cancellationDeadline);
-        const capacity = Number(fields.capacity);
-        if (![start, end, deadline, cancellation, capacity].every(Number.isSafeInteger)
-          || !values.title.trim() || !values.location.trim() || capacity < 1 || capacity > 1000
-          || start >= end || deadline > start || cancellation > start
-          || Math.min(deadline, cancellation) <= Date.now()) {
-          throw new Error('請修正活動時間、截止時間、地點與名額。');
-        }
-      }
-      const input: Record<string, unknown> = { ...fields, recruiting: values.recruiting === 'on', action };
-      if (action === 'createEvent' || action === 'announcement') {
+      const input: Record<string, unknown> = { ...values, recruiting: values.recruiting === 'on', action };
+      if (action === 'announcement') {
         const key = JSON.stringify(input);
         const operationId = operations.current.get(key) ?? crypto.randomUUID();
         operations.current.set(key, operationId);

@@ -55,6 +55,7 @@ export default function Wave5Page() {
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [courseId, setCourseId] = useState('');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,6 +88,7 @@ export default function Wave5Page() {
         p_from: new Date(Date.now() - 30 * 86400_000).toISOString(),
         p_to: new Date(Date.now() + 90 * 86400_000).toISOString(),
       });
+      setLoadedAt(Date.now());
       setEvents(((data ?? []) as CalendarEvent[]).filter((e) => e.course_id === courseId || e.scope === 'platform'));
     }
   }, [courseId, tab]);
@@ -183,7 +185,7 @@ export default function Wave5Page() {
                         <TaskCard
                           title={e.title}
                           status={
-                            Date.parse(e.starts_at) > Date.now() ? (
+                            Date.parse(e.starts_at) > loadedAt ? (
                               <StatusPill status="pending" label="已排程" />
                             ) : (
                               <StatusPill tone="neutral" label="已過開始時間" />
