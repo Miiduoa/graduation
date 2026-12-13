@@ -90,6 +90,15 @@ tags:
 
 - tapOn:
     text: '返回'
+    retryTapIfNoChange: true
+
+# 返回必須真的離開地圖；之後若選校重掛導覽讓「我的」堆疊不在最上層，
+# 共用的返回步驟再從分頁列回到登入頁（已在登入頁時不做任何事）。
+- extendedWaitUntil:
+    notVisible:
+      id: campus-map-screen
+    timeout: 20000
+- runFlow: ../helpers/return-to-landing.yaml
 
 - extendedWaitUntil:
     visible:
