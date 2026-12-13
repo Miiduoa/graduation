@@ -110,8 +110,11 @@ export function TronClassSchoolSessionBridge() {
   }, []);
   const retry = useCallback(() => { void controller.current?.refresh(true); }, []);
   const showNotice = enabled && !paused && !platform.pendingLogout && !!accountId && !!context &&
-    state.noticeScopeKey === JSON.stringify([accountId, context]) && (state.status === 'error' || state.status === 'unverified');
-  useLayoutEffect(() => publishNotice(showNotice ? { message: state.message, retry } : null),
-    [publishNotice, retry, showNotice, state.message]);
+    state.noticeScopeKey === JSON.stringify([accountId, context]) &&
+    (state.status === 'error' || state.status === 'unverified' ||
+      (state.status === 'syncing' && !!state.message));
+  useLayoutEffect(() => publishNotice(showNotice
+    ? { message: state.message, retry, busy: state.status === 'syncing' } : null),
+    [publishNotice, retry, showNotice, state.message, state.status]);
   return null;
 }

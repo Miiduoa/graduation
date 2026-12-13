@@ -148,7 +148,10 @@ it('offers a nuni account and the school connection to a school account without 
   expect(within(connection).getByRole('link', { name: '校方人員登入' }).getAttribute('href')).toBe(
     SCHOOL_STAFF_SIGN_IN_PATH,
   );
-  expect(screen.getByText(ACCOUNT_TERMS.workAccessGuide)).toBeTruthy();
+  // 老師／店家／平台管理入口只留在登入頁，校方帳號頁不列。
+  expect(screen.queryByText(ACCOUNT_TERMS.workAccessGuide)).toBeNull();
+  expect(screen.queryByRole('link', { name: '平台管理員登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '第一次申請店家進駐' })).toBeNull();
   // 沒有任何伺服器證據時不顯示空的或猜測的「我的工作」。
   expect(screen.queryByRole('heading', { name: ACCOUNT_TERMS.workSection })).toBeNull();
   expect(screen.queryByTestId('nuni-work')).toBeNull();

@@ -109,9 +109,12 @@ it('puts the weekly courses before optional export and adjustment forms', async 
   expect(exporter.querySelector('details')?.open).toBe(false);
   expect(screen.getByText('調課與停課').closest('details')?.open).toBe(false);
   expect(within(week).getByRole('button', { name: /資料庫/ })).toBeTruthy();
-  const classroom = screen.getByRole('link', { name: '課程教材與作業' });
+  const tabs = screen.getByRole('navigation', { name: '課務工作區' });
+  const classroom = within(tabs).getByRole('link', { name: '課程' });
   expect(new URL(classroom.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
-  expect(week.compareDocumentPosition(classroom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(tabs).getByRole('link', { name: '課表' }).getAttribute('aria-current')).toBe('page');
+  // The 課程／待辦／課表 switch sits above the week, as in Figma M08.
+  expect(week.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'TronClass 課務' })).toBeNull();
 });
 
@@ -200,7 +203,7 @@ it.each(['nthu', 'personal'])('keeps the course entry available without a suppor
   render(<TimetablePage />);
   if (schoolId === 'nthu') await screen.findByText(/尚未取得這所學校的節次時間/);
   else await screen.findByText(/請先選擇一所學校/);
-  const href = screen.getByRole('link', { name: '課程教材與作業' }).getAttribute('href')!;
+  const href = screen.getByRole('link', { name: '課程' }).getAttribute('href')!;
   const url = new URL(href, 'https://campus.local');
   expect(url.pathname).toBe('/classroom');
   expect(url.searchParams.get('campus')).toBe(schoolId === 'personal' ? 'all' : schoolId);
@@ -211,11 +214,11 @@ it('keeps the course entry available during and after a failed timetable read', 
   state.load.mockReturnValue(new Promise((_resolve, no) => { reject = no; }));
   render(<TimetablePage />);
   expect(screen.getByText('正在讀取你的課表…')).toBeTruthy();
-  const entry = screen.getByRole('link', { name: '課程教材與作業' });
+  const entry = screen.getByRole('link', { name: '課程' });
   expect(new URL(entry.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
   reject(new Error('fixture-read-failed'));
   await screen.findByRole('region', { name: '課表讀取失敗' });
-  expect(screen.getByRole('link', { name: '課程教材與作業' })).toBe(entry);
+  expect(screen.getByRole('link', { name: '課程' })).toBe(entry);
 });
 
 it('closes export and adjustment inputs when the selected semester changes', async () => {
