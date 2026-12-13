@@ -12,6 +12,7 @@ import {
 } from '../schoolLoginTimeouts';
 import { createPuRelayFetch, normalizeRelayHostname, normalizeRelayTarget } from './puEdgeRelay';
 import {
+  campusIdentityEvidenceLogFields,
   inspectTronClassCampusIdentityEvidence, inspectTronClassStudentIdentityEvidence,
   matchesTronClassCampusProfileLogin, parseTronClassCampusIdentityEvidence,
   parseTronClassStudentIdentityEvidence, type TronClassProfileEvidence,
@@ -1062,9 +1063,7 @@ export function createPuCampusGateway(
         logCampusLoginFailure({
           code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
           stage: 'verify',
-          hasId: first.inspection.hasId,
-          loginFieldPresent: first.inspection.loginFieldPresent,
-          loginMatched: first.inspection.loginMatched,
+          ...campusIdentityEvidenceLogFields(first.inspection),
           sessionCookieCount: first.sessionCookieCount,
           jsonContentType: first.jsonContentType,
           profileUrlPinned: first.profileUrlPinned,
@@ -1113,9 +1112,7 @@ export function createPuCampusGateway(
           logCampusLoginFailure({
             code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
             stage: 'verify',
-            hasId: confirm.inspection.hasId,
-            loginFieldPresent: confirm.inspection.loginFieldPresent,
-            loginMatched: confirm.inspection.loginMatched,
+            ...campusIdentityEvidenceLogFields(confirm.inspection),
             sessionCookieCount: confirm.sessionCookieCount,
             jsonContentType: confirm.jsonContentType,
             profileUrlPinned: confirm.profileUrlPinned,
