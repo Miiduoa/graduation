@@ -5,6 +5,8 @@ import { ClubDuesEditor, type ClubDuesSaveResult } from './ClubDuesEditor';
 import { findSchoolById } from '@campus/shared/src/schools';
 import { ClubAnnouncementComposer } from '../components/ClubAnnouncementComposer';
 import { ClubExportPanel } from '../components/clubs/ClubExportPanel';
+import { ClubEventComposer } from '../components/ClubEventComposer';
+import { clubEventPayload } from '@campus/shared/src/clubEventDraft';
 import React, { useEffect, useRef, useState } from 'react';
 import { CLUB_REVIEW_COPY } from '@campus/shared/src/clubMembershipReview';
 import { ClubMembershipReview } from '../components/ClubMembershipReview';
@@ -18,8 +20,6 @@ import { clubRoleLabel } from '../services/clubSummary';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
 import {
   clubProfileFields,
-  clubEventFields,
-  clubEventInput,
 } from '../../../../packages/shared/src/clubForms';
 
 import { writeFlowErrorPhase } from '@campus/shared/src/writeFlow';
@@ -257,8 +257,11 @@ export function ClubPortal({
       }
     }
   }
-  async function act(input: Record<string, unknown>, tracked?: Omit<ClubWrite, 'phase' | 'input'>) {
-    if (lock.current) return;
+  async function act(
+    input: Record<string, unknown>,
+    tracked?: Omit<ClubWrite, 'phase' | 'input'>,
+  ): Promise<'done' | 'failed' | 'stale'> {
+    if (lock.current) return 'stale';
     if (tracked) setWrite({ ...tracked, input, phase: 'submitting' });
     lock.current = true;
     setBusy(true);
@@ -268,21 +271,22 @@ export function ClubPortal({
     const current = generation.current;
     try {
       await callClubPortal(uid, schoolId, { ...input, groupId: selected });
-      if (generation.current !== current) return;
+      if (generation.current !== current) return 'stale';
       operation.current = null;
       if (['join', 'leave', 'review', 'profile', 'cancelJoin'].includes(String(input.action)))
         onChanged?.();
       if (input.action === 'leave') {
         setNotice('已退出社團');
         setSelected('');
-        return;
+        return 'done';
       }
       let next: ClubPortalView;
       try {
         next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
       } catch {
+        // The write was confirmed; only the follow-up read failed.
         if (generation.current === current) setRefreshFailed(true);
-        return;
+        return 'done';
       }
       if (generation.current === current) {
         setView(next);
@@ -297,16 +301,18 @@ export function ClubPortal({
               : '社團操作已收到回覆',
         );
       }
+      return 'done';
     } catch (err) {
-      if (generation.current !== current) return;
+      if (generation.current !== current) return 'stale';
       if (manage && (err as { code?: unknown } | null)?.code === 'PERMISSION_DENIED') {
         setManage(false);
         if (tracked) setWrite(null);
         setOfficerDenied(true);
-        return;
+        return 'stale';
       }
       setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
       if (tracked) setWrite({ ...tracked, input, phase: writeFlowErrorPhase(err) });
+      return 'failed';
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -451,16 +457,6 @@ export function ClubPortal({
     } catch {
       // The announcement itself was confirmed; the list refreshes on the next read.
     }
-  };
-  const create = (action: string) => {
-    operation.current ??= `club-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-    void act({
-      ...(action === 'createEvent'
-        ? clubEventInput(values)
-        : { title: values.announcementTitle, body: values.announcementBody }),
-      action,
-      operationId: operation.current,
-    });
   };
   return (
     <Card title="社團服務">
@@ -904,38 +900,23 @@ export function ClubPortal({
                 publish={publishAnnouncement}
                 onRecheck={() => setRevision((n) => n + 1)}
               />
-              <Text style={style}>新增活動</Text>
-              <Text style={style}>
-                時間請填 YYYY-MM-DDTHH:mm，例如 2026-12-01T18:00（本機時區）。
-              </Text>
-              {clubEventFields.map(([key, label]) => field(key, label))}
-              <Button
-                text={
-                  values.visibility === 'public' ? '活動對象：公開給本校學生' : '活動對象：只限社員'
-                }
-                onPress={() =>
-                  setValues((v) => ({
-                    ...v,
-                    visibility: v.visibility === 'public' ? 'members' : 'public',
-                  }))
-                }
-              />
-              <Button
-                text="建立活動"
-                disabled={busy}
-                onPress={() => {
-                  if (!values.visibility) {
-                    void act({
-                      ...clubEventInput(values),
-                      visibility: 'members',
-                      action: 'createEvent',
-                      operationId:
-                        operation.current ??
-                        (operation.current = `club-${Date.now()}-${Math.random().toString(36).slice(2)}`),
-                    });
-                  } else create('createEvent');
-                }}
-              />
+              <View testID="club-event-composer">
+                <ClubEventComposer
+                  clubName={club.name}
+                  busy={busy}
+                  onRefresh={() => setRevision((n) => n + 1)}
+                  create={async (draft) => {
+                    operation.current ??= `club-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+                    let payload: Record<string, unknown>;
+                    try {
+                      payload = clubEventPayload(draft);
+                    } catch {
+                      return 'failed';
+                    }
+                    return act({ ...payload, action: 'createEvent', operationId: operation.current });
+                  }}
+                />
+              </View>
             </>
           ) : null}
           {(officer || view.office) && exporting ? (

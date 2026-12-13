@@ -13,7 +13,9 @@ import { useEffect, useRef, useState } from 'react';
 import { CLUB_REVIEW_COPY } from '@campus/shared/src/clubMembershipReview';
 import { ClubMembershipReview } from './ClubMembershipReview';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
-import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shared/src/clubForms';
+import { clubProfileFields, clubEventInput } from '@campus/shared/src/clubForms';
+import { clubEventPayload } from '@campus/shared/src/clubEventDraft';
+import { ClubEventComposer } from './ClubEventComposer';
 import { callClubPortal } from './clubPortalService';
 import { leaveMemberGroup } from './groupService';
 import { clubRoleLabel } from './clubService';
@@ -264,8 +266,11 @@ export function ClubPortal({
       }
     }
   }
-  async function act(input: Record<string, unknown>, tracked?: Omit<ClubWrite, 'phase' | 'input'>) {
-    if (lock.current) return;
+  async function act(
+    input: Record<string, unknown>,
+    tracked?: Omit<ClubWrite, 'phase' | 'input'>,
+  ): Promise<'done' | 'failed' | 'stale'> {
+    if (lock.current) return 'stale';
     if (tracked) setWrite({ ...tracked, input, phase: 'submitting' });
     lock.current = true;
     setBusy(true);
@@ -277,7 +282,7 @@ export function ClubPortal({
       if (input.action === 'leave')
         await leaveMemberGroup(uid, schoolId, selected, () => generation.current === current);
       else await callClubPortal(uid, schoolId, { ...input, groupId: selected });
-      if (generation.current !== current) return;
+      if (generation.current !== current) return 'stale';
       if (input.operationId) {
         for (const [key, value] of operations.current)
           if (value === input.operationId) operations.current.delete(key);
@@ -288,7 +293,7 @@ export function ClubPortal({
         setNotice('已退出社團');
         setSelected('');
         onLeft?.();
-        return;
+        return 'done';
       }
       setNotice(
         input.action === 'join' && view?.club?.joinPolicy === 'review'
@@ -305,7 +310,8 @@ export function ClubPortal({
           setNotice('');
           setRefreshFailed(true);
         }
-        return;
+        // The write was confirmed; only the follow-up read failed.
+        return 'done';
       }
       if (generation.current === current) {
         setView(next);
@@ -314,8 +320,9 @@ export function ClubPortal({
         if (tracked) setWrite({ ...tracked, input, phase: 'done' });
         if (input.action === 'leave') onLeft?.();
       }
+      return 'done';
     } catch (err) {
-      if (generation.current !== current) return;
+      if (generation.current !== current) return 'stale';
       if (err instanceof Error && err.name === 'ClubAccessDenied') {
         setView(null);
         setManage(false);
@@ -323,11 +330,12 @@ export function ClubPortal({
           // R593: the server refused an officer action. Management is closed until access is rechecked.
           if (tracked) setWrite(null);
           setOfficerDenied(true);
-          return;
+          return 'stale';
         }
       }
       setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
       if (tracked) setWrite({ ...tracked, input, phase: writeFlowErrorPhase(err) });
+      return 'failed';
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -1036,33 +1044,26 @@ export function ClubPortal({
                 publish={publishAnnouncement}
                 onRecheck={() => setRevision((n) => n + 1)}
               />
-              <form id="club-create" tabIndex={-1} onSubmit={(e) => submit(e, 'createEvent')}>
-                <h2>新增活動</h2>
-                {clubEventFields.map(([key, label]) => (
-                  <label key={key} style={{ display: 'block' }}>
-                    {label}
-                    <input
-                      name={key}
-                      required
-                      type={
-                        key === 'capacity'
-                          ? 'number'
-                          : /At$|Deadline$/.test(key)
-                            ? 'datetime-local'
-                            : 'text'
-                      }
-                    />
-                  </label>
-                ))}
-                <select aria-label="活動對象" name="visibility">
-                  <option value="members">只限社員</option>
-                  <option value="public">公開給本校學生</option>
-                </select>
-                <p>這是社團內部活動；不會自動發布到校園活動。</p>
-                <button className="btn" disabled={busy}>
-                  建立活動
-                </button>
-              </form>
+              <div id="club-create" tabIndex={-1}>
+                <ClubEventComposer
+                  clubName={club.name}
+                  busy={busy}
+                  onRefresh={() => setRevision((n) => n + 1)}
+                  create={async (draft) => {
+                    let payload: Record<string, unknown>;
+                    try {
+                      payload = clubEventPayload(draft);
+                    } catch {
+                      return 'failed';
+                    }
+                    const input: Record<string, unknown> = { ...payload, action: 'createEvent' };
+                    const key = JSON.stringify(input);
+                    const operationId = operations.current.get(key) ?? crypto.randomUUID();
+                    operations.current.set(key, operationId);
+                    return act({ ...input, operationId });
+                  }}
+                />
+              </div>
             </section>
           )}
           {(officer || view.office) && (

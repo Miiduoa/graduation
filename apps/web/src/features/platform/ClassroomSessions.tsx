@@ -6,6 +6,8 @@ import { Input, Select } from '@/components/ui/Input';
 import { ReviewConfirm, WriteResult } from '@/components/ui/ConfirmedWrite';
 import type { SummaryItem } from '@/components/ui/Summary';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+import { ClassroomSessionList, StudentClassroomCard, type MakeupStep } from './StudentClassroomCard';
 import { asRecords, platformFetch, type PlatformResponse } from './platformFetch';
 import { classroomLoginHref, workspacePath } from './constants';
 import { CLASSROOM_ACCESS_ERROR, classroomAccessDenied } from './classroomAccess';
@@ -98,6 +100,10 @@ function ClassroomSessionScope({
   const [notice, setNotice] = useState('');
   const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
   const [outcome, setOutcome] = useState<WriteOutcome | null>(null);
+  const [listFailed, setListFailed] = useState(false);
+  const [checkInFailed, setCheckInFailed] = useState(false);
+  const [makeupStep, setMakeupStep] = useState<MakeupStep>('idle');
+  const [focusId, setFocusId] = useState<string | null>(null);
   const captureRequest = useActiveRequest();
   const blocked = useRef(false);
   const mutationPending = useRef(false);
@@ -135,20 +141,26 @@ function ClassroomSessionScope({
     if (!result.ok) throw new Error(fallback);
     return true;
   }
-  async function reload() {
+  async function reload(): Promise<SessionRow[] | null> {
     const scope = requestScope();
-    if (!scope.current()) return;
+    if (!scope.current()) return null;
     const run = ++listGeneration.current;
     setLoading(true);
+    setListFailed(false);
     try {
       const result = await platformFetch(base, 'GET', undefined, context);
-      if (!scope.current() || run !== listGeneration.current) return;
-      if (!accept(result, scope, '目前讀不到課堂簽到。')) return;
-      setSessions(sessionRows(result.body.sessions));
+      if (!scope.current() || run !== listGeneration.current) return null;
+      if (!accept(result, scope, '目前讀不到課堂簽到。')) return null;
+      const rows = sessionRows(result.body.sessions);
+      setSessions(rows);
       setRosterVersion((value) => value + 1);
+      return rows;
     } catch (failure) {
-      if (scope.current() && run === listGeneration.current)
+      if (scope.current() && run === listGeneration.current) {
         setError(failure instanceof Error ? failure.message : '目前讀不到課堂簽到。');
+        setListFailed(true);
+      }
+      return null;
     } finally {
       if (scope.current() && run === listGeneration.current) setLoading(false);
     }
@@ -282,6 +294,53 @@ function ClassroomSessionScope({
     );
   }
 
+  const studentFocus = sessions.find((row) => row.id === focusId) ?? reviewSession;
+
+  async function checkIn(target: SessionRow) {
+    setCheckInFailed(false);
+    const sent = await run(async (send) => {
+      if (
+        !(await send(
+          `${base}/${encodeURIComponent(target.id)}/check-in`,
+          code.trim() ? { code: code.trim() } : undefined,
+          'POST',
+        ))
+      )
+        return;
+      setCode('');
+      const rows = await reload();
+      // Only a follow-up read is a receipt; the POST response is not.
+      if (rows && !rows.some((row) => row.id === target.id && row.checkedInByMe))
+        setNotice('尚未查到簽到紀錄，請更新簽到狀態。');
+    }, '簽到沒有成功，請稍後再試。');
+    if (!sent) setCheckInFailed(true);
+  }
+
+  async function requestMakeup(target: SessionRow) {
+    setMakeupStep('sending');
+    let posted = false;
+    let rows: SessionRow[] | null = null;
+    const sent = await run(async (send) => {
+      if (
+        !(await send(
+          `${base}/${encodeURIComponent(target.id)}/makeup-requests`,
+          undefined,
+          'POST',
+        ))
+      )
+        return;
+      posted = true;
+      rows = await reload();
+    }, '補簽沒有送出，請稍後再試。');
+    const confirmed = !!(rows as SessionRow[] | null)?.some(
+      (row) => row.id === target.id && row.makeupRequestState,
+    );
+    // A POST the server accepted is not a failure; without a confirming read it stays pending.
+    setMakeupStep(
+      sent && confirmed ? 'idle' : posted && rows === null ? 'unconfirmed' : 'failed',
+    );
+  }
+
   return (
     <section className={styles.panel} aria-labelledby="classroom-session-heading">
       <h2 id="classroom-session-heading">課堂簽到</h2>
@@ -392,7 +451,7 @@ function ClassroomSessionScope({
               </Button>
             </form>
           ) : null}
-          {live ? (
+          {isTeacher && live ? (
             <div className={styles.stack}>
               <p role="status">
                 進行中：<strong>{live.title}</strong>
@@ -403,41 +462,7 @@ function ClassroomSessionScope({
                   {live.shortCode}
                 </p>
               ) : null}
-              {!isTeacher && !live.checkedInByMe && !readOnly ? (
-                <form
-                  className={styles.form}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void run(async (send) => {
-                      if (
-                        !(await send(
-                          `${base}/${encodeURIComponent(live.id)}/check-in`,
-                          code.trim() ? { code: code.trim() } : undefined,
-                          'POST',
-                        ))
-                      )
-                        return;
-                      setNotice('你已簽到。這不會寫進正式出席系統。');
-                      setCode('');
-                      await reload();
-                    }, '簽到沒有成功，請稍後再試。');
-                  }}
-                >
-                  <Input
-                    label="簽到碼（若老師有提供）"
-                    value={code}
-                    onChange={(event) => setCode(event.target.value)}
-                    maxLength={6}
-                    autoCapitalize="characters"
-                    disabled={busy || loading}
-                  />
-                  <Button type="submit" disabled={busy || loading}>
-                    簽到
-                  </Button>
-                </form>
-              ) : !isTeacher && live.checkedInByMe ? (
-                <p>你已簽到。這不會寫進正式出席系統。</p>
-              ) : isTeacher && !readOnly ? (
+              {isTeacher && !readOnly ? (
                 <Button
                   type="button"
                   disabled={busy || loading || !!pendingDecision}
@@ -450,42 +475,67 @@ function ClassroomSessionScope({
                 </Button>
               ) : null}
             </div>
-          ) : !loading ? (
+          ) : isTeacher && !loading ? (
             <p className={styles.muted}>目前沒有進行中的課堂。</p>
           ) : null}
-          {!isTeacher &&
-          !readOnly &&
-          reviewSession?.state === 'closed' &&
-          !reviewSession.checkedInByMe ? (
-            <div className={styles.stack}>
-              <p>課堂已結束：{reviewSession.title}</p>
-              {reviewSession.makeupRequestState === 'pending' ? (
-                <p>已請老師補簽，還在等處理。</p>
-              ) : reviewSession.makeupRequestState === 'rejected' ? (
-                <p>這次沒有補簽。</p>
-              ) : (
-                <Button
-                  type="button"
-                  disabled={busy || loading}
-                  onClick={() =>
-                    void run(async (send) => {
-                      if (
-                        !(await send(
-                          `${base}/${encodeURIComponent(reviewSession.id)}/makeup-requests`,
-                          undefined,
-                          'POST',
-                        ))
-                      )
-                        return;
-                      setNotice('已請老師補簽，還在等處理。');
-                      await reload();
-                    }, '補簽沒有送出，請稍後再試。')
-                  }
-                >
-                  請老師補簽
-                </Button>
-              )}
-            </div>
+          {!isTeacher && !loading ? (
+            listFailed && sessions.length === 0 ? (
+              <StatusView
+                kind="error"
+                size="compact"
+                headingLevel={3}
+                title="目前無法讀取課堂簽到"
+                details={[{ label: '狀態', value: '課程存取或簽到來源無法核對' }]}
+                retryLabel="重新讀取"
+                onRetry={() => {
+                  setError('');
+                  void reload();
+                }}
+              />
+            ) : !studentFocus ? (
+              <StatusView kind="empty" size="compact" headingLevel={3} title="目前沒有進行中的課堂" />
+            ) : (
+              <>
+                {!readOnly ? (
+                  <StudentClassroomCard
+                    session={studentFocus}
+                    live={live?.id === studentFocus.id}
+                    busy={busy}
+                    code={code}
+                    onCode={(value) => setCode(value)}
+                    checkInFailed={checkInFailed}
+                    makeupStep={makeupStep}
+                    onCheckIn={() => void checkIn(studentFocus)}
+                    onRetype={() => {
+                      setCode('');
+                      setCheckInFailed(false);
+                      setError('');
+                    }}
+                    onMakeupReview={() => setMakeupStep('review')}
+                    onMakeupCancel={() => setMakeupStep('idle')}
+                    onMakeupSend={() => void requestMakeup(studentFocus)}
+                    onRefresh={() => {
+                      setError('');
+                      setNotice('');
+                      setMakeupStep('idle');
+                      void reload();
+                    }}
+                  />
+                ) : null}
+                {readOnly || sessions.length > 1 ? (
+                  <ClassroomSessionList
+                    sessions={sessions}
+                    courseActive={!readOnly}
+                    focusId={studentFocus.id}
+                    onFocus={(id) => {
+                      setFocusId(id);
+                      setMakeupStep('idle');
+                      setCheckInFailed(false);
+                    }}
+                  />
+                ) : null}
+              </>
+            )
           ) : null}
           {isTeacher && roster && reviewSession ? (
             <div className={styles.roster} aria-label="課堂名冊">

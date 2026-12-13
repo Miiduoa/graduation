@@ -517,11 +517,14 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
   },
 );
 
-// The announcement composer has its own 確認內容 button; target the membership review's.
+// The announcement and event composers have their own 確認內容 buttons; target the membership review's.
 function reviewConfirmButton() {
   const buttons = screen
     .getAllByRole('button', { name: '確認內容' })
-    .filter((button) => !button.closest('form[aria-label="發布社團公告"]'));
+    .filter(
+      (button) =>
+        !button.closest('form[aria-label="發布社團公告"]') && !button.closest('#club-create'),
+    );
   expect(buttons).toHaveLength(1);
   return buttons[0];
 }

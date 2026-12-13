@@ -8,6 +8,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { StatusView } from '@/components/ui/StatusView';
+import {
+  TeacherWorkloadPanel,
+  type TeacherWorkloadSource,
+} from '@/features/lmsAdmin/TeacherWorkloadPanel';
+import type { WorkloadRow } from '@/features/lmsAdmin/lmsAuditView';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 import { ExternalMark, NEW_TAB_LABEL } from '@/components/ExternalMark';
 import { Button } from '@/components/ui/Button';
@@ -72,12 +77,6 @@ type Livestream = {
   id: string; title: string; status: string; hls_play_url: string | null;
   scheduled_at: string;
 };
-type Workload = {
-  teacher_id: string; course_id: string;
-  announcements_authored: number; forum_posts_authored: number;
-  submissions_graded: number; essay_manual_scored: number;
-  live_sessions_hosted: number;
-};
 
 type Tab = 'lti' | 'rubric' | 'meeting' | 'livestream' | 'workload';
 
@@ -89,7 +88,6 @@ export default function Wave6Page() {
   const [rubrics, setRubrics] = useState<Rubric[]>([]);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [livestreams, setLivestreams] = useState<Livestream[]>([]);
-  const [workload, setWorkload] = useState<Workload[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -121,9 +119,7 @@ export default function Wave6Page() {
       if (e) setError(e.message);
       setTools((data ?? []) as LtiTool[]);
     } else if (tab === 'workload') {
-      const { data, error: e } = await supabase.rpc('admin_teacher_workload');
-      if (e) setError(e.message);
-      setWorkload((data ?? []) as Workload[]);
+      // TeacherWorkloadPanel loads its own data with distinct loading / failed / empty states.
     } else if (courseId) {
       if (tab === 'rubric') {
         setRubricState('loading');
@@ -188,6 +184,24 @@ export default function Wave6Page() {
     setCreating(null);
     void reload();
   };
+  const workloadSource = useMemo<TeacherWorkloadSource>(
+    () => ({
+      async loadRows() {
+        const { data, error: e } = await getBrowserSupabase().rpc('admin_teacher_workload');
+        if (e) throw e;
+        return (data ?? []) as WorkloadRow[];
+      },
+      async loadNames(ids) {
+        const { data, error: e } = await getBrowserSupabase()
+          .from('profiles')
+          .select('id, display_name')
+          .in('id', ids);
+        if (e) throw e;
+        return (data ?? []) as Array<{ id: string; display_name: string | null }>;
+      },
+    }),
+    [],
+  );
 
   const subtitle = useMemo(() => courses.find((c) => c.id === courseId)?.title ?? '', [courses, courseId]);
 
@@ -365,34 +379,7 @@ export default function Wave6Page() {
             )}
           </>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-              <thead>
-                <tr style={{ background: 'var(--bg-soft)' }}>
-                  <th style={cellStyle}>teacher_id</th>
-                  <th style={cellStyle}>course_id</th>
-                  <th style={cellStyle}>公告</th>
-                  <th style={cellStyle}>論壇</th>
-                  <th style={cellStyle}>批改</th>
-                  <th style={cellStyle}>essay 複閱</th>
-                  <th style={cellStyle}>主持 live</th>
-                </tr>
-              </thead>
-              <tbody>
-                {workload.map((w) => (
-                  <tr key={`${w.teacher_id}-${w.course_id}`}>
-                    <td style={{ ...cellStyle, fontFamily: 'monospace', fontSize: 11 }}>{w.teacher_id}</td>
-                    <td style={{ ...cellStyle, fontFamily: 'monospace', fontSize: 11 }}>{w.course_id}</td>
-                    <td style={cellStyle}>{w.announcements_authored}</td>
-                    <td style={cellStyle}>{w.forum_posts_authored}</td>
-                    <td style={cellStyle}>{w.submissions_graded}</td>
-                    <td style={cellStyle}>{w.essay_manual_scored}</td>
-                    <td style={cellStyle}>{w.live_sessions_hosted}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TeacherWorkloadPanel source={workloadSource} />
         )}
       </div>
     </RequireAdmin>
@@ -404,11 +391,10 @@ function labelOf(t: Tab): string {
   if (t === 'rubric') return '評分規準';
   if (t === 'meeting') return '會議';
   if (t === 'livestream') return '直播';
-  return '工作量';
+  return '教師工作量';
 }
 
 const selectStyle: React.CSSProperties = { padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-strong)', fontSize: 14, minWidth: 220 };
 const tabBtn: React.CSSProperties = { padding: '8px 14px', borderRadius: 8, border: '1px solid var(--border-strong)', fontWeight: 700, cursor: 'pointer' };
 const primaryBtn: React.CSSProperties = { padding: '10px 14px', borderRadius: 10, border: '1px solid var(--brand)', background: 'var(--brand)', color: 'var(--on-brand)', fontWeight: 700, cursor: 'pointer' };
 const listItem: React.CSSProperties = { padding: 12, border: '1px solid var(--border)', borderRadius: 8, marginBottom: 8 };
-const cellStyle: React.CSSProperties = { padding: 8, border: '1px solid var(--border)', textAlign: 'left' };

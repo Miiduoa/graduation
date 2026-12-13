@@ -590,10 +590,12 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
   },
 );
 
-// The announcement composer has its own 確認內容 button; target the membership review's.
+// The announcement and event composers have their own 確認內容 buttons; target the membership review's.
 function reviewConfirmButton() {
   const insideComposer = (node: { parent: any; props: any } | null): boolean =>
-    !!node && (node.props?.testID === 'club-announcement-edit' || insideComposer(node.parent));
+    !!node &&
+    (['club-announcement-edit', 'club-event-composer'].includes(node.props?.testID) ||
+      insideComposer(node.parent));
   const buttons = screen
     .getAllByRole('button', { name: '確認內容' })
     .filter((button) => !insideComposer(button));

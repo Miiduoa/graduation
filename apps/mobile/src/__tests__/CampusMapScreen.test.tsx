@@ -364,7 +364,7 @@ test('keeps bundled Providence places with a sync warning when the published sou
   mockSchool = { id: 'pu', name: '靜宜大學' };
   jest.mocked(loadCampusMapPlaces).mockRejectedValueOnce(new Error('offline'));
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText(/校方地點資料暫時讀不到/);
+  await view.findByText(/校方地點暫時無法同步/);
   expect(view.getByText('主顧樓')).toBeTruthy();
   expect(view.queryByText('地點讀取失敗')).toBeNull();
   expect(view.getByText('查看校方校區平面圖')).toBeTruthy();
@@ -405,12 +405,12 @@ test('retry after timeout keeps retained Providence places and remounts the sync
   mockSchool = { id: 'pu', name: '靜宜大學' };
   jest.mocked(loadCampusMapPlaces).mockRejectedValueOnce(new Error('Map source timed out'));
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText(/校方地點資料暫時讀不到/);
+  await view.findByText(/校方地點暫時無法同步/);
   expect(view.getByText('文興樓')).toBeTruthy();
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([]);
   fireEvent.press(view.getByText('重新讀取地點資料'));
   await act(async () => {});
-  expect(view.queryByText(/校方地點資料暫時讀不到/)).toBeNull();
+  expect(view.queryByText(/校方地點暫時無法同步/)).toBeNull();
   expect(view.getByText('文興樓')).toBeTruthy();
   expect(loadCampusMapPlaces).toHaveBeenCalledTimes(2);
 });
