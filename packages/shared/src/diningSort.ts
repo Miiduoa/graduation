@@ -3,7 +3,7 @@
  * distance when the catalog provides one, then by name. Opening hours arrive
  * as free text ("平日 11:00–14:00", "11:00–20:00"); text that cannot be read
  * is "unknown" — never guessed open or closed — and sorts between the two.
- * Open/closed is judged in Taipei time, never the viewer's timezone.
+ * Open/closed is judged in Taipei time, never the viewer's own timezone.
  */
 
 export type DiningOpenState = 'open' | 'unknown' | 'closed';
