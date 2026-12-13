@@ -13,6 +13,8 @@ import {
 import {
   campusLoginHandoffStore, CAMPUS_LOGIN_HANDOFF_TTL_MS,
 } from '../server/campusLoginHandoff';
+import { logCampusLoginFailure } from '../server/campusLoginLog';
+import { campusLoginLogCode } from './campusLoginCodes';
 import {
   getTronClassCampusLoginCapability, signInWithTronClassCampus, deliverTronClassCampusSession,
 } from '../server/tronClassCampusSignIn';
@@ -91,7 +93,7 @@ function validSession(value: unknown, now: number, maximumTtlMs = 86400_000): va
 function lmsStatus(value: unknown): LmsStatus {
   const row = record(value);
   if (row.status !== 'connected' && row.status !== 'needs-connection')
-    throw new NuniError(502, 'INVALID_RESPONSE');
+    throw new NuniError(502, 'CAMPUS_LOGIN_INVALID_RESPONSE');
   return { status: row.status };
 }
 
@@ -123,10 +125,28 @@ function pendingLogin(request: NextRequest, state: unknown, now: number): Pendin
   return { ...value, lms: lmsStatus(value.lms) } as PendingLogin;
 }
 
+/**
+ * Cloudflare replaces an origin 502/504 with its own error page, so the browser never sees our
+ * JSON code and can only show a generic reference. Send those as 500 with the same code.
+ */
+function edgeSafeError(error: NuniError): NuniError {
+  return error.status === 502 || error.status === 504 ? new NuniError(500, error.code) : error;
+}
+
 function responseError(error: unknown) {
-  if (error instanceof LoginRateLimitError) return errorResponse(new NuniError(429, 'RATE_LIMITED'));
-  if (error instanceof LoginRateStoreError) return errorResponse(new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE'));
-  return errorResponse(error);
+  if (error instanceof LoginRateLimitError) {
+    logCampusLoginFailure({ code: 'RATE_LIMITED', stage: 'bff' });
+    return errorResponse(new NuniError(429, 'RATE_LIMITED'));
+  }
+  if (error instanceof LoginRateStoreError) {
+    logCampusLoginFailure({ code: 'CAMPUS_LOGIN_UNAVAILABLE', stage: 'bff' });
+    return errorResponse(new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE'));
+  }
+  logCampusLoginFailure({
+    code: error instanceof NuniError ? campusLoginLogCode(error.code) : 'SERVICE_UNAVAILABLE',
+    stage: 'bff',
+  });
+  return errorResponse(error instanceof NuniError ? edgeSafeError(error) : error);
 }
 
 export function createCampusAccountLoginRoutes(overrides: Partial<typeof defaults> = {}) {
@@ -210,7 +230,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         signal.throwIfAborted();
         if (!validSession(result.session, deps.now(), existing ? 31 * 86400_000 : 180_000) ||
             !ACCOUNT.test(result.platformAccountId))
-          throw new NuniError(502, 'INVALID_RESPONSE');
+          throw new NuniError(502, 'CAMPUS_LOGIN_INVALID_RESPONSE');
         const lms = lmsStatus(result.lms);
         const returnUrl = campusLoginDestination(value.returnUrl as string | undefined);
         if (existing) {
@@ -224,7 +244,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
           const response = jsonResponse({ linked: true, returnUrl, lms });
           if (result.lms.status === 'connected') {
             if (typeof result.lms.revision !== 'string' || !/^[a-f0-9]{32}$/.test(result.lms.revision))
-              throw new NuniError(502, 'INVALID_RESPONSE');
+              throw new NuniError(502, 'CAMPUS_LOGIN_INVALID_RESPONSE');
             // This proof comes only from the trusted, same-account campus login.
             // A late link response cannot replace another tab's platform login.
             setCookie(response, COURSEWORK_SESSION_COOKIE, {

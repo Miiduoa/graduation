@@ -22,6 +22,46 @@ from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright, expect
 
 
+async def start_proxy(page, fixture):
+    """Proxy access starts only after the operator checks the school and scope, then confirms once."""
+    writes_before = len(fixture.writes)
+    await page.get_by_role("button", name="開始代操作", exact=True).click()
+    confirm = page.get_by_role("button", name="確認開始代操作", exact=True)
+    await expect(confirm).to_be_disabled()
+    assert len(fixture.writes) == writes_before, "Starting proxy access must wait for confirmation"
+    await page.get_by_role("checkbox", name="已核對學校與代操作範圍", exact=True).check()
+    await confirm.click()
+    started = page.get_by_role("status", name="學校代操作已開始", exact=True)
+    await expect(started).to_be_visible()
+    await started.get_by_role("button", name="完成", exact=True).click()
+    await expect(page.get_by_role("button", name="結束代操作", exact=True)).to_be_visible()
+
+
+async def adjust_store(scope, name, *, mode=None, published=None):
+    """A store's service and visibility change through one review: edit, check, confirm."""
+    await scope.get_by_role("button", name=f"調整{name}的服務方式", exact=True).click()
+    if mode is not None:
+        await scope.get_by_label(f"{name}的服務方式", exact=True).select_option(mode)
+    if published is not None:
+        await scope.get_by_role("switch", name=f"{name}公開於店家目錄", exact=True).set_checked(published)
+    await scope.get_by_role("button", name="確認內容", exact=True).click()
+    confirm = scope.get_by_role("button", name="確認調整", exact=True)
+    await expect(confirm).to_be_disabled()
+    await scope.get_by_role("checkbox", name="我已核對內容", exact=True).check()
+    await confirm.click()
+
+
+async def file_on_behalf(filing, fixture):
+    """An on-behalf application is reviewed, checked and then sent once."""
+    writes_before = len(fixture.writes)
+    await filing.get_by_role("button", name="確認內容", exact=True).click()
+    send = filing.get_by_role("button", name="代送正式申請", exact=True)
+    await expect(send).to_be_disabled()
+    assert len(fixture.writes) == writes_before, "Reviewing an on-behalf application must not send it"
+    await filing.get_by_role("checkbox", name="我已核對內容", exact=True).check()
+    await send.click()
+
+
 def link_name(label):
     """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
     return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
@@ -639,8 +679,14 @@ async def scenarios(browser, report):
     await capture(page, report, "school-hub-after-bind-390-light.png")
     await expect(open_school).to_be_enabled()
     await open_school.click()
-    await page.get_by_role("button", name="確定開通學校", exact=True).click()
-    await expect(page.get_by_text("學校已開通。", exact=True)).to_be_visible()
+    confirm_open = page.get_by_role("button", name="確定開通學校", exact=True)
+    await expect(confirm_open).to_be_disabled()
+    assert not [item for item in fixture.writes if item["path"].endswith("/open")], "Opening must wait for the review check"
+    await page.get_by_role("checkbox", name="我已核對內容", exact=True).check()
+    await confirm_open.click()
+    opened = page.get_by_role("status", name="學校已開通", exact=True)
+    await expect(opened).to_be_visible()
+    await expect(opened.get_by_text("待開通 → 已開通", exact=True)).to_be_visible()
     assert next(row for row in fixture.schools if row["tenantId"] == "school-c")["lifecycle"] == "open"
     report["checks"].append("Application → school page → administrator → open, without a second place to open a school")
     await page.close()
@@ -652,7 +698,9 @@ async def scenarios(browser, report):
     await page.goto(f"{ORIGIN}/admin#schools")
     await page.get_by_role("button", name="新增學校", exact=True).click()
     await expect(page).to_have_url(ORIGIN + "/admin#schools?create=1")
-    await page.get_by_role("button", name="建立學校", exact=True).click()
+    await page.get_by_role("button", name="核對內容", exact=True).click()
+    await expect(page.get_by_role("heading", name="請修正學校資料", exact=True)).to_be_visible()
+    await expect(page.get_by_role("button", name="建立學校", exact=True)).to_have_count(0)
     assert not fixture.writes, "An incomplete school must not be submitted"
     await page.get_by_label("學校名稱", exact=True).fill("晨星大學")
     await page.get_by_label("學校代號", exact=True).fill("morning-star")
@@ -660,6 +708,11 @@ async def scenarios(browser, report):
     await page.get_by_label("校方聯絡人", exact=True).fill("合成聯絡人")
     await page.get_by_label("聯絡信箱", exact=True).fill("contact@morning-star.example.test")
     await capture(page, report, "school-create-1440-light.png")
+    await page.get_by_role("button", name="核對內容", exact=True).click()
+    await expect(page.get_by_role("heading", name="確認新增學校", exact=True)).to_be_visible()
+    await expect(page.get_by_role("button", name="建立學校", exact=True)).to_be_disabled()
+    assert not fixture.writes, "Reviewing a new school must not write before confirmation"
+    await page.get_by_role("checkbox", name="我已核對內容", exact=True).check()
     await page.get_by_role("button", name="建立學校", exact=True).click()
     await expect(page).to_have_url(ORIGIN + "/admin#schools/morning-star")
     await expect(page.get_by_role("heading", name="晨星大學", exact=True)).to_be_visible()
@@ -698,8 +751,8 @@ async def scenarios(browser, report):
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report, 1440, 1000)
     await page.goto(f"{ORIGIN}/admin#schools/school-a")
-    await expect(page.get_by_role("heading", name="這所學校已關閉", exact=True)).to_be_visible()
-    await expect(page.get_by_text("目前系統不能把已關閉的學校重新開通")).to_be_visible()
+    await expect(page.get_by_role("heading", name="已關閉的學校", exact=True)).to_be_visible()
+    await expect(page.get_by_role("heading", name="目前無法重新開通學校", exact=True)).to_be_visible()
     await expect(page.get_by_role("button", name="開通學校", exact=True)).to_have_count(0)
     await expect(page.get_by_role("button", name="關閉學校", exact=True)).to_have_count(0)
     assert not fixture.writes
@@ -714,14 +767,19 @@ async def scenarios(browser, report):
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report, 1440, 1000)
     await page.goto(f"{ORIGIN}/admin#schools/school-a")
-    await expect(page.get_by_text("目前系統不能把已關閉的學校重新開通")).to_have_count(0)
+    await expect(page.get_by_role("heading", name="已關閉的學校", exact=True)).to_be_visible()
+    await expect(page.get_by_role("heading", name="目前無法重新開通學校", exact=True)).to_have_count(0)
     await page.get_by_role("button", name="重新開通學校", exact=True).click()
     assert not fixture.writes, "Reopening must ask for a reason before writing"
     await expect(page.get_by_role("button", name="確定重新開通學校", exact=True)).to_be_disabled()
     await page.get_by_label("操作原因", exact=True).fill("校方已補齊資料，恢復服務。")
+    await expect(page.get_by_role("button", name="確定重新開通學校", exact=True)).to_be_disabled()
+    await page.get_by_role("checkbox", name="我已核對內容", exact=True).check()
     await capture(page, report, "school-reopen-confirm-1440-light.png")
     await page.get_by_role("button", name="確定重新開通學校", exact=True).click()
-    await expect(page.get_by_text("學校已重新開通。", exact=True)).to_be_visible()
+    reopened = page.get_by_role("status", name="學校已重新開通", exact=True)
+    await expect(reopened).to_be_visible()
+    await expect(reopened.get_by_text("已關閉 → 已開通", exact=True)).to_be_visible()
     await expect(page.get_by_role("heading", name="關閉學校", exact=True)).to_be_visible()
     await expect(page.get_by_text("之後需要恢復時，可以在這一頁重新開通。")).to_be_visible()
     assert fixture.schools[0]["lifecycle"] == "open"
@@ -734,6 +792,11 @@ async def scenarios(browser, report):
     await expect(stores.get_by_text("尚未開放申請", exact=True)).to_be_visible()
     await stores.get_by_label("給店家的說明", exact=True).fill("歡迎校內攤商與餐廳櫃位。")
     await stores.get_by_role("button", name="開放店家申請", exact=True).click()
+    save_onboarding = stores.get_by_role("button", name="儲存進駐設定", exact=True)
+    await expect(save_onboarding).to_be_disabled()
+    assert fixture.onboarding["school-b"]["open"] is not True, "Opening store applications must wait for the review check"
+    await stores.get_by_role("checkbox", name="我已核對內容", exact=True).check()
+    await save_onboarding.click()
     await expect(stores.get_by_text("已開放店家申請。店家現在可以在進駐頁選擇海風大學。", exact=True)).to_be_visible()
     await expect(stores.get_by_text("開放申請中", exact=True)).to_be_visible()
     assert fixture.onboarding["school-b"]["open"] is True
@@ -759,10 +822,11 @@ async def scenarios(browser, report):
     await filing.get_by_label("聯絡電話", exact=True).fill("0900000000")
     await check_layout(page, report, "390-light/merchant-on-behalf")
     await capture(page, report, "merchant-on-behalf-390-light.png")
-    await filing.get_by_role("button", name="替店家送出申請", exact=True).click()
+    await file_on_behalf(filing, fixture)
     await expect(filing.get_by_role("alert").filter(has_text="請店家先到登入頁用這個 Google 帳號登入一次")).to_be_visible()
+    await expect(filing.get_by_label("門市／櫃位名稱", exact=True)).to_have_value("海風便當學餐店")
     await filing.get_by_label("店家的 Google 登入信箱", exact=True).fill("owner@example.test")
-    await filing.get_by_role("button", name="替店家送出申請", exact=True).click()
+    await file_on_behalf(filing, fixture)
     await expect(filing.get_by_role("status").filter(has_text="已替「海風便當／海風便當學餐店」送出申請")).to_be_visible()
     await expect(page.get_by_role("article", name="海風便當／海風便當學餐店正式申請", exact=True)).to_be_visible()
     filed = [row for row in fixture.writes if row["path"].endswith("/on-behalf")]
@@ -814,14 +878,22 @@ async def scenarios(browser, report):
     await page.goto(f"{ORIGIN}/admin#schools/school-a")
     account = page.get_by_label("對方的 Google 登入信箱", exact=True)
     await expect(account).to_be_disabled()
-    await page.get_by_role("button", name="開始代操作", exact=True).click()
+    await start_proxy(page, fixture)
     await expect(account).to_be_enabled()
     await account.fill("operator-bound-admin@example.test")
     await page.get_by_role("button", name="新增人員", exact=True).click()
     await expect(page.get_by_text("已將這個帳號設為青禾科技大學的學校管理員。", exact=True)).to_be_visible()
     await page.get_by_role("button", name="結束代操作", exact=True).click()
+    writes_before = len(fixture.writes)
+    confirm_end = page.get_by_role("button", name="確認結束代操作", exact=True)
+    await expect(confirm_end).to_be_disabled()
+    assert len(fixture.writes) == writes_before, "Ending proxy access must wait for confirmation"
+    await page.get_by_role("checkbox", name="我已核對內容", exact=True).check()
+    await confirm_end.click()
+    ended = page.get_by_role("status", name="代操作已結束", exact=True)
+    await expect(ended.get_by_text("學校資料恢復唯讀", exact=True)).to_be_visible()
     await expect(account).to_be_disabled()
-    await expect(page.get_by_text("代操作已結束，這所學校回到唯讀。", exact=True)).to_be_visible()
+    await ended.get_by_role("button", name="完成", exact=True).click()
     await expect(page.get_by_role("button", name="開始代操作", exact=True)).to_be_enabled()
     await expect(page).to_have_url(ORIGIN + "/admin#schools/school-a")
     assert [row["path"] for row in fixture.writes] == [
@@ -886,18 +958,25 @@ async def scenarios(browser, report):
     page = await new_page(browser, fixture, report)
     await page.goto(f"{ORIGIN}/admin#merchant-directory")
     await expect(page.get_by_text("有 2 筆店家申請等待審核。")).to_be_visible()
-    await page.get_by_role("button", name="下架圖書館旁餐車", exact=True).click()
+    writes_before = len(fixture.writes)
+    await page.get_by_role("button", name="調整圖書館旁餐車的服務方式", exact=True).click()
+    await page.get_by_role("switch", name="圖書館旁餐車公開於店家目錄", exact=True).set_checked(False)
+    await page.get_by_role("button", name="確認內容", exact=True).click()
+    assert len(fixture.writes) == writes_before, "Reviewing a store change must not write"
+    await page.get_by_role("checkbox", name="我已核對內容", exact=True).check()
+    await page.get_by_role("button", name="確認調整", exact=True).click()
     await expect(page.get_by_role("alert").filter(has_text="請先開始代操作")).to_be_visible()
+    assert fixture.catalog[0]["published"] is True
     await capture(page, report, "merchant-directory-needs-proxy-1440-light.png")
     await page.get_by_role("button", name="到青禾科技大學開始代操作", exact=True).click()
     await expect(page).to_have_url(ORIGIN + "/admin#schools/school-a")
-    await page.get_by_role("button", name="開始代操作", exact=True).click()
-    await expect(page.get_by_text("代操作已開始，現在可以修改設定與校方人員。", exact=True)).to_be_visible()
+    await start_proxy(page, fixture)
     await nav(page, "店家目錄")
-    await page.get_by_role("button", name="下架圖書館旁餐車", exact=True).click()
+    await adjust_store(page, "圖書館旁餐車", published=False)
     await expect(page.get_by_text("「圖書館旁餐車」已下架，學生暫時看不到。", exact=True)).to_be_visible()
-    await expect(page.get_by_role("button", name="公開圖書館旁餐車", exact=True)).to_be_visible()
-    await page.get_by_label("圖書館旁餐車的服務方式", exact=True).select_option("full")
+    await expect(page.get_by_test_id("merchant-catalog-done")).to_be_visible()
+    await page.get_by_role("button", name="返回店家目錄", exact=True).click()
+    await adjust_store(page, "圖書館旁餐車", mode="full")
     await expect(page.get_by_text("已更新「圖書館旁餐車」的服務方式。", exact=True)).to_be_visible()
     assert fixture.catalog[0]["published"] is False and fixture.catalog[0]["merchantMode"] == "full"
     await capture(page, report, "merchant-directory-1440-light.png")
@@ -1070,14 +1149,21 @@ async def scenarios(browser, report):
     await expect(settings.get_by_label("學校名稱", exact=True)).to_have_value("海風大學")
     await settings.get_by_label("學校名稱", exact=True).fill("海風大學（濱海校區）")
     await settings.get_by_role("button", name="儲存學校資料", exact=True).click()
-    await expect(settings.get_by_text("學校資料已儲存。", exact=True)).to_be_visible()
-    await expect(page.get_by_text("海風大學（濱海校區）", exact=True)).to_be_visible()
+    await expect(settings.get_by_role("status", name="本校資料已儲存", exact=True)).to_be_visible()
+    # The saved name appears in the school summary and in the receipt.
+    await expect(page.get_by_text("海風大學（濱海校區）", exact=True).first).to_be_visible()
+    await expect(page.get_by_text("海風大學", exact=True)).to_have_count(0)
     await settings.get_by_label("校園點餐", exact=True).check()
     await settings.get_by_role("button", name="儲存服務設定", exact=True).click()
-    await expect(settings.get_by_text("服務設定已儲存。", exact=True)).to_be_visible()
+    save_modules = settings.get_by_role("button", name="確認儲存", exact=True)
+    await expect(save_modules).to_be_disabled()
+    assert fixture.schools[1]["modules"]["food"] is False, "Service changes must wait for the review check"
+    await settings.get_by_role("checkbox", name="我已核對內容", exact=True).check()
+    await save_modules.click()
+    await expect(settings.get_by_role("status", name="本校服務設定已儲存", exact=True)).to_be_visible()
     assert fixture.schools[1]["displayName"] == "海風大學（濱海校區）" and fixture.schools[1]["modules"]["food"] is True
     school_stores = page.get_by_role("region", name="校內店家", exact=True)
-    await school_stores.get_by_role("button", name="下架海風便當學餐店", exact=True).click()
+    await adjust_store(school_stores, "海風便當學餐店", published=False)
     await expect(school_stores.get_by_text("「海風便當學餐店」已下架，學生暫時看不到。", exact=True)).to_be_visible()
     assert fixture.catalog[-1]["published"] is False
     await expect(school_stores.get_by_text("圖書館旁餐車")).to_have_count(0)

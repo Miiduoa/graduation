@@ -66,7 +66,7 @@ it('requires a real account even with an old administrator demo role', () => {
   localStorage.setItem('demoRole', 'admin');
   account.user = null;
   render(<GroupsPage />);
-  expect(screen.getByRole('link', { name: '登入學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入 TronClass' })).toBeTruthy();
   expect(loadMyGroups).not.toHaveBeenCalled();
   expect(screen.queryByText(/王大明|資料結構|未讀訊息/)).toBeNull();
 });
@@ -97,7 +97,7 @@ it('社團分段保留真實會籍，找社團在載入成功前沒有入社操�
     '/clubs/firestore-club?schoolId=pu&tab=mine',
   );
   expect(screen.getByLabelText('邀請碼')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '找社團' }));
+  fireEvent.click(screen.getByRole('tab', { name: '找社團' }));
   expect(screen.getByText('正在讀取社團資料…')).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '本人社團' })).toBeNull();
   expect(screen.queryByRole('button', { name: '加入群組' })).toBeNull();
@@ -110,7 +110,9 @@ it('社團搜尋與未加入空態不使用假資料', async () => {
   render(<ClubsPage />);
   await screen.findByText('本人社團');
   fireEvent.change(screen.getByLabelText('搜尋我的社團'), { target: { value: '不存在' } });
-  expect(screen.getByText('沒有符合條件的結果')).toBeTruthy();
+  expect(screen.getByText('沒有符合的已加入社團')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
+  expect(screen.getByText('本人社團')).toBeTruthy();
   expect(screen.queryByText(/程式設計社|王小明/)).toBeNull();
 });
 
@@ -122,14 +124,16 @@ it('社團頁可由 URL tab 直接進入找社團分段', async () => {
       </Suspense>,
     );
   });
-  expect(screen.getByRole('button', { name: '找社團' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('tab', { name: '找社團' }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByText('正在讀取社團資料…')).toBeTruthy();
 });
 
 it('沒有會籍時引導找社團，沒有錯誤的零人數', async () => {
   vi.mocked(loadMyGroups).mockResolvedValue([]);
   render(<ClubsPage />);
-  await screen.findByText('還沒加入社團，可以到「找社團」看看。');
+  await screen.findByText('還沒有加入社團');
+  expect(screen.queryByText('還沒加入社團，可以到「找社團」看看。')).toBeNull();
+  expect(screen.getByRole('link', { name: '找社團' }).getAttribute('href')).toContain('tab=discover');
   expect(screen.queryByRole('article')).toBeNull();
 });
 
@@ -266,7 +270,7 @@ it('discards an old response after logout and signing back into the same UID', a
   const view = render(<GroupsPage />);
   account.user = null;
   view.rerender(<GroupsPage />);
-  expect(screen.getByRole('link', { name: '登入學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入 TronClass' })).toBeTruthy();
   account.user = { uid: 'alice' };
   view.rerender(<GroupsPage />);
   await screen.findByText('本人社團');
@@ -317,9 +321,9 @@ it('加入確認期間切換分段，回到我的社團仍呈現已確認的結�
   await screen.findByText('本人社團');
   fireEvent.change(screen.getByLabelText('邀請碼'), { target: { value: 'ABC12345' } });
   fireEvent.click(screen.getByRole('button', { name: '加入群組' }));
-  fireEvent.click(screen.getByRole('button', { name: '找社團' }));
+  fireEvent.click(screen.getByRole('tab', { name: '找社團' }));
   await act(async () => operation.resolve({ ...club, id: 'new-club', name: '新加入社團' }));
-  fireEvent.click(screen.getByRole('button', { name: '我的社團' }));
+  fireEvent.click(screen.getByRole('tab', { name: '我的社團' }));
   expect(screen.getByRole('heading', { name: '新加入社團' })).toBeTruthy();
   expect(screen.getByText('已加入「新加入社團」。')).toBeTruthy();
   expect(joinByCode).toHaveBeenCalledTimes(1);

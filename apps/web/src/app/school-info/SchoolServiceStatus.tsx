@@ -145,7 +145,7 @@ function Details({ props, identity, retry }: { props: StatusProps; identity: Ide
     <dl className={styles.facts}>
       <div><dt>目前身分</dt><dd>{confirmed ? identity.role : identity === 'loading' ? '確認中…' : '尚未確認'}</dd></div>
       <div><dt>系所</dt><dd>{confirmed ? identity.department : '—'}</dd></div>
-      <div><dt>學校帳號</dt><dd>{account}</dd></div>
+      <div><dt>TronClass 帳號</dt><dd>{account}</dd></div>
       <div><dt>資料更新</dt><dd>{confirmed && identity.updated ?
         <time dateTime={identity.updated.toISOString()}>{formatUpdate(identity.updated)}</time> : '—'}</dd></div>
     </dl>

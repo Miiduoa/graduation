@@ -66,7 +66,6 @@ function PreferenceSwitch({
         <Text style={{ ...theme.typography.callout, fontWeight: '600', color: theme.colors.text }}>
           {title}
         </Text>
-        <Text style={{ ...theme.typography.footnote, color: theme.colors.muted }}>{detail}</Text>
       </View>
       <Switch
         testID={testID}
@@ -91,7 +90,10 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
   const legacyReduceMotion = preferences?.preferences.reduceMotion === true;
   const [reader, setReader] = useState<SystemStatus>('loading');
   const motion = useSystemReduceMotionStatus();
-  const [error, setError] = useState('');
+  // idle → opening → opened (handed off to the system) | failed (could not open).
+  const [settingsHandoff, setSettingsHandoff] = useState<'idle' | 'opening' | 'opened' | 'failed'>(
+    'idle',
+  );
   useEffect(() => {
     let active = true;
     let readerChanged = false;
@@ -116,24 +118,24 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
     };
   }, []);
   const openSettings = async () => {
-    setError('');
+    if (settingsHandoff === 'opening') return;
+    setSettingsHandoff('opening');
     try {
       await Linking.openSettings();
+      setSettingsHandoff('opened');
     } catch {
-      setError('無法直接開啟設定，請從裝置的「設定」進入「輔助使用」或「無障礙」。');
+      setSettingsHandoff('failed');
     }
   };
+  const deviceStatusUnavailable = reader === 'unavailable' && motion === 'unavailable';
+  const settingsHint = '開啟 nuni 的系統設定。輔助使用選項請從裝置設定主畫面進入「輔助使用」或「無障礙」。';
   return (
     <AIDetailScreen
+      testID="accessibility-settings"
       title="無障礙設定"
       bottomPadding={bottomPadding}
       onBack={() => navigation?.goBack?.()}
     >
-      <AICard title="閱讀與操作">
-        <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-          文字大小、螢幕閱讀器與其他輔助功能，可在裝置的「輔助使用」或「無障礙」設定中調整。
-        </Text>
-      </AICard>
       {accessibility ? (
         <AICard title="動態與觸感">
           <PreferenceSwitch
@@ -159,6 +161,20 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
           />
         </AICard>
       ) : null}
+      {deviceStatusUnavailable ? (
+        <Text
+          testID="accessibility-device-status-unavailable"
+          accessibilityRole="alert"
+          style={{
+            ...theme.typography.bodySmall,
+            color: theme.colors.danger,
+            paddingHorizontal: theme.space.lg,
+            marginTop: theme.space.lg,
+          }}
+        >
+          目前無法讀取裝置狀態
+        </Text>
+      ) : null}
       <AISection title="裝置目前的狀態">
         <AIRow
           title={
@@ -183,22 +199,50 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
           onPress={() => navigation?.navigate?.('Feedback')}
         />
       </AISection>
-      <AICard title="前往裝置設定">
-        <View style={{ gap: theme.space.md }}>
-          <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-            下方按鈕會開啟 nuni 的系統設定。輔助使用選項請從裝置設定的主畫面進入。
-          </Text>
-          <AIButton label="開啟 App 系統設定" onPress={() => void openSettings()} />
-          {error ? (
+      {settingsHandoff === 'opened' ? (
+        <AICard title="已開啟 App 系統設定" badge="已開啟" badgeTone="success">
+          <View
+            accessible
+            accessibilityLabel="開啟位置：設定 › nuni"
+            accessibilityHint={settingsHint}
+            style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space.md }}
+          >
+            <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>開啟位置</Text>
+            <Text style={{ ...theme.typography.bodySmall, color: theme.colors.text }}>
+              設定 › nuni
+            </Text>
+          </View>
+          <AIButton
+            label="再次開啟 App 系統設定"
+            variant="ghost"
+            onPress={() => void openSettings()}
+          />
+        </AICard>
+      ) : null}
+      {settingsHandoff === 'failed' ? (
+        <AICard title="無法開啟裝置設定" badge="未完成" badgeTone="danger">
+          <View style={{ gap: theme.space.md }}>
             <Text
               accessibilityRole="alert"
               style={{ ...theme.typography.bodySmall, color: theme.colors.danger }}
             >
-              {error}
+              請從裝置的設定開啟輔助使用。
             </Text>
-          ) : null}
+            <AIButton label="重新開啟" variant="ghost" onPress={() => void openSettings()} />
+          </View>
+        </AICard>
+      ) : (
+        <View
+          style={{ paddingHorizontal: theme.space.lg, marginTop: theme.space.lg }}
+          accessibilityHint={settingsHint}
+        >
+          <AIButton
+            label="開啟 App 系統設定"
+            disabled={settingsHandoff === 'opening'}
+            onPress={() => void openSettings()}
+          />
         </View>
-      </AICard>
+      )}
     </AIDetailScreen>
   );
 }

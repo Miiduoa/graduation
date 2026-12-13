@@ -929,7 +929,7 @@ function MapContent({
       />
       {placeState.source === 'error' && (
         <div className={styles.notice} role="alert">
-          <p>校方地點資料暫時讀不到，先顯示目前可用的靜宜地點，收藏與部分地點可能缺少。</p>
+          <p>校方地點暫時無法同步，先顯示目前可用的靜宜地點，收藏與部分地點可能缺少。</p>
           <button className="btn" onClick={retry}>
             重新讀取地點資料
           </button>
@@ -1196,7 +1196,7 @@ function MapContent({
           <p className={styles.note}>
             地圖與導航不需登入；登入 {ACCOUNT_TERMS.platformAccount}後可在此裝置收藏地點。
             {' '}<Link href={schoolLoginHref} aria-describedby={loginDiscardsRoute ? loginRouteNoteId : undefined}>
-              查看學校帳號的既有收藏
+              查看 TronClass 帳號的既有收藏
             </Link>
           </p>
         )}
@@ -1215,7 +1215,7 @@ function MapContent({
             )}
           </div>
         )}
-        {uid && <p className={styles.note}>目前使用學校帳號的雲端收藏。</p>}
+        {uid && <p className={styles.note}>目前使用 TronClass 的雲端收藏。</p>}
         {(authLoading || (canFavorite && favorites.status === 'loading')) && (
           <p role="status" className={styles.note}>
             正在讀取收藏…

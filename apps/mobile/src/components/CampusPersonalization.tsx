@@ -22,6 +22,7 @@ import { theme } from '../ui/theme';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { useAnimateNextLayout } from '../ui/motion';
 import { DisclosureChevron } from './DisclosureChevron';
+import { ActionButton, ButtonPair, StatePanel } from '../ui/kit';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 
 function dateInput(value: Date): string {
@@ -74,29 +75,24 @@ export function CampusPersonalization({
   if (!scope || !active) return null;
   if (!state.ready || !state.preferences || !recommendations)
     return state.error ? (
-      <View style={s.panel}>
-        <Text accessibilityRole="alert" style={s.error}>
-          {state.error}
-        </Text>
-        <ActionPressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: state.saving }}
-          disabled={state.saving}
-          onPress={state.retry}
-          style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
-        >
-          <Text style={s.link}>重新讀取首頁偏好</Text>
-        </ActionPressable>
-        <ActionPressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: state.saving, busy: state.saving }}
-          disabled={state.saving}
-          onPress={() => void state.reset()}
-          style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
-        >
-          <Text style={s.link}>{state.saving ? '重新設定中…' : '重新設定首頁偏好'}</Text>
-        </ActionPressable>
-      </View>
+      <StatePanel
+        kind="error"
+        title={state.errorKind === 'reset' ? '重新設定偏好未能完成' : '首頁偏好暫時讀不到'}
+        message={state.error}
+        primaryAction={{
+          label: state.saving ? '重新設定中…' : '重新設定首頁偏好',
+          onPress: () => {
+            if (!state.saving) void state.reset();
+          },
+        }}
+        secondaryAction={{
+          label: '重新讀取首頁偏好',
+          onPress: () => {
+            if (!state.saving) state.retry();
+          },
+        }}
+        testID="campus-personalization-error"
+      />
     ) : null;
   const key = state.scopeKey;
   const audience: MobileAssistantAudience = scope.owner.startsWith('nuni:')
@@ -169,7 +165,7 @@ function CampusPersonalizationContent(props: ContentProps) {
     const destination = campusRecommendationDestination(href, props.audience, props.navigation);
     setOpenError('');
     if (!destination) {
-      setOpenError('目前無法開啟這項安排，請稍後再試。');
+      setOpenError('請稍後再試。');
       return;
     }
     if (destination.kind === 'native') {
@@ -178,7 +174,7 @@ function CampusPersonalizationContent(props: ContentProps) {
           fallbackMessage: null,
         })
       )
-        setOpenError('目前無法開啟這項安排，請稍後再試。');
+        setOpenError('請稍後再試。');
       return;
     }
     openingRef.current = true;
@@ -198,12 +194,13 @@ function CampusPersonalizationContent(props: ContentProps) {
   const savedPhaseLabel = CAMPUS_PHASE_OPTIONS.find(
     (option) => option.value === savedPhase?.kind,
   )?.label;
+  const phaseEnded = !!(savedPhase && today && savedPhaseLabel && today > savedPhase.endDate);
   const inactivePhaseNotice =
     savedPhase && today && savedPhaseLabel
-      ? today > savedPhase.endDate
-        ? `你設定的${savedPhaseLabel}期間為 ${savedPhase.startDate} 至 ${savedPhase.endDate}，已結束；目前依個人行程與偏好推薦。`
+      ? phaseEnded
+        ? `${savedPhaseLabel} ${savedPhase.startDate} 至 ${savedPhase.endDate}`
         : today < savedPhase.startDate
-          ? `你設定的${savedPhaseLabel}將於 ${savedPhase.startDate} 開始，${savedPhase.endDate} 結束；目前尚未套用。`
+          ? `${savedPhaseLabel}將於 ${savedPhase.startDate} 開始，${savedPhase.endDate} 結束`
           : ''
       : '';
   return (
@@ -229,7 +226,6 @@ function CampusPersonalizationContent(props: ContentProps) {
       </View>
       {editing ? (
         <>
-          <Text style={s.body}>選擇目前階段與最近的重點，之後隨時可以更改。</Text>
           <ChoiceGroup
             label="目前就讀階段"
             options={CAMPUS_STAGE_OPTIONS}
@@ -254,7 +250,7 @@ function CampusPersonalizationContent(props: ContentProps) {
               setMore((value) => !value);
             }}
           >
-            <Text style={s.link}>{more ? '收起其他選擇' : '住宿、通勤與近期目標（選填）'}</Text>
+            <Text style={s.link}>{more ? '收起其他選擇' : '住宿與近期目標'}</Text>
             <DisclosureChevron expanded={more} color={theme.colors.accent} />
           </ActionPressable>
           {more ? (
@@ -329,7 +325,6 @@ function CampusPersonalizationContent(props: ContentProps) {
               />
               {phase ? (
                 <View style={s.group}>
-                  <Text style={s.note}>這段期間會優先提供相關安排，結束後自動改回依行程推薦。</Text>
                   <Text style={s.label}>開始日期</Text>
                   <TextInput
                     accessibilityLabel="階段開始日期"
@@ -373,47 +368,54 @@ function CampusPersonalizationContent(props: ContentProps) {
             </>
           ) : null}
           {validationError ? (
-            <Text accessibilityRole="alert" style={s.error}>
-              {validationError}
-            </Text>
+            <StatePanel
+              kind="error"
+              variant="plain"
+              title="請調整偏好期間"
+              message={validationError}
+            />
           ) : null}
-          <View style={s.actions}>
-            <ActionPressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: props.saving, busy: props.saving }}
+          <ButtonPair>
+            <ActionButton
+              label={props.saving ? '儲存中…' : '儲存偏好'}
+              loading={props.saving}
               disabled={props.saving}
+              fullWidth={false}
               onPress={() => void save()}
-              style={({ pressed }) => [
-                s.primaryButton,
-                pressed && s.primaryPressed,
-                props.saving && s.disabled,
-              ]}
-            >
-              <Text style={s.primaryLabel}>{props.saving ? '儲存中…' : '儲存偏好'}</Text>
-            </ActionPressable>
-            <ActionPressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: props.saving }}
+            />
+            <ActionButton
+              label={props.preferences.configured ? '取消' : '先略過'}
+              variant="ghost"
               disabled={props.saving}
-              style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
+              fullWidth={false}
               onPress={() => {
                 if (props.preferences.configured) {
                   setEditing(false);
                   setValidationError('');
                 } else void save(createDefaultCampusPreferences());
               }}
-            >
-              <Text style={s.link}>{props.preferences.configured ? '取消' : '先略過'}</Text>
-            </ActionPressable>
-          </View>
+            />
+          </ButtonPair>
         </>
       ) : (
         <>
           <View style={s.group}>
-            <Text style={s.label}>{props.recommendations.phase.label}</Text>
-            <Text style={s.note}>{props.recommendations.phase.reason}</Text>
-            {inactivePhaseNotice ? <Text style={s.note}>{inactivePhaseNotice}</Text> : null}
+            <Text style={s.label} accessibilityHint={props.recommendations.phase.reason}>
+              {props.recommendations.phase.label}
+            </Text>
+            {inactivePhaseNotice && !phaseEnded ? (
+              <Text style={s.note}>{inactivePhaseNotice}</Text>
+            ) : null}
           </View>
+          {phaseEnded ? (
+            <StatePanel
+              kind="empty"
+              variant="plain"
+              title="設定的期間已結束"
+              message={inactivePhaseNotice}
+              testID="campus-personalization-phase-ended"
+            />
+          ) : null}
           {props.recommendations.recommendations.map((item) => {
             const destination = campusRecommendationDestination(
               item.href,
@@ -442,29 +444,19 @@ function CampusPersonalizationContent(props: ContentProps) {
         </>
       )}
       {props.error ? (
-        <Text accessibilityRole="alert" style={s.error}>
-          {props.error}
-        </Text>
+        <StatePanel kind="error" variant="plain" title="這次偏好沒有存成" message={props.error} />
       ) : null}
       {props.eventsError ? (
-        <View style={s.group}>
-          <Text accessibilityRole="alert" style={s.note}>
-            {props.eventsError}
-          </Text>
-          <ActionPressable
-            accessibilityRole="button"
-            pressScale={1}
-            style={({ pressed }) => [s.textButton, pressed && s.linkPressed]}
-            onPress={props.onRetry}
-          >
-            <Text style={s.link}>重試讀取行程</Text>
-          </ActionPressable>
-        </View>
+        <StatePanel
+          kind="unavailable"
+          variant="plain"
+          title="個人行程尚未讀取"
+          message={props.eventsError}
+          primaryAction={{ label: '重試讀取行程', onPress: props.onRetry }}
+        />
       ) : null}
       {openError ? (
-        <Text accessibilityRole="alert" style={s.error}>
-          {openError}
-        </Text>
+        <StatePanel kind="error" variant="plain" title="目前無法開啟這項安排" message={openError} />
       ) : null}
     </View>
   );

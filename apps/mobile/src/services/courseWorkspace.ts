@@ -12,6 +12,7 @@ import {
   type SnapshotMetadata,
 } from 'firebase/firestore';
 import { httpsCallable, type Functions } from 'firebase/functions';
+import type { AttendanceStartPrecondition } from '@campus/shared/src/attendanceStartContract';
 import { fetchSchoolDirectoryProfiles } from './memberDirectory';
 
 export type CourseMembership = {
@@ -696,24 +697,21 @@ export async function listAttendanceSessions(
   return rows.flat().sort((a, b) => (b.startedAt?.getTime() ?? 0) - (a.startedAt?.getTime() ?? 0));
 }
 
-export async function startAttendanceSession(
-  functions: Functions,
-  input: {
-    groupId: string;
-    requestId?: string;
-    classroomLat?: number;
-    classroomLng?: number;
-    qrExpiryMinutes?: number;
-  },
-) {
+type StartLiveSessionInput = {
+  groupId: string;
+  requestId?: string;
+  classroomLat?: number;
+  classroomLng?: number;
+  qrExpiryMinutes?: number;
+} & (
+  // 未帶前置條件時維持舊行為；帶上時伺服器只在進行中場次恰好是這些 ID 時才開新場（[] 代表沒有）。
+  | { activeSessionContract?: undefined; expectedActiveSessionIds?: undefined }
+  | AttendanceStartPrecondition
+);
+
+export async function startAttendanceSession(functions: Functions, input: StartLiveSessionInput) {
   const startLiveSession = httpsCallable<
-    {
-      groupId: string;
-      requestId?: string;
-      classroomLat?: number;
-      classroomLng?: number;
-      qrExpiryMinutes?: number;
-    },
+    StartLiveSessionInput,
     {
       success: boolean;
       sessionId: string;

@@ -4,6 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import {
+  AtRiskPanel,
+  CourseSearchResults,
+  type AtRiskStudent,
+  type CourseSearchHit,
+  type LoadState,
+} from './InsightsPanels';
 
 type CourseRow = { id: string; title: string };
 type AtRiskRow = {
@@ -42,10 +49,11 @@ type SearchRow = {
 export default function DashboardPage() {
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [courseId, setCourseId] = useState('');
-  const [atRisk, setAtRisk] = useState<AtRiskRow[]>([]);
+  const [atRisk, setAtRisk] = useState<LoadState<AtRiskStudent>>({ kind: 'idle' });
   const [dashboard, setDashboard] = useState<DashboardRow[]>([]);
   const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<SearchRow[]>([]);
+  const [hits, setHits] = useState<LoadState<CourseSearchHit>>({ kind: 'idle' });
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -58,22 +66,58 @@ export default function DashboardPage() {
   }, []);
 
   const reload = useCallback(async () => {
-    if (!courseId) return;
+    setHits({ kind: 'idle' });
+    if (!courseId) {
+      setAtRisk({ kind: 'idle' });
+      setDashboard([]);
+      return;
+    }
+    setAtRisk({ kind: 'loading' });
     const supabase = getBrowserSupabase();
-    const { data: atR, error: e1 } = await supabase
-      .from('reporting_at_risk_students')
-      .select('*')
-      .eq('course_id', courseId);
-    if (e1) setError(e1.message);
-    setAtRisk(((atR ?? []) as AtRiskRow[]).filter((r) => r.risk_level !== 'ok'));
-
     const { data: db, error: e2 } = await supabase
       .from('reporting_student_dashboard')
       .select('course_id, student_id, assignments_pending, quizzes_not_attempted, peer_reviews_pending, badges_earned, weighted_percent')
       .eq('course_id', courseId)
       .limit(200);
     if (e2) setError(e2.message);
-    setDashboard((db ?? []) as DashboardRow[]);
+    const dashboardRows = (db ?? []) as DashboardRow[];
+    setDashboard(dashboardRows);
+
+    const { data: atR, error: e1 } = await supabase
+      .from('reporting_at_risk_students')
+      .select('*')
+      .eq('course_id', courseId);
+    if (e1) {
+      setAtRisk({ kind: 'error', message: e1.message });
+      return;
+    }
+    const flagged = ((atR ?? []) as AtRiskRow[]).filter(
+      (r) => r.risk_level === 'warn' || r.risk_level === 'critical',
+    );
+    const ids = [...new Set(flagged.map((r) => r.student_id))];
+    const names = new Map<string, string>();
+    if (ids.length) {
+      const { data: people } = await supabase.from('profiles').select('id, display_name').in('id', ids);
+      for (const person of (people ?? []) as { id: string; display_name: string | null }[]) {
+        if (person.display_name?.trim()) names.set(person.id, person.display_name.trim());
+      }
+    }
+    const byStudent = new Map(dashboardRows.map((row) => [row.student_id, row]));
+    setAtRisk({
+      kind: 'ready',
+      rows: flagged.map((r) => {
+        const detail = byStudent.get(r.student_id);
+        return {
+          studentId: r.student_id,
+          name: names.get(r.student_id) ?? '未提供姓名的學生',
+          missingAssignments: r.missing_assignments,
+          quizzesNotAttempted: detail?.quizzes_not_attempted ?? null,
+          peerReviewsPending: detail?.peer_reviews_pending ?? null,
+          weightedPercent: r.weighted_percent,
+          riskLevel: r.risk_level as 'warn' | 'critical',
+        };
+      }),
+    });
   }, [courseId]);
 
   useEffect(() => {
@@ -81,20 +125,31 @@ export default function DashboardPage() {
   }, [reload]);
 
   async function runSearch() {
-    if (!courseId || !query.trim()) return;
+    const q = query.trim();
+    if (!courseId || !q) return;
     setBusy(true);
+    setSearchedQuery(q);
+    setHits({ kind: 'loading' });
     const supabase = getBrowserSupabase();
     const { data, error: e } = await supabase.rpc('search_course', {
       p_course_id: courseId,
-      p_query: query.trim(),
+      p_query: q,
     });
     setBusy(false);
     if (e) {
-      setError(e.message);
+      setHits({ kind: 'error', message: e.message });
       return;
     }
-    setHits((data ?? []) as SearchRow[]);
+    setHits({
+      kind: 'ready',
+      rows: ((data ?? []) as SearchRow[]).map((row) => ({
+        kind: row.kind,
+        recordId: row.record_id,
+        title: row.title,
+      })),
+    });
   }
+  const courseTitle = courses.find((c) => c.id === courseId)?.title ?? '';
 
   const summary = (() => {
     if (dashboard.length === 0) return null;
@@ -137,7 +192,7 @@ export default function DashboardPage() {
 
       {/* Widget 1: 課程整體儀表板摘要 */}
       <section style={{ marginTop: 20 }}>
-        <h2 style={{ fontSize: 16 }}>課程整體統計（aggregated student dashboard）</h2>
+        <h2 style={{ fontSize: 16 }}>課程整體統計</h2>
         {!summary ? (
           <p style={{ color: 'var(--muted)' }}>請選課。</p>
         ) : (
@@ -157,88 +212,42 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* Widget 2: 預警學員 */}
-      <section style={{ marginTop: 32 }}>
-        <h2 style={{ fontSize: 16 }}>預警學員（warn/critical）</h2>
-        {atRisk.length === 0 ? (
-          <p style={{ color: 'var(--muted)' }}>目前沒有預警學員。</p>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={tableStyle}>
-              <thead>
-                <tr style={{ background: 'var(--bg-soft)' }}>
-                  <th style={cellStyle}>學號／profile</th>
-                  <th style={cellStyle}>加權</th>
-                  <th style={cellStyle}>21d 簽到</th>
-                  <th style={cellStyle}>21d 發文</th>
-                  <th style={cellStyle}>21d 作答</th>
-                  <th style={cellStyle}>缺繳</th>
-                  <th style={cellStyle}>等級</th>
-                </tr>
-              </thead>
-              <tbody>
-                {atRisk.map((r) => (
-                  <tr
-                    key={r.student_id}
-                    style={{ background: r.risk_level === 'critical' ? 'var(--danger-soft)' : 'var(--warning-soft)' }}>
-                    <td style={{ ...cellStyle, fontFamily: 'monospace', fontSize: 11 }}>{r.student_id}</td>
-                    <td style={cellStyle}>{Number(r.weighted_percent ?? 0).toFixed(1)}%</td>
-                    <td style={cellStyle}>{r.recent_attendances}</td>
-                    <td style={cellStyle}>{r.recent_forum_posts}</td>
-                    <td style={cellStyle}>{r.recent_quiz_attempts}</td>
-                    <td style={cellStyle}>{r.missing_assignments}</td>
-                    <td style={cellStyle}>
-                      <span
-                        style={{
-                          padding: '2px 8px',
-                          borderRadius: 4,
-                          background: r.risk_level === 'critical' ? 'var(--danger-soft)' : 'var(--warning-soft)',
-                          color: r.risk_level === 'critical' ? 'var(--danger)' : 'var(--warning)',
-                          fontSize: 11,
-                          fontWeight: 700,
-                        }}>
-                        {r.risk_level}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <section style={{ marginTop: 32 }} aria-labelledby="at-risk-title">
+        <h2 id="at-risk-title" style={{ fontSize: 18 }}>課程學習預警</h2>
+        <AtRiskPanel key={courseId} courseTitle={courseTitle} state={atRisk} onRetry={() => void reload()} />
       </section>
 
-      {/* Widget 3: 全文搜尋 */}
-      <section style={{ marginTop: 32 }}>
-        <h2 style={{ fontSize: 16 }}>全文搜尋（教材／公告／論壇）</h2>
-        <div style={{ display: 'flex', gap: 8, maxWidth: 600 }}>
+      <section style={{ marginTop: 32 }} aria-labelledby="course-search-title">
+        <h2 id="course-search-title" style={{ fontSize: 18 }}>搜尋課程內容</h2>
+        <form
+          style={{ display: 'flex', gap: 8, maxWidth: 600 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void runSearch();
+          }}
+        >
           <input
             value={query}
+            aria-label="搜尋教材、公告與論壇"
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void runSearch();
-            }}
-            placeholder="輸入關鍵字…"
+            placeholder="搜尋教材、公告與論壇"
             style={{ ...selectStyle, flex: 1 }}
           />
-          <button type="button" onClick={() => void runSearch()} disabled={busy || !courseId} style={btnStyle}>
+          <button type="submit" disabled={busy || !courseId || !query.trim()} style={btnStyle}>
             搜尋
           </button>
-        </div>
-
-        {hits.length > 0 ? (
-          <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-            {hits.map((h) => (
-              <li
-                key={`${h.kind}-${h.record_id}`}
-                style={{ padding: 10, marginBottom: 6, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--surface)' }}>
-                <strong>[{h.kind}]</strong> {h.title}
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{h.snippet}</div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{new Date(h.touched_at).toLocaleString()}</div>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        </form>
+        <CourseSearchResults
+          courseTitle={courseTitle}
+          query={searchedQuery}
+          state={hits}
+          onRetry={() => void runSearch()}
+          onClear={() => {
+            setQuery('');
+            setSearchedQuery('');
+            setHits({ kind: 'idle' });
+          }}
+        />
       </section>
     </RequireAdmin>
   );

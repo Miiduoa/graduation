@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack } from './release-check.mjs';
+import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack, planRollback, WEB_RELEASE_CI_JOBS, NON_WEB_CI_JOBS, requireWebJobs, latestPushRun } from './release-check.mjs';
 // Reduced from the public /bus SSR response: campus selection resolves after hydration.
 const busLoadingHtml = readFileSync(new URL('./fixtures/bus-loading.html', import.meta.url), 'utf8');
 const sha = 'a'.repeat(40);
@@ -202,4 +202,97 @@ test('Fly declares only the existing read-only assistant settings', () => {
   assert.match(env, /^\s*CAMPUS_ASSISTANT_ENABLED = "true"$/m);
   assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_ENABLED = "true"$/m);
   assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "false"$/m);
+});
+
+const previousRollbackImage = `registry.fly.io/nuni-web@sha256:${'b'.repeat(64)}`;
+const failedRollbackImage = `registry.fly.io/nuni-web@sha256:${'c'.repeat(64)}`;
+const rollbackRows = (image = previousRollbackImage) => summarizeMachines(machines().map(row => ({
+  ...row, config: { ...row.config, image, env: {
+    ...row.config.env, CAMPUS_ASSISTANT_ENABLED: 'true',
+    CAMPUS_ASSISTANT_V2_ENABLED: 'true', CAMPUS_ASSISTANT_V2_WRITES_ENABLED: 'false',
+  } },
+})));
+
+test('rollback allows only matching candidate settings and recognizes exact restoration', () => {
+  assert.deepEqual(planRollback(rollbackRows(), rollbackRows(failedRollbackImage), failedRollbackImage), { image: previousRollbackImage, needed: true });
+  assert.deepEqual(planRollback(rollbackRows(), rollbackRows(), failedRollbackImage), { image: previousRollbackImage, needed: false });
+});
+
+test('rollback rejects assistant read/write drift before any write, even after image restoration', () => {
+  for (const change of [{ reads: false, writes: false }, { reads: true, writes: true }]) {
+    for (const image of [previousRollbackImage, failedRollbackImage]) {
+      const current = rollbackRows(image);
+      current[0].assistant = change;
+      assert.throws(() => planRollback(rollbackRows(), current, failedRollbackImage), /Production changed/);
+    }
+  }
+});
+
+test('rollback refuses an old configuration that the static manifest cannot restore', () => {
+  const before = rollbackRows();
+  before[0].assistant = { reads: false, writes: false };
+  assert.throws(() => planRollback(before, rollbackRows(failedRollbackImage), failedRollbackImage), /manual reconciliation/);
+});
+
+test('rollback rejects mixed or unknown images and missing or repeated identity', () => {
+  const mixed = rollbackRows(failedRollbackImage);
+  mixed[0].image = previousRollbackImage;
+  const third = rollbackRows(`registry.fly.io/nuni-web@sha256:${'d'.repeat(64)}`);
+  for (const current of [mixed, third, [rollbackRows()[0]], [rollbackRows()[0], rollbackRows()[0]]]) {
+    assert.throws(() => planRollback(rollbackRows(), current, failedRollbackImage));
+  }
+});
+
+const job = (name, status = 'completed', conclusion = 'success') => ({ name, status, conclusion });
+const webJobs = () => WEB_RELEASE_CI_JOBS.map((name) => job(name));
+const jobsBody = (jobs) => ({ total_count: jobs.length, jobs });
+
+test('Web release does not wait for mobile jobs or the summary that depends on them', () => {
+  const jobs = [...webJobs(), job('Mobile Tests', 'completed', 'failure'), job('Build Mobile', 'in_progress', null),
+    job('CI Summary', 'queued', null), job('Deploy Firebase backend', 'completed', 'skipped')];
+  assert.equal(requireWebJobs(jobsBody(jobs)), WEB_RELEASE_CI_JOBS.length);
+});
+
+test('every Web release job must exist once, be finished and succeed', () => {
+  for (const name of WEB_RELEASE_CI_JOBS) {
+    const others = webJobs().filter((row) => row.name !== name);
+    assert.throws(() => requireWebJobs(jobsBody(others)), new RegExp(name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')));
+    for (const [status, conclusion] of [['completed', 'failure'], ['completed', 'cancelled'], ['completed', 'skipped'], ['in_progress', null], ['queued', null]]) {
+      assert.throws(() => requireWebJobs(jobsBody([...others, job(name, status, conclusion)])));
+    }
+    assert.throws(() => requireWebJobs(jobsBody([...webJobs(), job(name)])));
+  }
+});
+
+test('an incomplete or unreadable job list cannot pass', () => {
+  assert.throws(() => requireWebJobs({ total_count: WEB_RELEASE_CI_JOBS.length + 1, jobs: webJobs() }));
+  for (const body of [null, {}, { jobs: 'x' }, { jobs: webJobs() }, { total_count: '15', jobs: webJobs() },
+    { total_count: -1, jobs: [] }, { total_count: 1.5, jobs: webJobs() }]) assert.throws(() => requireWebJobs(body));
+});
+
+test('a cancelled, failed or running CI run passes only when every Web job itself succeeded', () => {
+  // The run-level status is ignored on purpose: mobile jobs may fail, be cancelled or still run.
+  assert.equal(requireWebJobs(jobsBody([...webJobs(), job('Mobile Tests', 'completed', 'cancelled'), job('CI Summary', 'completed', 'cancelled')])), WEB_RELEASE_CI_JOBS.length);
+  const cancelledWeb = webJobs().map((row) => row.name === 'Build Web' ? job('Build Web', 'completed', 'cancelled') : row);
+  assert.throws(() => requireWebJobs(jobsBody([...cancelledWeb, job('Mobile Tests', 'completed', 'cancelled')])), /Build Web/);
+});
+
+test('the gate reads the newest push run for the exact revision only', () => {
+  const runs = { workflow_runs: [
+    { id: 5, head_sha: sha, event: 'push' }, { id: 9, head_sha: sha, event: 'push' },
+    { id: 12, head_sha: sha, event: 'pull_request' }, { id: 15, head_sha: 'b'.repeat(40), event: 'push' }] };
+  assert.equal(latestPushRun(runs, sha).id, 9);
+  assert.equal(latestPushRun({ workflow_runs: [] }, sha), null);
+  assert.equal(latestPushRun(null, sha), null);
+});
+
+test('every ci.yml job is classified as a Web release gate or explicitly not one', () => {
+  const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const jobsSection = ci.slice(ci.indexOf('\njobs:\n'));
+  const shards = (/^\s+shard: \[([^\]]+)\]/m.exec(ci)?.[1] ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+  const names = [...jobsSection.matchAll(/^  [A-Za-z0-9_-]+:\n    name: (.+)$/gm)].flatMap(([, name]) =>
+    name.includes('${{ matrix.shard }}') ? shards.map((shard) => name.replace('${{ matrix.shard }}', shard)) : [name.trim()]);
+  assert.ok(names.length > 0);
+  assert.deepEqual(WEB_RELEASE_CI_JOBS.filter((name) => NON_WEB_CI_JOBS.includes(name)), []);
+  assert.deepEqual([...names].sort(), [...WEB_RELEASE_CI_JOBS, ...NON_WEB_CI_JOBS].sort());
 });

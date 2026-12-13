@@ -99,7 +99,7 @@ export function renewalError(loan: Loan, error: unknown): Renewal {
   switch (code) {
     case 'functions/permission-denied':
     case 'functions/unauthenticated':
-      return { loan, status: 'rejected', reason: '請核對學校帳號' };
+      return { loan, status: 'rejected', reason: '請核對 TronClass 帳號' };
     case 'functions/not-found':
     case 'functions/failed-precondition':
       return { loan, status: 'rejected', reason: '請重新核對借閱' };

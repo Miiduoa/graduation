@@ -365,10 +365,25 @@ it('keeps school and manual search available when location permission is denied'
   renderExplorer();
   fireEvent.click(screen.getByRole('button', { name: '找我附近' }));
   fireEvent.click(screen.getByRole('button', { name: '使用我的位置' }));
-  expect(await screen.findByText(/你尚未允許定位/)).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '請授權定位或搜尋站名' })).toBeTruthy();
+  expect(screen.queryByText(/你尚未允許定位/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '學校站牌' }));
   expect(await screen.findByRole('tab', { name: '往沙鹿' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '搜尋站名' })).toBeTruthy();
+});
+
+it('separates a location timeout from a denied permission and offers name search', async () => {
+  const locate = vi.fn((_ok: PositionCallback, fail: PositionErrorCallback) => fail({ code: 3 } as GeolocationPositionError));
+  vi.stubGlobal('navigator', { onLine: true, geolocation: { getCurrentPosition: locate } });
+  renderExplorer();
+  fireEvent.click(screen.getByRole('button', { name: '找我附近' }));
+  fireEvent.click(screen.getByRole('button', { name: '使用我的位置' }));
+  expect(await screen.findByRole('heading', { name: '定位逾時' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '請授權定位或搜尋站名' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新定位' }));
+  expect(locate).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('button', { name: '改用站名搜尋' }));
+  expect(screen.queryByRole('heading', { name: '定位逾時' })).toBeNull();
 });
 
 it('ignores a late geolocation response after the user changes modes', async () => {

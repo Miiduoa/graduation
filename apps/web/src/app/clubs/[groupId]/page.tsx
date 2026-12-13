@@ -27,12 +27,12 @@ export default function ClubDetailPage(props: {
       ) : !user ? (
         <section>
           <h2>登入後查看社團</h2>
-          <p>請先登入學校帳號，才能查看社團功能與權限。</p>
+          <p>請先登入 TronClass，才能查看社團功能與權限。</p>
           <Link
             className="btn primary"
             href={`/login?returnUrl=${encodeURIComponent(`/clubs/${encodeURIComponent(groupId)}?schoolId=${encodeURIComponent(school.id)}&tab=discover`)}`}
           >
-            登入學校帳號
+            登入 TronClass
           </Link>
         </section>
       ) : (

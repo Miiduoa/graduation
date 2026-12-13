@@ -1,10 +1,13 @@
 import React from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ClubPortal as ClubProfile } from '../screens/ClubPortal';
 import { ClubProfile as ClubProfileScreen } from '../screens/ClubProfile';
 import { callClubPortal } from '../services/clubPortal';
 import { loadClubProfile } from '../services/clubProfile';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 jest.mock('../services/clubExport', () => ({ shareClubCsv: jest.fn() }));
 jest.mock('../services/clubPortal', () => ({ callClubPortal: jest.fn() }));
 jest.mock('../services/clubProfile', () => ({ loadClubProfile: jest.fn() }));
@@ -54,6 +57,9 @@ const profile: ClubPortalView = {
 };
 beforeEach(() => {
   jest.resetAllMocks();
+  // resetAllMocks also clears react-native's AccessibilityInfo preset mocks used by useReducedMotion.
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false);
+  jest.mocked(AccessibilityInfo.addEventListener).mockReturnValue({ remove: jest.fn() } as any);
   jest.mocked(callClubPortal).mockResolvedValue(profile);
 });
 
@@ -199,7 +205,12 @@ test('手機幹部可審核社員及新增活動公告', async () => {
   fireEvent.press(await screen.findByText('管理'));
   expect(screen.getByText('新增活動')).toBeTruthy();
   expect(screen.getByLabelText('公告內容')).toBeTruthy();
-  fireEvent.press(screen.getByText('通過'));
+  expect(screen.getByText('待審入社申請')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '審核申請：申請人' }));
+  expect(screen.getByText('入社申請詳情')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '通過申請' }));
+  expect(screen.getByText('通過入社申請')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '確認通過' }));
   await waitFor(() =>
     expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
       groupId: 'club',
@@ -208,6 +219,7 @@ test('手機幹部可審核社員及新增活動公告', async () => {
       decision: 'approved',
     }),
   );
+  expect((await screen.findAllByText('入社申請已通過')).length).toBeGreaterThan(0);
 });
 test('切換帳號丟棄舊回應', async () => {
   let finish!: (value: ClubPortalView) => void;
@@ -535,7 +547,7 @@ describe.each(['owner', 'admin', 'member', 'visitor'])(
         club: { ...profile.club!, meetingTime, description },
       });
       render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
-      await screen.findByText('社團尚未提供介紹。');
+      await screen.findByText('社團介紹待補齊');
       expect(screen.getByText(/社課時間未提供/)).toBeTruthy();
       if (role === 'owner' || role === 'admin') {
         fireEvent.press(screen.getByText('填寫社課時間'));
@@ -569,7 +581,7 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
     expect(screen.getAllByText(content, { exact: false })).toHaveLength(2);
     expect(screen.queryByText('填寫社課時間')).toBeNull();
     expect(screen.queryByText('填寫社團介紹')).toBeNull();
-    expect(screen.queryByText('社團尚未提供介紹。')).toBeNull();
+    expect(screen.queryByText('社團介紹待補齊')).toBeNull();
     fireEvent.press(screen.getByText('管理'));
     for (const label of ['社課時間', '介紹']) {
       expect(screen.getByLabelText(label)).toHaveProp('value', content);
@@ -577,6 +589,19 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
     expect(callClubPortal).toHaveBeenCalledTimes(1);
   },
 );
+
+// The announcement and event composers have their own 確認內容 buttons; target the membership review's.
+function reviewConfirmButton() {
+  const insideComposer = (node: { parent: any; props: any } | null): boolean =>
+    !!node &&
+    (['club-announcement-edit', 'club-event-composer'].includes(node.props?.testID) ||
+      insideComposer(node.parent));
+  const buttons = screen
+    .getAllByRole('button', { name: '確認內容' })
+    .filter((button) => !insideComposer(button));
+  expect(buttons).toHaveLength(1);
+  return buttons[0];
+}
 
 test('幹部不通過申請失敗後可保留理由重試，成功後更新待審名單', async () => {
   const officerView = {
@@ -589,13 +614,27 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
   await screen.findByText('管理');
   fireEvent.press(screen.getByText('管理'));
+  fireEvent.press(screen.getByRole('button', { name: '審核申請：申請人' }));
+  fireEvent.press(screen.getByRole('button', { name: '不通過' }));
   fireEvent.changeText(screen.getByLabelText('不通過理由：申請人'), '請補充資料');
+  fireEvent.press(reviewConfirmButton());
+  expect(screen.getByText('確認不通過入社申請')).toBeTruthy();
   jest.mocked(callClubPortal).mockRejectedValueOnce(new Error('連線中斷，請重試'));
-  fireEvent.press(screen.getByText('不通過'));
-  await screen.findByText('連線中斷，請重試');
+  fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(screen.getByRole('button', { name: '確認不通過' }));
+  await screen.findByText('不通過入社申請未完成');
+  expect(screen.queryByText('入社申請未通過')).toBeNull();
+  // 伺服器或連線回報的原因要留在未完成畫面上。
+  expect(screen.getByText('連線中斷，請重試')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '返回修改' }));
+  expect(screen.getByLabelText('不通過理由：申請人')).toHaveProp('value', '請補充資料');
   jest.mocked(callClubPortal).mockResolvedValue({ ...officerView, requests: [] });
-  fireEvent.press(screen.getByText('不通過'));
-  await screen.findByText('目前沒有待審申請。');
+  fireEvent.press(reviewConfirmButton());
+  fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(screen.getByRole('button', { name: '確認不通過' }));
+  expect((await screen.findAllByText('入社申請未通過')).length).toBeGreaterThan(0);
+  fireEvent.press(screen.getByRole('button', { name: '返回工作台' }));
+  await screen.findByText('目前沒有待審入社申請');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
     action: 'review',
     groupId: 'club',
@@ -621,4 +660,191 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   fireEvent.press(screen.getByText('申請加入'));
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
+});
+
+test('幹部操作被拒時關閉管理並顯示尚未取得幹部管理權', async () => {
+  const officerView = {
+    ...profile,
+    status: 'active' as const,
+    role: 'admin' as const,
+    requests: [{ id: 'applicant', name: '申請人' }],
+  };
+  jest.mocked(callClubPortal).mockResolvedValue(officerView);
+  const onBack = jest.fn();
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" onBack={onBack} />);
+  fireEvent.press(await screen.findByText('管理'));
+  jest
+    .mocked(callClubPortal)
+    .mockRejectedValueOnce(Object.assign(new Error('沒有權限'), { code: 'PERMISSION_DENIED' }));
+  fireEvent.press(screen.getByRole('button', { name: '審核申請：申請人' }));
+  fireEvent.press(screen.getByRole('button', { name: '通過申請' }));
+  fireEvent.press(screen.getByRole('button', { name: '確認通過' }));
+  expect(await screen.findByText('尚未取得幹部管理權')).toBeTruthy();
+  expect(screen.queryByText('新增活動')).toBeNull();
+  expect(screen.queryByText('沒有權限')).toBeNull();
+  fireEvent.press(screen.getByText('返回工作台'));
+  expect(onBack).toHaveBeenCalled();
+  jest.mocked(callClubPortal).mockResolvedValue({ ...officerView, role: 'member' });
+  fireEvent.press(screen.getByText('重新確認權限'));
+  await waitFor(() => expect(screen.queryByText('尚未取得幹部管理權')).toBeNull());
+});
+
+test('a confirmed write whose refresh fails says the write landed and offers a refresh (R956)', async () => {
+  const officerView = {
+    ...profile,
+    role: 'admin',
+    status: 'active',
+    club: { ...profile.club!, meetingTime: '', description: '' },
+  };
+  jest.mocked(loadClubProfile).mockResolvedValue({
+    name: '攝影社',
+    role: 'admin',
+    memberCount: 3,
+    announcements: [],
+    meetingTime: '',
+    description: '',
+  });
+  jest.mocked(callClubPortal).mockResolvedValue(officerView);
+  render(<ClubProfileScreen uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.press(await screen.findByText('填寫社團介紹'));
+  fireEvent.press(await screen.findByText('填寫社團介紹'));
+  fireEvent.changeText(screen.getByLabelText('介紹'), '新的介紹');
+  jest
+    .mocked(callClubPortal)
+    .mockResolvedValueOnce(officerView)
+    .mockRejectedValueOnce(new Error('讀取失敗'));
+  fireEvent.press(screen.getByText('儲存社團資料'));
+  expect(await screen.findByText('社團操作已收到回覆')).toBeTruthy();
+  expect(screen.getByText('先更新社團資料，無須再次建立相同公告或活動。')).toBeTruthy();
+  // The write itself is not reported as failed.
+  expect(screen.queryByText('讀取失敗')).toBeNull();
+  jest.mocked(callClubPortal).mockResolvedValueOnce(officerView);
+  fireEvent.press(screen.getByRole('button', { name: '更新社團資料' }));
+  await waitFor(() => expect(screen.queryByText('社團操作已收到回覆')).toBeNull());
+});
+
+describe('更新社費紀錄（R539–R541）', () => {
+  const member = { id: 'm1', name: '林同學', role: 'member', phone: '', duesPaid: false };
+  const officerView = { ...profile, role: 'admin', status: 'active', members: [member] };
+  beforeEach(() => {
+    // resetAllMocks clears the jest-setup AccessibilityInfo stub the kit's reduced-motion hook reads.
+    const { AccessibilityInfo } = require('react-native');
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  });
+
+  test('伺服器回覆並重讀後才顯示已更新', async () => {
+    let saved = false;
+    jest.mocked(callClubPortal).mockImplementation(async (_u: string, _s: string, input: any) => {
+      if (input.action === 'dues') saved = true;
+      return saved ? { ...officerView, members: [{ ...member, duesPaid: true }] } : officerView;
+    });
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.press(await screen.findByText('管理'));
+    fireEvent.press(screen.getByText('更新社費紀錄'));
+    fireEvent.press(screen.getByTestId('club-dues-switch'));
+    await act(async () => fireEvent.press(screen.getByText('儲存社費狀態')));
+    expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
+      action: 'dues',
+      groupId: 'club',
+      targetUid: 'm1',
+      duesPaid: true,
+    });
+    expect(await screen.findByTestId('club-dues-done')).toBeTruthy();
+  });
+
+  test('寫入失敗時顯示未完成並保留填寫值', async () => {
+    jest.mocked(callClubPortal).mockImplementation(async (_u: string, _s: string, input: any) => {
+      if (input.action === 'dues') throw new Error('offline');
+      return officerView;
+    });
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.press(await screen.findByText('管理'));
+    fireEvent.press(screen.getByText('更新社費紀錄'));
+    fireEvent.press(screen.getByTestId('club-dues-switch'));
+    await act(async () => fireEvent.press(screen.getByText('儲存社費狀態')));
+    expect(await screen.findByText('更新社費紀錄未完成')).toBeTruthy();
+    expect(screen.getByTestId('club-dues-switch').props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.queryByText('社費紀錄已更新')).toBeNull();
+  });
+});
+
+describe('社團官方資料與幹部的確認流程（手機）', () => {
+  const officeView = () =>
+    ({
+      ...profile,
+      office: true,
+      role: 'visitor',
+      status: 'none',
+      members: [{ id: 'two', name: '王同學', role: 'owner', phone: '', duesPaid: false }],
+      officialOfficers: [{ id: 'two', role: 'owner', status: 'pending' }],
+    }) as ClubPortalView;
+
+  test('官方資料先核對內容，勾選後才可送出，伺服器確認後顯示已更新', async () => {
+    jest.mocked(callClubPortal).mockResolvedValue(officeView());
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.press(await screen.findByText('確認內容'));
+    expect(screen.getByText('核對社團官方資料')).toBeTruthy();
+    fireEvent.press(screen.getByText('確認官方資料'));
+    expect(callClubPortal).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
+    fireEvent.press(screen.getByText('確認官方資料'));
+    expect(await screen.findAllByText('社團官方資料已更新')).not.toHaveLength(0);
+    expect(callClubPortal).toHaveBeenCalledWith(
+      'one',
+      'pu',
+      expect.objectContaining({ action: 'official', status: 'approved' }),
+    );
+  });
+
+  test('確認官方幹部失敗時顯示未完成，不顯示成功', async () => {
+    jest.mocked(callClubPortal).mockResolvedValue(officeView());
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.press(await screen.findByText('確認官方幹部'));
+    fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
+    jest.mocked(callClubPortal).mockRejectedValueOnce(new Error('伺服器尚未確認，請重試'));
+    fireEvent.press(screen.getByText('確認官方幹部'));
+    expect(await screen.findByText('確認官方幹部未完成')).toBeTruthy();
+    expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+    expect(screen.queryByText('官方幹部身分已確認')).toBeNull();
+  });
+
+  test('課外組入口沒有本校授權時顯示權限狀態', async () => {
+    jest
+      .mocked(callClubPortal)
+      .mockResolvedValueOnce({ success: true, office: true, clubs: [] } as ClubPortalView)
+      .mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'PERMISSION_DENIED' }));
+    render(<ClubProfile uid="one" schoolId="pu" />);
+    fireEvent.press(await screen.findByText('課外組／平台維運（依本校授權）'));
+    expect(await screen.findByText('沒有這所學校的核可權限')).toBeTruthy();
+    expect(screen.queryByText('社團服務暫時無法使用，請稍後重試。')).toBeNull();
+  });
+});
+
+test('匯出前先提示名冊仍有下一頁，確認後才交給分享 (R562–R565)', async () => {
+  const { shareClubCsv } = jest.requireMock('../services/clubExport');
+  const owner: ClubPortalView = {
+    ...profile,
+    role: 'owner',
+    status: 'active',
+    members: [{ id: 'one', name: '王同學', role: 'owner', phone: '', duesPaid: false }],
+    memberCursor: 'next',
+  };
+  jest.mocked(callClubPortal).mockResolvedValue(owner);
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.press(await screen.findByText('管理'));
+  fireEvent.press(screen.getByText('匯出社團名冊與活動'));
+  expect(screen.getByText('名冊仍有資料尚未載入')).toBeTruthy();
+  expect(screen.getByText('還有下一頁')).toBeTruthy();
+  fireEvent.press(screen.getByText('只匯出目前資料'));
+  const exportButton = screen.getByRole('button', { name: '匯出 CSV' });
+  expect(exportButton).toBeDisabled();
+  fireEvent.press(screen.getByRole('checkbox', { name: '已確認匯出範圍與使用權限' }));
+  jest.mocked(shareClubCsv).mockRejectedValueOnce(new Error('io'));
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: '匯出 CSV' })));
+  expect(screen.getByText('匯出社團名冊與活動未完成')).toBeTruthy();
+  expect(screen.queryByText('社團 CSV 已準備完成')).toBeNull();
+  jest.mocked(shareClubCsv).mockResolvedValueOnce(undefined);
+  await act(async () => fireEvent.press(screen.getByText('重試匯出')));
+  expect(screen.getByText('社團 CSV 已準備完成')).toBeTruthy();
+  expect(shareClubCsv).toHaveBeenCalledTimes(2);
 });

@@ -1,11 +1,12 @@
 import React, { useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { AIDetailScreen, AISection, AIRow, AIButton, aiTokens } from '../ui/aiFirst';
 import { useAuth } from '../state/auth';
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { firebaseSource } from '../data/firebaseSource';
 import { safeNavigate } from '../utils/safeNavigate';
+import { StateCard } from '../ui/StateCard';
 
 type AchievementRecord = { id: string; name: string; description?: string; completed: boolean };
 
@@ -73,23 +74,56 @@ export default function AchievementsAiFirstScreen() {
     }, [load]),
   );
 
-  return (
-    <AIDetailScreen
-      title="成就紀錄"
-      onBack={() => navigation.goBack()}
-    >
-      <AISection title="我的成就">
-        {!visible || visible.loading ? (
-          <ActivityIndicator accessibilityLabel="讀取成就" color={aiTokens.ai} />
-        ) : visible.error ? (
-          <View accessibilityRole="alert" style={{ padding: 16, gap: 12 }}>
-            <Text style={{ color: aiTokens.text }}>
-              無法讀取成就紀錄，請確認登入狀態與網路後重試。
-            </Text>
-            <AIButton label="重新讀取" onPress={() => void load()} />
-          </View>
-        ) : visible.rows.length ? (
-          visible.rows.map((record) => (
+  const accountReady = Boolean(uid && schoolId && !uid.startsWith('demo_'));
+  const goCourses = () => safeNavigate(navigation, 'LearnHome');
+  const goBack = () => navigation.goBack();
+
+  let body: React.ReactNode;
+  if (!accountReady) {
+    // LA1165: no account or school yet. Nothing private is read.
+    body = (
+      <StateCard
+        title={uid && !uid.startsWith('demo_') ? '確認學校後查看個人成就' : '登入後查看個人成就'}
+        rows={[['目前帳號與學校', uid && !uid.startsWith('demo_') ? '尚未確認學校' : '尚未登入']]}
+        primary={
+          uid && !uid.startsWith('demo_')
+            ? { label: '返回個人頁面', onPress: goBack }
+            : {
+                label: '登入 nuni',
+                onPress: () => safeNavigate(navigation, 'SSOLogin', { returnTo: '/achievements' }),
+              }
+        }
+        secondary={{ label: '繼續公開瀏覽', onPress: goBack }}
+      />
+    );
+  } else if (!visible || visible.loading) {
+    body = (
+      <StateCard kind="loading" title="正在讀取成就紀錄" rows={[['範圍', '目前帳號與學校']]}>
+        <ActivityIndicator accessibilityLabel="讀取成就" color={aiTokens.ai} />
+      </StateCard>
+    );
+  } else if (visible.error) {
+    body = (
+      <StateCard
+        kind="error"
+        title="成就紀錄暫時無法讀取"
+        primary={{ label: '重新讀取', onPress: () => void load() }}
+        secondary={{ label: '繼續課程與待辦', onPress: goCourses }}
+      />
+    );
+  } else if (!visible.rows.length) {
+    body = (
+      <StateCard
+        title="目前沒有可顯示的成就紀錄"
+        primary={{ label: '繼續課程與待辦', onPress: goCourses }}
+        secondary={{ label: '返回個人頁面', onPress: goBack }}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <AISection title="我的成就紀錄">
+          {visible.rows.map((record) => (
             <AIRow
               static
               key={record.id}
@@ -98,19 +132,19 @@ export default function AchievementsAiFirstScreen() {
               tag={record.completed ? '已完成' : '已記錄'}
               tagTone={record.completed ? 'success' : 'muted'}
             />
-          ))
-        ) : (
-          <Text style={{ color: aiTokens.muted, padding: 16, lineHeight: 22 }}>
-            目前沒有可顯示的成就紀錄。課程與待辦仍可正常使用。
-          </Text>
-        )}
-      </AISection>
-      <AISection title="繼續學習">
-        <AIRow
-          title="課程與待辦"
-          onPress={() => safeNavigate(navigation, 'LearnHome')}
-        />
-      </AISection>
+          ))}
+        </AISection>
+        <View style={{ gap: 12 }}>
+          <AIButton label="繼續課程與待辦" onPress={goCourses} />
+          <AIButton label="返回個人頁面" variant="ghost" onPress={goBack} />
+        </View>
+      </>
+    );
+  }
+
+  return (
+    <AIDetailScreen testID="achievements-screen" title="成就紀錄" onBack={goBack}>
+      {body}
     </AIDetailScreen>
   );
 }

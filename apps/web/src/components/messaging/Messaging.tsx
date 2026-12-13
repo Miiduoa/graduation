@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  matchesNotificationFilter,
   matchesNotificationSegment,
   NOTIFICATION_SEGMENTS,
   notificationTypeLabel,
@@ -39,6 +40,16 @@ import { findSchoolById } from '@campus/shared/src/schools';
 import { useAuth } from '@/components/AuthGuard';
 import { courseHrefFromData, isCourseWorkPath, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { useMinuteClock } from '@/lib/useMinuteClock';
+import {
+  publishInboxUnread,
+  useNotificationCenter,
+  type NotificationCenter,
+} from '@/lib/notificationCenter';
+import {
+  sortNotificationRows,
+  type NotificationCenterRow,
+} from '@campus/shared/src/notificationCenter';
+import { useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
 import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
 import { SiteShell } from '@/components/SiteShell';
 import { getAuth } from '@/lib/firebase';
@@ -63,6 +74,7 @@ import {
   markAccountNotificationRead,
   markLoadedNotificationsRead,
   notificationDestination,
+  notificationDestinationMissing,
   type MessagingSession,
   type MessagingFailure,
   type AccountNotification,
@@ -225,6 +237,8 @@ export function MessagingShell({
         {loading || (platformBox && platform?.loading) ? (
           <StateNotice status="loading" retry={retry} />
         ) : platformBox && platformReady && platform?.session ? (
+          <>
+          {section === 'notifications' && <LocalNotifications />}
           <PlatformInbox
             key={platform.session.context + inboxPath}
             context={platform.session.context}
@@ -232,6 +246,7 @@ export function MessagingShell({
             schoolHref={campusServiceHref(inboxPath + '?inbox=school', campusSearch)}
             notificationsHref={campusServiceHref('/messages?inbox=platform', campusSearch)}
           />
+          </>
         ) : platformBox ? (
           <div className={styles.notice}>
             <h2>{t('登入後開啟收件匣', 'Sign in to open your inbox')}</h2>
@@ -245,7 +260,7 @@ export function MessagingShell({
               className={styles.primary}
               href={schoolLoginHref(listPage ? inboxReturn('school') : campusServiceHref(returnUrl!, campusSearch))}
             >
-              連結學校帳號
+              連結 TronClass
             </Link>
           </section>
         ) : session ? (
@@ -931,6 +946,90 @@ export function PrivateConversationView({
     </div>
   );
 }
+type ListedNotification =
+  | { local: false; createdAt: string | null; notification: AccountNotification }
+  | { local: true; createdAt: string | null; row: NotificationCenterRow };
+
+/** A row this device keeps: something nuni noticed here, or a reply it finished. */
+export function LocalNotificationCard({
+  row,
+  now,
+  center,
+}: {
+  row: NotificationCenterRow;
+  now: number;
+  center: Pick<NotificationCenter, 'markRead' | 'open'>;
+}) {
+  const workspace = useOptionalAssistantWorkspace();
+  const pill = notificationStatusPill({ type: row.type, data: {} }, !row.read);
+  const label = notificationTypeLabel(row.type);
+  const when = notificationTimeLabel(notificationCreatedMs(row.createdAt), now);
+  const reply = row.source === 'assistant';
+  const href = row.href && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href : null;
+  return (
+    <article className={styles.notification} data-unread={!row.read} data-source={row.source}>
+      <div className={styles.row}>
+        <h3>{row.title || label}</h3>
+        {pill && <StatusPill label={pill.label} tone={pill.tone} />}
+      </div>
+      <p className={styles.muted}>{[label, when].filter(Boolean).join(' · ')}</p>
+      {row.body ? <p>{row.body}</p> : null}
+      <div className={styles.actions}>
+        {reply && workspace ? (
+          <button
+            className={styles.button}
+            type="button"
+            onClick={() => {
+              center.open(row);
+              workspace.openWorkspace();
+            }}
+          >
+            打開對話
+          </button>
+        ) : href ? (
+          <Link className={styles.button} href={href} onClick={() => center.open(row)}>
+            {reply ? '打開對話' : '查看'}
+          </Link>
+        ) : null}
+        {!row.read && (
+          <button className={styles.button} type="button" onClick={() => center.markRead(row)}>
+            標記已讀
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/** Device rows on their own, for accounts whose inbox is the platform one. */
+export function LocalNotifications() {
+  const center = useNotificationCenter();
+  const clock = useMinuteClock();
+  const [firstRender] = useState(() => Date.now());
+  if (!center.rows.length) return null;
+  const groups = groupNotificationsByDay(center.rows, clock ?? firstRender);
+  return (
+    <div className={`${styles.stack} ${styles.notificationPage}`}>
+      {groups.map((group) => (
+        <section
+          key={group.key}
+          className={styles.notificationGroup}
+          aria-labelledby={`local-notification-day-${group.key}`}
+        >
+          <h2 id={`local-notification-day-${group.key}`} className={styles.notificationDay}>
+            {group.label}
+          </h2>
+          <div className={styles.list}>
+            {group.rows.map((row) => (
+              <LocalNotificationCard key={row.id} row={row} now={clock ?? firstRender} center={center} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function PrivateNotifications({ session }: { session: MessagingSession }) {
   const now = useMinuteClock();
   const subscribe = useCallback(
@@ -1034,13 +1133,20 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     }
   };
   const [segment, setSegment] = useState<NotificationSegment>('all');
+  const center = useNotificationCenter();
   const loaded = state.data?.notifications ?? [];
   const failedTargets = new Set(bulk?.status === 'failed'
     ? bulk.targets.map((row) => `${row.source}:${row.id}`) : []);
   const loadedUnread = loaded.filter((row) => !row.read);
   const remaining = loadedUnread.filter((row) => failedTargets.has(`${row.source}:${row.id}`));
+  const inboxUnread = state.status === 'ready' ? loadedUnread.length : null;
+  const owner = center.scope.owner;
+  useEffect(() => {
+    if (inboxUnread !== null) publishInboxUnread(owner, inboxUnread);
+  }, [inboxUnread, owner]);
   async function markAll() {
     if (!isCurrent() || lock.current || state.status !== 'ready' || state.data?.loadingEarlier) return;
+    center.markAllRead();
     // A retry stays scoped to the original selection, even if newer unread rows arrived.
     const targets = remaining.length ? remaining : loadedUnread;
     if (!targets.length) return;
@@ -1061,11 +1167,23 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
   const rows = filterNotifications(loaded, filters).filter((row) =>
     matchesNotificationSegment(row, segment),
   );
+  // What this device noticed and nuni's finished replies sit in the same list as the inbox.
+  const localRows = center.rows.filter(
+    (row) =>
+      (!filters.onlyUnread || !row.read) &&
+      matchesNotificationFilter(row, filters.q, filters.category) &&
+      matchesNotificationSegment(row, segment),
+  );
+  const listed: ListedNotification[] = sortNotificationRows([
+    ...rows.map((notification) => ({ local: false as const, createdAt: notification.createdAt, notification })),
+    ...localRows.map((row) => ({ local: true as const, createdAt: row.createdAt, row })),
+  ]);
+  const totalLoaded = loaded.length + center.rows.length;
   const hasSearchFilters = !!filters.q.trim() || filters.category !== 'all';
-  const unreadCount = loadedUnread.length;
+  const unreadCount = loadedUnread.length + center.unreadCount;
   // Taipei day groups follow the shared minute clock; before hydration, fall back to first render.
   const [firstRender] = useState(() => Date.now());
-  const groups = groupNotificationsByDay(rows, now ?? firstRender);
+  const groups = groupNotificationsByDay(listed, now ?? firstRender);
   const settingsHref = campusServiceHref('/settings?section=notifications', campusSearch);
   return (
     <div className={`${styles.stack} ${styles.notificationPage}`}>
@@ -1162,16 +1280,16 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
           {error}
         </p>
       )}
-      {state.status === 'ready' && (
+      {(state.status === 'ready' || listed.length > 0) && (
         <>
           {hasSearchFilters && (
             <p role="status" className={styles.muted}>
-              符合 {rows.length} 則，共載入 {loaded.length} 則
+              符合 {listed.length} 則，共載入 {totalLoaded} 則
             </p>
           )}
           {/* Some notifications are left out of this list; say so only while that is true. */}
           {!!state.data?.unscopedCount && <p role="status">部分通知尚未標示學校，未列入本頁。</p>}
-          {rows.length ? (
+          {listed.length ? (
             groups.map((group) => (
               <section
                 key={group.key}
@@ -1182,7 +1300,18 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                   {group.label}
                 </h2>
                 <div className={styles.list}>
-                  {group.rows.map((notification) => {
+                  {group.rows.map((entry) => {
+                    if (entry.local) {
+                      return (
+                        <LocalNotificationCard
+                          key={entry.row.id}
+                          row={entry.row}
+                          now={now ?? firstRender}
+                          center={center}
+                        />
+                      );
+                    }
+                    const notification = entry.notification;
                     const target = notificationDestination(notification);
                     const DestinationLink = notification.type === 'live_session' ? 'a' : Link;
                     const id = `${notification.source}:${notification.id}`;
@@ -1212,6 +1341,9 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                         </p>
                         {/* With nowhere to open, the card is the only place its content can be read. */}
                         {!target && notification.body ? <p>{notification.body}</p> : null}
+                        {notificationDestinationMissing(notification) ? (
+                          <p className={styles.feedback}>通知缺少目的地資料</p>
+                        ) : null}
                         {(target || !notification.read) && (
                           <div className={styles.actions}>
                             {target && (
@@ -1237,12 +1369,12 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                 </div>
               </section>
             ))
-          ) : (
+          ) : state.status === 'ready' ? (
             <section className={styles.notice}>
               <h2>
-                {hasSearchFilters || (segment !== 'all' && loaded.length)
+                {hasSearchFilters || (segment !== 'all' && totalLoaded)
                   ? '已載入通知沒有符合項目'
-                  : filters.onlyUnread && loaded.length
+                  : filters.onlyUnread && totalLoaded
                     ? '已載入通知都已讀'
                     : '目前沒有通知'}
               </h2>
@@ -1267,7 +1399,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                 </button>
               )}
             </section>
-          )}
+          ) : null}
         </>
       )}
       <EntryRow name="通知設定" href={settingsHref} />

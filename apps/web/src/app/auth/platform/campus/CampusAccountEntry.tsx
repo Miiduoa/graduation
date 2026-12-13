@@ -8,8 +8,9 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useNuniSession } from '@/features/nuni/Session';
 import { campusLoginDestination } from '@/lib/accountDestination';
-import { loginHref } from '@/lib/navigation';
+import { publicCampusLoginCode } from '@/lib/nuni/campusLoginCodes';
 import { POLICY_VERSION } from '@/lib/legal';
+import { loginHref } from '@/lib/navigation';
 import { ACCOUNT_LOGIN_LOCK as LOGIN_LOCK, ACCOUNT_LOGIN_FLOW_TOKEN as FLOW_TOKEN,
   BrowserCoordinationFailure, readAccountLoginBrowserFlow as readBrowserFlow } from '@/lib/accountLoginCoordination';
 import styles from '@/app/servicePages.module.css';
@@ -21,39 +22,56 @@ export type CampusLoginCapability = {
   provider: 'tronclass';
 };
 type Mode = 'sign-in' | 'link-existing';
+type Phase = 'start' | 'complete';
 type Outcome =
-  | { status: 'error'; message: string; requiresCheck: boolean }
+  | { status: 'error'; message: string; requiresCheck: boolean; reference?: string }
   | { status: 'conflict'; message: string }
   | { status: 'unsupported'; message: string }
   | { status: 'success'; returnUrl: string; courseworkConnected: boolean }
   | null;
 
 const COMPLETE_PATH = '/auth/platform/campus/complete';
+// Each wait covers its server deadline: start allows 55 s for the school and platform
+// flow after admission checks; complete allows 15 s. A shorter browser wait reports an
+// unknown result while the server can still finish.
+const PHASE_WAIT_MS: Record<Phase, number> = { start: 75_000, complete: 25_000 };
 const BROWSER_REQUIRED = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
 const LOGIN_IN_ANOTHER_WINDOW = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
 const UNKNOWN_OUTCOME = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
+const SCHOOL_UNAVAILABLE = '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。';
+const SCHOOL_UNVERIFIED = '目前無法確認校園帳號的回應，請稍後再試。';
 const messages: Record<string, string> = {
   SESSION_CHANGED: '目前帳號已改變，請重新確認後再繼續。',
   SIGN_IN_REQUIRED: '目前的登入已失效，請重新確認帳號後再繼續。',
   CAMPUS_IDENTITY_CONFLICT: '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
   CAMPUS_LOGIN_CONFLICT: '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
   CAMPUS_LOGIN_DISABLED: '靜宜校園帳號登入尚未開放，請使用其他已開放的登入方式。',
-  CAMPUS_LOGIN_UNAVAILABLE: '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
-  SERVICE_UNAVAILABLE: '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+  CAMPUS_LOGIN_UNAVAILABLE: SCHOOL_UNAVAILABLE,
+  CAMPUS_SCHOOL_UNAVAILABLE: SCHOOL_UNAVAILABLE,
+  SERVICE_UNAVAILABLE: SCHOOL_UNAVAILABLE,
   CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE: '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
+  ACCOUNT_UNAVAILABLE: '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
   CAMPUS_LOGIN_EXPIRED: '這次登入流程已過期，請重新確認帳號後再開始。',
   CAMPUS_LOGIN_INPUT_INVALID: '請確認校園帳號與密碼已正確填寫，並重新勾選同意。',
   CAMPUS_LOGIN_CONSENT_REQUIRED: '請確認這是自己的校園帳號，並勾選同意後再繼續。',
   ACCOUNT_CONSENT_REQUIRED: '請閱讀目前的隱私權政策與服務條款，並完成登入前確認。',
   CAMPUS_LOGIN_REAUTH_REQUIRED: '校園帳號需要重新驗證，請重新確認帳號後再試。',
-  CAMPUS_IDENTITY_UNVERIFIED: '目前無法確認校園帳號的回應，請稍後再試。',
-  CAMPUS_LOGIN_INVALID_RESPONSE: '目前無法確認校園帳號的回應，請稍後再試。',
+  CAMPUS_IDENTITY_UNVERIFIED: SCHOOL_UNVERIFIED,
+  CAMPUS_SCHOOL_IDENTITY_UNVERIFIED: SCHOOL_UNVERIFIED,
+  CAMPUS_LOGIN_INVALID_RESPONSE: SCHOOL_UNVERIFIED,
+  INVALID_RESPONSE: SCHOOL_UNVERIFIED,
   CAMPUS_LOGIN_CANCELLED: '已停止等待這次操作，請先重新確認帳號狀態。',
   INVALID_REQUEST: '無法送出這次操作，請確認欄位並重新勾選同意。',
+  METHOD_NOT_ALLOWED: '無法送出這次操作，請確認欄位並重新勾選同意。',
   ORIGIN_REJECTED: '無法確認這次請求來源，請重新開啟登入頁後再試。',
   RATE_LIMITED: '嘗試次數過多，請稍後再試。',
   AUTH_INVALID_CREDENTIALS: '無法確認校園帳號，請檢查帳號和密碼後再試。',
   CAMPUS_LOGIN_INVALID_CREDENTIALS: '無法確認校園帳號，請檢查帳號和密碼後再試。',
+  CONFIGURATION_REQUIRED: SCHOOL_UNAVAILABLE,
+  REQUEST_FAILED: SCHOOL_UNAVAILABLE,
+  READ_TIMEOUT: SCHOOL_UNAVAILABLE,
+  BODY_TOO_LARGE: '無法送出這次操作，請確認欄位並重新勾選同意。',
+  COOKIE_TOO_LARGE: SCHOOL_UNAVAILABLE,
 };
 
 class CampusEntryFailure extends Error {
@@ -61,24 +79,38 @@ class CampusEntryFailure extends Error {
     message = UNKNOWN_OUTCOME,
     readonly requiresCheck = true,
     readonly code = '',
+    readonly reference = '',
   ) {
     super(message);
   }
 }
 
-function record(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CampusEntryFailure();
+// A short, non-secret reference for results the page cannot explain, so a screenshot
+// tells which step failed: S/C is start/complete, then the server code or what the
+// browser saw. Never includes the account, a state token or response text.
+function unknownReference(phase: Phase, detail: string): string {
+  return `${phase === 'start' ? 'S' : 'C'}-${detail}`;
+}
+
+function unknownFailure(phase: Phase, detail: string): CampusEntryFailure {
+  return new CampusEntryFailure(UNKNOWN_OUTCOME, true, '', unknownReference(phase, detail));
+}
+
+function record(value: unknown, phase: Phase, status: number): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw unknownFailure(phase, `HTTP${status}`);
   return value as Record<string, unknown>;
 }
 
-function retryableSchoolLogin(phase: 'start' | 'complete', code: string): boolean {
+function retryableSchoolLogin(phase: Phase, code: string): boolean {
   switch (phase) {
     case 'complete':
       // complete already consumed the one-time handoff; a 5xx or generic
       // unavailable code cannot prove the session was unused.
       return false;
     case 'start':
-      return code === 'CAMPUS_LOGIN_UNAVAILABLE' || code === 'CAMPUS_IDENTITY_UNVERIFIED';
+      // Only school-verify failures that happen before platform complete.
+      return code === 'CAMPUS_SCHOOL_UNAVAILABLE' || code === 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED';
     default: {
       const exhausted: never = phase;
       return exhausted;
@@ -86,16 +118,29 @@ function retryableSchoolLogin(phase: 'start' | 'complete', code: string): boolea
   }
 }
 
+function replyErrorCode(value: Record<string, unknown>): string {
+  if (typeof value.error === 'string' && /^[A-Z0-9_]{1,100}$/.test(value.error)) return value.error;
+  if (value.error && typeof value.error === 'object' && !Array.isArray(value.error)) {
+    const code = (value.error as Record<string, unknown>).code;
+    if (typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code)) return code;
+  }
+  return '';
+}
+
 async function readReply(
   response: Response,
-  phase: 'start' | 'complete',
+  phase: Phase,
 ): Promise<Record<string, unknown>> {
-  if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
-    throw new CampusEntryFailure();
+  const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  let parsed: unknown;
+  try {
+    parsed = await response.json();
+  } catch {
+    throw unknownFailure(phase, `HTTP${response.status}`);
   }
-  const value = record(await response.json());
+  const value = record(parsed, phase, response.status);
   if (!response.ok) {
-    const code = typeof value.error === 'string' ? value.error : '';
+    const code = replyErrorCode(value);
     const known = Object.hasOwn(messages, code);
     throw new CampusEntryFailure(
       known ? messages[code] : UNKNOWN_OUTCOME,
@@ -110,21 +155,25 @@ async function readReply(
             'CAMPUS_LOGIN_REAUTH_REQUIRED',
             'CAMPUS_LOGIN_CANCELLED',
             'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
+            'ACCOUNT_UNAVAILABLE',
           ].includes(code)),
       code,
+      known ? '' : unknownReference(phase, publicCampusLoginCode(code) ?? `HTTP${response.status}`),
     );
   }
+  if (contentType !== 'application/json') throw unknownFailure(phase, `HTTP${response.status}`);
   return value;
 }
 
 function successfulOutcome(
   value: Record<string, unknown>,
+  phase: Phase,
 ): Extract<Outcome, { status: 'success' }> {
   if (
     typeof value.returnUrl !== 'string' ||
     campusLoginDestination(value.returnUrl) !== value.returnUrl
   ) {
-    throw new CampusEntryFailure();
+    throw unknownFailure(phase, 'REPLY');
   }
   const lms =
     value.lms && typeof value.lms === 'object' && !Array.isArray(value.lms)
@@ -278,17 +327,28 @@ function CampusAccountForm({
     };
     controller.signal.addEventListener('abort', clearSubmission, { once: true });
     const current = () => generation.current === run && !controller.signal.aborted;
-    timeout.current = setTimeout(() => {
-      if (!current()) return;
-      ++generation.current;
-      controller.abort();
-      activeRequest.current = null;
-      timeout.current = null;
-      submitting.current = false;
-      setAccount('');
-      setBusy(false);
-      setOutcome({ status: 'error', message: UNKNOWN_OUTCOME, requiresCheck: true });
-    }, 60_000);
+    let phase: Phase = 'start';
+    const wait = (next: Phase) => {
+      phase = next;
+      if (timeout.current) clearTimeout(timeout.current);
+      timeout.current = setTimeout(() => {
+        if (!current()) return;
+        ++generation.current;
+        controller.abort();
+        activeRequest.current = null;
+        timeout.current = null;
+        submitting.current = false;
+        setAccount('');
+        setBusy(false);
+        setOutcome({
+          status: 'error',
+          message: UNKNOWN_OUTCOME,
+          requiresCheck: true,
+          reference: unknownReference(next, 'TIMEOUT'),
+        });
+      }, PHASE_WAIT_MS[next]);
+    };
+    wait('start');
     const options = {
       method: 'POST',
       credentials: 'same-origin',
@@ -327,8 +387,8 @@ function CampusAccountForm({
           if (!current()) return;
           let success: Extract<Outcome, { status: 'success' }>;
           if (linking) {
-            if (start.linked !== true) throw new CampusEntryFailure();
-            success = successfulOutcome(start);
+            if (start.linked !== true) throw unknownFailure('start', 'REPLY');
+            success = successfulOutcome(start, 'start');
           } else {
             if (
               start.next !== COMPLETE_PATH ||
@@ -336,8 +396,9 @@ function CampusAccountForm({
               typeof start.state !== 'string' ||
               !FLOW_TOKEN.test(start.state)
             ) {
-              throw new CampusEntryFailure();
+              throw unknownFailure('start', 'REPLY');
             }
+            wait('complete');
             const completed = await readReply(
               await fetch(COMPLETE_PATH, {
                 ...options,
@@ -346,7 +407,7 @@ function CampusAccountForm({
               'complete',
             );
             if (!current()) return;
-            success = successfulOutcome(completed);
+            success = successfulOutcome(completed, 'complete');
           }
           // Keep the origin-wide lock through response-body consumption and the navigation call.
           flushSync(() => setOutcome(success));
@@ -358,10 +419,16 @@ function CampusAccountForm({
         if (error instanceof BrowserCoordinationFailure || !lockCallbackStarted) {
           setOutcome({ status: 'unsupported', message: BROWSER_REQUIRED });
         } else {
-          const failure = error instanceof CampusEntryFailure ? error : new CampusEntryFailure();
+          // fetch rejects without a response for network loss or a redirect.
+          const failure = error instanceof CampusEntryFailure ? error : unknownFailure(phase, 'NETWORK');
           setOutcome(['CAMPUS_IDENTITY_CONFLICT', 'CAMPUS_LOGIN_CONFLICT'].includes(failure.code)
             ? { status: 'conflict', message: failure.message }
-            : { status: 'error', message: failure.message, requiresCheck: failure.requiresCheck });
+            : {
+                status: 'error',
+                message: failure.message,
+                requiresCheck: failure.requiresCheck,
+                ...(failure.reference ? { reference: failure.reference } : {}),
+              });
         }
       }
     } finally {
@@ -391,6 +458,9 @@ function CampusAccountForm({
           {(outcome?.status === 'error' || outcome?.status === 'unsupported' || outcome?.status === 'conflict') && (
             <p role="alert" className={styles.errorNotice}>
               {outcome.message}
+              {outcome.status === 'error' && outcome.reference && (
+                <span className={entryStyles.reference}>參考代碼：{outcome.reference}</span>
+              )}
             </p>
           )}
           {outcome?.status === 'conflict' ? (

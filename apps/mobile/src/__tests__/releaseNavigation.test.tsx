@@ -1398,7 +1398,7 @@ test('Map school information keeps real official housing and career services aft
 });
 test.each([
   ['MerchantHub', '這個帳號尚未獲指派門市'],
-  ['ServiceTickets', '這個帳號沒有可處理的工單'],
+  ['ServiceTickets', '沒有可處理的服務工作'],
 ])(
   'Me %s no longer shows fictitious account data',
   async (route, explanation) => {

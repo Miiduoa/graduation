@@ -165,7 +165,7 @@ test('failed reads remain errors, while a confirmed empty source has an empty st
     .mockRejectedValueOnce(new Error('permission-denied'))
     .mockResolvedValueOnce([]);
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText('目前無法讀取校園地點');
+  await view.findByText('地點讀取失敗');
   expect(view.queryByText('尚無這所學校的地點資料')).toBeNull();
   fireEvent.press(view.getByText('重新讀取地點'));
   await view.findByText('尚無這所學校的地點資料');
@@ -364,9 +364,9 @@ test('keeps bundled Providence places with a sync warning when the published sou
   mockSchool = { id: 'pu', name: '靜宜大學' };
   jest.mocked(loadCampusMapPlaces).mockRejectedValueOnce(new Error('offline'));
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText(/校方地點資料暫時讀不到/);
+  await view.findByText(/校方地點暫時無法同步/);
   expect(view.getByText('主顧樓')).toBeTruthy();
-  expect(view.queryByText('目前無法讀取校園地點')).toBeNull();
+  expect(view.queryByText('地點讀取失敗')).toBeNull();
   expect(view.getByText('查看校方校區平面圖')).toBeTruthy();
   jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('not available'));
   await act(async () => fireEvent.press(view.getByText('查看校方校區平面圖')));
@@ -396,7 +396,7 @@ test('shows bundled Providence places immediately while the published source is 
   expect(view.getByText(/正在同步校方地點資料/)).toBeTruthy();
   expect(view.getByText('文興樓')).toBeTruthy();
   expect(view.getByText('查看校方校區平面圖')).toBeTruthy();
-  expect(view.queryByText('目前無法讀取校園地點')).toBeNull();
+  expect(view.queryByText('地點讀取失敗')).toBeNull();
   await act(async () => pending.resolve([]));
   expect(view.queryByText(/正在同步校方地點資料/)).toBeNull();
 });
@@ -405,12 +405,12 @@ test('retry after timeout keeps retained Providence places and remounts the sync
   mockSchool = { id: 'pu', name: '靜宜大學' };
   jest.mocked(loadCampusMapPlaces).mockRejectedValueOnce(new Error('Map source timed out'));
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText(/校方地點資料暫時讀不到/);
+  await view.findByText(/校方地點暫時無法同步/);
   expect(view.getByText('文興樓')).toBeTruthy();
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([]);
   fireEvent.press(view.getByText('重新讀取地點資料'));
   await act(async () => {});
-  expect(view.queryByText(/校方地點資料暫時讀不到/)).toBeNull();
+  expect(view.queryByText(/校方地點暫時無法同步/)).toBeNull();
   expect(view.getByText('文興樓')).toBeTruthy();
   expect(loadCampusMapPlaces).toHaveBeenCalledTimes(2);
 });

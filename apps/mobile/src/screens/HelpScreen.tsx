@@ -7,6 +7,7 @@ import { useTheme } from '../state/theme';
 import { getLegalUrl } from '../services/release';
 import { isTronClassPuHostedUrl } from '../services/tronClassDataEnabled';
 import { linkingOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
+import { StatePanel } from '../ui/kit';
 
 type Props = { navigation?: { goBack?: () => void; navigate?: (screen: string) => void } };
 const questions = [
@@ -50,6 +51,7 @@ export function HelpScreen({ navigation }: Props) {
   const theme = useTheme();
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [docsMissing, setDocsMissing] = useState(false);
   const keyword = query.trim().toLocaleLowerCase();
   const results = questions.filter((item) =>
     `${item.question} ${item.answer}`.toLocaleLowerCase().includes(keyword),
@@ -94,9 +96,6 @@ export function HelpScreen({ navigation }: Props) {
             <View style={{ gap: theme.space.sm }}>
               <Text style={{ ...theme.typography.body, color: theme.colors.text }}>
                 找不到相關說明
-              </Text>
-              <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-                換個關鍵字試試，或透過下方的意見回饋告訴我們。
               </Text>
               <AIButton label="清除搜尋" variant="ghost" onPress={() => setQuery('')} />
             </View>
@@ -160,10 +159,20 @@ export function HelpScreen({ navigation }: Props) {
       </AICard>
       <AICard title="需要協助？">
         <View style={{ gap: theme.space.md }}>
-          <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-            遇到操作問題或有改善建議，可以留下回饋。登入後即可送出，收到後會提供回饋編號。
-          </Text>
-          <AIButton label="前往意見回饋" onPress={() => navigation?.navigate?.('Feedback')} />
+          <AIButton
+            label="前往意見回饋"
+            accessibilityHint="登入後即可送出，收到後會提供回饋編號"
+            onPress={() => navigation?.navigate?.('Feedback')}
+          />
+          <AIButton
+            label="使用文件"
+            variant="ghost"
+            onPress={() => setDocsMissing(true)}
+          />
+          {docsMissing ? (
+            // No documentation URL is configured for this release: say so instead of guessing one.
+            <StatePanel kind="unavailable" variant="plain" title="使用文件連結尚未提供" />
+          ) : null}
         </View>
       </AICard>
       <AISection title="關於 nuni">

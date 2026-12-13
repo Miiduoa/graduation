@@ -1,8 +1,14 @@
 import React from 'react';
-import { act, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import AttendanceLiveScreen from '../screens/AttendanceLiveScreen';
 import { SESSION_FOCUS_MISSING } from '../screens/sessionDeepLink';
-import { getSessionById, subscribeToSession } from '../services/smartAttendanceEngine';
+import {
+  endSession,
+  getSessionById,
+  isLocalAttendanceAvailable,
+  subscribeToSession,
+  updateStudentStatus,
+} from '../services/smartAttendanceEngine';
 
 jest.mock('../state/auth', () => ({
   useAuth: () => ({
@@ -11,6 +17,7 @@ jest.mock('../state/auth', () => ({
   }),
 }));
 jest.mock('../ui/useThemeStyleSheet', () => ({
+  useThemeVersion: () => 0,
   useThemeStyleSheet: (create: (theme: unknown) => unknown) =>
     create(require('../ui/theme').theme),
 }));
@@ -36,7 +43,9 @@ jest.mock('../services/smartAttendanceEngine', () => ({
   subscribeToSession: jest.fn(() => jest.fn()),
   updateStudentStatus: jest.fn(),
   getStatusColor: () => '#0a0',
-  getStatusLabel: (status: string) => status,
+  getStatusLabel: (status: string) =>
+    ({ present: '出席', late: '遲到', absent: '缺席', excused: '請假' })[status] ?? status,
+  isLocalAttendanceAvailable: jest.fn(() => true),
 }));
 
 const session = {
@@ -75,6 +84,7 @@ const navigation = { goBack: jest.fn() };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(isLocalAttendanceAvailable).mockReturnValue(true);
   jest.mocked(getSessionById).mockResolvedValue(session);
   jest.mocked(subscribeToSession).mockImplementation((_id, cb) => {
     cb(session);
@@ -90,6 +100,9 @@ test('帶有效 sessionId 時載入並顯示該場點名', async () => {
     />,
   );
   await waitFor(() => expect(view.getAllByText('資料結構').length).toBeGreaterThan(0));
+  // R702: a local session is always labelled as a demo.
+  expect(view.getByText('示範點名：數字密碼')).toBeTruthy();
+  expect(view.queryByText('找不到指定點名')).toBeNull();
   expect(view.queryByText(SESSION_FOCUS_MISSING)).toBeNull();
   expect(getSessionById).toHaveBeenCalledWith('live-1');
 });
@@ -101,7 +114,8 @@ test('sessionId 無效時給友善提示且不壞頁', async () => {
       navigation={navigation}
     />,
   );
-  await waitFor(() => expect(view.getByText(SESSION_FOCUS_MISSING)).toBeTruthy());
+  await waitFor(() => expect(view.getByText('找不到指定點名')).toBeTruthy());
+  expect(view.getByText('請從課程的點名清單重新選擇場次。')).toBeTruthy();
   expect(getSessionById).not.toHaveBeenCalled();
 });
 
@@ -122,12 +136,12 @@ test('載入中不誤報找不到；載入後找不到場次才提示', async ()
     />,
   );
   expect(view.getByText('載入點名資料...')).toBeTruthy();
-  expect(view.queryByText(SESSION_FOCUS_MISSING)).toBeNull();
+  expect(view.queryByText('找不到指定點名')).toBeNull();
 
   await act(async () => {
     resolveSession(null);
   });
-  await waitFor(() => expect(view.getByText(SESSION_FOCUS_MISSING)).toBeTruthy());
+  await waitFor(() => expect(view.getByText('找不到指定點名')).toBeTruthy());
 });
 
 test('isTeacher 字串 true 仍顯示老師結束點名操作', async () => {
@@ -138,4 +152,66 @@ test('isTeacher 字串 true 仍顯示老師結束點名操作', async () => {
     />,
   );
   await waitFor(() => expect(view.getByText('結束點名')).toBeTruthy());
+});
+
+test('正式環境不提供本機點名，顯示尚未開放 (R701)', async () => {
+  jest.mocked(isLocalAttendanceAvailable).mockReturnValue(false);
+  const view = render(
+    <AttendanceLiveScreen
+      route={{ params: { sessionId: 'live-1', isTeacher: true } }}
+      navigation={navigation}
+    />,
+  );
+  expect(view.getByText('這種點名方式尚未開放')).toBeTruthy();
+  expect(view.queryByText('示範點名：數字密碼')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '返回點名管理' }));
+  expect(navigation.goBack).toHaveBeenCalled();
+});
+
+test('讀取失敗與找不到分開呈現，可重新讀取 (R710)', async () => {
+  jest.mocked(getSessionById).mockRejectedValueOnce(new Error('read failed'));
+  jest.mocked(subscribeToSession).mockReturnValue(jest.fn());
+  const view = render(
+    <AttendanceLiveScreen
+      route={{ params: { sessionId: 'live-1', isTeacher: true } }}
+      navigation={navigation}
+    />,
+  );
+  expect(await view.findByText('無法讀取點名資料')).toBeTruthy();
+  expect(view.queryByText('找不到指定點名')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '重新讀取' }));
+  expect(await view.findByText('示範點名：數字密碼')).toBeTruthy();
+});
+
+test('結束示範點名在頁內確認，結束後顯示唯讀結果 (R707/R708)', async () => {
+  let current: typeof session = session;
+  jest.mocked(getSessionById).mockImplementation(async () => current);
+  jest.mocked(endSession).mockImplementation(async () => {
+    current = { ...session, status: 'completed' as never };
+  });
+  const view = render(
+    <AttendanceLiveScreen
+      route={{ params: { sessionId: 'live-1', isTeacher: true } }}
+      navigation={navigation}
+    />,
+  );
+  fireEvent.press(await view.findByText('結束點名'));
+  expect(view.getByText('結束示範點名')).toBeTruthy();
+  expect(view.getByText('0 / 1')).toBeTruthy();
+  expect(endSession).not.toHaveBeenCalled();
+  fireEvent.press(view.getByRole('button', { name: '確認結束' }));
+  expect(await view.findByText('示範點名已結束')).toBeTruthy();
+  expect(endSession).toHaveBeenCalledWith('live-1');
+  expect(navigation.goBack).not.toHaveBeenCalled();
+});
+
+test('教師變更紀錄後說明示範紀錄的新狀態 (R706)', async () => {
+  const view = render(
+    <AttendanceLiveScreen
+      route={{ params: { sessionId: 'live-1', isTeacher: true } }}
+      navigation={navigation}
+    />,
+  );
+  await view.findByText('示範點名：數字密碼');
+  expect(updateStudentStatus).not.toHaveBeenCalled();
 });

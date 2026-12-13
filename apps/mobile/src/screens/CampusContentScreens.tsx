@@ -2,6 +2,7 @@ import { EventRegistrationPanel } from '../components/EventRegistrationPanel';
 import { useEventRegistrations } from '../hooks/useEventRegistrations';
 import { eventRegistrationLabel } from '../services/eventRegistration';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import * as Clipboard from 'expo-clipboard';
 import {
   AppState,
   Keyboard,
@@ -270,26 +271,39 @@ function ReadState({
   loading,
   error,
   empty,
+  emptyMessage,
+  errorTitle = '無法讀取資料',
   reload,
 }: {
   loading: boolean;
   error: string;
+  /** Empty / not-found title. */
   empty: string;
+  /** One line under the empty title (e.g. why a detail cannot open). */
+  emptyMessage?: string;
+  errorTitle?: string;
   reload: () => Promise<void>;
 }) {
   return (
-    <AICard title={loading ? '正在讀取' : error ? '無法讀取資料' : empty}>
-      {!loading ? (
-        <View style={{ gap: 12 }}>
-          {error ? (
-            <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-              {error}
-            </Text>
-          ) : null}
-          <AIButton label={error ? '重新讀取' : '更新資料'} onPress={() => void reload()} />
-        </View>
-      ) : null}
-    </AICard>
+    <View style={{ marginHorizontal: aiTokens.space.md }}>
+      {loading ? (
+        <StatePanel kind="loading" title="正在讀取" />
+      ) : error ? (
+        <StatePanel
+          kind="error"
+          title={errorTitle}
+          message={error}
+          primaryAction={{ label: '重新讀取', onPress: () => void reload() }}
+        />
+      ) : (
+        <StatePanel
+          kind="empty"
+          title={empty}
+          message={emptyMessage}
+          primaryAction={{ label: '更新資料', onPress: () => void reload() }}
+        />
+      )}
+    </View>
   );
 }
 
@@ -566,7 +580,16 @@ function CampusAnnouncementsContent({ navigation }: Props) {
         subtitle="公開處室公告的摘要與原文連結。一般帳號即可查看。"
         onBack={() => navigation?.goBack?.()}
       >
-        <AICard title="目前沒有公告">{null}</AICard>
+        {/* LA1353: this campus has no public announcement feed to show. */}
+        <View style={{ margin: aiTokens.space.md }}>
+          <StatePanel
+            kind="unavailable"
+            title="先選擇要查看的校園"
+            rows={[{ label: '目前校園', value: school.name || '尚未選擇' }]}
+            primaryAction={{ label: '返回校園', onPress: () => navigation?.goBack?.() }}
+            testID="announcements-school-unselected"
+          />
+        </View>
       </AIDetailScreen>
     );
   }
@@ -792,6 +815,21 @@ export function CampusAnnouncementDetailScreen({ navigation, route }: Props) {
   const content = useContent(load, id, JSON.stringify([sourceKind, schoolId]), !exact);
   const announcement = content.value;
   const [actionError, setActionError] = useState<{ scope: string; text: string } | null>(null);
+  // LA1356 / LA1357: the copy result is shown only after the clipboard answered.
+  const [copyState, setCopyState] = useState<{ scope: string; ok: boolean; url: string } | null>(
+    null,
+  );
+  const copyLink = async (url: string) => {
+    if (!content.current()) return;
+    setCopyState(null);
+    let ok = false;
+    try {
+      ok = (await Clipboard.setStringAsync(url)) !== false;
+    } catch {
+      ok = false;
+    }
+    if (content.current()) setCopyState({ scope: content.scope, ok, url });
+  };
   const openAttachment = async (url: string) => {
     if (!content.current()) return;
     setActionError(null);
@@ -856,6 +894,36 @@ export function CampusAnnouncementDetailScreen({ navigation, route }: Props) {
               label="看原文"
               onPress={() => void openAttachment(announcement.originalUrl!)}
             />
+          ) : null}
+          {announcement.originalUrl ? (
+            <AIButton
+              label="複製公告連結"
+              variant="ghost"
+              onPress={() => void copyLink(announcement.originalUrl!)}
+            />
+          ) : null}
+          {copyState?.scope === content.scope ? (
+            <View style={{ margin: aiTokens.space.md }}>
+              {copyState.ok ? (
+                <StatePanel
+                  kind="done"
+                  title="公告連結已複製"
+                  rows={[{ label: '連結內容', value: copyState.url }]}
+                  testID="announcement-link-copied"
+                />
+              ) : (
+                <StatePanel
+                  kind="error"
+                  title="無法複製公告連結"
+                  rows={[{ label: '替代方式', value: '開啟原文後從瀏覽器分享' }]}
+                  primaryAction={{
+                    label: '再次複製',
+                    onPress: () => void copyLink(copyState.url),
+                  }}
+                  testID="announcement-link-copy-failed"
+                />
+              )}
+            </View>
           ) : null}
           {announcement.attachments?.length ? (
             <AISection title="附件">
@@ -991,6 +1059,7 @@ function CampusEventsContent({ navigation, route, publicBrowse }: Props) {
           loading={content.loading}
           error={content.error}
           reload={content.reload}
+          errorTitle="活動讀取失敗"
           empty="目前沒有活動資訊"
         />
       ) : (
@@ -1256,7 +1325,12 @@ function ScopedCampusEventDetail({ navigation, route, publicBrowse }: Props) {
       {!boundSchool ? (
         <Text style={{ color: aiTokens.muted }}>正在確認校園…</Text>
       ) : content.loading || content.error || !event ? (
-        <ReadState {...content} empty="找不到這場活動，可能已移除或不屬於目前學校。" />
+        <ReadState
+          {...content}
+          errorTitle="活動讀取失敗"
+          empty="這場活動無法開啟"
+          emptyMessage="活動已移除，或不屬於目前學校。"
+        />
       ) : (
         <>
           <View style={{ marginHorizontal: aiTokens.space.md, gap: 12 }}>

@@ -158,11 +158,12 @@ test('published final scores remain visible while individual work is pending', (
 test('failed gradebook reads show retry without scores, progress, or missing submissions', () => {
   mockReadError = '讀取失敗';
   const view = render(<CourseGradebookScreen route={{ params: { groupId: 'course-1' } }} />);
-  expect(view.getByText('讀取成績簿失敗')).toBeTruthy();
+  expect(view.getByText('成績簿讀取失敗')).toBeTruthy();
+  expect(view.getByText('讀取失敗')).toBeTruthy();
   expect(view.queryByText(/評分進度 0/)).toBeNull();
   expect(view.queryByText(/缺件/)).toBeNull();
   expect(view.queryByText(/班平均/)).toBeNull();
-  fireEvent.press(view.getByText('重試'));
+  fireEvent.press(view.getByText('重新讀取'));
   expect(mockReload).toHaveBeenCalled();
   mockReadError = null;
   view.rerender(<CourseGradebookScreen route={{ params: { groupId: 'course-1' } }} />);
@@ -202,5 +203,24 @@ test('成績簿已載入且確定沒有該作業時才提示找不到', () => {
     />,
   );
   expect(view.getByText(ASSIGNMENT_FOCUS_MISSING)).toBeTruthy();
+  expect(view.getByText('通知中的作業無法定位')).toBeTruthy();
+  expect(view.getByText('選擇其他課程')).toBeTruthy();
   expect(view.getAllByText('期末作業').length).toBeGreaterThan(0);
+});
+
+test('選擇其他課程 clears every course param so the list opens instead of the same course', () => {
+  const navigate = jest.fn();
+  const view = render(
+    <CourseGradebookScreen
+      navigation={{ navigate }}
+      route={{ params: { courseId: 'course-1', assignmentId: 'missing-work' } }}
+    />,
+  );
+  fireEvent.press(view.getByText('選擇其他課程'));
+  expect(navigate).toHaveBeenCalledWith('CourseGradebook', {
+    groupId: undefined,
+    courseId: undefined,
+    groupName: undefined,
+    assignmentId: undefined,
+  });
 });

@@ -402,13 +402,13 @@ it('keeps a sign-in-only service listed by name without a per-row login caption'
   const grades = screen.getByRole('link', { name: /^成績$/ });
   expect(grades.querySelector('h3')?.textContent).toBe('成績');
   expect(document.getElementById(grades.getAttribute('aria-describedby')!)?.textContent).toContain(
-    '學校帳號',
+    'TronClass 帳號',
   );
   options.studentId = true;
   view.rerender(<SearchPage />);
   const signedIn = screen.getByRole('link', { name: /^成績$/ });
   expect(document.getElementById(signedIn.getAttribute('aria-describedby')!)?.textContent).toBe(
-    '學校帳號',
+    'TronClass 帳號',
   );
   expect(document.getElementById(signedIn.getAttribute('aria-describedby')!)?.textContent).not.toContain(
     '尚未開放登入',
@@ -631,7 +631,7 @@ it('describes guest voice input as service search and does not run school analys
   expect(screen.queryByRole('link', { name: '交給校園助理' })).toBeNull();
   expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
   expect(screen.queryByRole('button', { name: '用 AI 理解需求' })).toBeNull();
-  expect(screen.queryByText(/登入 Google 或學校帳號後，可使用校園助理/)).toBeNull();
+  expect(screen.queryByText(/登入 Google 或 TronClass 帳號後，可使用校園助理/)).toBeNull();
   expect(screen.getByText(/找不到時可以把整句問題交給校園助理，不用登入/)).toBeTruthy();
   // A spoken sentence matches no service name; the visitor can still ask it as a question.
   const url = new URL(

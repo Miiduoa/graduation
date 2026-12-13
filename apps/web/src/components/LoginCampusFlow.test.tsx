@@ -183,7 +183,7 @@ it.each(['nthu', null])('teacher tasks keep their explicit PU campus during the 
   visit('/teacher?campus=pu&schoolId=pu');
   const view = render(<Flow task="school" />);
   await waitFor(() => expect(options).toHaveBeenLastCalledWith('pu', true));
-  const link = screen.getByRole('link', { name: '用學校帳號登入' });
+  const link = screen.getByRole('link', { name: '用 TronClass 登入' });
   const target = new URL(link.getAttribute('href')!, 'https://campus.local');
   const destination = '/teacher?schoolId=pu&campus=pu&school=PU';
   expect(Object.fromEntries(target.searchParams)).toEqual({
@@ -210,7 +210,7 @@ it('checks the actual selected school before offering a school-required login', 
   render(<Flow task="school" />);
   await waitFor(() => expect(options).toHaveBeenLastCalledWith('nthu', true));
   expect(screen.getByRole('heading', { name: '這個功能還沒接通' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '用學校帳號登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '用 TronClass 登入' })).toBeNull();
 });
 
 it('requires a selected campus instead of using the default PU login capability for all campuses', async () => {
@@ -219,7 +219,7 @@ it('requires a selected campus instead of using the default PU login capability 
   render(<Flow task="school" />);
   await screen.findByRole('heading', { name: '先選擇要瀏覽的校園' });
   expect(options).toHaveBeenLastCalledWith(null, false);
-  expect(screen.queryByRole('link', { name: '用學校帳號登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '用 TronClass 登入' })).toBeNull();
 });
 
 it('returns Google login to the requested assistant permission section, campus and hash', async () => {
@@ -275,7 +275,7 @@ it.each(['notifications', 'account'])('returns school connection to the %s setti
   visit(`/settings?section=${section}&campus=pu&schoolId=pu#preferences`);
   const view = render(<Flow task="settings" />);
   await waitFor(() => expect(options).toHaveBeenLastCalledWith('pu', true));
-  const link = screen.getByRole('link', { name: '連線學校帳號' });
+  const link = screen.getByRole('link', { name: '連線 TronClass' });
   const destination = `/settings?section=${section}&schoolId=pu&campus=pu&school=PU#preferences`;
   const google = screen.getByRole('link', { name: '登入課程空間' });
   expect(Object.fromEntries(new URL(google.getAttribute('href')!, 'https://campus.local').searchParams)).toEqual({
@@ -302,7 +302,7 @@ it('uses the current settings section after an in-page navigation', async () => 
   // In-page settings navigation uses native history, independently of the login redirect spy.
   vi.unstubAllGlobals();
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
-  const link = screen.getByRole('link', { name: '連線學校帳號' });
+  const link = screen.getByRole('link', { name: '連線 TronClass' });
   expect(Object.fromEntries(new URL(link.getAttribute('href')!, 'https://campus.local').searchParams)).toEqual({
     reconnect: 'school',
     returnUrl: '/settings?section=account&schoolId=pu&campus=pu&school=PU#preferences',
@@ -327,7 +327,7 @@ it('settings does not offer the PU school connection for another selected campus
   visit('/settings?section=account&campus=nthu');
   render(<Flow task="settings" />);
   await waitFor(() => expect(options).toHaveBeenLastCalledWith('nthu', true));
-  expect(screen.queryByRole('link', { name: '連線學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連線 TronClass' })).toBeNull();
   const link = screen.getByRole('link', { name: '登入課程空間' });
   expect(Object.fromEntries(new URL(link.getAttribute('href')!, 'https://campus.local').searchParams)).toEqual({
     returnUrl: '/settings?section=account&schoolId=nthu&campus=nthu&school=NTHU',
@@ -341,5 +341,5 @@ it('does not use default school login capability for an unavailable campus', asy
   render(<Flow task="school" />);
   await screen.findByRole('heading', { name: '找不到這所校園' });
   expect(options).toHaveBeenLastCalledWith(null, false);
-  expect(screen.queryByRole('link', { name: '用學校帳號登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '用 TronClass 登入' })).toBeNull();
 });

@@ -121,7 +121,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function activeMember(member: DocSnapshot, account: DocSnapshot): Record<string, unknown> {
   if (!member.exists || member.data().status !== 'active') {
-    fail('permission-denied', '請使用目前學校的有效學校帳號。');
+    fail('permission-denied', '請使用目前學校的有效 TronClass 帳號。');
   }
   const profile = account.exists ? account.data() : {};
   if (profile.accountDeletionInProgress === true || profile.status === 'deleted') {
@@ -132,7 +132,7 @@ function activeMember(member: DocSnapshot, account: DocSnapshot): Record<string,
 
 function uidOf(request: CallableRequest): string {
   const uid = request.auth && request.auth.uid;
-  if (!uid) fail('unauthenticated', '請先登入學校帳號。');
+  if (!uid) fail('unauthenticated', '請先登入 TronClass。');
   return uid;
 }
 

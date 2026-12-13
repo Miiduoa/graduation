@@ -3,7 +3,40 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { Button } from '@/components/ui/Button';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+import { TaskCard } from '@/components/ui/Rows';
+import { LmsCreateFlow, taipeiLocalToIso } from '../LmsCreateFlow';
+import flowStyles from '../LmsCreateFlow.module.css';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import { CourseSurveysPanel } from '@/features/lms-surveys/CourseSurveysPanel';
+import { BadgesPanel } from './BadgesPanel';
+import { CourseGroupsPanel, type CourseGroup, type CourseGroupsApi } from './CourseGroupsPanel';
+
+const groupsApi: CourseGroupsApi = {
+  async list(courseId) {
+    const { data, error } = await getBrowserSupabase()
+      .from('course_groups')
+      .select('id, name, max_members, is_self_signup')
+      .eq('course_id', courseId)
+      .order('name');
+    if (error) throw error;
+    return (data ?? []) as CourseGroup[];
+  },
+  async autoAssign(courseId, groupCount) {
+    const { data, error } = await getBrowserSupabase().rpc('auto_assign_course_groups', {
+      p_course_id: courseId,
+      p_target_group_count: groupCount,
+    });
+    if (error) throw error;
+    // Only a numeric reply is a receipt; null/blank must not read as "0 assigned".
+    const assigned =
+      typeof data === 'number' ? data : typeof data === 'string' && data.trim() ? Number(data) : NaN;
+    if (!Number.isFinite(assigned)) throw new Error('auto_assign_course_groups returned no count');
+    return assigned;
+  },
+};
 
 type CourseRow = { id: string; title: string };
 type CalendarEvent = {
@@ -14,9 +47,6 @@ type CalendarEvent = {
   starts_at: string;
   source_kind: string | null;
 };
-type Survey = { id: string; title: string; is_anonymous: boolean; open_at: string; closes_at: string | null };
-type Group = { id: string; name: string; max_members: number | null; is_self_signup: boolean };
-type Badge = { id: string; name: string; description: string; criteria: Record<string, unknown> };
 
 type Tab = 'calendar' | 'surveys' | 'groups' | 'badges';
 
@@ -25,12 +55,11 @@ export default function Wave5Page() {
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [courseId, setCourseId] = useState('');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [surveys, setSurveys] = useState<Survey[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [badges, setBadges] = useState<Badge[]>([]);
+  const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creatingEvent, setCreatingEvent] = useState(false);
 
   const loadCourses = useCallback(async () => {
     const supabase = getBrowserSupabase();
@@ -59,28 +88,8 @@ export default function Wave5Page() {
         p_from: new Date(Date.now() - 30 * 86400_000).toISOString(),
         p_to: new Date(Date.now() + 90 * 86400_000).toISOString(),
       });
+      setLoadedAt(Date.now());
       setEvents(((data ?? []) as CalendarEvent[]).filter((e) => e.course_id === courseId || e.scope === 'platform'));
-    } else if (tab === 'surveys') {
-      const { data } = await supabase
-        .from('surveys')
-        .select('id, title, is_anonymous, open_at, closes_at')
-        .eq('course_id', courseId)
-        .order('created_at', { ascending: false });
-      setSurveys((data ?? []) as Survey[]);
-    } else if (tab === 'groups') {
-      const { data } = await supabase
-        .from('course_groups')
-        .select('id, name, max_members, is_self_signup')
-        .eq('course_id', courseId)
-        .order('name');
-      setGroups((data ?? []) as Group[]);
-    } else if (tab === 'badges') {
-      const { data } = await supabase
-        .from('course_badges')
-        .select('id, name, description, criteria')
-        .eq('course_id', courseId)
-        .order('name');
-      setBadges((data ?? []) as Badge[]);
     }
   }, [courseId, tab]);
 
@@ -88,76 +97,14 @@ export default function Wave5Page() {
     void reload();
   }, [reload]);
 
-  async function createCalendarEvent() {
-    const title = window.prompt('行事曆事件標題');
-    if (!title) return;
-    const when = window.prompt('日期時間（ISO 格式，例 2026-06-01T10:00:00+08:00）');
-    if (!when) return;
-    setBusy(true);
+  async function createCalendarEvent(values: Record<string, string>): Promise<string | null> {
+    const startsAt = taipeiLocalToIso(values.startsAt);
+    if (!startsAt) return '開始日期時間格式不正確。';
     const supabase = getBrowserSupabase();
     const { error: ie } = await supabase.from('calendar_events').insert({
-      course_id: courseId, scope: 'course', title, starts_at: when, source_kind: 'manual',
+      course_id: courseId, scope: 'course', title: values.title.trim(), starts_at: startsAt, source_kind: 'manual',
     });
-    setBusy(false);
-    if (ie) { window.alert(ie.message); return; }
-    setInfo('建立成功');
-    void reload();
-  }
-
-  async function createSurvey() {
-    const title = window.prompt('問卷標題');
-    if (!title) return;
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { error: ie } = await supabase.from('surveys').insert({
-      course_id: courseId, title, is_anonymous: true,
-    });
-    setBusy(false);
-    if (ie) { window.alert(ie.message); return; }
-    setInfo('問卷已建立');
-    void reload();
-  }
-
-  async function autoAssignGroups() {
-    const cntStr = window.prompt('要分多少組？');
-    const cnt = Number(cntStr);
-    if (!cnt || cnt <= 0) return;
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { data, error: re } = await supabase.rpc('auto_assign_course_groups', {
-      p_course_id: courseId, p_target_group_count: cnt,
-    });
-    setBusy(false);
-    if (re) { window.alert(re.message); return; }
-    setInfo(`已分派 ${data ?? 0} 個成員至 ${cnt} 組`);
-    void reload();
-  }
-
-  async function createBadge() {
-    const name = window.prompt('徽章名稱（例：A+ 學員）');
-    if (!name) return;
-    const thr = window.prompt('自動授徽門檻 weighted_percent（例 80）；空白則純手動');
-    const criteria: Record<string, unknown> = {};
-    if (thr && Number(thr) > 0) criteria.min_weighted_percent = Number(thr);
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { error: ie } = await supabase.from('course_badges').insert({
-      course_id: courseId, name, description: '', criteria,
-    });
-    setBusy(false);
-    if (ie) { window.alert(ie.message); return; }
-    setInfo('徽章已建立');
-    void reload();
-  }
-
-  async function autoAwardBadges() {
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { data, error: re } = await supabase.rpc('maybe_auto_award_badges', { p_course_id: courseId });
-    setBusy(false);
-    if (re) { window.alert(re.message); return; }
-    setInfo(`自動授徽：寫入 ${data ?? 0} 筆（含重複略過）`);
-    void reload();
+    return ie ? ie.message : null;
   }
 
   const subtitle = useMemo(() => courses.find((c) => c.id === courseId)?.title ?? '', [courses, courseId]);
@@ -206,77 +153,63 @@ export default function Wave5Page() {
       ) : (
         <div style={{ marginTop: 16, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 16 }}>
           {tab === 'calendar' ? (
-            <>
-              <button type="button" onClick={() => void createCalendarEvent()} disabled={busy} style={primaryBtn}>
-                新增事件
-              </button>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {events.map((e) => (
-                  <li key={e.id} style={listItem}>
-                    <strong>{e.title}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                      {new Date(e.starts_at).toLocaleString()}
-                      {e.source_kind ? `｜來源：${e.source_kind}` : ''}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            creatingEvent ? (
+              <LmsCreateFlow
+                key={courseId}
+                copy={{
+                  title: '新增課程行事曆活動',
+                  doneTitle: '課程行事曆活動已建立',
+                  failedTitle: '新增課程行事曆活動未完成',
+                  submitLabel: '建立活動',
+                }}
+                courseTitle={subtitle}
+                fields={[
+                  { key: 'title', label: '活動標題', required: true },
+                  { key: 'startsAt', label: '開始日期時間', type: 'datetime-local', required: true },
+                ]}
+                submit={createCalendarEvent}
+                onClose={() => {
+                  setCreatingEvent(false);
+                  void reload();
+                }}
+              />
+            ) : (
+              <>
+                <Button variant="primary" size="action" onClick={() => setCreatingEvent(true)}>
+                  新增行事曆活動
+                </Button>
+                {events.length ? (
+                  <ul className={flowStyles.list} aria-label="課程行事曆">
+                    {events.map((e) => (
+                      <li key={e.id}>
+                        <TaskCard
+                          title={e.title}
+                          status={
+                            Date.parse(e.starts_at) > loadedAt ? (
+                              <StatusPill status="pending" label="已排程" />
+                            ) : (
+                              <StatusPill tone="neutral" label="已過開始時間" />
+                            )
+                          }
+                          meta={[
+                            new Date(e.starts_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }),
+                            e.source_kind === 'manual' ? '手動建立' : e.source_kind,
+                          ].filter(Boolean).join(' · ')}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <StatusView kind="empty" size="compact" headingLevel={3} title="這門課目前沒有行事曆活動" />
+                )}
+              </>
+            )
           ) : tab === 'surveys' ? (
-            <>
-              <button type="button" onClick={() => void createSurvey()} disabled={busy} style={primaryBtn}>
-                新增問卷
-              </button>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {surveys.map((s) => (
-                  <li key={s.id} style={listItem}>
-                    <strong>{s.title}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                      匿名：{s.is_anonymous ? '是' : '否'}｜開放：{new Date(s.open_at).toLocaleString()}
-                      {s.closes_at ? `｜關閉：${new Date(s.closes_at).toLocaleString()}` : ''}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <CourseSurveysPanel key={courseId} courseId={courseId} courseTitle={subtitle} />
           ) : tab === 'groups' ? (
-            <>
-              <button type="button" onClick={() => void autoAssignGroups()} disabled={busy} style={primaryBtn}>
-                自動隨機分組
-              </button>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {groups.map((g) => (
-                  <li key={g.id} style={listItem}>
-                    <strong>{g.name}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                      上限：{g.max_members ?? '∞'}｜自選：{g.is_self_signup ? '是' : '否'}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <CourseGroupsPanel key={courseId} courseId={courseId} courseTitle={subtitle} api={groupsApi} />
           ) : (
-            <>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" onClick={() => void createBadge()} disabled={busy} style={primaryBtn}>
-                  新增徽章
-                </button>
-                <button type="button" onClick={() => void autoAwardBadges()} disabled={busy} style={primaryBtn}>
-                  自動授徽
-                </button>
-              </div>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {badges.map((b) => (
-                  <li key={b.id} style={listItem}>
-                    <strong>{b.name}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>{b.description || '—'}</div>
-                    <div style={{ color: 'var(--muted)', fontSize: 11, fontFamily: 'monospace' }}>
-                      {JSON.stringify(b.criteria)}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <BadgesPanel key={courseId} courseId={courseId} courseTitle={subtitle} />
           )}
         </div>
       )}

@@ -28,7 +28,7 @@ vi.mock('@/components/SelectedSchoolProvider', () => ({ useSelectedSchool: () =>
 vi.mock('@/lib/useTeacherOverview', () => ({ useTeacherOverview: () => reader }));
 vi.mock('@/components/SiteShell', () => ({ SiteShell: ({ title, children }: { title?: string; children: React.ReactNode }) => <main>{title && <h1>{title}</h1>}{children}</main> }));
 vi.mock('@/components/SchoolScopePlaceholder', () => ({ SchoolScopePlaceholder: () => <p>選擇校園</p> }));
-vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>學校帳號登入</a> }));
+vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>TronClass 登入</a> }));
 const data: TeacherOverview = { partial: false, courses: [{ id: 'course-a', name: '資料庫管理', description: '', role: 'instructor', canStartAttendance: true,
   assignments: [{ id: 'work-a', title: '正規化練習', dueAt: '2026-12-14T10:00:00Z', pending: 3, partial: false }], sessions: [], partial: false }] };
 beforeEach(() => {
@@ -84,9 +84,9 @@ it('masks every protected action during school loading, logout or a platform-onl
   school.loading = true; view.rerender(<TeacherOverviewPage />);
   expect(screen.queryByText('正規化練習')).toBeNull(); expect(screen.getByText('選擇校園')).toBeTruthy();
   school.loading = false; auth.user = null; view.rerender(<TeacherOverviewPage />);
-  expect(screen.queryByText('正規化練習')).toBeNull(); expect(screen.getByText('學校帳號登入')).toBeTruthy();
+  expect(screen.queryByText('正規化練習')).toBeNull(); expect(screen.getByText('TronClass 登入')).toBeTruthy();
   auth.user = { uid: 'cw_platform' }; view.rerender(<TeacherOverviewPage />);
-  expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText('學校帳號登入')).toBeTruthy();
+  expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText('TronClass 登入')).toBeTruthy();
 });
 
 it.each(['pu', 'nthu'])('keeps teaching filters and the active campus when opening the review desk for %s', campus => {

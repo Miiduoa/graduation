@@ -202,7 +202,7 @@ describe('Google platform lost-found entry and identity', () => {
       expect.objectContaining({ schoolId: 'pu' }),
     );
     expect(listLostFoundItems).not.toHaveBeenCalled();
-    expect(screen.queryByText('查看失物招領需要學校帳號。')).toBeNull();
+    expect(screen.queryByText('查看失物招領需要 TronClass 帳號。')).toBeNull();
   });
 
   it.each([{ source: 'school' }, { source: ['platform', 'school'] }])(
@@ -215,9 +215,9 @@ describe('Google platform lost-found entry and identity', () => {
           </Suspense>,
         );
       });
-      expect(await screen.findByText('查看失物招領需要學校帳號。')).toBeTruthy();
+      expect(await screen.findByText('查看失物招領需要 TronClass 帳號。')).toBeTruthy();
       expect(browserRequest).not.toHaveBeenCalled();
-      expect(screen.getByRole('link', { name: '連線學校帳號' }).getAttribute('href')).toContain(
+      expect(screen.getByRole('link', { name: '連線 TronClass' }).getAttribute('href')).toContain(
         'source%3Dschool',
       );
     },

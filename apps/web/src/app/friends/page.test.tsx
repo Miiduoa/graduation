@@ -35,7 +35,7 @@ vi.mock('@/components/SchoolScopePlaceholder', () => ({
   SchoolScopePlaceholder: () => <p role="status">選擇校園</p>,
 }));
 vi.mock('@/components/SchoolAccountRequired', () => ({
-  SchoolAccountRequired: () => <p>請登入學校帳號</p>,
+  SchoolAccountRequired: () => <p>請登入 TronClass</p>,
 }));
 vi.mock('@/lib/timetable/friends', () => ({
   acceptFriendRequest: vi.fn(),

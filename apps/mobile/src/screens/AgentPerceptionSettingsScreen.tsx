@@ -1,10 +1,10 @@
 import React from 'react';
-import { Text } from 'react-native';
 import { isSchoolNavigationReady, rootNavigateNested } from '../app/rootNavigation';
 import { AgentNoticedCard } from '../components/agentPerception/AgentNoticedCard';
 import { AGENT_SETTINGS_TITLE, AgentPerceptionSettingsSection } from '../components/agentPerception/AgentPerceptionSettingsSection';
 import { useOptionalAgentPerception } from '../state/agentPerceptionContext';
-import { AICard, AIDetailScreen, aiTokens } from '../ui/aiFirst';
+import { AIDetailScreen } from '../ui/aiFirst';
+import { StatePanel } from '../ui/kit';
 
 type Props = {
   navigation?: { goBack?: () => void; navigate?: (screen: string, params?: object) => void };
@@ -19,13 +19,15 @@ type Props = {
  */
 export function AgentPerceptionSettingsScreen({ navigation }: Props) {
   const perception = useOptionalAgentPerception();
-  const waiting = !perception
-    ? '這個版本還沒有提供 nuni 注意到。'
+  // Figma LA844 / LA837 / LA838: not in this build, still loading, or no account and school yet.
+  const waiting: 'unsupported' | 'loading' | 'identity' | null = !perception
+    ? 'unsupported'
     : !perception.ready
       ? perception.identity
-        ? '正在讀取這支手機上的設定…'
-        : '選好學校、確認登入狀態後，才能設定這支手機上的 nuni 注意到。'
+        ? 'loading'
+        : 'identity'
       : null;
+  const back = navigation?.goBack ? { label: '返回', onPress: () => navigation.goBack?.() } : undefined;
   /** A sentence the phone cannot answer by itself becomes a draft in the conversation. */
   const handOn = (question: string): boolean => {
     if (isSchoolNavigationReady()) return rootNavigateNested('Today', 'AIChat', { prompt: question });
@@ -35,12 +37,20 @@ export function AgentPerceptionSettingsScreen({ navigation }: Props) {
   };
   return (
     <AIDetailScreen title={AGENT_SETTINGS_TITLE} onBack={() => navigation?.goBack?.()}>
-      {waiting ? (
-        <AICard title="nuni 注意到">
-          <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted }}>
-            {waiting}
-          </Text>
-        </AICard>
+      {waiting === 'unsupported' ? (
+        <StatePanel kind="unavailable" title="這個版本尚未提供主動留意" primaryAction={back} />
+      ) : waiting === 'loading' ? (
+        <StatePanel kind="loading" title="正在讀取這支裝置的設定" secondaryAction={back} />
+      ) : waiting === 'identity' ? (
+        <StatePanel
+          kind="unavailable"
+          title="先確認帳號與學校"
+          primaryAction={
+            navigation?.navigate
+              ? { label: '登入帳號', onPress: () => navigation.navigate?.('SSOLogin') }
+              : back
+          }
+        />
       ) : (
         <>
           <AgentPerceptionSettingsSection showTitle={false} />

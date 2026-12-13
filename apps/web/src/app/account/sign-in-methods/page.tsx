@@ -25,13 +25,13 @@ export default function SignInMethodsPage() {
   const platformUnknown = Boolean(nuni?.loading || nuni?.error || nuni?.pendingLogout);
 
   const schoolItems: SummaryItem[] = authLoading
-    ? [{ label: '學校帳號', value: '讀取中' }]
+    ? [{ label: 'TronClass 帳號', value: '讀取中' }]
     : schoolLinked
       ? [
-          { label: '學校帳號', value: '已登入' },
+          { label: 'TronClass 帳號', value: '已登入' },
           ...(maskAccount(user?.email) ? [{ label: '帳號', value: maskAccount(user?.email)! }] : []),
         ]
-      : [{ label: '學校帳號', value: '尚未連結' }];
+      : [{ label: 'TronClass 帳號', value: '尚未連結' }];
 
   const googleItems: SummaryItem[] = [
     platformUnknown
@@ -43,13 +43,13 @@ export default function SignInMethodsPage() {
     <SiteShell title="登入方式">
       <div className={`pageStack ${styles.page}`}>
         <SummaryCard
-          title="學校帳號"
+          title="TronClass 帳號"
           titleAccessory={schoolLinked ? <StatusPill tone="brand" label="主要登入方式" /> : undefined}
           items={schoolItems}
         >
           {!authLoading && !schoolLinked ? (
             <Link className={buttonClassName({ variant: 'primary', size: 'action', fullWidth: true })} href="/login">
-              連結學校帳號
+              連結 TronClass
             </Link>
           ) : null}
         </SummaryCard>
@@ -72,7 +72,7 @@ export default function SignInMethodsPage() {
             className={buttonClassName({ variant: 'ghost', size: 'action', fullWidth: true })}
             href="/login?reconnect=school"
           >
-            重新確認學校帳號
+            重新確認 TronClass 帳號
           </Link>
         ) : null}
 

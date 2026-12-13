@@ -253,7 +253,7 @@ it('shows loading then ready items with source-preserving detail links', async (
 it('keeps read errors distinct from empty and retries', async () => {
   loadCampusEventPage.mockRejectedValueOnce(new Error('permission-denied'));
   render(<EventList schoolId="nthu" schoolSearch="?schoolId=nthu" />);
-  expect(await screen.findByRole('heading', { name: '無法讀取校園活動' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '活動讀取失敗' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '目前沒有可顯示的校園活動' })).toBeNull();
   loadCampusEventPage.mockResolvedValue(page({ items: [] }));
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
@@ -287,7 +287,7 @@ it('searches only loaded items with truthful copy', async () => {
   expect(screen.getByRole('link', { name: 'AI 講座' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '社團聚' })).toBeNull();
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '沒有這個' } });
-  expect(screen.getByRole('heading', { name: '已載入的活動中沒有符合的結果' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '目前沒有符合的活動' })).toBeTruthy();
   expect(screen.getByText(/目前已載入全部活動，請試試其他關鍵字或清除搜尋/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect(screen.getByRole('link', { name: '社團聚' })).toBeTruthy();

@@ -167,21 +167,35 @@
   margin-right: 10px;
 }
 .ownershipPanel {
+  display: grid;
+  gap: 16px;
   width: 100%;
+  max-width: 760px;
   margin-top: 8px;
   padding: 16px 0 0;
   border-top: 1px solid var(--border);
 }
-.ownershipPanel h3 {
-  margin: 0 0 8px;
-  font-size: 16px;
-  font-weight: 600;
+.ownershipCheck {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  font-size: 1rem;
+  font-weight: 500;
 }
-.ownershipPanel > p {
-  margin: 0 0 14px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.7;
+.ownershipCheck input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brand);
+}
+.ownershipActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.ownershipActions > * {
+  min-width: 160px;
 }
 .ownershipList {
   list-style: none;

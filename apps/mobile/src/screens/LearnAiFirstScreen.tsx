@@ -552,9 +552,12 @@ export default function LearnAiFirstScreen({
   const staleNotice =
     visible?.refreshFailed && visible.loadedAt ? (
       <View accessibilityRole="alert" style={s.staleNotice}>
-        <Text style={s.staleText}>
-          {'暫時無法更新，以下是 ' + formatClock(visible.loadedAt) + ' 讀取的課務。'}
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={[s.staleText, { fontWeight: '600' }]}>正在顯示先前讀取的課務</Text>
+          <Text style={s.staleText}>
+            {'暫時無法更新，以下是 ' + formatClock(visible.loadedAt) + ' 讀取的課務。'}
+          </Text>
+        </View>
         <ActionPressable
           accessibilityRole="button"
           accessibilityLabel="重新讀取課務"
@@ -831,7 +834,7 @@ export default function LearnAiFirstScreen({
           ) : (
             <View style={s.emptyBlock}>
               <Text style={s.empty}>
-                {filtering ? '沒有符合條件的課務' : '目前沒有待處理的課務'}
+                {filtering ? '目前沒有符合的課務' : '目前沒有待處理的課務'}
               </Text>
               {filtering ? (
                 <ActionPressable

@@ -76,11 +76,21 @@ test('old PR result jobs cannot hold a later run while non-PR workflow scopes st
   for (const workflow of workflows) {
     const first = context(workflow.workflow);
     const next = context(workflow.workflow, { run_id: 102, sha: 'c'.repeat(40) });
+    const otherPR = { ...first, event: { pull_request: { number: 1148, head: first.event.pull_request.head } } };
     assert.notEqual(group(workflow.top, first), group(workflow.top, next), workflow.file);
+    assert.match(group(workflow.top, first), /-pr-run-101$/, workflow.file);
+    assert.notEqual(group(workflow.top, first), group(workflow.top, { ...otherPR, run_id: 104 }), workflow.file);
     assert.notEqual(group(workflow.top, first), workflow.originalGroup(first).toLowerCase(), workflow.file);
     assert.equal(cancels(workflow.top, first), workflow.originalCancel(first));
-    assert.equal(concurrency(workflow.job(workflow.result), 4), null,
-      `${workflow.file} result must not hold another run's validation`);
+    const result = concurrency(workflow.job(workflow.result), 4);
+    assert.ok(result, `${workflow.file} result concurrency missing`);
+    assert.equal(cancels(result, first), true, `${workflow.file} result must cancel a superseded same-SHA verdict`);
+    assert.notEqual(group(result, first), group(result, next),
+      `${workflow.file} result must not hold another merge SHA`);
+    assert.equal(group(result, first), group(result, { ...first, run_id: 102 }),
+      `${workflow.file} same-SHA result jobs share a group`);
+    assert.notEqual(group(result, first), group(workflow.top, first),
+      `${workflow.file} result must not wait on the PR workflow lock`);
     assert.match(field(workflow.job(workflow.result), 'if', 4), /^always\(\)/,
       `${workflow.file} must still report failed/cancelled dependencies`);
 
@@ -97,12 +107,11 @@ test('old PR result jobs cannot hold a later run while non-PR workflow scopes st
   }
 });
 
-test('validation deduplicates only the same PR and tested merge, including delayed downstream jobs', () => {
+test('heavy PR jobs share one group across SHAs so a new push cancels previous expensive work', () => {
   const allGroups = new Set();
   for (const workflow of workflows) {
     const first = context(workflow.workflow);
     const duplicate = { ...first, run_id: 102 };
-    // Keep the PR head unchanged: a different merge SHA also covers main advancing.
     const advancedBase = { ...first, run_id: 103, sha: 'c'.repeat(40) };
     const otherPR = { ...first, event: { pull_request: { number: 1148, head: first.event.pull_request.head } } };
     for (const id of workflow.jobs) {
@@ -111,8 +120,8 @@ test('validation deduplicates only the same PR and tested merge, including delay
       const key = group(config, first);
       assert.equal(group(config, duplicate), key, `${id} same-version duplicate`);
       assert.equal(cancels(config, first), true);
-      assert.notEqual(group(config, advancedBase), key,
-        `${id} an older downstream job must not cancel validation of a newer merge`);
+      assert.equal(group(config, advancedBase), key,
+        `${id} a new SHA of the same PR must cancel previous expensive work`);
       assert.notEqual(group(config, otherPR), key, `${id} different PR`);
       assert.notEqual(group(config, { ...first, workflow: first.workflow + ' alternate' }), key,
         `${id} different workflow`);
@@ -146,7 +155,9 @@ test('Web shards have independent validation groups with an explicit unsharded f
   assert.equal(new Set(shards).size, 4, 'No shard can cancel another shard');
   assert.equal(shards.includes(unsharded), false);
   assert.equal(group(config, { ...github, run_id: 102 }, { shard: 1 }), shards[0],
-    'Only a duplicate of the same tested revision and shard shares a group');
+    'A duplicate of the same PR and shard shares a group');
+  assert.equal(group(config, { ...github, run_id: 103, sha: 'c'.repeat(40) }, { shard: 1 }), shards[0],
+    'A new SHA of the same PR and shard shares a group so the previous shard is cancelled');
 });
 
 test('the main workflow still owns production serialization without a nested deployment lock', () => {
@@ -168,4 +179,32 @@ test('the main workflow still owns production serialization without a nested dep
 test('concurrency contracts are included by the existing gate CI command', () => {
   const source = readFileSync(new URL('../../.github/workflows/nuni-merge-gate-tests.yml', import.meta.url), 'utf8');
   assert.match(source, /node --test scripts\/merge-gate\/\*\.test\.mjs/);
+});
+
+test('CodeQL workflow stays run-scoped; analyze jobs share one cancellable group per PR', () => {
+  const source = readFileSync(new URL('../../.github/workflows/codeql.yml', import.meta.url), 'utf8');
+  const top = concurrency(source, 0);
+  const analyze = concurrency(block(block(source, 'jobs', 0), 'analyze', 2), 4);
+  const name = field(source, 'name', 0);
+  const language = { language: 'javascript-typescript' };
+  const first = context(name);
+  const next = context(name, { run_id: 102, sha: 'c'.repeat(40) });
+  const otherPR = { ...first, event: { pull_request: { number: 1148, head: first.event.pull_request.head } } };
+  assert.notEqual(group(top, first), group(top, next));
+  assert.equal(group(top, first), 'codeql-pr-run-101');
+  assert.equal(cancels(top, first), false);
+  assert.ok(analyze, 'CodeQL analyze concurrency missing');
+  assert.equal(group(analyze, first, language), group(analyze, next, language));
+  assert.equal(group(analyze, first, language), 'codeql-analyze-javascript-typescript-1147-pr');
+  assert.notEqual(group(analyze, first, language), group(analyze, otherPR, language));
+  assert.equal(cancels(analyze, first), true);
+  for (const event_name of ['push', 'schedule']) {
+    const current = context(name, { event_name, ref: 'refs/heads/main', event: { pull_request: {} } });
+    const later = { ...current, run_id: 202, sha: 'd'.repeat(40) };
+    assert.equal(group(top, current), `codeql-run-${current.run_id}`);
+    assert.notEqual(group(top, current), group(top, later), `${event_name} must not share a branch lock`);
+    assert.equal(cancels(top, current), false, `${event_name} must not cancel in-progress CodeQL`);
+    assert.notEqual(group(analyze, current, language), group(analyze, later, language),
+      `${event_name} analyze must not share a branch lock`);
+  }
 });

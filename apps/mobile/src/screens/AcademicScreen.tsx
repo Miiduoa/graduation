@@ -1,17 +1,19 @@
 /* eslint-disable */
 /**
- * 📊 學業總覽 — Academic Screen
+ * 學業總覽 — Academic Screen (role router, R726/R727)
  *
- * 整合學業相關功能：成績查詢 | AI 分析 | 成績簿(教師) | 學習分析(教師/管理)
+ * 整合學業相關功能：學業分析 | 課內成績簿(教師) | 學習分析(教師/管理)
  * 根據使用者角色自動顯示可用的 tab。
  */
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View } from 'react-native';
+import { NavigationContext } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../ui/theme';
 import { useThemeMode } from '../state/theme';
 import { usePermissions } from '../hooks/usePermissions';
+import { useAppTopBarPresent } from '../components/AppTopBar';
+import { PageTitle, SegmentedTabs, StatePanel } from '../ui/kit';
 
 import { CourseGradebookScreen } from './CourseGradebookScreen';
 import { LearningAnalyticsScreen } from './LearningAnalyticsScreen';
@@ -22,20 +24,62 @@ type TabKey = 'gradebook' | 'analytics' | 'insights';
 interface TabDef {
   key: TabKey;
   label: string;
-  icon: string;
 }
 
 // 「成績」分頁（舊版 GradesScreen）已於 2026-12 移除；成績改由 GradesAiFirstScreen（M24）提供。
 // 成績唯一入口改為 LearnStack 的 Grades 路由（GradesAiFirstScreen）。
 const ALL_TABS: TabDef[] = [
-  { key: 'insights', label: 'AI 分析', icon: 'sparkles-outline' },
-  { key: 'gradebook', label: '成績簿', icon: 'clipboard-outline' },
-  { key: 'analytics', label: '學習分析', icon: 'analytics-outline' },
+  { key: 'insights', label: '學業分析' },
+  { key: 'gradebook', label: '課內成績簿' },
+  { key: 'analytics', label: '學習分析' },
 ];
+
+/** R727: the current work identity may not open 學業總覽 (permission, not an error). */
+export function AcademicAccessDenied() {
+  useThemeMode();
+  // The guarded route hides the stack header, so this panel must carry its own way out.
+  const navigation = React.useContext(NavigationContext) as
+    | {
+        canGoBack?: () => boolean;
+        goBack?: () => void;
+        navigate?: (route: string, params?: Record<string, unknown>) => void;
+      }
+    | undefined;
+  const { can } = usePermissions();
+  const leave = () => {
+    if (navigation?.canGoBack?.()) navigation.goBack?.();
+    else navigation?.navigate?.('LearnHome');
+  };
+  const catalog = can('courses.catalog');
+  return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: theme.colors.bg,
+        padding: theme.layout.screenHorizontalPadding,
+        justifyContent: 'center',
+      }}
+    >
+      <StatePanel
+        kind="unavailable"
+        title="此身分無法開啟學業總覽"
+        message="目前工作身分尚未獲授權使用學業總覽。"
+        primaryAction={
+          catalog
+            ? { label: '開啟課綱查詢', onPress: () => navigation?.navigate?.('CourseCatalog') }
+            : { label: '返回', onPress: leave }
+        }
+        secondaryAction={catalog ? { label: '返回', onPress: leave } : undefined}
+        testID="academic-access-denied"
+      />
+    </View>
+  );
+}
 
 export function AcademicScreen(props: Record<string, unknown>) {
   useThemeMode();
   const insets = useSafeAreaInsets();
+  const topBar = useAppTopBarPresent();
   const { can } = usePermissions();
 
   const tabs = useMemo(() => {
@@ -70,75 +114,30 @@ export function AcademicScreen(props: Record<string, unknown>) {
   }, [initialTab, tabs]);
 
   if (tabs.length === 0) {
-    return (
-      <View style={{ flex: 1, backgroundColor: theme.colors.bg, justifyContent: 'center', padding: 24 }}>
-        <Text style={{ fontSize: 17, fontWeight: '700', color: theme.colors.text, textAlign: 'center' }}>
-          此身分無法開啟學業總覽
-        </Text>
-        <Text
-          style={{
-            marginTop: 10,
-            fontSize: 14,
-            color: theme.colors.textSecondary,
-            textAlign: 'center',
-            lineHeight: 21,
-          }}
-        >
-          需要「檢視課程工作區」（courses.view）等權限。若您是職員，請改用課綱查詢或校園服務入口。
-        </Text>
-      </View>
-    );
+    return <AcademicAccessDenied />;
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <View
         style={{
-          paddingTop: insets.top + 4,
-          paddingBottom: 10,
-          paddingHorizontal: 16,
+          paddingTop: (topBar ? 0 : insets.top) + 20,
+          paddingBottom: 12,
+          paddingHorizontal: theme.layout.screenHorizontalPadding,
+          gap: 16,
           backgroundColor: theme.colors.bg,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.border,
         }}
       >
-        <Text style={{ fontSize: 22, fontWeight: '700', color: theme.colors.text, marginBottom: 10 }}>
-          學業總覽
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          {tabs.map((tab) => {
-            const active = activeTab === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => setActiveTab(tab.key)}
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 4,
-                  paddingVertical: 9,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: active ? theme.colors.accent : theme.colors.surface,
-                  borderWidth: active ? 0 : 1,
-                  borderColor: theme.colors.border,
-                }}
-              >
-                <Ionicons name={tab.icon as any} size={14} color={active ? '#fff' : theme.colors.textSecondary} />
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: active ? '700' : '500',
-                    color: active ? '#fff' : theme.colors.textSecondary,
-                  }}
-                >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <PageTitle title="學業總覽" />
+        {tabs.length > 1 ? (
+          <SegmentedTabs
+            tabs={tabs.map((tab) => ({ id: tab.key, label: tab.label }))}
+            selected={activeTab}
+            onSelect={(id) => setActiveTab(id as TabKey)}
+            accessibilityLabel="學業總覽分頁"
+            testID="academic-tabs"
+          />
+        ) : null}
       </View>
 
       <View style={{ flex: 1 }}>

@@ -295,7 +295,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
             // Existing independent school login is not silently replaced by a different person.
             if (!hasBridgeMetadata(claims)) {
               if (previous.uid !== receipt.uid) {
-                this.port.changed({ status: 'error', message: '目前學校帳號與校園連線不同，請先登出學校帳號後再試。' });
+                this.port.changed({ status: 'error', message: '目前 TronClass 帳號與校園連線不同，請先登出 TronClass 帳號後再試。' });
               } else {
                 await this.port.refresh();
                 if (current()) this.port.changed({ status: 'ready', message: '' });
@@ -358,7 +358,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
             this.accountVerificationTimer = expiryTimer;
             setVerifiedAccount(this, accountVerification);
             // Subscribers may synchronously invalidate the owner or binding.
-            if (current()) this.port.changed({ status: 'unverified', message: '學校帳號已連結，目前尚未取得學生或教師身分。' });
+            if (current()) this.port.changed({ status: 'unverified', message: 'TronClass 帳號已連結，目前尚未取得學生或教師身分。' });
           }
         } else {
           if (!current()) return;

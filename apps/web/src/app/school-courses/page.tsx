@@ -166,7 +166,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                 : `${loadFailureCopy(error, { online: navigator.onLine })}。成績與學分可從 e 校園資料頁分別查看。`}</p>
               <div className={styles.actions}>
                 {needsLogin && options.studentId ? (
-                  <Link className="btn primary" href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}>重新連線學校帳號</Link>
+                  <Link className="btn primary" href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}>重新連線 TronClass</Link>
                 ) : <button type="button" className="btn primary" onClick={refreshCourses}>重新讀取課程</button>}
                 {workspaceEntry}
               </div>

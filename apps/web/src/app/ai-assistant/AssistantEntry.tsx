@@ -16,7 +16,7 @@ export function AssistantEntry({ cloudEnabled, children }: { cloudEnabled: boole
     // Keep a configured school reader. A platform session can still read its
     // own data when neither cloud V2 nor school Functions are available.
     if (!cloudEnabled && areFunctionsConfigured()) {
-      if (school.loading) return <p role="status">正在確認學校帳號…</p>;
+      if (school.loading) return <p role="status">正在確認 TronClass 帳號…</p>;
       if (school.user || school.error) return <LegacyAssistant>{children}</LegacyAssistant>;
     }
   }

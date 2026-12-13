@@ -91,22 +91,23 @@ function resetIdentity() {
   schoolState.school = { id: 'school-old', name: '舊校', code: 'OLD' };
 }
 
+/** Capture an in-page chooser button's handler so it can outlive a rerender/unmount. */
+function captureHandler(view: RenderAPI, name: RegExp): () => void {
+  let node: any = view.getByRole('button', { name });
+  while (node && typeof node.props?.onPress !== 'function') node = node.parent;
+  expect(typeof node?.props?.onPress).toBe('function');
+  const handler = node.props.onPress as () => void;
+  return () => handler();
+}
+
 async function openSettingsAndCaptureLoadedExport(view: RenderAPI): Promise<() => void> {
   fireEvent.press(view.getByText('設定'));
   await waitFor(() => expect(view.getByText('匯出操作紀錄 CSV（可選範圍）')).toBeTruthy());
 
   await view.findByText('prior-school-secret');
-  const alertSpy = jest.spyOn(Alert, 'alert');
   fireEvent.press(view.getByText('匯出操作紀錄 CSV（可選範圍）'));
-  await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-
-  const chooser = alertSpy.mock.calls.find((call) => call[0] === '匯出操作紀錄');
-  expect(chooser).toBeTruthy();
-  const buttons = chooser![2] as Array<{ text?: string; onPress?: () => void }>;
-  const loaded = buttons.find((button) => button.text?.includes('已載入且符合篩選'));
-  expect(typeof loaded?.onPress).toBe('function');
-  alertSpy.mockRestore();
-  return () => loaded!.onPress!();
+  await view.findByText('選擇紀錄匯出範圍');
+  return captureHandler(view, /^匯出目前篩選的/);
 }
 
 beforeEach(() => {
@@ -124,7 +125,7 @@ afterAll(() => {
 
 test('stale loaded-export Alert callback does not write/share/log after school+account change', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
 
   schoolState.school = { id: 'school-new', name: '新校', code: 'NEW' };
@@ -144,14 +145,14 @@ test('stale loaded-export Alert callback does not write/share/log after school+a
     '[AdminDashboard] Local-only admin action:',
     expect.objectContaining({ action: 'export_admin_logs_csv' }),
   );
-  expect(alertSpy.mock.calls.some((call) => call[0] === '匯出完成')).toBe(false);
+  expect(view.queryByText('篩選紀錄 CSV 已準備')).toBeNull();
   expect(String(mockFileWrite.mock.calls[0]?.[0] ?? '')).not.toContain('prior-school-secret');
   alertSpy.mockRestore();
 });
 
 test('stale loaded-export Alert callback rejects while profileLoading after uid swap', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
 
   authState.user = { uid: 'admin-new', email: 'new@example.test' };
@@ -175,7 +176,7 @@ test('stale loaded-export Alert callback rejects while profileLoading after uid 
 
 test('stale loaded-export Alert callback after unmount does not share old school actors', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
 
   view.unmount();
@@ -192,7 +193,7 @@ test('stale loaded-export Alert callback after unmount does not share old school
 
 test('same-scope loaded export still writes, shares, and logs under captured origin', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
   const alertSpy = jest.spyOn(Alert, 'alert');
 
@@ -213,13 +214,14 @@ test('same-scope loaded export still writes, shares, and logs under captured ori
       details: expect.stringContaining('school=school-old'),
     }),
   );
-  expect(alertSpy.mock.calls.some((call) => call[0] === '匯出完成')).toBe(true);
+  expect(await view.findByText('篩選紀錄 CSV 已準備')).toBeTruthy();
+  expect(alertSpy.mock.calls.some((call) => call[0] === '匯出完成')).toBe(false);
   alertSpy.mockRestore();
 });
 
 test('full-export cancel then retry under same scope remains usable', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   fireEvent.press(view.getByText('設定'));
   await waitFor(() => expect(view.getByText('匯出操作紀錄 CSV（可選範圍）')).toBeTruthy());
 
@@ -233,36 +235,26 @@ test('full-export cancel then retry under same scope remains usable', async () =
 
   const alertSpy = jest.spyOn(Alert, 'alert');
   fireEvent.press(view.getByText('匯出操作紀錄 CSV（可選範圍）'));
-  await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-  const chooser = alertSpy.mock.calls.find((call) => call[0] === '匯出操作紀錄')!;
-  const buttons = chooser[2] as Array<{ text?: string; onPress?: () => void }>;
-  const full = buttons.find((button) => button.text?.includes('分頁匯出完整歷史'))!;
+  await view.findByText('選擇紀錄匯出範圍');
 
   await act(async () => {
-    full.onPress!();
+    fireEvent.press(view.getByRole('button', { name: /^分頁匯出本校歷史/ }));
   });
-  await waitFor(() => expect(view.getByText('取消完整匯出')).toBeTruthy());
+  expect(await view.findByText('正在準備歷史紀錄')).toBeTruthy();
 
   await act(async () => {
-    fireEvent.press(view.getByText('取消完整匯出'));
+    fireEvent.press(view.getByRole('button', { name: '取消這次匯出' }));
   });
-  expect(alertSpy.mock.calls.some((call) => call[0] === '已取消')).toBe(true);
+  expect(view.getByText('歷史匯出已取消')).toBeTruthy();
+  expect(view.getByText('本次沒有產生歷史檔案')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '返回操作紀錄' }));
 
   mockOldSchoolLogs();
   fireEvent.press(view.getByText('匯出操作紀錄 CSV（可選範圍）'));
-  await waitFor(() =>
-    expect(alertSpy.mock.calls.filter((call) => call[0] === '匯出操作紀錄').length).toBeGreaterThan(
-      1,
-    ),
-  );
-  const retryChooser = [...alertSpy.mock.calls]
-    .reverse()
-    .find((call) => call[0] === '匯出操作紀錄')!;
-  const retryButtons = retryChooser[2] as Array<{ text?: string; onPress?: () => void }>;
-  const retryLoaded = retryButtons.find((button) => button.text?.includes('已載入且符合篩選'))!;
+  await view.findByText('選擇紀錄匯出範圍');
 
   await act(async () => {
-    retryLoaded.onPress!();
+    fireEvent.press(view.getByRole('button', { name: /^匯出目前篩選的/ }));
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -289,5 +281,40 @@ test('demotion to editor invalidates an already-open private audit export choose
     await Promise.resolve();
   });
   expect(mockFileWrite).not.toHaveBeenCalled();
+  expect(shareAsync).not.toHaveBeenCalled();
+});
+
+test('R908 history export with revoked read permission stops in a permission state', async () => {
+  const view = render(<AdminDashboardScreen />);
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
+  fireEvent.press(view.getByText('設定'));
+  await view.findByText('prior-school-secret');
+  (getDocs as jest.Mock).mockImplementationOnce(async () => {
+    throw Object.assign(new Error('Missing or insufficient permissions.'), {
+      code: 'permission-denied',
+    });
+  });
+  fireEvent.press(view.getByText('匯出操作紀錄 CSV（可選範圍）'));
+  await view.findByText('選擇紀錄匯出範圍');
+  await act(async () => {
+    fireEvent.press(view.getByRole('button', { name: /^分頁匯出本校歷史/ }));
+  });
+  expect(await view.findByText('紀錄讀取權限已變更')).toBeTruthy();
+  expect(view.getByRole('button', { name: '重新確認本校管理身分' })).toBeTruthy();
+  expect(shareAsync).not.toHaveBeenCalled();
+});
+
+test('R910 device without sharing shows a not-shared state instead of success', async () => {
+  (isAvailableAsync as jest.Mock).mockResolvedValueOnce(false);
+  const view = render(<AdminDashboardScreen />);
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
+  const runLoadedExport = await openSettingsAndCaptureLoadedExport(view);
+  await act(async () => {
+    runLoadedExport();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(await view.findByText('此裝置目前無法分享檔案')).toBeTruthy();
+  expect(view.queryByText('篩選紀錄 CSV 已準備')).toBeNull();
   expect(shareAsync).not.toHaveBeenCalled();
 });

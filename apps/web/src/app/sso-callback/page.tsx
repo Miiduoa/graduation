@@ -59,7 +59,7 @@ function SSOCallbackContent() {
       }
 
       try {
-        setMessage('正在確認學校帳號…');
+        setMessage('正在確認 TronClass 帳號…');
         const pendingTransaction = consumePendingWebSsoTransaction(transactionState);
         if (!pendingTransaction?.transactionId) {
           throw new Error('登入交易已失效，請重新發起學校登入');
@@ -131,7 +131,7 @@ function SSOCallbackContent() {
       style={{ maxWidth: 560, margin: '0 auto', background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}
     >
       <h2 id="callback-status" style={{ margin: '0 0 12px', fontSize: 22 }}>
-        {status === 'loading' ? '正在確認學校帳號' : status === 'success' ? '已完成登入' : '無法完成登入'}
+        {status === 'loading' ? '正在確認 TronClass 帳號' : status === 'success' ? '已完成登入' : '無法完成登入'}
       </h2>
       <p role={status === 'error' ? 'alert' : 'status'} style={{ margin: 0, lineHeight: 1.8, overflowWrap: 'anywhere', color: status === 'error' ? 'var(--danger)' : 'var(--muted)' }}>
         {message}
@@ -148,7 +148,7 @@ function SSOCallbackContent() {
 
 export default function SSOCallbackPage() {
   return (
-    <SiteShell title="學校帳號登入">
+    <SiteShell title="TronClass 登入">
       <Suspense fallback={<p role="status">正在載入登入資訊…</p>}>
         <SSOCallbackContent />
       </Suspense>

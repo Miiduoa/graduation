@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text } from 'react-native';
 import { Button, Card } from '../ui/components';
 import { theme } from '../ui/theme';
+import { StateCard } from '../ui/StateCard';
 import { loadClubProfile } from '../services/clubProfile';
 
 export function ClubProfile({
@@ -116,7 +117,7 @@ export function ClubProfile({
             顯示最近 20 則討論中的最新 3 則公告；更多公告請查看下方討論。
           </Text>
           <Text style={textStyle}>介紹</Text>
-          <Text style={textStyle}>{description || '社團尚未提供介紹。'}</Text>
+          <Text style={textStyle}>{description || '社團介紹待補齊'}</Text>
           {clubSummaryEnabled() && ['owner', 'admin'].includes(profile.role) && !description ? (
             <Button text="填寫社團介紹" onPress={() => setManage(true)} />
           ) : null}
@@ -165,7 +166,7 @@ export function ClubProfile({
           )}
           {linkError ? <Text accessibilityRole="alert">{linkError}</Text> : null}
           {!clubSummaryEnabled() && ['owner', 'admin'].includes(profile.role) ? (
-            <Text style={textStyle}>本校尚未開放社團管理</Text>
+            <StateCard kind="unavailable" title="本校尚未開放社團管理" />
           ) : null}
         </>
       )}

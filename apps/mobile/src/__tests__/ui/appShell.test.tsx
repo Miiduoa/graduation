@@ -76,7 +76,7 @@ describe('AppErrorBoundary', () => {
         <Broken />
       </AppErrorBoundary>,
     );
-    expect(view.getByRole('header', { name: '畫面暫時無法顯示' })).toBeTruthy();
+    expect(view.getByRole('header', { name: '頁面暫時無法載入' })).toBeTruthy();
     expect(view.queryByText(/reading "map"/)).toBeNull();
 
     const details = view.getByRole('button', { name: '技術細節' });
@@ -89,7 +89,7 @@ describe('AppErrorBoundary', () => {
     expect(consoleError).toHaveBeenCalled();
   });
 
-  test('重新嘗試 renders the screen again', () => {
+  test('重新讀取 renders the screen again', () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     let shouldThrow = true;
     function Flaky() {
@@ -102,7 +102,7 @@ describe('AppErrorBoundary', () => {
       </AppErrorBoundary>,
     );
     shouldThrow = false;
-    fireEvent.press(view.getByRole('button', { name: '重新嘗試' }));
+    fireEvent.press(view.getByRole('button', { name: '重新讀取' }));
     expect(view.getByText('課表')).toBeTruthy();
   });
 });

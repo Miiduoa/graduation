@@ -450,6 +450,7 @@ export function LibraryOpacPanel(props: LibraryOpacPanelProps) {
   const [reachable, setReachable] = useState<boolean | null>(null);
   const [hits, setHits] = useState<OpacSearchHit[]>([]);
   const [hint, setHint] = useState<string | null>(null);
+  const [queryFailed, setQueryFailed] = useState(false);
   const [selectedHit, setSelectedHit] = useState<OpacSearchHit | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<OpacBookDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -493,6 +494,7 @@ export function LibraryOpacPanel(props: LibraryOpacPanelProps) {
     setHits([]);
     setLoading(true);
     setHint(null);
+    setQueryFailed(false);
     setWebFallbackUri(null);
     setSelectedHit(null);
     setSelectedDetail(null);
@@ -516,7 +518,10 @@ export function LibraryOpacPanel(props: LibraryOpacPanelProps) {
         setHint(msg);
       }
     } catch {
-      if (!request.signal.aborted) setHint('館藏查詢暫時無法連線，請再試一次。');
+      if (!request.signal.aborted) {
+        setHint('館藏查詢暫時無法連線，請再試一次。');
+        setQueryFailed(true);
+      }
     } finally {
       if (!request.signal.aborted) {
         activeSearch.current = null;
@@ -811,6 +816,28 @@ export function LibraryOpacPanel(props: LibraryOpacPanelProps) {
         </View>
       ) : null}
 
+      {queryFailed && submitted && !loading ? (
+        <Button
+          text="重試查詢"
+          onPress={() => {
+            activeSearch.current = null;
+            void runSearch(submitted.query, submitted.field);
+          }}
+        />
+      ) : null}
+      {!loading && submitted && !hint && !webFallbackUri && hits.length === 0 ? (
+        <View testID="library-opac-no-results" style={{ gap: 8 }}>
+          <Text accessibilityRole="header" style={{ color: theme.colors.text, fontWeight: '700' }}>
+            尚未查到可顯示的館藏
+          </Text>
+          <Button
+            text="在官方館藏查詢"
+            onPress={() =>
+              setWebFallbackUri(buildExternalFallbackUrl(submitted.query, submitted.field))
+            }
+          />
+        </View>
+      ) : null}
       {webFallbackUri ? (
         <View
           style={{

@@ -54,7 +54,7 @@ function candidates(state: State, edit?: Edit) {
 export function LectureWatchEditor({ schoolId, suggestion, edit }: Props) {
   const scope = useLectureWatchScope();
   if (!scope || lectureWatchSchoolId(scope.schoolId) !== lectureWatchSchoolId(schoolId))
-    return <p>請使用學校帳號並選擇校園，才能設定講座提醒。</p>;
+    return <p>請使用 TronClass 並選擇校園，才能設定講座提醒。</p>;
   return (
     <ScopedEditor
       key={JSON.stringify([scope.uid, scope.schoolId, suggestion, edit])}

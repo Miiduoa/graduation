@@ -108,7 +108,7 @@ it('hides old-account data immediately even if its caller briefly retains the pr
   rerender(section());
   expect(container.textContent).toBe('');
   rerender(section({ scope: { ...scope, owner: 'platform:bob' }, events: [] }));
-  expect(screen.getByRole('heading', { name: '首頁偏好' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '讓今天更適合你' })).toBeTruthy();
   expect(screen.queryByText(/資料庫期中考/)).toBeNull();
   expect(screen.queryByRole('form', { name: '首頁安排偏好' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '設定首頁安排' }));
@@ -120,6 +120,7 @@ it('never uses event data from a failed or still loading read as current evidenc
   const { rerender } = render(section({ eventsError: 'unavailable' }));
   expect(screen.getByRole('heading', { name: '日常安排' })).toBeTruthy();
   expect(screen.getByText(/個人行程暫時讀不到/)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '個人行程尚未讀取' })).toBeTruthy();
   expect(screen.queryByText(/資料庫期中考/)).toBeNull();
   rerender(section({ eventsReady: false }));
   expect(screen.queryByText(/資料庫期中考/)).toBeNull();
