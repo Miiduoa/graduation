@@ -37,7 +37,6 @@ import {
 } from '@/lib/agentPerception/notify';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { usePersonalImportScope } from '@/lib/usePersonalImports';
-import { rememberNotificationPopupPrefs } from '@/lib/notificationCenterStore';
 import { AgentPerceptionContext, type AgentPerceptionValue } from './AgentPerceptionContext';
 
 const MINUTE = 60_000;
@@ -105,23 +104,6 @@ export function AgentPerceptionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (key && pathname) engineRef.current?.visit(pathname);
   }, [key, pathname]);
-
-  // Mirror the account's pop-up switches on this device, so a background tab can follow them.
-  useEffect(() => {
-    if (!uid || blocked) return;
-    let live = true;
-    void import('@/lib/firebase')
-      .then(({ readNotificationPreferencesQuietly }) => readNotificationPreferencesQuietly(uid))
-      .then((preferences) => {
-        if (live && preferences) rememberNotificationPopupPrefs(owner, preferences);
-      })
-      .catch(() => {
-        // Without the server copy the device keeps its last mirror, or the defaults.
-      });
-    return () => {
-      live = false;
-    };
-  }, [uid, owner, blocked]);
 
   const state = key && view.key === key ? view.state : null;
   const now = view.now;

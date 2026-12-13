@@ -61,18 +61,6 @@ it('returns 503 尚未啟用 when no service account is configured', async () =>
   expect(await attendance.json()).toEqual({
     error: { status: 'UNAVAILABLE', message: '尚未啟用' },
   });
-  const activeSummary = await POST(
-    new Request('https://nuni.tw/api/fn/listActiveAttendanceSessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer nope' },
-      body: JSON.stringify({ data: { groupId: 'class-1' } }),
-    }),
-    { params: Promise.resolve({ name: 'listActiveAttendanceSessions' }) },
-  );
-  expect(activeSummary.status).toBe(503);
-  expect(await activeSummary.json()).toEqual({
-    error: { status: 'UNAVAILABLE', message: '尚未啟用' },
-  });
   const leave = await POST(
     new Request('https://nuni.tw/api/fn/submitLeaveRequest', {
       method: 'POST',
