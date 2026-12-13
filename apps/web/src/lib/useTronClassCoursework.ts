@@ -142,7 +142,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
         connection.revision === rejectedRevision.current) {
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'disconnected', reconnect: !!knownRevision.current,
-          message: knownRevision.current ? '校方連接已失效，重新連接後就能讀取待辦。' : '連接學校帳號後，可在這裡查看校方作業。' });
+          message: knownRevision.current ? '校方連接已失效，重新連接後就能讀取待辦。' : '連接 TronClass 後，可在這裡查看校方作業。' });
         return;
       }
       const changed = !!knownRevision.current && knownRevision.current !== connection.revision;
@@ -167,7 +167,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
       }
       if (!read || changed || expectedRevision !== connection.revision) {
         publish({ ...initialView, phase: 'ready', connection, snapshot: verifiedSnapshot,
-          message: changed || needsExplicitRead.current ? '連接的學校帳號已變更，請確認帳號後重新讀取校方待辦。'
+          message: changed || needsExplicitRead.current ? '連接的 TronClass 帳號已變更，請確認帳號後重新讀取校方待辦。'
             : verifiedSnapshot ? '顯示上次讀取的課務，可重新讀取以更新。' : '' });
         return;
       }

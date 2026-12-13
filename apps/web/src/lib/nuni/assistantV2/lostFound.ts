@@ -166,7 +166,7 @@ export function formatLostFoundRead(read: LostFoundRead): string {
     return lines.join('\n');
   }
   if (read.partial) lines.push('仍有其他頁面未讀取，這是部分搜尋結果。');
-  lines.push('已讀取平台刊登摘要，不含學校帳號的舊刊登或聯絡方式：');
+  lines.push('已讀取平台刊登摘要，不含 TronClass 帳號的舊刊登或聯絡方式：');
   if (!read.items.length) lines.push('本次查詢範圍沒有符合的刊登；不代表校內沒有相關失物。');
   let shown = 0;
   for (const item of read.items) {

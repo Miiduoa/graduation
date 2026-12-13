@@ -99,7 +99,7 @@ export function RequestProgressClient({ leaveApiEnabled }: { leaveApiEnabled: bo
   const { user, loading } = useAuth();
   const school = useSelectedSchool();
   if (loading) {
-    return <SiteShell title="申請進度"><p role="status">正在確認學校帳號…</p></SiteShell>;
+    return <SiteShell title="申請進度"><p role="status">正在確認 TronClass 帳號…</p></SiteShell>;
   }
   if (school.loading || !school.selectedSchoolId) {
     return <SiteShell title="申請進度"><SchoolScopePlaceholder /></SiteShell>;

@@ -260,7 +260,7 @@ export function transferGroupOwnershipErrorMessage(error: unknown): string {
     return message;
   }
   if (/登入|帳號|工作階段/.test(message)) {
-    return '請先登入學校帳號後再轉讓擁有權。';
+    return '請先用 TronClass 登入，確認是本校成員後再轉讓擁有權。';
   }
   if (/權限|資格|訪客|校/.test(message)) {
     return message;

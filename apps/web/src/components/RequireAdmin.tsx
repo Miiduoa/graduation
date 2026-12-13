@@ -27,9 +27,9 @@ function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
           srHint="從你負責的課程查看教材、作業與點名；各門課依成員資格開放。"
         />
         <EntryRow
-          name={signedIn ? '前往課務申訴審核' : '登入學校帳號後查看課務申訴'}
+          name={signedIn ? '前往課務申訴審核' : '登入 TronClass 後查看課務申訴'}
           href={signedIn ? appealsHref : schoolLoginHref(appealsHref)}
-          srHint="校方課務申訴需要學校帳號與該課程的審核權限。"
+          srHint="校方課務申訴需要 TronClass 帳號與該課程的審核權限。"
         />
       </EntryGroup>
     </nav>
@@ -171,7 +171,7 @@ export function RequireAdmin({
 }) {
   void children;
   const { user, loading } = useAuth();
-  if (loading) return <StatusView kind="loading" size="inline" title="確認學校帳號…" />;
+  if (loading) return <StatusView kind="loading" size="inline" title="確認 TronClass 帳號…" />;
   if (!user)
     return (
       <TeachingPanel

@@ -175,7 +175,7 @@ it.each(['user', 'school'])(
 it('provides campus-specific sign-in or a closed state without reading as a guest', () => {
   state.uid = '';
   const view = open();
-  const login = screen.getByRole('link', { name: '登入學校帳號查看站內借閱' });
+  const login = screen.getByRole('link', { name: '登入 TronClass 查看站內借閱' });
   expect(decodeURIComponent(login.getAttribute('href')!)).toContain(
     'returnUrl=/library?view=loans&schoolId=pu',
   );

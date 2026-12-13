@@ -533,7 +533,7 @@ function CourseContent({ courseId, uid, campusSearch }: { courseId: string; uid:
       <ServiceBreadcrumbs title={course.name} />
       <CourseHeader
         title={course.name}
-        source="學校帳號課程"
+        source="TronClass 帳號課程"
         role={course.canTeach ? '教師檢視' : '學生檢視'}
         actions={
           <>

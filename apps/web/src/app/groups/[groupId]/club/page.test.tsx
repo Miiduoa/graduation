@@ -40,6 +40,6 @@ it('does not mount club forms for visitors', async () => {
       </Suspense>,
     );
   });
-  expect(await screen.findByText('登入學校帳號')).toBeTruthy();
+  expect(await screen.findByText('登入 TronClass')).toBeTruthy();
   expect(screen.queryByText('student:pu:club')).toBeNull();
 });

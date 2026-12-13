@@ -31,7 +31,7 @@ export function LeaveReviewPageClient({ leaveApiEnabled }: { leaveApiEnabled: bo
   const school = useSelectedSchool();
   const [demoRole] = useDemoRole();
   if (authLoading) {
-    return <SiteShell title="請假核閱"><p role="status">正在確認學校帳號…</p></SiteShell>;
+    return <SiteShell title="請假核閱"><p role="status">正在確認 TronClass 帳號…</p></SiteShell>;
   }
   if (school.loading || !school.selectedSchoolId) {
     return <SiteShell title="請假核閱"><SchoolScopePlaceholder /></SiteShell>;

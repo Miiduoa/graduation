@@ -123,3 +123,10 @@
     width: 100%;
   }
 }
+
+.reference {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}

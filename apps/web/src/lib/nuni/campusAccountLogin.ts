@@ -14,6 +14,7 @@ import {
   campusLoginHandoffStore, CAMPUS_LOGIN_HANDOFF_TTL_MS,
 } from '../server/campusLoginHandoff';
 import { logCampusLoginFailure } from '../server/campusLoginLog';
+import { campusLoginLogCode } from './campusLoginCodes';
 import {
   getTronClassCampusLoginCapability, signInWithTronClassCampus, deliverTronClassCampusSession,
 } from '../server/tronClassCampusSignIn';
@@ -134,7 +135,7 @@ function responseError(error: unknown) {
     return errorResponse(new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE'));
   }
   logCampusLoginFailure({
-    code: error instanceof NuniError ? error.code : 'SERVICE_UNAVAILABLE',
+    code: error instanceof NuniError ? campusLoginLogCode(error.code) : 'SERVICE_UNAVAILABLE',
     stage: 'bff',
   });
   return errorResponse(error);

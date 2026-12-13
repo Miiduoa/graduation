@@ -199,7 +199,7 @@ it('drops the old link lists, connection rows, captions and card action text', a
     '偏好與權限',
     '常用入口',
     '帳號與連線',
-    '學校帳號個人資料',
+    'TronClass 帳號個人資料',
     '開啟卡片',
     '數位學生證',
     '所有設定',
@@ -272,7 +272,7 @@ it('reports a failed school-account check as an error with a way forward, not as
   render(<ProfilePage />);
   const alert = screen.getByRole('alert');
   expect(alert.getAttribute('data-kind')).toBe('error');
-  expect(alert.textContent).toContain('暫時無法確認學校帳號');
+  expect(alert.textContent).toContain('暫時無法確認 TronClass 帳號');
   expect(screen.getByRole('button', { name: '重新整理' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '登入帳號' })).toBeNull();
   expect(state.read).not.toHaveBeenCalled();
@@ -281,7 +281,7 @@ it('reports a failed school-account check as an error with a way forward, not as
 it('does not expose retained user data or a creator timeline while the account check has failed', () => {
   state.authError = new Error('auth/network-request-failed');
   render(<ProfilePage />);
-  expect(screen.getByRole('alert').textContent).toContain('暫時無法確認學校帳號');
+  expect(screen.getByRole('alert').textContent).toContain('暫時無法確認 TronClass 帳號');
   expect(screen.queryByTestId('my-social-profile')).toBeNull();
   expect(screen.queryByText('Account A')).toBeNull();
   expect(screen.queryByText('校園身分已確認')).toBeNull();

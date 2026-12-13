@@ -110,7 +110,7 @@ export function TronClassAgentAccess({ client, revision, expectedVersion, compac
   return (
     <section className={compact ? styles.notice : styles.panel} aria-labelledby={headingId}>
       <h2 id={headingId}>TronClass 助理權限</h2>
-      <p className={styles.muted}>選擇助理可以代你完成的事。權限只適用於目前連接的學校帳號，重新連接後需重新設定。</p>
+      <p className={styles.muted}>選擇助理可以代你完成的事。權限只適用於目前連接的 TronClass 帳號，重新連接後需重新設定。</p>
       {loading && <p role="status">正在確認助理權限…</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {unconnected && <Link className="btn" href="/tronclass">連接 TronClass</Link>}

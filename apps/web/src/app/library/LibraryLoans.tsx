@@ -23,13 +23,13 @@ type Scope = {
 
 export function LibraryLoans(props: Scope) {
   const { user, loading } = useAuth();
-  if (loading) return <p role="status">正在確認學校帳號…</p>;
+  if (loading) return <p role="status">正在確認 TronClass 帳號…</p>;
   if (!isFirebaseConfigured()) return <p role="status">站內借閱尚未開通</p>;
   if (!user) {
     const returnUrl = campusServiceHref('/library?view=loans', props.schoolSearch);
     return (
       <Link className="btn" href={schoolLoginHref(returnUrl)}>
-        登入學校帳號查看站內借閱
+        登入 TronClass 查看站內借閱
       </Link>
     );
   }
@@ -38,7 +38,7 @@ export function LibraryLoans(props: Scope) {
       key={JSON.stringify([props.schoolId, user.uid])}
       {...props}
       uid={user.uid}
-      account={user.displayName || user.email || '目前的學校帳號'}
+      account={user.displayName || user.email || '目前的 TronClass 帳號'}
     />
   );
 }

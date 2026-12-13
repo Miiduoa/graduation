@@ -79,7 +79,7 @@ it('presents school identity failures inside the shell after the header without 
       </AppFrame>
     </SchoolSessionNoticeProvider>
   );
-  const view = render(page('學校帳號已連結，目前尚未取得學生或教師身分。'));
+  const view = render(page('TronClass 帳號已連結，目前尚未取得學生或教師身分。'));
   const alert = screen.getByRole('alert', { name: '校園身分同步' });
   const header = screen.getByRole('banner');
   const main = screen.getByRole('main');

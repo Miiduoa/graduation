@@ -345,7 +345,7 @@ it('never exposes a previous AI answer after a transcript change or logout', asy
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '想安排讀書時間' } });
   expect(screen.queryByText('找相關服務')).toBeNull();
   expect(
-    screen.queryByText('目前顯示服務捷徑；登入 Google 或學校帳號後，可使用校園助理。'),
+    screen.queryByText('目前顯示服務捷徑；登入 Google 或 TronClass 帳號後，可使用校園助理。'),
   ).toBeNull();
   expect(
     screen.getByText('目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'),
@@ -476,7 +476,7 @@ it('hands a Google account request to the inline assistant only after an explici
   fireEvent.click(screen.getByText('模擬語音輸入'));
   expect(interpretCampusRequest).not.toHaveBeenCalled();
   expect(onAsk).not.toHaveBeenCalled();
-  expect(screen.queryByText(/登入學校帳號後，可使用 AI/)).toBeNull();
+  expect(screen.queryByText(/登入 TronClass 後，可使用 AI/)).toBeNull();
   expect(screen.queryByRole('link', { name: /校園助理/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '交給校園助理' }));
   expect(onAsk).toHaveBeenCalledExactlyOnceWith('明天沒課，我想讀書再吃飯');

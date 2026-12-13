@@ -59,7 +59,7 @@ beforeEach(() => {
 it('keeps the selected campus in login and resident-service return paths', () => {
   auth.user = null;
   render(<DormStaffPage />);
-  const href = screen.getByRole('link', { name: '用學校帳號登入' }).getAttribute('href')!;
+  const href = screen.getByRole('link', { name: '用 TronClass 登入' }).getAttribute('href')!;
   expect(new URL(href, 'https://nuni.test').searchParams.get('returnUrl')).toBe(
     '/staff/dorm?schoolId=pu&campus=pu',
   );
@@ -88,7 +88,7 @@ it('waits for authentication without flashing a signed-out action or loading wor
   auth.user = null;
   render(<DormStaffPage />);
   expect(screen.getByRole('status').textContent).toBe('正在確認登入狀態…');
-  expect(screen.queryByRole('link', { name: '用學校帳號登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '用 TronClass 登入' })).toBeNull();
   expect(workflow).not.toHaveBeenCalled();
 });
 

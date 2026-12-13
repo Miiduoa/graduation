@@ -316,7 +316,7 @@ it('requires a new explicit read after a school-account replacement and never sy
   await waitFor(() => expect(result.current.view.phase).toBe('ready'));
   await act(async () => result.current.load(true));
   expect(result.current.view).toMatchObject({ phase: 'ready', snapshot: null });
-  expect(result.current.view.message).toContain('連接的學校帳號已變更');
+  expect(result.current.view.message).toContain('連接的 TronClass 帳號已變更');
   expect(api.sync).not.toHaveBeenCalled();
   await act(async () => result.current.load(true));
   expect(api.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), nextRevision);

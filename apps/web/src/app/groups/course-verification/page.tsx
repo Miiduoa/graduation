@@ -32,7 +32,7 @@ export default function CourseVerificationPage(props: {
         <StatusView
           kind="unavailable"
           title="登入後處理課程認證"
-          action={{ label: '登入學校帳號', href: `/login?returnUrl=${encodeURIComponent(returnUrl)}` }}
+          action={{ label: '登入 TronClass', href: `/login?returnUrl=${encodeURIComponent(returnUrl)}` }}
         />
       ) : (
         <CourseVerificationDesk

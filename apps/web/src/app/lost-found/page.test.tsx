@@ -45,8 +45,8 @@ it('shows a login prompt instead of a 404 when the visitor is unsigned', async (
       </Suspense>,
     );
   });
-  expect(await screen.findByText('查看失物招領需要學校帳號。')).toBeTruthy();
-  const login = screen.getByRole('link', { name: '連線學校帳號' });
+  expect(await screen.findByText('查看失物招領需要 TronClass 帳號。')).toBeTruthy();
+  const login = screen.getByRole('link', { name: '連線 TronClass' });
   expect(login.getAttribute('href')).toBe(
     '/login?reconnect=school&returnUrl=%2Flost-found%3FschoolId%3Dpu&schoolId=pu',
   );
