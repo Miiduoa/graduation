@@ -261,11 +261,15 @@ async def main():
                 checks.append(f'announcement list and full reading flow fit 320/390px in {theme} mode, including 200% reading text')
 
             await goto(page, '/lost-found?schoolId=pu&campus=pu&q=雨傘&type=lost')
+            await expect(page.get_by_role('heading', name='靜宜大學學務處失物招領', exact=True)).to_be_visible()
+            await expect(page.get_by_role('link', name=new_tab('查看拾獲物品'))).to_have_attribute(
+                'href', 'https://alcat.pu.edu.tw/lost/'
+            )
             await expect(page.get_by_text('查看失物招領需要 TronClass 帳號。', exact=True)).to_be_visible()
             await expect(page.get_by_role("link", name=link_name('連線 TronClass'))).to_be_visible()
             await expect(page.get_by_role("link", name=link_name('刊登物品'))).to_have_count(0)
             await no_overflow(page)
-            checks.append('guest lost-and-found entry keeps the school-account gate and exposes no item or posting controls')
+            checks.append('guest lost-and-found entry links to the school office page, keeps the school-account gate and exposes no item or posting controls')
             assert not errors, errors
         except Exception:
             await page.screenshot(path=str(OUT / 'failure.png'), full_page=True, animations='disabled')
