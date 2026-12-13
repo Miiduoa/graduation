@@ -5,6 +5,17 @@ const LOGIN_FIELDS = ['login_name', 'user_name', 'userName', 'user_no'] as const
 /** user_name/userName may carry a display name, so only the explicit login column reads a bare word as a staff account. */
 const EXPLICIT_LOGIN_FIELDS: ReadonlySet<string> = new Set(['login_name']);
 const PU_ADDRESS = /@(?:o365st\.)?pu\.edu\.tw$/;
+/**
+ * The school-issued mailbox only (never o365st or another domain). On real PU profiles the
+ * TronClass user_no is the 9-digit student number while the school sign-in account is the
+ * mailbox's local part (an older 7-digit s-number), so the two legitimately differ.
+ */
+const SCHOOL_MAILBOX = /^([^@\s]+)@pu\.edu\.tw$/;
+/**
+ * Only the school's student-number column may differ from the sign-in account, and only when it is
+ * a different numbering (another length). A same-length number naming someone else still rejects.
+ */
+const STUDENT_NUMBER_FIELDS: ReadonlySet<string> = new Set(['user_no', 'user.user_no']);
 
 export const TRONCLASS_IDENTITY_ORIGIN = 'https://tronclass.pu.edu.tw';
 
@@ -41,6 +52,9 @@ export type TronClassIdentityLoginShape = {
   wouldMatchIf: TronClassIdentityWouldMatchIf;
   typedLength: number;
   typedCanonicalLength: number;
+  schoolMailboxPresent: boolean;
+  schoolMailboxMatched: boolean;
+  matchedBySchoolMailbox: boolean;
 };
 
 export type TronClassIdentityEvidenceInspection = {
@@ -114,7 +128,36 @@ function emptyShape(requestedAccount: string, typedCanonicalLength = 0): TronCla
     wouldMatchIf: emptyWouldMatchIf(),
     typedLength: typeof requestedAccount === 'string' ? requestedAccount.length : 0,
     typedCanonicalLength,
+    schoolMailboxPresent: false,
+    schoolMailboxMatched: false,
+    matchedBySchoolMailbox: false,
   };
+}
+
+/**
+ * Reads only the exact school mailbox. It can add a match for the sign-in account, but it is
+ * never a login field by itself and never rejects a profile whose login fields already match.
+ */
+function inspectSchoolMailbox(
+  profile: Record<string, unknown>, nested: Record<string, unknown> | null,
+  account: string, canonicalize: (value: string) => string | null,
+): { present: boolean; matched: boolean; conflict: boolean } {
+  let present = false;
+  let matched = false;
+  let conflict = false;
+  for (const source of [profile, nested]) {
+    if (!source || !Object.hasOwn(source, 'email')) continue;
+    const value = source.email;
+    if (typeof value !== 'string' || value.length > 128) continue;
+    const mailbox = SCHOOL_MAILBOX.exec(value.trim().toLowerCase());
+    if (!mailbox) continue;
+    const canonical = canonicalize(mailbox[1]!);
+    if (canonical === null) continue;
+    present = true;
+    if (canonical === account) matched = true;
+    else conflict = true;
+  }
+  return { present, matched, conflict };
 }
 
 function hasNonEmptyLoginAlias(
@@ -210,6 +253,7 @@ function inspectProfileLogin(
   let alternateConflictCount = 0;
   let skippedNonCanonicalCount = 0;
   let unreadableCount = 0;
+  const conflicting: Array<{ key: string; length: number }> = [];
   for (const field of fields) {
     loginValueTypes[field.key] = loginValueType(field.value);
     loginValueLengths[field.key] = loginValueLength(field.value);
@@ -236,12 +280,20 @@ function inspectProfileLogin(
     if (canonical === account) matchingCount += 1;
     else {
       conflictCount += 1;
+      conflicting.push({ key: field.key, length: canonical.length });
       loginMatched = false;
     }
   }
+  const mailbox = inspectSchoolMailbox(profile, nested, account, canonicalize);
+  // The school mailbox may stand in only for a differing student number: every other login
+  // field must still match, nothing may be unreadable, and no o365st/staff alias may conflict.
+  const matchedBySchoolMailbox = !loginMatched && loginFieldPresent && mailbox.matched &&
+    !mailbox.conflict && unreadableCount === 0 && alternateConflictCount === 0 &&
+    conflicting.length > 0 &&
+    conflicting.every((field) => STUDENT_NUMBER_FIELDS.has(field.key) && field.length !== account.length);
   return {
     loginFieldPresent,
-    loginMatched: loginFieldPresent && loginMatched,
+    loginMatched: loginFieldPresent && (loginMatched || matchedBySchoolMailbox),
     loginKeys: fields.map((field) => field.key),
     loginValueTypes,
     loginValueLengths,
@@ -277,6 +329,9 @@ function inspectProfileLogin(
     },
     typedLength: requestedAccount.length,
     typedCanonicalLength: account.length,
+    schoolMailboxPresent: mailbox.present,
+    schoolMailboxMatched: mailbox.matched,
+    matchedBySchoolMailbox,
   };
 }
 
@@ -310,6 +365,9 @@ export function campusIdentityEvidenceLogFields(
     wouldMatchIf: inspection.wouldMatchIf,
     typedLength: inspection.typedLength,
     typedCanonicalLength: inspection.typedCanonicalLength,
+    schoolMailboxPresent: inspection.schoolMailboxPresent,
+    schoolMailboxMatched: inspection.schoolMailboxMatched,
+    matchedBySchoolMailbox: inspection.matchedBySchoolMailbox,
   };
 }
 

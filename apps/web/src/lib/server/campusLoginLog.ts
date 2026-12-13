@@ -26,6 +26,9 @@ export function logCampusLoginFailure(details: {
   };
   typedLength?: number;
   typedCanonicalLength?: number;
+  schoolMailboxPresent?: boolean;
+  schoolMailboxMatched?: boolean;
+  matchedBySchoolMailbox?: boolean;
   sessionCookieCount?: number;
   sessionPathCoversProfile?: boolean;
   jsonContentType?: boolean;
