@@ -1,0 +1,68 @@
+// @vitest-environment node
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { handleNuni } from '../api';
+import { sealCookie, SESSION_COOKIE, sessionContext, type PlatformSession } from '../server';
+import type { Card } from './contracts';
+
+const mocks = vi.hoisted(() => ({ permission: vi.fn(), model: vi.fn() }));
+vi.mock('../platformAssistantPermissionStore', () => ({ readPlatformAssistantPermissions: mocks.permission }));
+vi.mock('./groq', async original => ({
+  ...(await original<typeof import('./groq')>()),
+  createProviderModel: () => mocks.model,
+}));
+const now = Date.parse('2026-12-12T01:00:00.000Z');
+const secret = 'synthetic-tronclass-handler-secret-over-thirty-two';
+const session: PlatformSession = { sessionHandle: `ps_${'t'.repeat(43)}`, expiresAt: now + 3600_000 };
+
+function send(input: object) {
+  const request = new NextRequest('http://localhost:3000/api/nuni/assistant/ask', {
+    method: 'POST', headers: {
+      cookie: `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, session)}`,
+      'X-Campus-Session': sessionContext(session), Origin: 'http://localhost:3000',
+      'Content-Type': 'application/json',
+    }, body: JSON.stringify(input),
+  });
+  return handleNuni(request, ['assistant', 'ask']);
+}
+
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(now);
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+  vi.stubEnv('CAMPUS_BACKEND', 'nuni');
+  vi.stubEnv('CAMPUS_ASSISTANT_ENABLED', 'true');
+  vi.stubEnv('CAMPUS_ASSISTANT_V2_ENABLED', 'true');
+  vi.stubEnv('BFF_SESSION_SECRET', secret);
+  vi.stubEnv('NUNI_API_BASE_URL', 'https://tronclass-handler-fixture.invalid');
+  vi.stubEnv('WEB_PUBLIC_ORIGIN', 'http://localhost:3000');
+  vi.stubEnv('GROQ_API_KEY', '');
+  mocks.permission.mockResolvedValue({ scope: 'platform-account', accountId: 'x', revision: 1,
+    permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false } });
+  mocks.model.mockReset().mockRejectedValue(new Error('A model must not answer this request'));
+  const account = `pa_${randomUUID()}`;
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const path = new URL(input).pathname.replace('/v1/auth/platform/', '');
+    if (path === 'sessions/current')
+      return Response.json({ authenticated: true, platformAccountId: account, isPlatformOperator: false });
+    throw new Error(`Unexpected synthetic HTTP resource ${path}`);
+  }));
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe('exam, questionnaire and roll-call requests through the real handler', () => {
+  it.each([
+    ['幫我寫玩課雲的問卷', '/tronclass', '不能代做'],
+    ['幫我點名', '/tronclass?tab=attendance', '不能代簽'],
+  ])('%s is answered without a model and offers only the page', async (question, destination, answer) => {
+    const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
+    expect(response.status).toBe(200);
+    const result = await response.json() as { answer: string; cards: Card[]; modelCalls: number };
+    expect(result.modelCalls).toBe(0);
+    expect(result.answer).toContain(answer);
+    expect(result.cards).toHaveLength(1);
+    expect(result.cards[0].tool).toBe('propose_open_page');
+    expect(result.cards[0].destination).toContain(destination.split('?')[0]);
+    expect(mocks.model).not.toHaveBeenCalled();
+  });
+});

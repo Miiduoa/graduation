@@ -15,6 +15,7 @@ export const ROUTABLE_TOOLS: Readonly<Record<string, string>> = Object.freeze({
   get_due_work: '待繳作業、考試與截止日',
   get_course_work: '某門課的作業與測驗',
   get_materials: '某門課的教材',
+  get_tronclass: '玩課雲（TronClass）的課程、作業繳交狀態、課程公告、教材',
   list_courses: '本人修課清單',
   get_imported_academics: '本人匯入的成績、學分',
   get_public_courses: '學校公開開課、選課查詢',

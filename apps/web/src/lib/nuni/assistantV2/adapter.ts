@@ -393,6 +393,13 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       context.signal.throwIfAborted();
       return assertTronClassCourseworkSourceCurrent({ ...context, schoolId, target, grantVersion });
     },
+    tronClassOverview: async (args) => {
+      const context = courseworkAccount();
+      if (++apiCalls > 12) throw new V2Error(429, 'API_BUDGET_EXCEEDED');
+      const { readTronClassOverview } = await import('./tronClassOverviewAdapter');
+      context.signal.throwIfAborted();
+      return readTronClassOverview({ ...context, args });
+    },
     workloadCourse: async (courseId) => {
       // This endpoint verifies the active workspace, active membership, approved
       // student request and school directory in one transaction. It does not

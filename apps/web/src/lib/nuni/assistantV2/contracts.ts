@@ -271,6 +271,8 @@ export type Adapter = {
   /** One complete source read for up to six selected tasks in the same course and binding revision. */
   tronClassCourseworkBatch?(targets: readonly TronClassCourseworkSource[]): Promise<{ course: Course; tasks: Task[] }>;
   assertTronClassCourseworkCurrent?(target: TronClassCourseworkSource, grantVersion: string): Promise<void>;
+  /** Read-only TronClass overview through the school agent, under the student's own grant. */
+  tronClassOverview?(args: import('./tronClassOverview').TronClassOverviewArgs): Promise<import('./tronClassOverview').TronClassOverview>;
   materials(courseId: string, cursor?: string): Promise<unknown>;
   /** Reviewed anonymous catalogs; this never changes the private school binding. */
   publicCourses?(search: import('@campus/shared/src/publicCourseAssistant').PublicCourseAssistantSearch): Promise<unknown>;
