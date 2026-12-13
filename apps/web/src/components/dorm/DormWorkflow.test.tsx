@@ -1092,14 +1092,16 @@ it('binds unresolved package requests to the selected recipient and content', as
     { id: 'row-B', studentId: '***456', name: '林同學', building: 'B', room: '102' },
   ];
   const original = api.call.getMockImplementation()!;
-  api.call.mockImplementation((data) => data.action === 'registerPackage' ? { success: true } : original(data));
+  api.call.mockImplementation((data) => data.action === 'registerPackage' ? { success: true }
+    : data.action === 'workspace' ? new Promise((resolve) => setTimeout(() => resolve(original(data)), 50))
+      : original(data));
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
   const search = await screen.findByLabelText('學號末三碼或姓名（本棟住宿生）');
   const item = screen.getByLabelText('品名（可使用鍵盤語音輸入）');
   fireEvent.change(screen.getByLabelText('領取地點'), { target: { value: '宿舍大廳' } });
   async function send(name: string, text: string) {
     fireEvent.change(search, { target: { value: name } });
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
     fireEvent.change(item, { target: { value: text } });
     fireEvent.click(screen.getByText('登錄包裹'));
     await screen.findByText('尚未確認操作結果，請重新整理紀錄後再試。');
