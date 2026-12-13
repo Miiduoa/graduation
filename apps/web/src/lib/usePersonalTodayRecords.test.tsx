@@ -101,7 +101,7 @@ it('ignores an old school response that finishes after the current school', asyn
 it('also fences a changed school account when the platform owner remains the same', async () => {
   state.owner = 'platform:one';
   const next = deferred<StoredTimetable>();
-  state.load.mockResolvedValueOnce(timetable('原學校帳號課程')).mockReturnValueOnce(next.promise);
+  state.load.mockResolvedValueOnce(timetable('原 TronClass 帳號課程')).mockReturnValueOnce(next.promise);
   const { result, rerender } = renderHook(() => usePersonalTodayRecords());
   await waitFor(() => expect(result.current.loaded).toBe(true));
   const oldScope = result.current.scopeKey;
@@ -109,8 +109,8 @@ it('also fences a changed school account when the platform owner remains the sam
   rerender();
   expect(result.current.manual).toBeNull();
   expect(result.current.scopeKey).not.toBe(oldScope);
-  await act(async () => next.resolve(timetable('新學校帳號課程')));
-  expect(result.current.manual?.[0].title).toBe('新學校帳號課程');
+  await act(async () => next.resolve(timetable('新 TronClass 帳號課程')));
+  expect(result.current.manual?.[0].title).toBe('新 TronClass 帳號課程');
 });
 
 it('hides records during identity revalidation and waits to read until the scope is ready', async () => {

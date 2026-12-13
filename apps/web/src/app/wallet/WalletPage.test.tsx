@@ -140,7 +140,7 @@ it('requires a signed-in school user and rejects anonymous users, demo storage a
   mocks.user = null;
   render(<WalletPage />);
   expect(screen.getByText('登入後查看錢包')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '登入學校帳號' }).getAttribute('href')).toContain(
+  expect(screen.getByRole('link', { name: '登入 TronClass' }).getAttribute('href')).toContain(
     'wallet',
   );
   mocks.user = { uid: 'alice', isAnonymous: true };

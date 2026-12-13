@@ -110,14 +110,14 @@ it('explains that Google map favorites stay on this device', async () => {
 it('explains Google lost-found access and preserves the intended publication', async () => {
   const destination = '/lost-found/platform/post?schoolId=pu';
   render(<NuniSignIn returnUrl={destination} />);
-  expect(screen.getByText('登入後查看、刊登與管理失物招領，不需要先綁定學校帳號。')).toBeTruthy();
+  expect(screen.getByText('登入後查看、刊登與管理失物招領，不需要先綁定 TronClass。')).toBeTruthy();
   const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
   expect(new URL(button.closest('form')!.action).searchParams.get('returnUrl')).toBe(destination);
 });
 it.each(['/lost-found?source=school&schoolId=pu', '/lost-found/post', '/lost-found/legacy-item?schoolId=pu'])(
   'does not promise Google access to the retained school data at %s', async (destination) => {
     render(<NuniSignIn returnUrl={destination} />);
-    expect(screen.queryByText('登入後查看、刊登與管理失物招領，不需要先綁定學校帳號。')).toBeNull();
+    expect(screen.queryByText('登入後查看、刊登與管理失物招領，不需要先綁定 TronClass。')).toBeNull();
     const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
     expect(new URL(button.closest('form')!.action).searchParams.get('returnUrl')).toBe('/classroom');
   },

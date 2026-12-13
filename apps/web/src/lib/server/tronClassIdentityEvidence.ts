@@ -1,7 +1,10 @@
 // The caller must obtain profile data through the pinned, authenticated server gateway.
-import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
+import { canonicalizePuCampusAccount, canonicalizePuStudentId, isPuTeacherAccount } from './puIdentity';
 
 const LOGIN_FIELDS = ['login_name', 'user_name', 'userName', 'user_no'] as const;
+/** user_name/userName may carry a display name, so only the explicit login column reads a bare word as a staff account. */
+const EXPLICIT_LOGIN_FIELDS: ReadonlySet<string> = new Set(['login_name']);
+const PU_ADDRESS = /@(?:o365st\.)?pu\.edu\.tw$/;
 
 export const TRONCLASS_IDENTITY_ORIGIN = 'https://tronclass.pu.edu.tw';
 
@@ -32,6 +35,7 @@ export type TronClassIdentityLoginShape = {
   canonicalizableCount: number;
   matchingCount: number;
   conflictCount: number;
+  alternateConflictCount: number;
   skippedNonCanonicalCount: number;
   unreadableCount: number;
   wouldMatchIf: TronClassIdentityWouldMatchIf;
@@ -104,6 +108,7 @@ function emptyShape(requestedAccount: string, typedCanonicalLength = 0): TronCla
     canonicalizableCount: 0,
     matchingCount: 0,
     conflictCount: 0,
+    alternateConflictCount: 0,
     skippedNonCanonicalCount: 0,
     unreadableCount: 0,
     wouldMatchIf: emptyWouldMatchIf(),
@@ -142,6 +147,23 @@ function collectLoginFields(
   return fields;
 }
 
+/**
+ * A spelling the path's canonicalizer cannot read (an o365st address, or a staff account on the
+ * student path) may still name another PU person. It can only reveal that conflict: it never
+ * counts as a match, so it cannot stand in for the login identifier.
+ */
+function conflictsAsAlternateIdentity(key: string, text: string, account: string): boolean {
+  const lowered = text.trim().toLowerCase();
+  const schoolAddress = PU_ADDRESS.test(lowered);
+  const local = lowered.replace(PU_ADDRESS, '');
+  if (!local || local.includes('@')) return false;
+  const student = canonicalizePuStudentId(local);
+  if (student) return student !== account;
+  const field = key.startsWith('user.') ? key.slice('user.'.length) : key;
+  if (!schoolAddress && !EXPLICIT_LOGIN_FIELDS.has(field)) return false;
+  return isPuTeacherAccount(local) && local !== account;
+}
+
 function failClosedMatch(
   fields: CollectedLoginField[],
   account: string,
@@ -161,7 +183,7 @@ function failClosedMatch(
     const text = options.rewrite ? options.rewrite(raw) : raw;
     const canonical = canonicalize(text);
     if (canonical === null) {
-      if (options.skipNonCanonical) continue;
+      if (options.skipNonCanonical && !conflictsAsAlternateIdentity(field.key, raw, account)) continue;
       present = true;
       matched = false;
       continue;
@@ -185,6 +207,7 @@ function inspectProfileLogin(
   let canonicalizableCount = 0;
   let matchingCount = 0;
   let conflictCount = 0;
+  let alternateConflictCount = 0;
   let skippedNonCanonicalCount = 0;
   let unreadableCount = 0;
   for (const field of fields) {
@@ -199,7 +222,13 @@ function inspectProfileLogin(
     }
     const canonical = canonicalize(text);
     if (canonical === null) {
-      skippedNonCanonicalCount += 1;
+      if (conflictsAsAlternateIdentity(field.key, text, account)) {
+        conflictCount += 1;
+        alternateConflictCount += 1;
+        loginMatched = false;
+      } else {
+        skippedNonCanonicalCount += 1;
+      }
       continue;
     }
     loginFieldPresent = true;
@@ -221,6 +250,7 @@ function inspectProfileLogin(
     canonicalizableCount,
     matchingCount,
     conflictCount,
+    alternateConflictCount,
     skippedNonCanonicalCount,
     unreadableCount,
     wouldMatchIf: {
@@ -274,6 +304,7 @@ export function campusIdentityEvidenceLogFields(
     canonicalizableCount: inspection.canonicalizableCount,
     matchingCount: inspection.matchingCount,
     conflictCount: inspection.conflictCount,
+    alternateConflictCount: inspection.alternateConflictCount,
     skippedNonCanonicalCount: inspection.skippedNonCanonicalCount,
     unreadableCount: inspection.unreadableCount,
     wouldMatchIf: inspection.wouldMatchIf,

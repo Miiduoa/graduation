@@ -115,7 +115,7 @@ it('service rows show only the service name, without per-row access captions', (
   const libraryAccess = document.getElementById(library.getAttribute('aria-describedby')!);
   expect(libraryAccess?.textContent).toContain('可直接瀏覽');
   expect(libraryAccess?.className).toMatch(/srOnly/);
-  for (const caption of ['可直接瀏覽', 'nuni 帳號', '學校帳號', '儲存在此裝置']) {
+  for (const caption of ['可直接瀏覽', 'nuni 帳號', 'TronClass 帳號', '儲存在此裝置']) {
     for (const node of screen.queryAllByText(caption, { exact: false })) {
       expect(node.className).toMatch(/srOnly/);
     }

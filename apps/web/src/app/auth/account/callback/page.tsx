@@ -25,14 +25,14 @@ export default function SchoolAccountCallbackPage() {
 
   return (
     <main className={styles.main}>
-      <h1 className={styles.title}>{error ? '學校登入未完成' : '正在確認學校帳號'}</h1>
+      <h1 className={styles.title}>{error ? '學校登入未完成' : '正在確認 TronClass 帳號'}</h1>
       {error ? (
         <>
           <p role="alert" className={styles.error}>
             {error}
           </p>
           <Link className="btn primary" href="/auth/account?method=school">
-            重新登入學校帳號
+            重新登入 TronClass
           </Link>
         </>
       ) : (

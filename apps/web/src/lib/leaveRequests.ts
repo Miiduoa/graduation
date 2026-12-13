@@ -55,7 +55,7 @@ export function leaveRequestError(error: unknown): string {
 function assertCloudUser(uid: string) {
   if (!isFirebaseConfigured()) throw new FunctionsUnconfiguredError('請假服務尚未接通');
   if (!uid || getAuth()?.currentUser?.uid !== uid) {
-    throw withCallableCode('請先登入學校帳號。', 'UNAUTHENTICATED');
+    throw withCallableCode('請先登入 TronClass。', 'UNAUTHENTICATED');
   }
 }
 
@@ -80,7 +80,7 @@ async function callLeaveFn<Input extends Record<string, unknown>, Output>(
   data: Input,
 ): Promise<Output> {
   const user = getAuth()?.currentUser;
-  if (!user) throw withCallableCode('請先登入學校帳號。', 'UNAUTHENTICATED');
+  if (!user) throw withCallableCode('請先登入 TronClass。', 'UNAUTHENTICATED');
   const idToken = await withLeaveLoadTimeout(user.getIdToken());
   assertCloudUser(user.uid);
   const response = await fetch(getCloudFunctionUrl(name), {

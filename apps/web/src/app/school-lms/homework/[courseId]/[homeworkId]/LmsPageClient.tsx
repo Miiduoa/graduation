@@ -150,11 +150,11 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl, integra
     <section className={styles.status} role="alert">
       <h2>{needsLogin ? '請重新連線 WOW Class' : '暫時無法讀取作業說明'}</h2>
       <p>{needsLogin
-        ? '請重新連線學校帳號後再打開這份作業。'
+        ? '請重新連線 TronClass 後再打開這份作業。'
         : loadFailureCopy(new Error(reason), { online: navigator.onLine })}</p>
       <div className={styles.actions}>
         {needsLogin && options.studentId ? (
-          <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線學校帳號</Link>
+          <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線 TronClass</Link>
         ) : !needsLogin ? <button type="button" className="btn primary" onClick={retryHomework}>重新讀取</button> : null}
         <Link className="btn" href={listUrl}>回到作業清單</Link>
         {officialLink}

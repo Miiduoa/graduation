@@ -1614,7 +1614,7 @@ describe('another login under the same account', () => {
   const WITH_SCHOOL: AgentPerceptionIdentity = { ...IDENTITY, uid: 'u-1' };
   const SCHOOL_OWNER_KEY = 'nuni:ctx-1:acc-1:school:u-1';
   const schoolReading = (at: number) =>
-    todayReading(at, { ownerKey: SCHOOL_OWNER_KEY, tasks: [task('s-1', '學校帳號的作業', NOW + 2 * DAY)] });
+    todayReading(at, { ownerKey: SCHOOL_OWNER_KEY, tasks: [task('s-1', 'TronClass 帳號的作業', NOW + 2 * DAY)] });
   const titles = (engine: AgentPerceptionEngine) => engine.getState()?.world?.signals.map((signal) => signal.title) ?? [];
   const kinds = (engine: AgentPerceptionEngine) => engine.getState()?.insights.map((record) => record.kind) ?? [];
 
@@ -1624,7 +1624,7 @@ describe('another login under the same account', () => {
     const { engine } = makeEngine({ identity: WITH_SCHOOL });
     engine.start();
     vi.advanceTimersByTime(SECOND);
-    expect(titles(engine)).toContain('學校帳號的作業');
+    expect(titles(engine)).toContain('TronClass 帳號的作業');
     engine.dispose();
     resetAgentReadings();
   }
@@ -1636,8 +1636,8 @@ describe('another login under the same account', () => {
     engine.start();
     vi.advanceTimersByTime(SECOND);
 
-    expect(titles(engine)).not.toContain('學校帳號的作業');
-    expect(stored()?.world?.signals.some((signal) => signal.title === '學校帳號的作業')).toBe(false);
+    expect(titles(engine)).not.toContain('TronClass 帳號的作業');
+    expect(stored()?.world?.signals.some((signal) => signal.title === 'TronClass 帳號的作業')).toBe(false);
     expect(kinds(engine)).not.toContain('work_done');
     expect(raisedKinds(onRaised)).not.toContain('work_done');
   });
@@ -1652,7 +1652,7 @@ describe('another login under the same account', () => {
 
     expect(net.today).toHaveBeenCalledTimes(1);
     expect(titles(engine)).toContain('資料結構作業三');
-    expect(titles(engine)).not.toContain('學校帳號的作業');
+    expect(titles(engine)).not.toContain('TronClass 帳號的作業');
   });
 
   it("a reading the page already has for the new login replaces the old login's without news about either", () => {
@@ -1664,7 +1664,7 @@ describe('another login under the same account', () => {
     vi.advanceTimersByTime(2 * SECOND);
 
     expect(titles(engine)).toContain('資料結構作業三');
-    expect(titles(engine)).not.toContain('學校帳號的作業');
+    expect(titles(engine)).not.toContain('TronClass 帳號的作業');
     expect(engine.getState()?.world?.coverage.coursework?.status).toBe('ready');
     for (const kind of ['work_done', 'new_work']) {
       expect(kinds(engine)).not.toContain(kind);
@@ -1680,7 +1680,7 @@ describe('another login under the same account', () => {
     engine.start();
     await vi.advanceTimersByTimeAsync(MINUTE);
 
-    expect(titles(engine)).toContain('學校帳號的作業');
+    expect(titles(engine)).toContain('TronClass 帳號的作業');
     expect(net.today).not.toHaveBeenCalled();
   });
 
@@ -1709,7 +1709,7 @@ describe('another login under the same account', () => {
     engine.start();
     await vi.advanceTimersByTimeAsync(MINUTE);
 
-    expect(titles(engine)).toContain('學校帳號的作業');
+    expect(titles(engine)).toContain('TronClass 帳號的作業');
     expect(net.today).not.toHaveBeenCalled();
     expect(raisedKinds(onRaised)).not.toContain('deadline');
   });
@@ -1724,7 +1724,7 @@ describe('another login under the same account', () => {
     engine.start();
     vi.advanceTimersByTime(SECOND);
 
-    expect(titles(engine)).not.toContain('學校帳號的作業');
+    expect(titles(engine)).not.toContain('TronClass 帳號的作業');
     expect(stored()?.reader).toBe(JSON.stringify(['acc-1', 'u-1']));
   });
 
@@ -1741,8 +1741,8 @@ describe('another login under the same account', () => {
     vi.advanceTimersByTime(SECOND);
 
     expect(engine.getState()?.settings.enabled).toBe(false);
-    expect(titles(engine)).not.toContain('學校帳號的作業');
-    expect(stored()?.world?.signals.some((signal) => signal.title === '學校帳號的作業')).toBe(false);
+    expect(titles(engine)).not.toContain('TronClass 帳號的作業');
+    expect(stored()?.world?.signals.some((signal) => signal.title === 'TronClass 帳號的作業')).toBe(false);
   });
 
   it("another tab's copy that a different login read is not shown here, and is put right at once", () => {
@@ -1758,15 +1758,15 @@ describe('another login under the same account', () => {
           domain: 'coursework',
           status: 'ready',
           checkedAt: Date.now(),
-          signals: agentSignalsFromTasks([task('s-1', '學校帳號的作業', NOW + 2 * DAY)]),
+          signals: agentSignalsFromTasks([task('s-1', 'TronClass 帳號的作業', NOW + 2 * DAY)]),
         },
       ],
     });
     storeFromAnotherTab({ ...mine, world, reader: JSON.stringify(['acc-1', 'u-1']), updatedAt: Date.now() + 1 }, true);
 
-    expect(titles(engine)).not.toContain('學校帳號的作業');
+    expect(titles(engine)).not.toContain('TronClass 帳號的作業');
     vi.advanceTimersByTime(SECOND);
-    expect(stored()?.world?.signals.some((signal) => signal.title === '學校帳號的作業')).toBe(false);
+    expect(stored()?.world?.signals.some((signal) => signal.title === 'TronClass 帳號的作業')).toBe(false);
     expect(stored()?.reader).toBe(JSON.stringify(['acc-1', null]));
   });
 

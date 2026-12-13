@@ -146,6 +146,54 @@ it('does not accept an o365st field as the only login identifier', () => {
   ))).toEqual({ hasId: true, loginFieldPresent: false, loginMatched: false });
 });
 
+it.each([
+  { id: 44, login_name: 's1234568@o365st.pu.edu.tw', user_no: '1234567' },
+  { id: 44, login_name: '1234568@O365ST.PU.EDU.TW', user_no: 1234567 },
+  { id: 44, user: { user_name: 's1234568@o365st.pu.edu.tw', user_no: 1234567 } },
+])('rejects an o365st address naming another student even beside a matching field (%j)', (profile) => {
+  expect(parse(profile, 's1234567')).toBeNull();
+  expect(campus(profile, 's1234567')).toBeNull();
+});
+
+it.each([
+  { id: 44, login_name: 'test.teacher', user_no: 1234567 },
+  { id: 44, user: { login_name: 'test.teacher@pu.edu.tw', user_no: '1234567' } },
+  { id: 44, login_name: 'test.teacher@o365st.pu.edu.tw', user_no: '1234567' },
+  { id: 44, user_name: 'test.teacher@pu.edu.tw', user_no: '1234567' },
+])('rejects a staff account the student path cannot canonicalize but can recognize (%j)', (profile) => {
+  expect(parse(profile, 's1234567')).toBeNull();
+});
+
+it('keeps an English display name in user_name compatible on the student path', () => {
+  expect(parse({ id: 44, user_no: 1234567, user_name: 'Alex' }, 's1234567')).toEqual(identity);
+  expect(parse({ id: 44, login_name: 's1234567', user: { userName: 'Alex Chen' } }, 's1234567'))
+    .toEqual(identity);
+});
+
+it('uses a same-account o365st address only as a non-conflict, never as the match', () => {
+  expect(parse({ id: 44, login_name: 'S1234567@O365ST.PU.EDU.TW', user_no: 1234567 }, '1234567@pu.edu.tw'))
+    .toEqual(identity);
+  expect(campus({ id: 44, login_name: '1234567@o365st.pu.edu.tw', user_no: '1234567' }, 's1234567'))
+    .toEqual(identity);
+  expect(parse({ id: 44, login_name: 's1234567@o365st.pu.edu.tw', user_name: 'Alex' }, 's1234567')).toBeNull();
+});
+
+it('reports an alternate-spelling conflict by count only', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, login_name: 's1234568@o365st.pu.edu.tw', user_no: 1234567 }, 's1234567',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: false });
+  expect(inspection).toMatchObject({
+    canonicalizableCount: 1,
+    matchingCount: 1,
+    conflictCount: 1,
+    alternateConflictCount: 1,
+    skippedNonCanonicalCount: 0,
+  });
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(inspection)))
+    .not.toMatch(/s1234568|1234567|@/i);
+});
+
 it('reports numeric user_no shape without the student id itself', () => {
   const inspection = inspectTronClassCampusIdentityEvidence(
     { id: 44, user_no: 1234567, login: 's1234567' }, 's1234567',

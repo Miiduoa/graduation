@@ -107,7 +107,7 @@ function RecordContent<K extends AcademicKind>({
           {paused
             ? 'E校園資料擷取已暫停'
             : reconnect
-            ? '請重新連線學校帳號'
+            ? '請重新連線 TronClass'
             : permission
               ? '目前帳號無法讀取這份資料'
               : unconfigured
@@ -122,7 +122,7 @@ function RecordContent<K extends AcademicKind>({
             : reconnect
             ? '學校登入已到期，重新登入後就能更新課表與成績。'
             : permission
-              ? '請確認目前使用的是你的學校帳號。'
+              ? '請確認目前使用的是你的 TronClass 帳號。'
               : unconfigured
                 ? '目前無法從學校取得這份資料。你可以先到 e 校園查詢，或匯入自己的成績檔案。'
                 : `${loadFailureCopy(state.error, { online: navigator.onLine })}。這次未取得資料，不會以舊紀錄代替。`}
@@ -133,7 +133,7 @@ function RecordContent<K extends AcademicKind>({
               className="btn primary"
               href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}
             >
-              連線學校帳號
+              連線 TronClass
             </Link>
           ) : unconfigured ? null : (
             <button className="btn primary" onClick={() => void refresh()}>
@@ -145,7 +145,7 @@ function RecordContent<K extends AcademicKind>({
               className="btn"
               href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}
             >
-              重新連線學校帳號
+              重新連線 TronClass
             </Link>
           )}
           <a

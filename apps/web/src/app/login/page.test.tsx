@@ -17,9 +17,9 @@ import { loginHref } from '@/lib/navigation';
 
 // The closed-login copy is one status: a title plus the import action (no explanatory paragraph).
 function expectSchoolLoginClosed() {
-  const title = screen.getByRole('heading', { name: '學校帳號登入目前未開放' });
+  const title = screen.getByRole('heading', { name: 'TronClass 登入目前未開放' });
   const status = title.closest('[role="status"]')!;
-  expect(status.textContent).toBe('學校帳號登入目前未開放匯入課表或成績');
+  expect(status.textContent).toBe('TronClass 登入目前未開放匯入課表或成績');
   expect(status.textContent).not.toContain('你原本要開啟的頁面已保留');
   expect(title.closest('[data-kind]')?.getAttribute('data-kind')).toBe('unavailable');
 }
@@ -223,7 +223,7 @@ it('describes the available school sign-in accurately while preserving the origi
   state.user = null;
   state.studentId = true;
   const { container } = render(<LoginPage />);
-  expect(screen.getByRole('heading', { name: '學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'TronClass 帳號' })).toBeTruthy();
   expect(screen.queryByText('輸入學號與密碼，完成後返回原本的頁面。')).toBeNull();
   expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
   expect(container.textContent).not.toContain('學號直接登入目前尚未開放');
@@ -350,7 +350,7 @@ it('offers Google for course feedback while retaining the requested campus and t
   render(<LoginPage />);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
-  expect(screen.queryByText('這個頁面要用學校帳號，nuni 帳號無法代替。')).toBeNull();
+  expect(screen.queryByText('這個頁面要用 TronClass，nuni 帳號無法代替。')).toBeNull();
   expect(replace).not.toHaveBeenCalled();
 });
 
@@ -375,7 +375,7 @@ it.each([
   state.params = new URLSearchParams({ returnUrl: destination });
   const { container } = render(<LoginPage />);
   const platform = screen.getByTestId('platform-sign-in');
-  const school = container.querySelector('section[aria-label="學校帳號登入"]')!;
+  const school = container.querySelector('section[aria-label="TronClass 登入"]')!;
   expect(platform.getAttribute('data-return-url')).toBe(destination);
   // No page intro under the title (AGENTS.md).
   expect(screen.queryByText('登入後會返回原本的頁面。')).toBeNull();
@@ -410,7 +410,7 @@ it.each([
   state.optionsError = lookupError;
   state.params = new URLSearchParams({ returnUrl: '/' });
   render(<LoginPage />);
-  const school = screen.getByLabelText('學校帳號登入');
+  const school = screen.getByLabelText('TronClass 登入');
   const platform = screen.getByTestId('platform-sign-in');
   // The card is never collapsed; the form shows only when the campus can sign in.
   expect(school.tagName).toBe('SECTION');
@@ -426,7 +426,7 @@ it('shows optional school sign-in without a disclosure to open first', () => {
   state.studentId = true;
   state.params = new URLSearchParams({ returnUrl: '/calendar' });
   render(<LoginPage />);
-  const school = screen.getByLabelText('學校帳號登入');
+  const school = screen.getByLabelText('TronClass 登入');
   // The card itself is not a disclosure; only the age/consent note inside the form collapses.
   expect(school.tagName).toBe('SECTION');
   expect(school.closest('details')).toBeNull();
@@ -450,7 +450,7 @@ it.each([
   render(<LoginPage />);
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
   expect(screen.getByRole('button', { name: '使用 Google 帳號繼續' })).toBeTruthy();
-  expect(screen.queryByText('這個頁面要用學校帳號，nuni 帳號無法代替。')).toBeNull();
+  expect(screen.queryByText('這個頁面要用 TronClass，nuni 帳號無法代替。')).toBeNull();
   expect(replace).not.toHaveBeenCalled();
 });
 
@@ -689,7 +689,7 @@ it.each([
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
-  expect(screen.queryByText('這個頁面要用學校帳號，nuni 帳號無法代替。')).toBeNull();
+  expect(screen.queryByText('這個頁面要用 TronClass，nuni 帳號無法代替。')).toBeNull();
   expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe(
     '/search?campus=all',
   );
@@ -767,7 +767,7 @@ it('uses school identity only for the explicit legacy map favorite action and re
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
-  expect(screen.queryByText('你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。')).toBeNull();
+  expect(screen.queryByText('你選擇的個人功能仍使用 TronClass；瀏覽校園資訊不需登入。')).toBeNull();
   expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe(
     destination,
   );
@@ -935,7 +935,7 @@ function submitSchoolLogin(form: HTMLElement) {
 
 function fillSchoolLogin() {
   // The school account card is always open (no disclosure) in the 2026.12 layout.
-  expect(screen.getByLabelText('學校帳號登入')).toBeTruthy();
+  expect(screen.getByLabelText('TronClass 登入')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('帳號'), { target: { value: 'a1234567' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
 }
@@ -962,7 +962,7 @@ it('waits for restored school identity before redirecting or accepting credentia
   const view = render(<LoginPage />);
   expect(replace).not.toHaveBeenCalled();
   expect(
-    (screen.getByRole('button', { name: '正在確認學校帳號…' }) as HTMLButtonElement).disabled,
+    (screen.getByRole('button', { name: '正在確認 TronClass 帳號…' }) as HTMLButtonElement).disabled,
   ).toBe(true);
   submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect(signIn).not.toHaveBeenCalled();
@@ -1166,7 +1166,7 @@ it('shows the confirmed selected school form at general login without removing G
   state.selectedSchoolId = 'pu';
   state.studentId = true;
   render(<LoginPage />);
-  const school = screen.getByLabelText('學校帳號登入');
+  const school = screen.getByLabelText('TronClass 登入');
   const google = screen.getByTestId('platform-sign-in');
   expect(school.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
@@ -1182,7 +1182,7 @@ it.each(['session', 'loading', 'error', 'pendingLogout'] as const)(
     state.selectedSchoolId = 'pu';
     state.studentId = true;
     const view = render(<LoginPage />);
-    const school = screen.getByLabelText('學校帳號登入');
+    const school = screen.getByLabelText('TronClass 登入');
     const platform = screen.getByTestId('platform-sign-in');
 
     if (condition === 'session') state.platformSession = { platformAccountId: 'existing-account' };
@@ -1215,7 +1215,7 @@ it('retries campus availability into a single expanded school entry while keepin
   state.optionsError = true;
   const view = render(<LoginPage />);
   const platform = screen.getByTestId('platform-sign-in');
-  const school = screen.getByLabelText('學校帳號登入');
+  const school = screen.getByLabelText('TronClass 登入');
   expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '重新確認登入方式' }));
   expect(state.retryOptions).toHaveBeenCalledOnce();
@@ -1243,7 +1243,7 @@ it.each(['loading', 'error', 'unavailable'])(
     state.studentId = true;
     const view = render(<LoginPage />);
     const platform = screen.getByTestId('platform-sign-in');
-    const school = screen.getByLabelText('學校帳號登入');
+    const school = screen.getByLabelText('TronClass 登入');
 
     if (condition === 'loading') state.schoolDirectoryLoading = true;
     else if (condition === 'error') state.catalogStatus = 'error';
@@ -1265,7 +1265,7 @@ it.each(['pu', null])('keeps the school card first during the PU student pause a
   state.params = new URLSearchParams();
   render(<LoginPage />);
   const platform = screen.getByTestId('platform-sign-in');
-  const school = screen.getByLabelText('學校帳號登入');
+  const school = screen.getByLabelText('TronClass 登入');
   expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText('靜宜學生 E 校園登入暫停')).toBeTruthy();
   expect(screen.queryByText(/靜宜學生的 E 校園登入已暫停/)).toBeNull();
@@ -1287,7 +1287,7 @@ it('keeps teacher verification on the requested school route during the PU stude
   state.selectedSchoolId = 'pu';
   state.params = new URLSearchParams({ reconnect: 'school', returnUrl: '/profile?schoolId=pu' });
   render(<LoginPage />);
-  expect(screen.getByLabelText('學校帳號登入')).toBeTruthy();
+  expect(screen.getByLabelText('TronClass 登入')).toBeTruthy();
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fireEvent.change(screen.getByLabelText('教師帳號'), { target: { value: 'teacher.yang' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
@@ -1303,7 +1303,7 @@ it('does not prioritize a selected school when its sign-in is unavailable', () =
   state.selectedSchoolId = 'pu';
   state.studentId = false;
   render(<LoginPage />);
-  const school = screen.getByLabelText('學校帳號登入');
+  const school = screen.getByLabelText('TronClass 登入');
   const google = screen.getByTestId('platform-sign-in');
   expect(school.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByLabelText('帳號')).toBeNull();
@@ -1435,7 +1435,7 @@ it('shows the school picker inside the school card before Google, with TronClass
   const view = render(<LoginPage />);
   const picker = screen.getByRole('combobox', { name: '學校' });
   const google = screen.getByTestId('platform-sign-in');
-  const school = screen.getByLabelText('學校帳號登入');
+  const school = screen.getByLabelText('TronClass 登入');
   expect(screen.getAllByRole('combobox', { name: '學校' })).toHaveLength(1);
   expect(picker.closest('section')).toBe(school);
   expect(picker.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1595,7 +1595,7 @@ it.each([
   const entry = screen.getByTestId('platform-sign-in');
   expect(entry.getAttribute('data-campus-login')).not.toBe('true');
   expect(entry.getAttribute('data-return-url')).toBe(destination);
-  expect(screen.queryByRole('heading', { name: '確認你的學校帳號' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '確認你的 TronClass 帳號' })).toBeNull();
 });
 
 it('keeps the teacher account form one step behind TronClass sign-in', () => {
@@ -1630,7 +1630,7 @@ it('offers TronClass sign-in for a school-only task instead of the paused studen
   state.campusAccountLogin = true;
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.queryByRole('heading', { name: '學校帳號登入目前未開放' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'TronClass 登入目前未開放' })).toBeNull();
   expect(notOpenState()).toBeNull();
   const link = new URL(
     screen.getByRole('link', { name: '使用靜宜 TronClass 登入' }).getAttribute('href')!,

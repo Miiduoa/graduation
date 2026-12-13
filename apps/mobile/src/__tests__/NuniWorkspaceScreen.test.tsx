@@ -1069,7 +1069,7 @@ test.each(['admitted', 'account-only'])('does not send a second PU verification 
   expect(view.getByText('我的帳號')).toBeTruthy();
   fireEvent.changeText(view.getByLabelText('學校配發信箱'), ' Student@PU.EDU.TW ');
   await act(async () => fireEvent.press(button));
-  expect(view.getByText('你的靜宜學校帳號已透過 TronClass 驗證，不需要再次申請。')).toBeTruthy();
+  expect(view.getByText('你的靜宜 TronClass 帳號已驗證，不需要再次申請。')).toBeTruthy();
   expect(mockAuth.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
   mockAuth.request.mockImplementation(async (_path, _context, input) => input ? { membershipId: 'pm_11111111-1111-4111-8111-111111111111', tenantId: 'other-school', state: 'pending', created: true } : { memberships: [] });
   fireEvent.changeText(view.getByLabelText('學校配發信箱'), 'student@other.edu.tw');

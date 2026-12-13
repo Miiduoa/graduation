@@ -26,7 +26,7 @@ export function TodayTimetable({ now }: { now: Date | null }) {
     return (
       <section className={styles.panel} aria-label="今天的課表">
         <h2>今天去哪上課？</h2>
-        <p>先選校園，就能匯入或手動排課。不用學校帳號，資料存在這台瀏覽器。</p>
+        <p>先選校園，就能匯入或手動排課。不用 TronClass，資料存在這台瀏覽器。</p>
         {school && <SchoolSelector compact />}
       </section>
     );
