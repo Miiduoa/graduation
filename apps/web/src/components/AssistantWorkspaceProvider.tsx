@@ -32,11 +32,9 @@ import { AgentAwarenessContext } from './AgentAwarenessContext';
 import { AwarenessBriefing } from './AwarenessBriefing';
 import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionContext';
 import { AgentNoticed } from './agentPerception/AgentNoticed';
-import { AgentNudge } from './agentPerception/AgentNudge';
 import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
-import { CampusIcon } from './CampusIcon';
 import { useAssistantEnabled } from './AssistantEnabledProvider';
 import {
   ASSISTANT_WORKSPACE_ID,
@@ -639,11 +637,11 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     minimize,
   ]);
 
-  const nudgeHidden = state.open || pagePresentation || paused;
   const asked = sendRequest.scopeKey === scopeKey && sendRequest.asked;
-  // While a nudge is on screen it is what says there is something to look at; the pill beside it
-  // does not say the same count a second time.
-  const noticedToSay = perception?.nudge && !nudgeHidden ? 0 : noticedCount;
+  // One conversation, one way in: the header trigger (and Today's composer,
+  // which is the same conversation inline). Nothing floats over the page to
+  // resume a task or announce what was noticed; counts ride on the header
+  // trigger, and the noticed list waits inside the opened panel.
 
   const value = useMemo<AssistantWorkspace>(
     () => ({
@@ -914,35 +912,6 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                   </div>
                 </section>,
                 portalHost,
-              )}
-            <AgentNudge suppressed={nudgeHidden} onOpen={() => openWorkspace()} />
-            {(state.hasStarted ||
-              attentionCount > 0 ||
-              awarenessAttention > 0 ||
-              noticedToSay > 0) &&
-              !state.open &&
-              !pagePresentation &&
-              !inlinePresentation && (
-                <button
-                  type="button"
-                  className={styles.wsResume}
-                  data-assistant-workspace-trigger
-                  aria-controls={ASSISTANT_WORKSPACE_ID}
-                  aria-expanded={false}
-                  disabled={paused}
-                  onClick={() => openWorkspace()}
-                >
-                  <CampusIcon name="social" size={20} />
-                  <span>
-                    {awarenessAttention > 0
-                      ? '有新的助理提醒'
-                      : attentionCount > 0
-                        ? `${attentionCount} 件事需留意`
-                        : noticedToSay > 0
-                          ? `nuni 注意到 ${noticedToSay} 件事`
-                          : '接續任務'}
-                  </span>
-                </button>
               )}
           </AssistantWorkspacePageHostContext.Provider>
         </AssistantFollowthroughContext.Provider>

@@ -335,8 +335,8 @@
 
 .stack {
   display: grid;
-  gap: 10px;
-  width: min(100%, 520px);
+  gap: 0;
+  width: 100%;
 }
 
 .compactStack {
@@ -345,7 +345,7 @@
 
 .compactCard {
   gap: 10px;
-  padding: 12px;
+  padding-block: 12px;
 }
 
 .receipt,
@@ -368,14 +368,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Confirmation items are rows in the conversation, not cards stacked in a
+   panel: one divider, no box, no fill. */
 .card {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  padding-block: 14px;
+  border-top: 1px solid var(--border);
 }
 
 .cardHeader {
