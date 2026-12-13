@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack, planRollback, WEB_RELEASE_CI_JOBS, NON_WEB_CI_JOBS, requireWebJobs, latestPushRun } from './release-check.mjs';
+import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack, planRollback, WEB_RELEASE_CI_JOBS, NON_WEB_CI_JOBS, FULL_RELEASE_CI_JOBS, requireWebJobs, latestPushRun, requireMainAndCi } from './release-check.mjs';
 // Reduced from the public /bus SSR response: campus selection resolves after hydration.
 const busLoadingHtml = readFileSync(new URL('./fixtures/bus-loading.html', import.meta.url), 'utf8');
 const sha = 'a'.repeat(40);
@@ -247,7 +247,7 @@ const job = (name, status = 'completed', conclusion = 'success') => ({ name, sta
 const webJobs = () => WEB_RELEASE_CI_JOBS.map((name) => job(name));
 const jobsBody = (jobs) => ({ total_count: jobs.length, jobs });
 
-test('Web release does not wait for mobile jobs or the summary that depends on them', () => {
+test('the Web-only job helper is not sufficient for production release', () => {
   const jobs = [...webJobs(), job('Mobile Tests', 'completed', 'failure'), job('Build Mobile', 'in_progress', null),
     job('CI Summary', 'queued', null), job('Deploy Firebase backend', 'completed', 'skipped')];
   assert.equal(requireWebJobs(jobsBody(jobs)), WEB_RELEASE_CI_JOBS.length);
@@ -270,8 +270,8 @@ test('an incomplete or unreadable job list cannot pass', () => {
     { total_count: -1, jobs: [] }, { total_count: 1.5, jobs: webJobs() }]) assert.throws(() => requireWebJobs(body));
 });
 
-test('a cancelled, failed or running CI run passes only when every Web job itself succeeded', () => {
-  // The run-level status is ignored on purpose: mobile jobs may fail, be cancelled or still run.
+test('Web-only job classification is separate from the full release gate', () => {
+  // The helper alone does not establish successful workflow completion.
   assert.equal(requireWebJobs(jobsBody([...webJobs(), job('Mobile Tests', 'completed', 'cancelled'), job('CI Summary', 'completed', 'cancelled')])), WEB_RELEASE_CI_JOBS.length);
   const cancelledWeb = webJobs().map((row) => row.name === 'Build Web' ? job('Build Web', 'completed', 'cancelled') : row);
   assert.throws(() => requireWebJobs(jobsBody([...cancelledWeb, job('Mobile Tests', 'completed', 'cancelled')])), /Build Web/);
@@ -279,14 +279,68 @@ test('a cancelled, failed or running CI run passes only when every Web job itsel
 
 test('the gate reads the newest push run for the exact revision only', () => {
   const runs = { workflow_runs: [
-    { id: 5, head_sha: sha, event: 'push' }, { id: 9, head_sha: sha, event: 'push' },
-    { id: 12, head_sha: sha, event: 'pull_request' }, { id: 15, head_sha: 'b'.repeat(40), event: 'push' }] };
+    { id: 5, head_sha: sha, event: 'push', head_branch: 'main' }, { id: 9, head_sha: sha, event: 'push', head_branch: 'main' },
+    { id: 12, head_sha: sha, event: 'pull_request', head_branch: 'main' },
+    { id: 15, head_sha: 'b'.repeat(40), event: 'push', head_branch: 'main' },
+    { id: 20, head_sha: sha, event: 'push', head_branch: 'feature' }] };
   assert.equal(latestPushRun(runs, sha).id, 9);
   assert.equal(latestPushRun({ workflow_runs: [] }, sha), null);
   assert.equal(latestPushRun(null, sha), null);
 });
 
-test('every ci.yml job is classified as a Web release gate or explicitly not one', () => {
+
+const mainRun = (patch = {}) => ({
+  id: 9, run_attempt: 1, head_sha: sha, head_branch: 'main', event: 'push',
+  status: 'completed', conclusion: 'success', ...patch,
+});
+const fullJobs = () => [...FULL_RELEASE_CI_JOBS.map((name) => job(name)),
+  job('Deploy Firebase backend', 'completed', 'skipped')];
+const releaseTarget = { ...target, GH_TOKEN: 'test-token' };
+
+function releaseRequest({ first = mainRun(), second = first, jobs = fullJobs(), finalSha = sha } = {}) {
+  let runReads = 0;
+  let mainReads = 0;
+  return async (url) => {
+    if (url.endsWith('/branches/main')) return { status: 200, body: { commit: { sha: mainReads++ ? finalSha : sha } } };
+    if (url.includes('/actions/workflows/ci.yml/runs?')) return { status: 200, body: { workflow_runs: [runReads++ ? second : first] } };
+    if (url.includes('/actions/runs/9/jobs?')) return { status: 200, body: jobsBody(jobs) };
+    throw new Error('Unexpected release gate request');
+  };
+}
+
+test('production gate accepts complete main push CI, with Firebase deployment skipped', async () => {
+  assert.equal(FULL_RELEASE_CI_JOBS.length, 14);
+  await requireMainAndCi(releaseTarget, releaseRequest());
+});
+
+test('production gate refuses unfinished or unsuccessful workflows even when all Web jobs pass', async () => {
+  for (const patch of [
+    { status: 'in_progress', conclusion: null }, { status: 'queued', conclusion: null },
+    { conclusion: 'cancelled' }, { conclusion: 'failure' }, { conclusion: 'skipped' },
+    { run_attempt: undefined }, { run_attempt: 0 }, { head_branch: 'feature' },
+    { event: 'pull_request' }, { head_sha: 'b'.repeat(40) },
+  ]) await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ first: mainRun(patch) })));
+});
+
+test('production gate requires mobile validation and CI Summary, not just passing Web jobs', async () => {
+  for (const name of ['Mobile Tests', 'Build Mobile', 'CI Summary']) {
+    for (const state of ['missing', 'failure', 'cancelled', 'skipped', 'running', 'duplicate']) {
+      const others = fullJobs().filter((entry) => entry.name !== name);
+      const jobs = state === 'missing' ? others : state === 'duplicate' ? [...fullJobs(), job(name)]
+        : [...others, state === 'running' ? job(name, 'in_progress', null) : job(name, 'completed', state)];
+      await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ jobs })));
+    }
+  }
+});
+
+test('production gate refuses a changed run, rerun attempt, or advanced main during validation', async () => {
+  for (const second of [mainRun({ id: 10 }), mainRun({ run_attempt: 2 }), mainRun({ status: 'in_progress', conclusion: null })]) {
+    await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ second })));
+  }
+  await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ finalSha: 'b'.repeat(40) })));
+});
+
+test('every ci.yml job is classified and all validation jobs gate production', () => {
   const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const jobsSection = ci.slice(ci.indexOf('\njobs:\n'));
   const shards = (/^\s+shard: \[([^\]]+)\]/m.exec(ci)?.[1] ?? '').split(',').map((v) => v.trim()).filter(Boolean);
@@ -295,4 +349,5 @@ test('every ci.yml job is classified as a Web release gate or explicitly not one
   assert.ok(names.length > 0);
   assert.deepEqual(WEB_RELEASE_CI_JOBS.filter((name) => NON_WEB_CI_JOBS.includes(name)), []);
   assert.deepEqual([...names].sort(), [...WEB_RELEASE_CI_JOBS, ...NON_WEB_CI_JOBS].sort());
+  assert.deepEqual([...names.filter((name) => name !== 'Deploy Firebase backend')].sort(), [...FULL_RELEASE_CI_JOBS].sort());
 });
