@@ -41,7 +41,14 @@ export interface AssistantWorkspace {
    * `toType`: the person opens it to type (for example with a draft already written), so the
    * typing field gets focus even when there are noticed items to read.
    */
-  openWorkspace(options?: { workContext?: AssistantWorkContext; toType?: boolean }): void;
+  openWorkspace(options?: {
+    workContext?: AssistantWorkContext;
+    toType?: boolean;
+    /** The draft was submitted where it was typed: send it once the conversation can take it. */
+    send?: boolean;
+    /** A question was already handed on (a visitor's is answered from public data). */
+    asked?: boolean;
+  }): void;
   /** Explicit entry only; never sends a request or silently replaces a draft. */
   requestEntry(entry: AssistantWorkspaceEntryRequest): boolean;
   minimize(restoreFocus?: boolean): void;
@@ -50,9 +57,12 @@ export interface AssistantWorkspace {
    * A retained identity remains observable during a paused refresh. */
   identityKey: string | null;
   /** Presentation only. Both surfaces use the same mounted conversation. */
-  presentation?: 'workspace' | 'companion';
+  presentation?: 'workspace' | 'inline' | 'companion';
   /** No account is signed in: questions are answered from public campus data. */
   guest?: boolean;
+  /** Today supplies a place under its own composer, so a question asked there is
+   * answered there instead of in a panel over the page. */
+  registerInlineHost?: (host: HTMLDivElement | null) => void;
 }
 
 /** A page supplies a destination for the provider's existing portal container.

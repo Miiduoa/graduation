@@ -319,7 +319,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             }}
           >
             <CampusIcon name="social" size={18} />
-            <span>{workspace?.hasStarted ? t('接續任務', 'Continue') : t('問 nuni', 'Ask Nuni')}</span>
+            <span>{t('問 nuni', 'Ask Nuni')}</span>
             {!!workspace?.attentionCount && <sup aria-hidden="true">{workspace.attentionCount}</sup>}
             {noticedCount > 0 && (
               <small id="campus-assistant-noticed-count" className={headerStyles.noticedCount}>

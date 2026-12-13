@@ -100,7 +100,7 @@ it('reserves 900 tokens for the final round and marks retained truncated content
       };
     },
   });
-  expect(limits).toEqual([256, 900]);
+  expect(limits).toEqual([512, 900]);
   expect(result.answer).toContain('已完成部分');
   expect(result.answer).toContain('輸出達上限');
   expect(result.usage.total_tokens).toBeLessThanOrEqual(7000);

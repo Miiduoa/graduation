@@ -1,7 +1,7 @@
 import { directoryStorageFailures, rejectDirectoryStorage } from '@/test/directoryStorageFailures';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { callCampusAssistant } from '@/lib/campusAssistantClient';
 import { personalImportsStorageKey, readPersonalImports } from '@/lib/personalImports';
 import {
@@ -552,6 +552,30 @@ it('carries a typed service search into the school assistant on Today without se
     schoolId: 'pu',
   });
   expect(window.location.pathname + window.location.search).toBe('/?campus=pu');
+});
+
+it('sends a question submitted on Today once the conversation can take it, and only once', async () => {
+  state.context = null;
+  state.uid = 'alice';
+  vi.mocked(callCampusAssistant).mockResolvedValue({ content: '你有兩份作業。' });
+  function Asked({ request }: { request: number }) {
+    const [text, setText] = useState('今天有幾份作業？');
+    return (
+      <AssistantEnabledProvider enabled={false}>
+        <TodayCampusEntry inlineDraft={{ text, setText }} sendRequest={request} />
+      </AssistantEnabledProvider>
+    );
+  }
+  const view = render(<Asked request={1} />);
+  await screen.findByText('你有兩份作業。');
+  expect(callCampusAssistant).toHaveBeenCalledOnce();
+  view.rerender(<Asked request={1} />);
+  fireEvent.change(screen.getByRole('textbox', { name: '你的問題' }), {
+    target: { value: '還有嗎' },
+  });
+  await act(async () => {});
+  // Typing the next question is not a submit: it waits for 送出.
+  expect(callCampusAssistant).toHaveBeenCalledOnce();
 });
 
 it('answers signed-out visitors from this device and public data without any assistant request', async () => {

@@ -166,6 +166,7 @@ export function TodayCampusEntry({
   onNavigate,
   inlineDraft,
   paused = false,
+  sendRequest = 0,
 }: {
   preferredWorkContext?: AssistantWorkContext;
   onNavigate?: (href: string) => void;
@@ -173,12 +174,15 @@ export function TodayCampusEntry({
   paused?: boolean;
   active?: boolean;
   focusRequest?: number;
+  /** Grows when a question was submitted elsewhere (Today's composer); sent once here. */
+  sendRequest?: number;
   /** Take focus where the field is, without scrolling its container to it. */
   quietFocus?: boolean;
   returnAnchor?: 'today-voice-entry' | 'campus-assistant-entry';
 } = {}) {
   const entry = useRef<HTMLDivElement>(null);
   const completedFocusRequest = useRef(0);
+  const completedSendRequest = useRef(0);
   const pathname = usePathname();
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params);
@@ -228,6 +232,48 @@ export function TodayCampusEntry({
     // `quietFocus` belongs to the request it arrives with; alone it asks for nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, paused, focusRequest]);
+  useEffect(() => {
+    const root = entry.current;
+    if (paused) {
+      // A paused identity check never sends on resume; the draft stays for the person.
+      completedSendRequest.current = sendRequest;
+      return;
+    }
+    if (!active || !sendRequest || completedSendRequest.current === sendRequest || !root) return;
+    function trySend() {
+      const form = root?.querySelector<HTMLFormElement>('form[aria-label="傳送問題"]');
+      const field = form?.querySelector<HTMLTextAreaElement>('textarea');
+      const button = form?.querySelector<HTMLButtonElement>('button:not([type="button"])');
+      if (!form || !field?.value.trim() || !button || button.disabled) return;
+      standDown();
+      form.requestSubmit(button);
+    }
+    const observer = new MutationObserver(trySend);
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['disabled'],
+    });
+    // A conversation that cannot take the question yet (consent, sign-in, offline)
+    // keeps it in the field. Once the person acts here themselves, for example by
+    // ticking consent, the question waits for their own 送出 and is never sent twice.
+    const standDown = () => {
+      completedSendRequest.current = sendRequest;
+      observer.disconnect();
+      window.clearTimeout(giveUp);
+      for (const type of HAND_OVER) root?.removeEventListener(type, standDown, true);
+    };
+    const HAND_OVER = ['pointerdown', 'keydown', 'input', 'change', 'click'] as const;
+    for (const type of HAND_OVER) root.addEventListener(type, standDown, true);
+    const giveUp = window.setTimeout(standDown, 15_000);
+    trySend();
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(giveUp);
+      for (const type of HAND_OVER) root.removeEventListener(type, standDown, true);
+    };
+  }, [active, paused, sendRequest]);
   return (
     <div ref={entry}>
       <AssistantLinkNavigation.Provider value={onNavigate}>

@@ -147,11 +147,10 @@ it('chooses evening and empty-day starters from the student workflow only', () =
   expect(studentStarters(suggestions, null)).toEqual(suggestions.slice(0, 3));
 });
 
-it('tells a guest they can ask campus questions without signing in', () => {
+it('lets a guest ask without a standing line about signing in', () => {
   state.signedIn = false;
   render(<Harness openWorkspace={vi.fn()} />);
-  const hint = document.getElementById(field().getAttribute('aria-describedby')!);
-  expect(hint?.textContent).toBe('不用登入，校園的事直接問');
+  expect(screen.queryByText('不用登入，校園的事直接問')).toBeNull();
   expect(field().placeholder).toBe('例如：100 元以內吃什麼？');
   const names = within(screen.getByRole('group', { name: '可以從這些事情開始' }))
     .getAllByRole('button')
@@ -180,6 +179,19 @@ it.each([true, false])('keeps the composer usable without a standing introductio
   expect(field().disabled).toBe(false);
   const starters = screen.getByRole('group', { name: '可以從這些事情開始' });
   expect(within(starters).getAllByRole('button').length).toBeGreaterThan(0);
-  fireEvent.click(screen.getByRole('button', { name: '開啟助理' }));
+  expect(screen.queryByRole('button', { name: '開啟助理' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
   expect(open).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [true, { send: true }],
+  [false, { asked: true }],
+])('asks a typed question on submit instead of only carrying it (signedIn=%s)', (signedIn, expected) => {
+  state.signedIn = signedIn;
+  const open = vi.fn();
+  render(<Harness openWorkspace={open} />);
+  fireEvent.change(field(), { target: { value: '今天學餐有什麼' } });
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining(expected));
 });
