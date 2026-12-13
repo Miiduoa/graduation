@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   parsePersonalImport,
   periodProfileForSchool,
@@ -131,6 +131,11 @@ export function TimetableImport() {
   const nuni = useOptionalNuniSession();
   const connectEnabled = useTronClassConnectEnabled();
   const { scope } = context;
+  const sessionOwner = useRef(scope.owner);
+  useLayoutEffect(() => {
+    sessionOwner.current = scope.owner;
+  }, [scope.owner]);
+  const currentSessionOwner = useCallback(() => sessionOwner.current, []);
   const profile = periodProfileForSchool(scope.schoolId);
   const ledger = usePersonalImports(scope, !context.loading);
   const [attempt, setAttempt] = useState(0);
@@ -198,6 +203,7 @@ export function TimetableImport() {
           courses={source.courses}
           partial={source.partial}
           scope={scope}
+          sessionOwner={currentSessionOwner}
           profile={profile}
           records={ledger.records}
           ledgerReady={ledger.ready}
@@ -209,6 +215,7 @@ export function TimetableImport() {
       ) : (
         <ManualImport
           scope={scope}
+          sessionOwner={currentSessionOwner}
           profile={profile}
           records={ledger.records}
           ledgerReady={ledger.ready}
@@ -224,6 +231,7 @@ export function TimetableImport() {
 
 type ReviewContext = {
   scope: { owner: string; schoolId: string };
+  sessionOwner: () => string;
   profile?: PeriodProfileId;
   records: PersonalImportRecord[];
   ledgerReady: boolean;
@@ -269,7 +277,7 @@ function TronClassReview({
   );
   return (
     <ReviewWorkspace
-      key={chosen}
+      key={`${review.scope.owner}:${chosen}`}
       {...review}
       heading="TronClass 課程"
       initial={drafts}
@@ -303,7 +311,17 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
   const [drafts, setDrafts] = useState<Item['row'][] | null>(null);
   const [message, setMessage] = useState('');
   const [version, setVersion] = useState(0);
+  const [owner, setOwner] = useState(review.scope.owner);
+  if (review.scope.owner !== owner) {
+    setOwner(review.scope.owner);
+    setDrafts(null);
+    setMessage('');
+  }
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const leavePaste = useCallback(() => {
+    setDrafts(null);
+    requestAnimationFrame(() => textarea.current?.focus());
+  }, []);
   const read = () => {
     const parsed = parsePersonalImport(text, {
       kind: 'timetable',
@@ -359,17 +377,14 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
   if (drafts)
     return (
       <ReviewWorkspace
-        key={version}
+        key={`${review.scope.owner}:${version}`}
         {...review}
         heading="貼上的課表"
         initial={drafts.map((row) => ({ row, needsReview: false, scheduleText: row.source.rawText }))}
         emptyText=""
         warning=""
         termControl={<p className={styles.term}>{termLabel(term)}</p>}
-        onBack={() => {
-          setDrafts(null);
-          requestAnimationFrame(() => textarea.current?.focus());
-        }}
+        onBack={leavePaste}
       />
     );
   if (!open)
@@ -434,6 +449,7 @@ function ManualImport({ primary, ...review }: ReviewContext & { primary: boolean
 
 function ReviewWorkspace({
   scope,
+  sessionOwner,
   profile,
   records,
   ledgerReady,
@@ -456,11 +472,28 @@ function ReviewWorkspace({
   onReload?: () => void;
   onBack?: () => void;
 }) {
+  const [openedOwner] = useState(scope.owner);
+  const mounted = useRef(true);
   const [items, setItems] = useState<Item[]>(() => toItems(initial, profile));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [done, setDone] = useState<{ batchId: string; added: number } | null>(null);
   const [undone, setUndone] = useState(false);
+  const reviewActive = () => sessionOwner() === openedOwner;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (scope.owner === openedOwner) return;
+    setItems([]);
+    setDone(null);
+    setUndone(false);
+    setSaveError('');
+    onBack?.();
+  }, [scope.owner, openedOwner, onBack]);
   const slots = periodSlots(profile ?? 'pu');
   const savedIds = useMemo(
     () => new Set(items.filter((item) => isSaved(item.row, records, profile)).map((item) => item.row.id)),
@@ -496,12 +529,15 @@ function ReviewWorkspace({
       const result = await savePersonalImportBatch(
         scope,
         chosen.map((item) => item.row),
+        reviewActive,
       );
+      if (!mounted.current) return;
       setDone({ batchId: result.batchId, added: result.added });
     } catch (error) {
+      if (!mounted.current) return;
       setSaveError(error instanceof Error ? error.message : '這次沒有存成，請再試一次。');
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
 
@@ -509,12 +545,14 @@ function ReviewWorkspace({
     if (!done || saving) return;
     setSaving(true);
     try {
-      await undoPersonalImports(scope, done.batchId);
+      await undoPersonalImports(scope, done.batchId, reviewActive);
+      if (!mounted.current) return;
       setUndone(true);
     } catch (error) {
+      if (!mounted.current) return;
       setSaveError(error instanceof Error ? error.message : '沒有復原，請再試一次。');
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
 

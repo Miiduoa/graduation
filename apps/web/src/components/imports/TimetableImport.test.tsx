@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PersonalImportRecord } from '@campus/shared';
 import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { personalImportsStorageKey } from '@/lib/personalImports';
 import { TimetableImport } from './TimetableImport';
 
 const revision = 'a'.repeat(32);
@@ -15,27 +16,41 @@ const state = vi.hoisted(() => ({
     refresh: vi.fn(),
   },
   connect: true,
+  scope: { owner: 'platform:pa_1', schoolId: 'pu' },
   records: [] as PersonalImportRecord[],
   signIn: { campusAccountLogin: false, tronClassWorkspace: false, loading: false },
   api: { status: vi.fn(), courses: vi.fn() },
   save: vi.fn(),
   undo: vi.fn(),
 }));
+const actualImports = vi.hoisted(() => ({
+  save: null as null | typeof import('@/lib/personalImports').savePersonalImportBatch,
+  undo: null as null | typeof import('@/lib/personalImports').undoPersonalImports,
+}));
 vi.mock('@/features/nuni/Session', () => ({ useOptionalNuniSession: () => state.nuni }));
 vi.mock('@/components/TronClassConnectProvider', () => ({ useTronClassConnectEnabled: () => state.connect }));
 vi.mock('@/lib/signInOptions', () => ({ useSignInOptions: () => state.signIn }));
 vi.mock('@/lib/usePersonalImports', () => ({
   usePersonalImportScope: () => ({
-    scope: { owner: 'platform:pa_1', schoolId: 'pu' },
+    scope: state.scope,
     loading: false,
     schoolName: '靜宜大學',
   }),
   usePersonalImports: () => ({ records: state.records, error: '', ready: true, loading: false }),
 }));
-vi.mock('@/lib/personalImports', () => ({
-  savePersonalImportBatch: state.save,
-  undoPersonalImports: state.undo,
-}));
+vi.mock('@/lib/personalImports', async (original) => {
+  const actual = await original<typeof import('@/lib/personalImports')>();
+  actualImports.save = actual.savePersonalImportBatch;
+  actualImports.undo = actual.undoPersonalImports;
+  return {
+    ...actual,
+    savePersonalImportBatch: (
+      ...args: Parameters<typeof actual.savePersonalImportBatch>
+    ) => state.save(...args),
+    undoPersonalImports: (...args: Parameters<typeof actual.undoPersonalImports>) =>
+      state.undo(...args),
+  };
+});
 vi.mock('@/lib/tronClassIntegrationClient', async (original) => ({
   ...(await original<typeof import('@/lib/tronClassIntegrationClient')>()),
   createTronClassClient: vi.fn(() => state.api),
@@ -49,6 +64,7 @@ const course = (patch: Partial<TronClassCourseSummary>): TronClassCourseSummary 
   semester: '115-1',
   status: 'ongoing',
   href: 'https://tronclass.pu.edu.tw/course/1/content',
+  courseRole: 'student',
   ...patch,
 });
 const courses = [
@@ -56,9 +72,31 @@ const courses = [
   course({ id: 2, name: '服務學習', code: 'SL100', teachers: [] }),
 ];
 
+function installLocks() {
+  let lock = Promise.resolve();
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: (
+        _key: string,
+        options: LockOptions | (() => unknown),
+        callback?: () => unknown,
+      ) => {
+        const task = lock.then(typeof options === 'function' ? options : callback);
+        lock = task.then(
+          () => undefined,
+          () => undefined,
+        );
+        return task;
+      },
+    },
+  });
+}
+
 beforeEach(() => {
   state.nuni.session = { platformAccountId: 'pa_1', context: 'c'.repeat(43), courseworkRevision: revision };
   state.connect = true;
+  state.scope = { owner: 'platform:pa_1', schoolId: 'pu' };
   state.records = [];
   state.signIn = { campusAccountLogin: false, tronClassWorkspace: false, loading: false };
   state.api.status.mockResolvedValue({ schoolId: 'pu', connected: true, revision, account: 's1', userName: null, expiresAt: null });
@@ -67,6 +105,7 @@ beforeEach(() => {
   });
   state.save.mockResolvedValue({ batchId: 'batch-1', added: 2, duplicates: 0 });
   state.undo.mockResolvedValue(2);
+  installLocks();
 });
 afterEach(() => {
   cleanup();
@@ -104,7 +143,11 @@ it('lets the student fill in a missing time, then saves both courses at once', a
   expect(screen.getByRole('link', { name: '查看課表' }).getAttribute('href')).toBe('/timetable?campus=pu');
   fireEvent.click(screen.getByRole('button', { name: '復原' }));
   await screen.findByRole('heading', { name: '已復原這次匯入' });
-  expect(state.undo).toHaveBeenCalledWith({ owner: 'platform:pa_1', schoolId: 'pu' }, 'batch-1');
+  expect(state.undo).toHaveBeenCalledWith(
+    { owner: 'platform:pa_1', schoolId: 'pu' },
+    'batch-1',
+    expect.any(Function),
+  );
 });
 
 it('shows courses already in the timetable and says it is up to date', async () => {
@@ -176,4 +219,55 @@ it('keeps standing captions and AI wording off the screen', async () => {
   await screen.findByRole('heading', { name: 'TronClass 課程' });
   const text = document.body.textContent ?? '';
   for (const phrase of ['AI', '不代表', '以校方', '不會寫入', '共 ', '儲存在此裝置']) expect(text).not.toContain(phrase);
+});
+
+const otherOwner = { owner: 'platform:pa_2', schoolId: 'pu' };
+
+function switchOwner(view: ReturnType<typeof render>) {
+  state.scope = otherOwner;
+  view.rerender(<TimetableImport />);
+}
+
+it('rejects a save after the session owner changes and does not write the new ledger', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  state.save.mockImplementation(async (scope, rows, active) => {
+    await held;
+    return actualImports.save!(scope, rows, active);
+  });
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await waitFor(() => expect(state.save).toHaveBeenCalled());
+  switchOwner(view);
+  release();
+  await expect(state.save.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(otherOwner))).toBeNull();
+  expect(localStorage.getItem(personalImportsStorageKey({ owner: 'platform:pa_1', schoolId: 'pu' }))).toBeNull();
+});
+
+it('rejects undo after the session owner changes and does not write the new ledger', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  state.save.mockImplementation((scope, rows, active) => actualImports.save!(scope, rows, active));
+  state.undo.mockImplementation(async (scope, batchId, active) => {
+    await held;
+    return actualImports.undo!(scope, batchId, active);
+  });
+  const view = render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  expect(localStorage.getItem(personalImportsStorageKey({ owner: 'platform:pa_1', schoolId: 'pu' }))).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '復原' }));
+  await waitFor(() => expect(state.undo).toHaveBeenCalled());
+  switchOwner(view);
+  release();
+  await expect(state.undo.mock.results[0].value).rejects.toThrow('帳號或校園已切換');
+  expect(localStorage.getItem(personalImportsStorageKey(otherOwner))).toBeNull();
+  expect(localStorage.getItem(personalImportsStorageKey({ owner: 'platform:pa_1', schoolId: 'pu' }))).toBeTruthy();
 });
