@@ -55,7 +55,8 @@ export async function audit() {
 }
 
 describe('站內連結完整性', () => {
-  // CI 全庫 coverage 下曾耗時 17.4 秒；僅延長掃描期限，不變更斷鏈斷言。
+  // 全庫掃描在 CI coverage 與平行 worker 競爭下曾超過 60 秒；scan 已改為
+  // 詞彙作用域解析並跳過無觸發條件的檔案，期限留 120 秒餘裕，不變更斷鏈斷言。
   it('所有導航連結都有頁面、端點、靜態檔或已知導向', async () => {
     const { broken, links, unknown, routes } = await audit();
     if (process.env.LINK_INTEGRITY_REPORT === '1') {
@@ -101,7 +102,7 @@ describe('站內連結完整性', () => {
         `已失效的例外：${item.file} ${item.target}`,
       ).toBe(true);
     }
-  }, 60_000);
+  }, 120_000);
   it('遞迴解析導航呼叫、href、邏輯分支與動態拼接', () => {
     const { links, unknown } = extractLinkCandidates(
       `
