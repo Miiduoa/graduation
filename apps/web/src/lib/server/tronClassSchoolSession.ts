@@ -73,6 +73,7 @@ function cancelled(signal: AbortSignal): void {
 }
 function conflict(): never { throw new NuniError(409, 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT'); }
 function changed(): never { throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED'); }
+function reconnect(): never { throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'); }
 function timestampMillis(value: unknown): number {
   if (value instanceof Date) return value.getTime();
   if (value && typeof value === 'object' && 'toMillis' in value && typeof value.toMillis === 'function') {
@@ -166,7 +167,11 @@ async function writeSchoolIdentity(
   // when the school reply was verified: a slow read, the profile writer or a retry can
   // cross its expiry. The clock only narrows that window; the proof lifetime below
   // still starts at verifiedAt and is never extended by it.
-  const lapsed = (expiresAt: number) => expiresAt <= Math.max(verifiedAt, clock());
+  const lapsed = (expiresAt: number) => {
+    const now = clock();
+    if (!Number.isSafeInteger(now)) throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE');
+    return expiresAt <= Math.max(verifiedAt, now);
+  };
 
   // Run the existing profile/membership writer inside the same transaction as
   // identity ownership and binding preconditions. No active grant can survive a
@@ -182,7 +187,8 @@ async function writeSchoolIdentity(
       if (!current || current.ownerKey !== actor.ownerKey || current.schoolId !== 'pu' ||
           current.state !== 'connected' || current.revision !== bound.revision ||
           current.userId !== bound.userId || typeof current.expiresAt !== 'number' ||
-          lapsed(current.expiresAt) || canonicalizePuCampusAccount(current.account) !== identity.account) changed();
+          canonicalizePuCampusAccount(current.account) !== identity.account) changed();
+      if (lapsed(current.expiresAt)) reconnect();
       const connectionExpiresAt: number = current.expiresAt;
       const canonicalIdentity = identityRecord([
         previousIdentity.exists ? previousIdentity.data() : null,
@@ -206,7 +212,7 @@ async function writeSchoolIdentity(
       cancelled(signal);
       const result = await work(tx);
       cancelled(signal);
-      if (lapsed(connectionExpiresAt)) changed();
+      if (lapsed(connectionExpiresAt)) reconnect();
       tx.set(identityRef, canonicalIdentity);
       tx.set(sourceRef, canonicalIdentity);
       // The grant has its own lifetime. Ordinary LMS cookie expiration does not
@@ -230,6 +236,7 @@ async function writeSchoolIdentity(
         verifiedAt: new Date(newestVerifiedAt), expiresAt: new Date(expiresAt),
       });
       committedWindow = { verifiedAt: newestVerifiedAt, expiresAt };
+      if (lapsed(connectionExpiresAt)) reconnect();
       return result;
     }),
   };
@@ -398,6 +405,8 @@ export async function handleTronClassSchoolSession(
     const verifiedAt = clock();
     const school = await writeSchoolIdentity(db, actor, bound, identity, verifiedAt, request.signal, clock);
     try {
+      cancelled(request.signal);
+      await bindings.assertCurrent(actor.ownerKey, bound.revision, bound.userId);
       cancelled(request.signal);
       const customToken = await mint(school.uid, {
         schoolId: 'pu', role: school.role,
