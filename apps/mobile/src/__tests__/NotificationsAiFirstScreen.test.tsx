@@ -2,6 +2,13 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import NotificationsAiFirstScreen from '../screens/NotificationsAiFirstScreen';
 import { applyNotificationDestination } from '../utils/applyNotificationDestination';
+import { rootNavigateAssistant, rootNavigateNested } from '../app/rootNavigation';
+import { AgentPerceptionContext } from '../state/agentPerceptionContext';
+import {
+  readAssistantReplyNotices,
+  recordAssistantReply,
+  resetAssistantReplyNoticesForTests,
+} from '../services/assistantReplyNotices';
 
 const mockAuth = {
   user: { uid: 'alice' } as { uid: string } | null,
@@ -32,6 +39,8 @@ jest.mock('../state/notifications', () => ({
 }));
 jest.mock('../app/rootNavigation', () => ({
   rootNavigateNested: jest.fn(),
+  rootNavigateNested2: jest.fn(),
+  rootNavigateAssistant: jest.fn(),
 }));
 jest.mock('../utils/applyNotificationDestination', () => ({
   applyNotificationDestination: jest.fn(() => true),
@@ -74,6 +83,7 @@ beforeEach(() => {
   mockNotifs.markAsRead.mockResolvedValue(true);
   mockNotifs.markAllAsRead.mockResolvedValue(true);
   jest.mocked(applyNotificationDestination).mockReturnValue(true);
+  resetAssistantReplyNoticesForTests();
 });
 
 test('does not render hardcoded sample notifications when the inbox is empty', () => {
@@ -800,4 +810,137 @@ test('opening a school announcement notification passes its original school and 
     ),
   );
   expect(mockNotifs.markAsRead).toHaveBeenCalledWith('school-notice');
+});
+
+describe('rows this phone keeps', () => {
+  const NOW = Date.parse('2026-12-13T02:00:00.000Z');
+  function insight(id: string, kind: string, extra: Record<string, unknown> = {}) {
+    return {
+      id,
+      kind,
+      stage: 1,
+      level: 'soon',
+      score: 1,
+      title: `${kind} title`,
+      body: `${kind} body`,
+      reason: '',
+      signalIds: [],
+      href: '/timetable',
+      ask: null,
+      when: null,
+      validUntil: NOW + 3_600_000,
+      standing: true,
+      state: 'new',
+      firstAt: NOW - 600_000,
+      raisedAt: NOW - 600_000,
+      snoozedUntil: null,
+      closedAt: null,
+      ...extra,
+    };
+  }
+  const perception = {
+    identity: { owner: 'firebase:alice', schoolId: 'pu', kind: 'firebase', firebaseUid: 'alice', platformAccountId: null },
+    active: [] as Array<Record<string, unknown>>,
+    markSeen: jest.fn(),
+    open: jest.fn(),
+  };
+  function renderWithPerception() {
+    return render(
+      <AgentPerceptionContext.Provider value={perception as never}>
+        <NotificationsAiFirstScreen />
+      </AgentPerceptionContext.Provider>,
+    );
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate'] });
+    perception.active = [
+      insight('class:1', 'class_soon', { title: '資料庫系統 10 分鐘後上課' }),
+      insight('due:1', 'deadline', { title: '期末報告明天截止', state: 'seen', href: '/classroom' }),
+      insight('brief:1', 'morning_brief', { title: '今天的摘要' }),
+    ];
+    perception.markSeen.mockClear();
+    perception.open.mockClear();
+    recordAssistantReply('firebase:alice', {
+      conversationId: 'campus-assistant',
+      title: '下週有哪些考試？',
+      body: '下週二有資料庫期中考。',
+      href: '/ai-assistant',
+      at: NOW - 60_000,
+    });
+    recordAssistantReply('firebase:bob', {
+      conversationId: 'campus-assistant',
+      title: '別人的問題',
+      body: '別人的回答',
+      href: '/ai-assistant',
+      at: NOW - 30_000,
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test('class reminders, coursework and nuni replies show beside an empty inbox', () => {
+    const view = renderWithPerception();
+    expect(view.queryByText('目前沒有通知')).toBeNull();
+    expect(view.getByText('下週有哪些考試？')).toBeTruthy();
+    expect(view.getByText('資料庫系統 10 分鐘後上課')).toBeTruthy();
+    expect(view.getByText('期末報告明天截止')).toBeTruthy();
+    // Another account's reply and daily summaries stay out.
+    expect(view.queryByText('別人的問題')).toBeNull();
+    expect(view.queryByText('今天的摘要')).toBeNull();
+    expect(view.getByText(/^助理回覆 · /)).toBeTruthy();
+    expect(view.getByText(/^上課提醒 · /)).toBeTruthy();
+    expect(view.getByRole('button', { name: '篩選通知' })).toBeTruthy();
+    // The reply is newest, so it comes first.
+    const titles = view.getAllByText(/下週有哪些考試？|資料庫系統 10 分鐘後上課|期末報告明天截止/).map(
+      (node) => node.props.children,
+    );
+    expect(titles).toEqual(['下週有哪些考試？', '資料庫系統 10 分鐘後上課', '期末報告明天截止']);
+  });
+
+  test('the 課務 segment keeps class and coursework rows and leaves replies to 全部', () => {
+    const view = renderWithPerception();
+    fireEvent.press(view.getByText('課務'));
+    expect(view.getByText('資料庫系統 10 分鐘後上課')).toBeTruthy();
+    expect(view.getByText('期末報告明天截止')).toBeTruthy();
+    expect(view.queryByText('下週有哪些考試？')).toBeNull();
+  });
+
+  test('only-unread and search apply to these rows too', () => {
+    const view = renderWithPerception();
+    openFilters(view);
+    expect(view.getByText('未讀（2）')).toBeTruthy();
+    fireEvent.press(view.getByRole('radio', { name: '顯示未讀通知' }));
+    expect(view.queryByText('期末報告明天截止')).toBeNull();
+    expect(view.getByText('資料庫系統 10 分鐘後上課')).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText('搜尋通知'), '考試');
+    expect(view.getByText('下週有哪些考試？')).toBeTruthy();
+    expect(view.queryByText('資料庫系統 10 分鐘後上課')).toBeNull();
+  });
+
+  test('opening a reply goes back to the conversation and reads it', () => {
+    const view = renderWithPerception();
+    fireEvent.press(view.getByText('下週有哪些考試？'));
+    expect(rootNavigateAssistant).toHaveBeenCalledTimes(1);
+    expect(readAssistantReplyNotices('firebase:alice')[0]?.read).toBe(true);
+    expect(readAssistantReplyNotices('firebase:bob')[0]?.read).toBe(false);
+  });
+
+  test('opening a class reminder follows its link and counts as opened', () => {
+    const view = renderWithPerception();
+    fireEvent.press(view.getByText('資料庫系統 10 分鐘後上課'));
+    expect(perception.open).toHaveBeenCalledWith('class:1');
+    expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalTimetable', undefined);
+  });
+
+  test('全部標為已讀 also reads what this phone keeps', async () => {
+    const view = renderWithPerception();
+    await act(async () => {
+      fireEvent.press(view.getByText('全部標為已讀'));
+    });
+    expect(perception.markSeen).toHaveBeenCalledWith(['class:1']);
+    expect(readAssistantReplyNotices('firebase:alice')[0]?.read).toBe(true);
+    expect(mockNotifs.markAllAsRead).toHaveBeenCalledTimes(1);
+  });
 });

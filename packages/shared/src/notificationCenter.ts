@@ -85,6 +85,13 @@ export function deviceNotificationRows(
   return rows;
 }
 
+/** Unseen noticed things worth a number on the bell; background notes ("fyi") wait until looked at. */
+export function deviceNotificationBadgeCount(insights: readonly AgentInsightRecord[]): number {
+  return insights.filter(
+    (record) => record.state === 'new' && record.level !== 'fyi' && !!DEVICE_NOTIFICATION_TYPES[record.kind],
+  ).length;
+}
+
 export type AssistantReplyNotice = {
   /** One notice per conversation: a newer reply in the same conversation replaces it. */
   conversationId: string;

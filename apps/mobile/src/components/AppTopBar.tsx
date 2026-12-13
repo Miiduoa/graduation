@@ -23,7 +23,7 @@ import {
   type EdgeInsets,
 } from 'react-native-safe-area-context';
 
-import { useOptionalNotifications } from '../state/notifications';
+import { useNotificationBellCount } from '../hooks/useNotificationBellCount';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { useStackScreenOptions } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
@@ -235,7 +235,7 @@ export function useTopBarActions(
 }
 
 function useUnreadNotifications(): number {
-  return useOptionalNotifications()?.unreadCount ?? 0;
+  return useNotificationBellCount();
 }
 
 function ConnectedTopBar({

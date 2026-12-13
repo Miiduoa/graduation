@@ -7,13 +7,14 @@ import {
   syncPushTokenForUser,
 } from '../services/notifications';
 
-import { isSchoolNavigationReady, rootNavigateNested, subscribeSchoolNavigationReady } from './rootNavigation';
+import { isSchoolNavigationReady, rootNavigateAssistant, rootNavigateNested, subscribeSchoolNavigationReady } from './rootNavigation';
 import { applyNotificationDestination } from '../utils/applyNotificationDestination';
 import { resolveNotificationDestination } from '../utils/notificationDestination';
 import { personalReminderCategory } from '../services/personalReminderPayload';
 import { isDormLaundryReminderIdentifier } from '../services/dormLaundryReminder';
 import { isDormAnnouncementData } from '../utils/dormAnnouncementPush';
 import { isAgentNotificationData } from '../services/agentPerception/notificationPlan';
+import { isAssistantReplyNotificationData } from '../services/assistantReplyNotices';
 import type { UserRole } from '../data/types';
 
 type NavigationLike = {
@@ -43,6 +44,11 @@ export function navigateFromNotificationData(
 ) {
   // A "nuni 注意到" alarm is opened by AgentNotificationTapBridge; it never lands on 訊息.
   if (isAgentNotificationData(rawData)) return false;
+  // "nuni 回覆了" carries no account or content: it opens the conversation of whoever is signed in.
+  if (isAssistantReplyNotificationData(rawData)) {
+    rootNavigateAssistant();
+    return true;
+  }
   if (isDormAnnouncementData(rawData)) {
     rootNavigateNested('訊息', 'Notifications');
     return false;
@@ -138,7 +144,7 @@ export function usePushNotifications(
         return;
       }
       if (live) onDormTap?.(null);
-      if (!uid) return;
+      if (!uid && !isAssistantReplyNotificationData(data)) return;
       // A live tap owned by another handler (personal reminders, "nuni 注意到") still supersedes our
       // previous destination, and is never routed or cleared here.
       pending = personalReminderCategory(data) || isAgentNotificationData(data) ? null : response;

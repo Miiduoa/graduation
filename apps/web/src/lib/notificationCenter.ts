@@ -2,8 +2,8 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
-  DEVICE_NOTIFICATION_TYPES,
   assistantReplyRows,
+  deviceNotificationBadgeCount,
   deviceNotificationRows,
   sortNotificationRows,
   type NotificationCenterRow,
@@ -51,13 +51,7 @@ export function useNotificationCenterFor(owner: string): NotificationCenter {
     () => sortNotificationRows([...deviceRows, ...assistantReplyRows(notices)]),
     [deviceRows, notices],
   );
-  const deviceBadge = useMemo(
-    () =>
-      (active ?? []).filter(
-        (record) => record.state === 'new' && record.level !== 'fyi' && !!DEVICE_NOTIFICATION_TYPES[record.kind],
-      ).length,
-    [active],
-  );
+  const deviceBadge = useMemo(() => deviceNotificationBadgeCount(active ?? []), [active]);
   const markSeen = perception?.markSeen;
   const openInsight = perception?.open;
   const markRead = useCallback(

@@ -147,6 +147,21 @@ test('pop-ups follow the master switch, their own switch and quiet hours on the 
   assert.equal(C.notificationPopupAllowed(daytime, 'classReminders', T('2026-12-13T13:00')), true);
 });
 
+test('the badge counts new class, coursework and life reminders only', () => {
+  assert.equal(
+    C.deviceNotificationBadgeCount([
+      insight('class_soon'),
+      insight('deadline', { state: 'seen' }),
+      insight('new_work', { level: 'fyi' }),
+      insight('order'),
+      insight('notification'),
+      insight('morning_brief'),
+    ]),
+    2,
+  );
+  assert.equal(C.deviceNotificationBadgeCount([]), 0);
+});
+
 test('new switches default on and survive pick and confirm', () => {
   const picked = N.pickNotificationPreferences({ classReminders: false, updatedAt: 1 });
   assert.equal(picked.classReminders, false);
