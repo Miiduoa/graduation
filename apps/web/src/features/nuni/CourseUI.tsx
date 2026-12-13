@@ -12,6 +12,7 @@ import {
 import { createNuniClasses, NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
 import { browserRequest, browserUpload, useNuniSession } from './Session';
 import { SummaryList } from '@/components/ui/Summary';
+import { WriteConfirmPanel } from '@/components/writeSteps/WriteSteps';
 import styles from './NuniApp.module.css';
 
 type BeginCourseRequest = () => () => void;
@@ -38,7 +39,10 @@ export function useClasses(beginRequest?: BeginCourseRequest) {
           ? browserRequest(path, session.context, input, undefined, query)
           : browserRequest(path, session.context, input));
       } catch (error) {
-        if (error instanceof NuniError && (error.status === 401 || error.code === 'SESSION_CHANGED'))
+        if (
+          error instanceof NuniError &&
+          (error.status === 401 || error.code === 'SESSION_CHANGED')
+        )
           void refresh();
         if (error instanceof NuniError && [403, 404].includes(error.status)) onAccessDenied?.();
         throw error;
@@ -99,7 +103,6 @@ export function MutationForm({
   const [done, setDone] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [reviewing, setReviewing] = useState<FormData | null>(null);
-  const [checked, setChecked] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const attempt = useRef<{ data: FormData; key: string; intent: MutationFormIntent } | null>(null);
   const running = useRef(false);
@@ -116,12 +119,10 @@ export function MutationForm({
     const form = event.currentTarget;
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const intent: MutationFormIntent =
-      attempt.current?.intent ??
-      (submitter?.value === 'secondary' ? 'secondary' : 'primary');
+      attempt.current?.intent ?? (submitter?.value === 'secondary' ? 'secondary' : 'primary');
     if (review && !attempt.current) {
       setError('');
       setDone(false);
-      setChecked(false);
       setReviewing(new FormData(form));
       return;
     }
@@ -131,7 +132,7 @@ export function MutationForm({
   }
   async function confirmReview() {
     const form = formRef.current;
-    if (!form || !reviewing || !checked || running.current) return;
+    if (!form || !reviewing || running.current) return;
     attempt.current = { data: reviewing, key: crypto.randomUUID(), intent: 'primary' };
     await run(form);
     if (mounted.current) setReviewing(null);
@@ -184,46 +185,20 @@ export function MutationForm({
         </div>
       )}
       {inReview && review && reviewing && (
-        <section className={styles.review} aria-label={review.title}>
-          <h4>{review.title}</h4>
-          <dl>
-            {review.rows(reviewing).map((row) => (
-              <div key={row.label}>
-                <dt>{row.label}</dt>
-                <dd>{row.value || '—'}</dd>
-              </div>
-            ))}
-          </dl>
-          {review.acknowledgement && (
-            <p className={styles.muted}>{review.acknowledgement}</p>
-          )}
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={busy}
-              onChange={(event) => setChecked(event.target.checked)}
-            />
-            <span>我已核對內容</span>
-          </label>
-          <div className={styles.actions}>
-            <button
-              className={styles.button}
-              type="button"
-              disabled={busy || !checked || submitDisabled}
-              onClick={() => void confirmReview()}
-            >
-              {busy ? '處理中…' : label}
-            </button>
-            <button
-              className={`${styles.button} ${styles.secondary}`}
-              type="button"
-              disabled={busy}
-              onClick={() => setReviewing(null)}
-            >
-              {review.backLabel ?? '返回修改'}
-            </button>
-          </div>
+        <section aria-label={review.title}>
+          <WriteConfirmPanel
+            title={review.title}
+            headingLevel={4}
+            items={review.rows(reviewing).map((row) => ({ ...row, value: row.value || '—' }))}
+            confirmLabel={label}
+            busy={busy}
+            disabled={submitDisabled}
+            backLabel={review.backLabel}
+            onConfirm={() => void confirmReview()}
+            onBack={() => setReviewing(null)}
+          >
+            {review.acknowledgement && <p className={styles.muted}>{review.acknowledgement}</p>}
+          </WriteConfirmPanel>
         </section>
       )}
       {error && (
@@ -248,7 +223,12 @@ export function MutationForm({
         </p>
       )}
       <div className={styles.actions} hidden={inReview}>
-        <button className={styles.button} disabled={busy || submitDisabled} type="submit" value="primary">
+        <button
+          className={styles.button}
+          disabled={busy || submitDisabled}
+          type="submit"
+          value="primary"
+        >
           {busy ? '處理中…' : uncertain ? '確認送出結果' : review ? '確認內容' : label}
         </button>
         {secondaryLabel && !uncertain ? (

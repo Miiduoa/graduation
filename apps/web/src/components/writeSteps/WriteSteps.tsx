@@ -34,7 +34,13 @@ export const WRITE_FAILED_LINE = '這次變更未完成，請核對內容與目�
 
 export type WriteAction = { label: string; onClick: () => void } | { label: string; href: string };
 
-function ActionButton({ action, variant }: { action: WriteAction; variant: 'primary' | 'default' }) {
+function ActionButton({
+  action,
+  variant,
+}: {
+  action: WriteAction;
+  variant: 'primary' | 'default';
+}) {
   if ('href' in action)
     return (
       <Link href={action.href} className={buttonClassName({ variant, size: 'action' })}>
@@ -70,6 +76,9 @@ export function WriteConfirmPanel({
   busy = false,
   children,
   checkLabel = '我已核對內容',
+  checkDescribedBy,
+  backLabel = '返回修改',
+  disabled = false,
   headingLevel = 2,
 }: {
   title: string;
@@ -81,6 +90,11 @@ export function WriteConfirmPanel({
   /** One line shown above the checkbox (e.g. 停止收件後 …). */
   children?: ReactNode;
   checkLabel?: string;
+  /** id of a scope line (often screen-reader-only) read with the checkbox. */
+  checkDescribedBy?: string;
+  backLabel?: string;
+  /** Keeps the confirm button off for reasons outside this panel (e.g. 封存課程). */
+  disabled?: boolean;
   headingLevel?: 2 | 3 | 4;
 }) {
   const [checked, setChecked] = useState(false);
@@ -92,6 +106,7 @@ export function WriteConfirmPanel({
           <input
             type="checkbox"
             checked={checked}
+            aria-describedby={checkDescribedBy}
             onChange={(event) => setChecked(event.target.checked)}
             disabled={busy}
           />
@@ -103,14 +118,14 @@ export function WriteConfirmPanel({
           type="button"
           variant="primary"
           size="action"
-          disabled={!checked || busy}
+          disabled={!checked || busy || disabled}
           loading={busy}
           onClick={onConfirm}
         >
           {confirmLabel}
         </Button>
         <Button type="button" variant="default" size="action" disabled={busy} onClick={onBack}>
-          返回修改
+          {backLabel}
         </Button>
       </div>
     </div>
@@ -155,7 +170,11 @@ export function WriteResultPanel({
         {doneActions?.length ? (
           <div className={styles.actions}>
             {doneActions.map((action, index) => (
-              <ActionButton key={action.label} action={action} variant={index === 0 ? 'primary' : 'default'} />
+              <ActionButton
+                key={action.label}
+                action={action}
+                variant={index === 0 ? 'primary' : 'default'}
+              />
             ))}
           </div>
         ) : null}
@@ -175,7 +194,13 @@ export function WriteResultPanel({
           目前帳號沒有這項操作的權限，內容沒有寫入。
         </span>
         <div className={styles.actions}>
-          <Button type="button" variant="default" size="action" aria-describedby={hintId} onClick={onBack}>
+          <Button
+            type="button"
+            variant="default"
+            size="action"
+            aria-describedby={hintId}
+            onClick={onBack}
+          >
             返回
           </Button>
         </div>
@@ -192,9 +217,7 @@ export function WriteResultPanel({
       <SummaryCard
         title={uncertain ? uncertainTitle : failedTitle}
         headingLevel={headingLevel}
-        titleAccessory={
-          uncertain ? <StatusPill status="unknown" /> : <StatusPill status="error" />
-        }
+        titleAccessory={uncertain ? <StatusPill status="unknown" /> : <StatusPill status="error" />}
         items={[
           ...items,
           uncertain

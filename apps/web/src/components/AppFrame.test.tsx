@@ -3,7 +3,10 @@ import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppFrame } from './AppFrame';
 import { OfflineBanner } from './OfflineBanner';
-import { SchoolSessionNoticeProvider, useSchoolSessionNoticePublisher } from './SchoolSessionNotice';
+import {
+  SchoolSessionNoticeProvider,
+  useSchoolSessionNoticePublisher,
+} from './SchoolSessionNotice';
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }));
 vi.mock('next/navigation', () => ({
@@ -68,10 +71,14 @@ it('presents school identity failures inside the shell after the header without 
     useLayoutEffect(() => publish({ message, retry }), [message, publish]);
     return null;
   }
-  const page = (message: string) => <SchoolSessionNoticeProvider>
-    <Publisher message={message} />
-    <AppFrame><input aria-label="草稿" defaultValue="保留我的內容" /></AppFrame>
-  </SchoolSessionNoticeProvider>;
+  const page = (message: string) => (
+    <SchoolSessionNoticeProvider>
+      <Publisher message={message} />
+      <AppFrame>
+        <input aria-label="草稿" defaultValue="保留我的內容" />
+      </AppFrame>
+    </SchoolSessionNoticeProvider>
+  );
   const view = render(page('學校帳號已連結，目前尚未取得學生或教師身分。'));
   const alert = screen.getByRole('alert', { name: '校園身分同步' });
   const header = screen.getByRole('banner');
@@ -139,6 +146,7 @@ it('offers a waiting update without reloading or discarding the active task', as
     expect(
       screen.getByRole('button', { name: '更新並重新載入' }).getAttribute('aria-describedby'),
     ).toBe('update-banner-hint');
+    expect(screen.getByText('儲存正在編輯的內容後，再重新載入。').className).not.toMatch(/srOnly/);
     expect((screen.getByRole('textbox', { name: '草稿' }) as HTMLInputElement).value).toBe(
       '保留我的內容',
     );

@@ -11,7 +11,6 @@ import {
 } from '@campus/shared/src/clubEventDraft';
 import {
   ActionButton,
-  ButtonPair,
   FieldInput,
   SegmentedTabs,
   SummaryCard,
@@ -20,7 +19,7 @@ import {
 } from '../ui/kit';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
-import { ReviewCheck } from './ReviewCheck';
+import { WriteConfirmPanel } from './WriteStepPanels';
 
 export type ClubEventOutcome = 'done' | 'failed' | 'stale';
 type Stage = 'edit' | 'confirm' | 'done' | 'failed';
@@ -71,13 +70,11 @@ export function ClubEventComposer({
   const [draft, setDraft] = useState<ClubEventDraft>(emptyClubEventDraft);
   const [errors, setErrors] = useState<Partial<Record<ClubEventDraftKey, string>>>({});
   const [stage, setStage] = useState<Stage>('edit');
-  const [checked, setChecked] = useState(false);
   const [sent, setSent] = useState<ClubEventDraft | null>(null);
 
   async function send() {
     const outcome = await create(draft);
     if (outcome === 'stale') return;
-    setChecked(false);
     if (outcome === 'done') {
       setSent(draft);
       setDraft(emptyClubEventDraft());
@@ -97,19 +94,15 @@ export function ClubEventComposer({
 
   if (stage === 'confirm')
     return (
-      <SummaryCard title="確認建立社團活動" rows={summaryRows(draft, clubName)}>
-        <ReviewCheck checked={checked} onChange={setChecked} disabled={busy} />
-        <ButtonPair>
-          <ActionButton label="返回修改" variant="ghost" disabled={busy} onPress={() => setStage('edit')} />
-          <ActionButton
-            label="建立活動"
-            disabled={busy || !checked}
-            loading={busy}
-            accessibilityHint="此活動只建立於社團空間，校園活動需另行發布"
-            onPress={() => void send()}
-          />
-        </ButtonPair>
-      </SummaryCard>
+      <WriteConfirmPanel
+        title="確認建立社團活動"
+        rows={summaryRows(draft, clubName)}
+        confirmLabel="建立活動"
+        confirmHint="此活動只建立於社團空間，校園活動需另行發布"
+        busy={busy}
+        onConfirm={() => void send()}
+        onBack={() => setStage('edit')}
+      />
     );
 
   const failed = stage === 'failed';

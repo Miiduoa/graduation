@@ -11,6 +11,7 @@ import {
   type ClubEventDraftKey,
 } from '@campus/shared/src/clubEventDraft';
 import { Button, Input, Select, SummaryCard } from '@/components/ui';
+import { WriteConfirmPanel } from '@/components/writeSteps/WriteSteps';
 
 export type ClubEventOutcome = 'done' | 'failed' | 'stale';
 type Stage = 'edit' | 'confirm' | 'done' | 'failed';
@@ -69,13 +70,11 @@ export function ClubEventComposer({
   const [draft, setDraft] = useState<ClubEventDraft>(emptyClubEventDraft);
   const [errors, setErrors] = useState<Partial<Record<ClubEventDraftKey, string>>>({});
   const [stage, setStage] = useState<Stage>('edit');
-  const [checked, setChecked] = useState(false);
   const [sent, setSent] = useState<ClubEventDraft | null>(null);
 
   async function send() {
     const outcome = await create(draft);
     if (outcome === 'stale') return;
-    setChecked(false);
     if (outcome === 'done') {
       setSent(draft);
       setDraft(emptyClubEventDraft());
@@ -97,34 +96,19 @@ export function ClubEventComposer({
 
   if (stage === 'confirm')
     return (
-      <SummaryCard title="確認建立社團活動" items={summaryRows(draft, clubName)}>
+      <WriteConfirmPanel
+        title="確認建立社團活動"
+        items={summaryRows(draft, clubName)}
+        confirmLabel="建立活動"
+        busy={busy}
+        checkDescribedBy="club-event-scope"
+        onConfirm={() => void send()}
+        onBack={() => setStage('edit')}
+      >
         <p id="club-event-scope" style={visuallyHidden}>
           此活動只建立於社團空間，校園活動需另行發布。
         </p>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 44 }}>
-          <input
-            type="checkbox"
-            checked={checked}
-            aria-describedby="club-event-scope"
-            onChange={(event) => setChecked(event.target.checked)}
-          />
-          我已核對內容
-        </label>
-        <div style={actions}>
-          <Button size="action" variant="default" disabled={busy} onClick={() => setStage('edit')}>
-            返回修改
-          </Button>
-          <Button
-            size="action"
-            variant="primary"
-            disabled={busy || !checked}
-            loading={busy}
-            onClick={() => void send()}
-          >
-            建立活動
-          </Button>
-        </div>
-      </SummaryCard>
+      </WriteConfirmPanel>
     );
 
   const failed = stage === 'failed';
@@ -184,7 +168,13 @@ export function ClubEventComposer({
         ) : null}
         <div style={actions}>
           {failed ? (
-            <Button type="button" size="action" variant="default" disabled={busy} onClick={onRefresh}>
+            <Button
+              type="button"
+              size="action"
+              variant="default"
+              disabled={busy}
+              onClick={onRefresh}
+            >
               查詢目前狀態
             </Button>
           ) : null}

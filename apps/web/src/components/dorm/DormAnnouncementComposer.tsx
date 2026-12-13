@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { dormAnnouncementDraftError } from '@campus/shared/src/dormWorkflow';
 import { Button, Input, SummaryCard, Textarea } from '@/components/ui';
+import { WriteConfirmPanel } from '@/components/writeSteps/WriteSteps';
 
 /** What the server confirmed for one publish attempt. `stale` = account or scope changed. */
 export type DormAnnounceOutcome = 'done' | 'pushPending' | 'failed' | 'stale';
@@ -36,7 +37,6 @@ function fieldFor(error: string | null): 'building' | 'title' | 'body' | null {
 export function DormAnnouncementComposer(props: Props) {
   const { building, title, body, busy, pushPending } = props;
   const [stage, setStage] = useState<Stage>(pushPending ? 'pushPending' : 'edit');
-  const [checked, setChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState({ building: '', title: '' });
   const errorField = fieldFor(error);
@@ -45,7 +45,6 @@ export function DormAnnouncementComposer(props: Props) {
     setSent({ building: building.trim(), title: title.trim() });
     const outcome = await props.publish();
     if (outcome === 'stale') return;
-    setChecked(false);
     if (outcome === 'done') {
       props.onFinished();
       setStage('done');
@@ -88,7 +87,7 @@ export function DormAnnouncementComposer(props: Props) {
 
   if (stage === 'confirm')
     return (
-      <SummaryCard
+      <WriteConfirmPanel
         title="核對本棟公告"
         items={[
           { label: '公告棟別', value: building },
@@ -96,30 +95,11 @@ export function DormAnnouncementComposer(props: Props) {
           { label: '公告內容', value: body },
           { label: '通知對象', value: AUDIENCE },
         ]}
-      >
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 44 }}>
-          <input
-            type="checkbox"
-            checked={checked}
-            onChange={(event) => setChecked(event.target.checked)}
-          />
-          我已核對內容
-        </label>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <Button size="action" variant="default" disabled={busy} onClick={() => setStage('edit')}>
-            返回修改
-          </Button>
-          <Button
-            size="action"
-            variant="primary"
-            disabled={busy || !checked}
-            loading={busy}
-            onClick={() => void send()}
-          >
-            確認發布本棟公告
-          </Button>
-        </div>
-      </SummaryCard>
+        confirmLabel="確認發布本棟公告"
+        busy={busy}
+        onConfirm={() => void send()}
+        onBack={() => setStage('edit')}
+      />
     );
 
   const failed = stage === 'failed';

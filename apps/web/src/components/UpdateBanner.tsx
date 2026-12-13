@@ -5,7 +5,6 @@ import { activateServiceWorkerUpdate } from '@/lib/serviceWorkerUpdates';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { Button } from './ui/Button';
 import styles from './SystemNotice.module.css';
-import kit from './ui/Kit.module.css';
 
 export function UpdateBanner() {
   const [showUpdate, setShowUpdate] = useState(false);
@@ -64,7 +63,8 @@ export function UpdateBanner() {
     <section className={styles.notice} aria-label="版本更新" aria-busy={busy || undefined}>
       <div className={styles.content}>
         <h2 className={styles.title}>{busy ? '正在更新' : '新版本已準備完成'}</h2>
-        <p id="update-banner-hint" className={kit.srOnly}>
+        {/* ui-gate: allow-helper-copy — draft-loss risk cue, kept visible on purpose */}
+        <p id="update-banner-hint" className={styles.description}>
           儲存正在編輯的內容後，再重新載入。
         </p>
       </div>

@@ -1,10 +1,18 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { dormAnnouncementDraftError } from '@campus/shared/src/dormWorkflow';
-import { ActionButton, ButtonPair, FieldInput, FieldTextarea, SummaryCard, SummaryRow, kitType } from '../../ui/kit';
+import {
+  ActionButton,
+  ButtonPair,
+  FieldInput,
+  FieldTextarea,
+  SummaryCard,
+  SummaryRow,
+  kitType,
+} from '../../ui/kit';
 import { theme } from '../../ui/theme';
 import { useThemeVersion } from '../../ui/useThemeStyleSheet';
-import { ReviewCheck } from '../ReviewCheck';
+import { WriteConfirmPanel } from '../WriteStepPanels';
 
 /** What the server confirmed for one publish attempt. `stale` = account or scope changed. */
 export type DormAnnounceOutcome = 'done' | 'pushPending' | 'failed' | 'stale';
@@ -36,7 +44,6 @@ export function DormAnnouncementComposer(props: Props) {
   useThemeVersion();
   const { building, title, body, busy, pushPending } = props;
   const [stage, setStage] = useState<Stage>(pushPending ? 'pushPending' : 'edit');
-  const [checked, setChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState({ building: '', title: '' });
   const errorField = fieldFor(error);
@@ -45,7 +52,6 @@ export function DormAnnouncementComposer(props: Props) {
     setSent({ building: building.trim(), title: title.trim() });
     const outcome = await props.publish();
     if (outcome === 'stale') return;
-    setChecked(false);
     if (outcome === 'done') {
       props.onFinished();
       setStage('done');
@@ -84,25 +90,19 @@ export function DormAnnouncementComposer(props: Props) {
 
   if (stage === 'confirm')
     return (
-      <SummaryCard
+      <WriteConfirmPanel
         title="核對本棟公告"
         rows={[
           { label: '公告棟別', value: building },
           { label: '公告標題', value: title },
+          { label: '公告內容', value: body },
           { label: '通知對象', value: AUDIENCE },
         ]}
-      >
-        <ReviewCheck checked={checked} onChange={setChecked} disabled={busy} />
-        <ButtonPair>
-          <ActionButton label="返回修改" variant="ghost" disabled={busy} onPress={() => setStage('edit')} />
-          <ActionButton
-            label="確認發布本棟公告"
-            disabled={busy || !checked}
-            loading={busy}
-            onPress={() => void send()}
-          />
-        </ButtonPair>
-      </SummaryCard>
+        confirmLabel="確認發布本棟公告"
+        busy={busy}
+        onConfirm={() => void send()}
+        onBack={() => setStage('edit')}
+      />
     );
 
   const failed = stage === 'failed';
@@ -138,7 +138,12 @@ export function DormAnnouncementComposer(props: Props) {
       <View style={{ gap: 12 }}>
         {failed ? (
           <ButtonPair>
-            <ActionButton label="查詢目前狀態" variant="ghost" disabled={busy} onPress={props.onRefresh} />
+            <ActionButton
+              label="查詢目前狀態"
+              variant="ghost"
+              disabled={busy}
+              onPress={props.onRefresh}
+            />
             <ActionButton label="返回修改" disabled={busy} onPress={() => setStage('edit')} />
           </ButtonPair>
         ) : (

@@ -99,6 +99,7 @@ export function WriteConfirmPanel({
   onBack,
   busy,
   children,
+  confirmHint,
   testID = 'write-confirm',
 }: {
   title: string;
@@ -108,6 +109,8 @@ export function WriteConfirmPanel({
   onBack(): void;
   busy?: boolean;
   children?: React.ReactNode;
+  /** Scope read with the confirm button (accessibilityHint). */
+  confirmHint?: string;
   testID?: string;
 }) {
   const [checked, setChecked] = useState(false);
@@ -128,6 +131,7 @@ export function WriteConfirmPanel({
         onPress={onConfirm}
         disabled={!checked || busy}
         loading={busy}
+        accessibilityHint={confirmHint}
         testID={`${testID}-submit`}
       />
       <ActionButton label="返回修改" variant="ghost" onPress={onBack} disabled={busy} />
@@ -201,7 +205,11 @@ export function WriteResultPanel({
           ? { label: '處理狀態', value: WRITE_UNCERTAIN_STATUS, tone: 'warning' as const }
           : { label: '處理狀態', value: WRITE_FAILED_STATUS, tone: 'danger' as const },
       ]}
-      primaryAction={onCheck ? { label: '查詢目前狀態', onPress: onCheck } : { label: '返回修改', onPress: onBack }}
+      primaryAction={
+        onCheck
+          ? { label: '查詢目前狀態', onPress: onCheck }
+          : { label: '返回修改', onPress: onBack }
+      }
       secondaryAction={onCheck ? { label: '返回修改', onPress: onBack } : undefined}
       testID={uncertain ? 'write-uncertain' : 'write-failed'}
     />
