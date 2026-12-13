@@ -202,6 +202,10 @@ it('沒有個人行程時仍可新增或前往其他資料頁，並說明作業�
   );
   expect(navigationLinks().getAllByRole('link')).toHaveLength(1);
   expect(screen.getByTestId('calendar-due').textContent).toContain('登入後');
+  const login = within(screen.getByTestId('calendar-due')).getByRole('link', { name: '登入' });
+  const destination = new URL(login.getAttribute('href')!, 'https://campus.local');
+  expect(destination.pathname).toBe('/login');
+  expect(destination.searchParams.get('returnUrl')).toMatch(/^\/calendar/);
   fireEvent.click(screen.getByRole('button', { name: '新增行程' }));
   expect(screen.getByRole('region', { name: '新增行程' })).toBeTruthy();
 });

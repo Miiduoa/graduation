@@ -50,6 +50,7 @@ import {
 } from '@campus/shared';
 import { useAuth } from '@/components/AuthGuard';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { loginHref } from '@/lib/navigation';
 import { browserRequest, useOptionalNuniSession } from '@/features/nuni/Session';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import {
@@ -384,14 +385,9 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
         {coverage.undated > 0 && <p role="status">另有 {coverage.undated} 份作業的截止日期尚未確認，可到課堂查看。</p>}
       </>}
       {view.phase === 'disconnected' && (
-        <>
-          <Link className="btn" href="/tronclass">
-            {view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}
-          </Link>
-          <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
-            {view.reconnect ? '重新登入 TronClass' : '登入 TronClass'}
-          </Link>
-        </>
+        <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
+          {view.reconnect ? '重新登入 TronClass' : '登入 TronClass'}
+        </Link>
       )}
     </div>
   );
@@ -1488,7 +1484,7 @@ function PersonalCalendarWorkspace({
         )}
         {!signedIn && !authLoading && !nuniLoading ? (
           <p className={styles.empty}>
-            {CALENDAR_DUE_UNSIGNED} <Link href={todayHref}>前往今天</Link>
+            {CALENDAR_DUE_UNSIGNED} <Link href={loginHref(campusServiceHref('/calendar', schoolSearch))}>登入</Link>
           </p>
         ) : dueStatus === 'loading' ? (
           <p role="status">正在讀取課程期限…</p>
