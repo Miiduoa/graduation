@@ -20,13 +20,15 @@ function memoryStore() {
   ]);
   const collectionRef = (colPath) => ({
     doc: (id) => ref(`${colPath}/${id}`),
-    where: (field, op, value) => ({
-      __query: true,
-      colPath,
-      field,
-      op,
-      value,
-    }),
+    where: (field, op, value) => queryRef({ colPath, filters: [{ field, op, value }] }),
+  });
+  const queryRef = (query) => ({
+    __query: true,
+    ...query,
+    where: (field, op, value) =>
+      queryRef({ ...query, filters: [...query.filters, { field, op, value }] }),
+    orderBy: (field, direction = 'asc') => queryRef({ ...query, order: { field, direction } }),
+    limit: (count) => queryRef({ ...query, maximum: count }),
   });
   const ref = (path) => ({
     path,
@@ -43,13 +45,23 @@ function memoryStore() {
   }
   function querySnapshot(query) {
     const prefix = `${query.colPath}/`;
-    const matches = [];
+    let matches = [];
     for (const [path, value] of docs) {
       if (!path.startsWith(prefix) || path.slice(prefix.length).includes('/')) continue;
-      if (query.op === '==' && value?.[query.field] === query.value) {
+      if (query.filters.every(({ field, op, value: wanted }) => op === '==' && value?.[field] === wanted)) {
+        if (query.order && value?.[query.order.field] === undefined) continue;
         matches.push(snapshot(ref(path)));
       }
     }
+    if (query.order) {
+      const key = (entry) => {
+        const field = entry.data()[query.order.field];
+        return typeof field?.toMillis === 'function' ? field.toMillis() : Number(field);
+      };
+      const direction = query.order.direction === 'desc' ? -1 : 1;
+      matches.sort((left, right) => direction * (key(left) - key(right)));
+    }
+    if (query.maximum !== undefined) matches = matches.slice(0, query.maximum);
     return { docs: matches, empty: matches.length === 0, size: matches.length };
   }
   let failCommit = false;
@@ -802,6 +814,71 @@ describe('replacing an active session is bound to the sessions the instructor co
     const before = new Map(store.docs);
     await expect(start({ requestId: 'next', ...data })).rejects.toMatchObject({
       code: 'invalid-argument',
+    });
+    expect(store.docs).toEqual(before);
+  });
+
+  const seedSession = (id, fields) => {
+    for (const name of ['liveSessions', 'attendanceSessions']) {
+      store.docs.set(`groups/class-1/${name}/${id}`, { groupId: 'class-1', sessionId: id, ...fields });
+    }
+  };
+  const at = (millis) => ({ toMillis: () => millis, toDate: () => new Date(millis) });
+
+  test('an active legacy session the page cannot show does not lock the instructor out', async () => {
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    const next = await start({ requestId: 'next', ...contract([]) });
+    expect(next).toMatchObject({ success: true, active: true });
+    expect(live('legacy').active).toBe(false);
+    expect(attendance('legacy').active).toBe(false);
+  });
+
+  test('a confirmed A plus an unseen legacy session closes both; an unconfirmed B still rejects', async () => {
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    const a = await start({ requestId: 'a', ...contract([]) }, 'teacher-a');
+    expect(live('legacy').active).toBe(false);
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    const b = await start({ requestId: 'b', ...contract([a.sessionId]) }, 'teacher-b');
+    expect(live('legacy').active).toBe(false);
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract([a.sessionId]) })).rejects.toMatchObject({
+      code: 'aborted',
+    });
+    expect(store.docs).toEqual(before);
+    expect(live(b.sessionId).active).toBe(true);
+    expect(live('legacy').active).toBe(true);
+  });
+
+  test('an active session older than the newest 50 the page shows is closed, not compared', async () => {
+    seedSession('stale', { schemaVersion: 2, active: true, teacherId: 'teacher-a', startedAt: at(1) });
+    for (let index = 0; index < 50; index += 1) {
+      seedSession(`ended-${index}`, {
+        schemaVersion: 2,
+        active: false,
+        teacherId: 'teacher-a',
+        startedAt: at(1_000 + index),
+      });
+    }
+    const next = await start({ requestId: 'next', ...contract([]) });
+    expect(next).toMatchObject({ success: true, active: true });
+    expect(live('stale').active).toBe(false);
+    expect(attendance('stale').active).toBe(false);
+  });
+
+  test('confirming a session outside the newest 50 is rejected, because the page cannot show it', async () => {
+    seedSession('stale', { schemaVersion: 2, active: true, teacherId: 'teacher-a', startedAt: at(1) });
+    for (let index = 0; index < 50; index += 1) {
+      seedSession(`ended-${index}`, {
+        schemaVersion: 2,
+        active: false,
+        teacherId: 'teacher-a',
+        startedAt: at(1_000 + index),
+      });
+    }
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract(['stale']) })).rejects.toMatchObject({
+      code: 'aborted',
     });
     expect(store.docs).toEqual(before);
   });

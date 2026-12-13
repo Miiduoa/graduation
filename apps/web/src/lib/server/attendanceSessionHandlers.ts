@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import {
   ATTENDANCE_ACTIVE_SESSION_CONTRACT,
+  ATTENDANCE_CONFIRMABLE_SESSION_WINDOW,
   ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS,
   sameActiveSessionSet,
 } from '@campus/shared/src/attendanceStartContract';
@@ -196,6 +197,30 @@ export function createLiveSessionHandlers({
     ].filter((id) => id !== sessionId);
   }
 
+  /** 教師在點名頁看得到、因此能確認的其他進行中場次。 */
+  async function confirmableActiveSessionIds(
+    transaction: SessionTransaction,
+    group: { collection: (name: string) => unknown },
+    sessionId: string,
+  ) {
+    // 與網頁點名頁相同的查詢（Admin SDK 與記憶體測試庫都支援 orderBy）。
+    const sessions = group.collection('attendanceSessions') as {
+      where: (field: string, op: string, value: unknown) => {
+        orderBy: (field: string, direction: 'desc') => { limit: (count: number) => unknown };
+      };
+    };
+    const window = (await transaction.get(
+      sessions
+        .where('schemaVersion', '==', SCHEMA_VERSION)
+        .orderBy('startedAt', 'desc')
+        .limit(ATTENDANCE_CONFIRMABLE_SESSION_WINDOW),
+    )) as { docs?: Array<{ id?: unknown; data: () => Record<string, unknown> | undefined }> };
+    return (Array.isArray(window?.docs) ? window.docs : [])
+      .filter((entry) => typeof entry.id === 'string' && entry.id && entry.id !== sessionId)
+      .filter((entry) => entry.data()?.active === true)
+      .map((entry) => entry.id as string);
+  }
+
   function closeActiveSession(
     transaction: SessionTransaction,
     documents: { live: unknown; attendance: unknown },
@@ -213,10 +238,15 @@ export function createLiveSessionHandlers({
     expected: string[] | null = null,
   ) {
     const group = db.collection('groups').doc(groupId);
-    const otherIds = await otherActiveSessionIds(transaction, group, sessionId);
-    // 先比對完整集合再寫入；不一致時整筆交易不留下任何寫入。
-    if (expected !== null && !sameActiveSessionSet(otherIds, expected)) {
-      throw new HttpsError('aborted', 'Active sessions changed after review; confirm again');
+    let otherIds = await otherActiveSessionIds(transaction, group, sessionId);
+    if (expected !== null) {
+      // 只比對教師看得到的場次；先比對完整集合再寫入，不一致時整筆交易不留下任何寫入。
+      // 看不到的進行中場次（舊版、超出最新 50 場）無法確認，照舊版行為一併結束，避免教師永遠無法開始。
+      const confirmable = await confirmableActiveSessionIds(transaction, group, sessionId);
+      if (!sameActiveSessionSet(confirmable, expected)) {
+        throw new HttpsError('aborted', 'Active sessions changed after review; confirm again');
+      }
+      otherIds = [...new Set([...otherIds, ...confirmable])];
     }
     if (otherIds.length === 0) return;
     const extra = [];

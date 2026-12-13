@@ -6,6 +6,9 @@ const SCHEMA_VERSION = 2;
 // 與 packages/shared/src/attendanceStartContract.ts 一致。
 const ACTIVE_SESSION_CONTRACT = 1;
 const MAX_EXPECTED_ACTIVE_SESSIONS = 50;
+// 網頁點名頁只讀 schemaVersion 2、依 startedAt 最新 50 場（watchAttendanceLive / loadCourseAttendance）。
+// 教師只能確認這個範圍內的進行中場次，伺服器比對時用同一個範圍。
+const CONFIRMABLE_SESSION_WINDOW = 50;
 
 function documentId(value, name) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
@@ -215,12 +218,33 @@ function createLiveSessionHandlers({ db, now = Date.now, notifyStarted, logger =
     transaction.update(documents.attendance, { active: false, endedAt });
   }
 
+  /** 教師在點名頁看得到、因此能確認的其他進行中場次。 */
+  async function confirmableActiveSessionIds(transaction, group, sessionId) {
+    const window = await transaction.get(
+      group
+        .collection('attendanceSessions')
+        .where('schemaVersion', '==', SCHEMA_VERSION)
+        .orderBy('startedAt', 'desc')
+        .limit(CONFIRMABLE_SESSION_WINDOW),
+    );
+    const docs = window && Array.isArray(window.docs) ? window.docs : [];
+    return docs
+      .filter((entry) => typeof entry.id === 'string' && entry.id && entry.id !== sessionId)
+      .filter((entry) => entry.data()?.active === true)
+      .map((entry) => entry.id);
+  }
+
   async function closeOtherActiveSessions(transaction, groupId, sessionId, endedAt, expected = null) {
     const group = db.collection('groups').doc(groupId);
-    const otherIds = await otherActiveSessionIds(transaction, group, sessionId);
-    // 先比對完整集合再寫入；不一致時整筆交易不留下任何寫入。
-    if (expected !== null && !sameIdSet(otherIds, expected)) {
-      throw new HttpsError('aborted', 'Active sessions changed after review; confirm again');
+    let otherIds = await otherActiveSessionIds(transaction, group, sessionId);
+    if (expected !== null) {
+      // 只比對教師看得到的場次；先比對完整集合再寫入，不一致時整筆交易不留下任何寫入。
+      // 看不到的進行中場次（舊版、超出最新 50 場）無法確認，照舊版行為一併結束，避免教師永遠無法開始。
+      const confirmable = await confirmableActiveSessionIds(transaction, group, sessionId);
+      if (!sameIdSet(confirmable, expected)) {
+        throw new HttpsError('aborted', 'Active sessions changed after review; confirm again');
+      }
+      otherIds = [...new Set([...otherIds, ...confirmable])];
     }
     if (otherIds.length === 0) return;
     const extra = [];

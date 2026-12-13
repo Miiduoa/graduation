@@ -763,4 +763,66 @@ describe('replacing an active session is bound to the sessions the instructor co
       code: 'permission-denied',
     });
   });
+  const seedSession = (id: string, fields: Record<string, unknown>) => {
+    for (const name of ['liveSessions', 'attendanceSessions']) {
+      store.docs.set(`groups/class-1/${name}/${id}`, { groupId: 'class-1', sessionId: id, ...fields });
+    }
+  };
+  const at = (millis: number) => ({ toMillis: () => millis, toDate: () => new Date(millis) });
+  const seedOlderThanWindow = () => {
+    seedSession('stale', { schemaVersion: 2, active: true, teacherId: 'teacher-a', startedAt: at(1) });
+    for (let index = 0; index < 50; index += 1) {
+      seedSession(`ended-${index}`, {
+        schemaVersion: 2,
+        active: false,
+        teacherId: 'teacher-a',
+        startedAt: at(1_000 + index),
+      });
+    }
+  };
+
+  it('an active legacy session the page cannot show does not lock the instructor out', async () => {
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    await expect(start({ requestId: 'next', ...contract([]) })).resolves.toMatchObject({
+      success: true,
+      active: true,
+    });
+    expect(live('legacy')?.active).toBe(false);
+    expect(attendance('legacy')?.active).toBe(false);
+  });
+
+  it('a confirmed A plus an unseen legacy session closes both; an unconfirmed B still rejects', async () => {
+    const a = await start({ requestId: 'a', ...contract([]) }, 'teacher-a');
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    const b = await start({ requestId: 'b', ...contract([a.sessionId]) }, 'teacher-b');
+    expect(live(a.sessionId)?.active).toBe(false);
+    expect(live('legacy')?.active).toBe(false);
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract([a.sessionId]) })).rejects.toMatchObject({
+      code: 'aborted',
+    });
+    expect(store.docs).toEqual(before);
+    expect(live(b.sessionId)?.active).toBe(true);
+    expect(live('legacy')?.active).toBe(true);
+  });
+
+  it('an active session older than the newest 50 the page shows is closed, not compared', async () => {
+    seedOlderThanWindow();
+    await expect(start({ requestId: 'next', ...contract([]) })).resolves.toMatchObject({
+      success: true,
+      active: true,
+    });
+    expect(live('stale')?.active).toBe(false);
+    expect(attendance('stale')?.active).toBe(false);
+  });
+
+  it('confirming a session outside the newest 50 is rejected, because the page cannot show it', async () => {
+    seedOlderThanWindow();
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract(['stale']) })).rejects.toMatchObject({
+      code: 'aborted',
+    });
+    expect(store.docs).toEqual(before);
+  });
 });

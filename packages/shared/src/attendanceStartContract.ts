@@ -5,11 +5,16 @@
  * - 帶 `expectedActiveSessionIds: []`：明確預期目前沒有進行中場次。
  * - 帶非空陣列：預期進行中場次恰好是這些 ID。
  *
- * 伺服器在同一筆交易中比對完整的進行中場次集合，不一致時不寫入任何資料並回傳 `aborted`。
+ * 伺服器在同一筆交易中比對教師看得到的完整進行中場次集合，不一致時不寫入任何資料並回傳 `aborted`。
  * Firebase 版（backend/functions/attendanceSessions.js）是 CommonJS，欄位名稱與版本號需與此檔一致。
  */
 export const ATTENDANCE_ACTIVE_SESSION_CONTRACT = 1 as const;
 export const ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS = 50;
+/**
+ * 網頁點名頁只讀 schemaVersion 2、依 startedAt 最新的這麼多場。伺服器只比對這個範圍內的進行中場次；
+ * 範圍外或舊版的進行中場次教師看不到也無法確認，伺服器照舊版行為一併結束。
+ */
+export const ATTENDANCE_CONFIRMABLE_SESSION_WINDOW = 50;
 
 export type AttendanceStartPrecondition = {
   activeSessionContract: typeof ATTENDANCE_ACTIVE_SESSION_CONTRACT;

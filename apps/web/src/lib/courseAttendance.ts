@@ -1,5 +1,8 @@
 import { attendanceReceiptTime, awaitAttendanceReceipt } from '@campus/shared/src/attendanceReliability';
-import { attendanceStartPrecondition } from '@campus/shared/src/attendanceStartContract';
+import {
+  ATTENDANCE_CONFIRMABLE_SESSION_WINDOW,
+  attendanceStartPrecondition,
+} from '@campus/shared/src/attendanceStartContract';
 import {
   collection,
   doc,
@@ -130,7 +133,8 @@ export async function loadCourseAttendance(
         collection(db, 'groups', courseId, 'attendanceSessions'),
         where('schemaVersion', '==', 2),
         orderBy('startedAt', 'desc'),
-        limit(50),
+        // 伺服器比對教師確認的場次時用同一個範圍。
+        limit(ATTENDANCE_CONFIRMABLE_SESSION_WINDOW),
       ),
     ),
   ]);
