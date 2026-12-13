@@ -120,17 +120,17 @@ test('a role verification failure offers a manual retry without re-binding', asy
 });
 
 test.each([
-  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', undefined],
-  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', false],
-  [502, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true],
-  [403, 'TRONCLASS_RECONNECT_REQUIRED', true],
-])('does not claim a linked school from incomplete proof (%s, %s, %s)', async (status, code, proof) => {
+  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', undefined, '校方尚未提供學生或教師身分，請重新確認。'],
+  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', false, '校方尚未提供學生或教師身分，請重新確認。'],
+  [502, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true, '校方尚未提供學生或教師身分，請重新確認。'],
+  [403, 'TRONCLASS_RECONNECT_REQUIRED', true, '學校連線已到期，請重新連線 TronClass。'],
+])('does not claim a linked school from incomplete proof (%s, %s, %s)', async (status, code, proof, message) => {
   mockRequest.mockImplementation(async (path: string) => {
     if (path === 'tronclass') return connection;
     throw new TronClassSchoolSessionError(status, code, proof);
   });
   const view = render(<TronClassSchoolSessionBridge />);
-  await view.findByText('暫時無法確認校園身分，請重新確認。');
+  await view.findByText(message);
   expect(view.queryByText(/學校帳號已連結/)).toBeNull();
   expect(readVerifiedTronClassSchoolAccount()).toBeNull();
   expect(mockSignIn).not.toHaveBeenCalled();
