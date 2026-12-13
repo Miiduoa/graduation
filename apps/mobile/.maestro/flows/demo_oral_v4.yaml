@@ -8,8 +8,9 @@ tags: [demo, oral, regression]
     clearState: true
     stopApp: true
 # 訪客從五分頁殼層的「今天」開始；口試示範連結開在「課務」分頁。
-# 示範頁下方有五分頁殼層的分頁列（iPhone 15 約 y 784–840）。要點擊的按鈕先捲到畫面中央，
-# 否則捲到底緣時會點到分頁列（曾點到「課務」而離開示範頁）。
+# 示範頁上有固定標題列、下方有五分頁殼層的分頁列（iPhone 15 約 y 782–840）。
+# 按鈕一律經 helpers/press-oral-exam-action.yaml 點擊：先確認按鈕落在捲動區內，
+# 點擊後等按鈕變成停用，證明動作確實送出。
 - extendedWaitUntil:
     visible:
       id: public-today
@@ -24,36 +25,28 @@ tags: [demo, oral, regression]
     timeout: 20000
 - assertNotVisible:
     id: tab-Today
-- scrollUntilVisible:
-    element:
-      id: oral-exam-submit-hw
-    direction: DOWN
-    centerElement: true
-    timeout: 20000
-- tapOn:
-    id: oral-exam-submit-hw
-- scrollUntilVisible:
-    element:
-      id: oral-exam-check-in
-    direction: DOWN
-    centerElement: true
-    timeout: 20000
-- tapOn:
-    id: oral-exam-check-in
-- scrollUntilVisible:
-    element:
-      id: oral-exam-request-leave
-    direction: DOWN
-    centerElement: true
-    timeout: 20000
-- tapOn:
-    id: oral-exam-request-leave
+- runFlow:
+    file: ../helpers/press-oral-exam-action.yaml
+    env:
+      ACTION_ID: oral-exam-submit-hw
+- runFlow:
+    file: ../helpers/press-oral-exam-action.yaml
+    env:
+      ACTION_ID: oral-exam-check-in
+- runFlow:
+    file: ../helpers/press-oral-exam-action.yaml
+    env:
+      ACTION_ID: oral-exam-request-leave
 - scrollUntilVisible:
     element:
       id: oral-exam-leave-status
     direction: DOWN
     timeout: 20000
-- assertVisible: '.*待審.*'
+# Bind to the status row: the action receipt card (「病假待審 · 示範」) also
+# carries the word at the top of the workspace.
+- assertVisible:
+    id: oral-exam-leave-status
+    text: '.*待審.*'
 - scrollUntilVisible:
     element:
       id: oral-exam-role-teacher
@@ -70,24 +63,22 @@ tags: [demo, oral, regression]
     visible:
       id: oral-exam-active-role-teacher
     timeout: 15000
+- runFlow:
+    file: ../helpers/press-oral-exam-action.yaml
+    env:
+      ACTION_ID: oral-exam-publish-grade
+- runFlow:
+    file: ../helpers/press-oral-exam-action.yaml
+    env:
+      ACTION_ID: oral-exam-approve-leave
 - scrollUntilVisible:
     element:
-      id: oral-exam-publish-grade
-    direction: DOWN
-    centerElement: true
+      id: oral-exam-leave-status
+    direction: UP
     timeout: 20000
-- tapOn:
-    id: oral-exam-publish-grade
-- scrollUntilVisible:
-    element:
-      id: oral-exam-approve-leave
-    direction: DOWN
-    centerElement: true
-    timeout: 20000
-- tapOn:
-    id: oral-exam-approve-leave
-    enabled: true
-- assertVisible: '.*已核准.*'
+- assertVisible:
+    id: oral-exam-leave-status
+    text: '.*已核准.*'
 - scrollUntilVisible:
     element:
       id: oral-exam-role-merchant
@@ -101,14 +92,10 @@ tags: [demo, oral, regression]
     visible:
       id: oral-exam-active-role-merchant
     timeout: 15000
-- scrollUntilVisible:
-    element:
-      id: oral-exam-ready-order
-    direction: DOWN
-    centerElement: true
-    timeout: 20000
-- tapOn:
-    id: oral-exam-ready-order
+- runFlow:
+    file: ../helpers/press-oral-exam-action.yaml
+    env:
+      ACTION_ID: oral-exam-ready-order
 - scrollUntilVisible:
     element:
       id: oral-exam-role-student
@@ -137,10 +124,14 @@ tags: [demo, oral, regression]
       id: oral-exam-leave-status
     direction: DOWN
     timeout: 20000
-- assertVisible: '.*已核准.*'
+- assertVisible:
+    id: oral-exam-leave-status
+    text: '.*已核准.*'
+# The student's menu line, not the receipt card 「訂單可取餐 · 示範」 carried
+# over from the merchant action.
 - scrollUntilVisible:
     element:
-      text: '.*訂單可取餐.*'
+      text: '^菜單.*訂單可取餐.*'
     direction: DOWN
     timeout: 20000
 - assertNotVisible:
