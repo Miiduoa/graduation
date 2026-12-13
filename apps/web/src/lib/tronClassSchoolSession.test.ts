@@ -218,6 +218,23 @@ describe('TronClass school session bridge', () => {
     },
   );
 
+  it.each([
+    [401, 'TRONCLASS_RECONNECT_REQUIRED'],
+    [409, 'TRONCLASS_BINDING_CHANGED'],
+  ])('clears a derived school session when exchange returns %s %s', async (status, code) => {
+    const initial = user();
+    const f = fixture(initial);
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(status, code, false); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalled();
+    expect(f.signOut).toHaveBeenCalledWith(initial);
+    expect(f.current()).toBeNull();
+    expect(f.signIn).not.toHaveBeenCalled();
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+  });
+
   it.each(['TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE'])(
     'preserves an independently signed-in Firebase user when platform authority fails: %s', async code => {
       const initial = user('independent', null);

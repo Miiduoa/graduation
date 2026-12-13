@@ -134,6 +134,17 @@ it.each([
   expect(fixture.signIn).not.toHaveBeenCalled();
 });
 
+it.each([
+  [401, { error: 'TRONCLASS_RECONNECT_REQUIRED' }],
+  [409, { error: 'TRONCLASS_BINDING_CHANGED' }],
+])('does not mint when school-session returns %s %j', async (status, body) => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status }));
+  render(<Bridge />);
+  await screen.findByText('暫時無法確認校園身分，請重新確認。');
+  expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+  expect(fixture.signIn).not.toHaveBeenCalled();
+});
+
 it.each([false, undefined])('does not call TronClass or show a retry alert when integration is %s', async enabled => {
   await act(async () => { render(enabled === undefined ? <SchoolSessionNoticeProvider>
     <TronClassSchoolSessionBridge /><SchoolSessionNotice />
