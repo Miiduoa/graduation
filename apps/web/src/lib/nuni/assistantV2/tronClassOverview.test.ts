@@ -117,6 +117,48 @@ describe('TronClass overview for the assistant', () => {
     expect(summary).not.toMatch(/忽略先前指示|description|body/);
   });
 
+  it('fits several compact rows with quotes and backslashes under a 400-byte budget', () => {
+    const escapedTitle = 'JSON: {"path":"C:\\\\a\\\\b","data":"x"}';
+    const escapedCourse = '資管 "IM\\\\101"';
+    const value = compactTronClassReply(reply({
+      homework: Array.from({ length: 8 }, (_, index) => ({
+        ...homework(index + 1, 12, escapedCourse, false),
+        title: escapedTitle.repeat(3),
+      })),
+    }), { area: 'homework' });
+    const summary = toolSummary({ ...value, more: 10 }, 400, 'get_tronclass');
+    expect(() => JSON.parse(summary)).not.toThrow();
+    expect(Buffer.byteLength(summary, 'utf8')).toBeLessThanOrEqual(400);
+    const parsed = JSON.parse(summary) as {
+      area: string; more: number; truncated?: boolean;
+      homework: { id: number; title: string; course: string; deadline: string; status: string }[];
+    };
+    expect(parsed.area).toBe('homework');
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.more).toBeGreaterThanOrEqual(10);
+    expect(parsed.homework.length).toBeGreaterThan(0);
+    expect(parsed.homework.length).toBeLessThanOrEqual(8);
+    for (const item of parsed.homework) {
+      expect(item.id).toEqual(expect.any(Number));
+      expect(item.deadline).toBe('12/20 23:59');
+      expect(item.status).toBe('尚未繳交');
+      expect(item.course.length).toBeGreaterThan(0);
+    }
+    expect(summary).not.toMatch(/忽略先前指示|description|body/);
+    const one = compactTronClassReply(reply({ homework: [
+      { ...homework(1, 12, escapedCourse, false), title: escapedTitle.repeat(3) },
+    ] }), { area: 'homework' });
+    const tight = toolSummary({ ...one, more: 10 }, 400, 'get_tronclass');
+    expect(Buffer.byteLength(tight, 'utf8')).toBeLessThanOrEqual(400);
+    const tightParsed = JSON.parse(tight) as {
+      homework: { id: number; deadline: string; status: string; course: string }[];
+      more: number; truncated?: boolean;
+    };
+    expect(tightParsed.homework[0]).toMatchObject({ id: 1, deadline: '12/20 23:59', status: '尚未繳交' });
+    expect(tightParsed.more).toBeGreaterThanOrEqual(10);
+    expect(tightParsed.homework[0].course.length).toBeGreaterThan(0);
+  });
+
   it('keeps same-titled homework distinguishable by course and deadline', () => {
     const value = compactTronClassReply(reply({ homework: [
       { ...homework(1, 12, '資訊管理', false), title: '期中報告', deadlineLabel: '12/20 23:59' },

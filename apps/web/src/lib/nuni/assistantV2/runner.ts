@@ -158,6 +158,13 @@ function isTransitSummary(value: unknown): value is Obj {
 }
 type TronClassSummaryRowKind = 'course' | 'homework' | 'announcement' | 'material';
 const TRONCLASS_SUMMARY_LISTS = ['materials', 'announcements', 'courses', 'homework'] as const;
+const TRONCLASS_SHRINK_KEYS = ['title', 'name', 'course'] as const;
+/** Clip by JSON-escaped UTF-8, so quotes and backslashes count toward the budget. */
+function clipJson(s: string, max: number): string {
+  let out = clip(s, max);
+  while (out.length > 0 && bytes(out) > max + 2) out = [...out].slice(0, -1).join('');
+  return out;
+}
 function tronClassSummaryRow(row: Obj, kind: TronClassSummaryRowKind): Obj {
   const titleSource = kind === 'course'
     ? (typeof row.name === 'string' ? row.name : typeof row.title === 'string' ? row.title : '')
@@ -166,11 +173,11 @@ function tronClassSummaryRow(row: Obj, kind: TronClassSummaryRowKind): Obj {
   if (row.id !== undefined && row.id !== null) out.id = row.id;
   switch (kind) {
     case 'course':
-      out.name = clip(titleSource, 80);
+      out.name = clipJson(titleSource, 80);
       break;
     case 'homework':
-      out.title = clip(titleSource, 80);
-      if (typeof row.course === 'string') out.course = clip(row.course, 60);
+      out.title = clipJson(titleSource, 80);
+      if (typeof row.course === 'string') out.course = clipJson(row.course, 60);
       out.deadline = typeof row.deadline === 'string' && row.deadline.trim()
         ? clip(row.deadline, 40) : '無法確認';
       if (typeof row.status === 'string') out.status = row.status;
@@ -178,8 +185,8 @@ function tronClassSummaryRow(row: Obj, kind: TronClassSummaryRowKind): Obj {
       break;
     case 'announcement':
     case 'material':
-      out.title = clip(titleSource, 80);
-      if (typeof row.course === 'string') out.course = clip(row.course, 60);
+      out.title = clipJson(titleSource, 80);
+      if (typeof row.course === 'string') out.course = clipJson(row.course, 60);
       if (typeof row.href === 'string') out.href = row.href;
       break;
     default: {
@@ -210,6 +217,28 @@ function popTronClassSummaryRow(value: Obj): boolean {
   }
   return false;
 }
+function shrinkTronClassSummaryText(value: Obj): boolean {
+  let best: { row: Obj; key: (typeof TRONCLASS_SHRINK_KEYS)[number]; length: number; rank: number } | undefined;
+  for (const list of TRONCLASS_SUMMARY_LISTS) {
+    const rows = value[list];
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows as Obj[]) {
+      for (const key of TRONCLASS_SHRINK_KEYS) {
+        const text = row[key];
+        if (typeof text !== 'string' || text.length === 0) continue;
+        const length = [...text].length;
+        const rank = key === 'course' ? 1 : 0;
+        if (!best || length > best.length || (length === best.length && rank < best.rank))
+          best = { row, key, length, rank };
+      }
+    }
+  }
+  if (!best) return false;
+  const chars = [...(best.row[best.key] as string)];
+  chars.pop();
+  best.row[best.key] = chars.join('');
+  return true;
+}
 function fitTronClassSummary(value: Obj, limit: number): Obj {
   let dropped = 0;
   while (bytes(value) > limit && popTronClassSummaryRow(value)) {
@@ -229,6 +258,7 @@ function fitTronClassSummary(value: Obj, limit: number): Obj {
     delete value.note;
     value.truncated = true;
   }
+  while (bytes(value) > limit && shrinkTronClassSummaryText(value)) value.truncated = true;
   return value;
 }
 function tronClassToolSummary(raw: Obj, max?: number): string {
