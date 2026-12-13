@@ -19,13 +19,19 @@ function record(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function matchesProfileLogin(
+function loginFieldText(value: unknown): string | null {
+  if (typeof value === 'string') return value.length <= 128 ? value : null;
+  return null;
+}
+
+function inspectProfileLogin(
   profile: Record<string, unknown>, nested: Record<string, unknown> | null,
   account: string, canonicalize: (value: string) => string | null,
-): boolean {
-  // Require at least one explicit top-level login identifier. Never infer from email.
-  // If additional explicit login identifiers are present, they must agree.
-  let hasTopLevelLogin = false;
+): { loginFieldPresent: boolean; loginMatched: boolean } {
+  // Require at least one explicit login identifier on the profile or nested user.
+  // Never infer from email. If additional explicit identifiers are present, they must agree.
+  let loginFieldPresent = false;
+  let loginMatched = true;
   for (const source of [profile, nested]) {
     if (!source) continue;
     for (const key of LOGIN_FIELDS) {
@@ -33,11 +39,61 @@ function matchesProfileLogin(
       const value = source[key];
       // Some profiles omit the login name and supply user_no instead.
       if (value === null || value === '') continue;
-      if (typeof value !== 'string' || value.length > 128 || canonicalize(value) !== account) return false;
-      if (source === profile) hasTopLevelLogin = true;
+      loginFieldPresent = true;
+      const text = loginFieldText(value);
+      if (text === null || canonicalize(text) !== account) loginMatched = false;
     }
   }
-  return hasTopLevelLogin;
+  return { loginFieldPresent, loginMatched: loginFieldPresent && loginMatched };
+}
+
+function matchesProfileLogin(
+  profile: Record<string, unknown>, nested: Record<string, unknown> | null,
+  account: string, canonicalize: (value: string) => string | null,
+): boolean {
+  const inspected = inspectProfileLogin(profile, nested, account, canonicalize);
+  return inspected.loginFieldPresent && inspected.loginMatched;
+}
+
+export type TronClassIdentityEvidenceInspection = {
+  hasId: boolean;
+  loginFieldPresent: boolean;
+  loginMatched: boolean;
+};
+
+/** Booleans only: never include profile values, account, or cookies. */
+export function inspectTronClassCampusIdentityEvidence(
+  body: unknown,
+  requestedAccount: string,
+): TronClassIdentityEvidenceInspection {
+  return inspectIdentityEvidence(body, requestedAccount, canonicalizePuCampusAccount);
+}
+
+export function inspectTronClassStudentIdentityEvidence(
+  body: unknown,
+  requestedAccount: string,
+): TronClassIdentityEvidenceInspection {
+  return inspectIdentityEvidence(body, requestedAccount, canonicalizePuStudentId);
+}
+
+function inspectIdentityEvidence(
+  body: unknown,
+  requestedAccount: string,
+  canonicalize: (value: string) => string | null,
+): TronClassIdentityEvidenceInspection {
+  const empty = { hasId: false, loginFieldPresent: false, loginMatched: false };
+  const profile = record(body);
+  if (!profile || typeof requestedAccount !== 'string' || requestedAccount.length > 128) return empty;
+  const account = canonicalize(requestedAccount);
+  if (!account) return empty;
+  const id = Object.hasOwn(profile, 'id') ? profile.id : undefined;
+  const hasId = typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
+  const nested = Object.hasOwn(profile, 'user') ? record(profile.user) : null;
+  if (Object.hasOwn(profile, 'user') && profile.user !== null && !nested) {
+    return { hasId, loginFieldPresent: false, loginMatched: false };
+  }
+  const login = inspectProfileLogin(profile, nested, account, canonicalize);
+  return { hasId, loginFieldPresent: login.loginFieldPresent, loginMatched: login.loginMatched };
 }
 
 /** The compatibility login may return its numeric ID separately from the profile. */
