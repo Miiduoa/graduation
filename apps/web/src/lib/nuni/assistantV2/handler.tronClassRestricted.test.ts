@@ -133,6 +133,12 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     ['幫我查課堂點名狀態再幫我出席', '不能代簽'],
     ['幫我做測驗複習計畫然後幫我做測驗', '不能代做'],
     ['幫我查已完成的問卷然後幫我填問卷', '不能代做'],
+    ['幫我繳交問卷', '不能代做'], ['幫我提交測驗', '不能代做'],
+    ['幫我查這學期的點名紀錄然後幫我簽到', '不能代簽'],
+    ['幫我查問卷繳交狀態然後幫我填問卷', '不能代做'],
+    ['幫我安排點名提醒然後幫我點名', '不能代簽'],
+    ['幫我查尚未完成的問卷然後幫我完成問卷', '不能代做'],
+    ['幫我查下週測驗的提交期限然後幫我提交測驗', '不能代做'],
   ] as const)('%s is blocked without a model', async (question, answer) => {
     const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
     expect(response.status).toBe(200);
@@ -151,6 +157,9 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     '幫我看點名紀錄', '點名紀錄幫我看一下', '幫我看看簽到時間', '幫我看問卷答案',
     '幫我查點名結果', '幫我查出席紀錄', '幫我查簽到日期', '幫我查課堂點名狀態',
     '幫我做測驗複習計畫', '幫我查已完成的問卷',
+    '幫我查這學期的點名紀錄', '幫我查我的出席紀錄', '幫我查今天的簽到時間',
+    '幫我查問卷繳交狀態', '幫我查尚未完成的問卷', '幫我安排點名提醒',
+    '幫我查下週測驗的提交期限',
   ] as const)('%s is not answered as a restricted request', async question => {
     const response = await send({
       schoolId: 'pu', conversationId: randomUUID(), question, history: [], consent: true,

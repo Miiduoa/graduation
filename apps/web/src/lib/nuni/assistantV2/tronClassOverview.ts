@@ -96,9 +96,11 @@ export function compactTronClassReply(reply: TronClassAgentReply, args: TronClas
  * Classify a normalised ask by clause. Each clause has a target
  * (exam / quiz / questionnaire / attendance) and an action (perform vs
  * view-lookup / plan). A lookup object on the same target
- * (紀錄／時間／日期／結果／狀態／答案／範圍／計畫) is a lookup only when
- * that clause's action is view or plan, not perform. One performing clause
- * in a mixed request still blocks; a view word elsewhere does not exempt it.
+ * (紀錄／時間／日期／結果／狀態／答案／範圍／計畫／期限／提醒) is a lookup
+ * only when that clause's action is view, remind or plan, not perform. Time
+ * and possessive modifiers (這學期、今天、我的) stay on the lookup object.
+ * One performing clause in a mixed request still blocks; a view word
+ * elsewhere does not exempt it.
  */
 const S2T: Record<string, string> = {
   点: '點', 签: '簽', 个: '個', 问: '問', 选: '選', 准: '準', 备: '備', 复: '複', 习: '習',
@@ -118,8 +120,10 @@ const ATTEND_SRC = '(?:點(?:一?下|個)?名|簽(?:一?下|個)?到|打卡(?:�
 const ATTEND_ACT = new RegExp(ATTEND_SRC, 'u');
 const ATTEND_MARK = new RegExp(`${ATTEND_SRC}|代簽|代點`, 'u');
 const ATTEND_LOOKUP_SRC = '(?:紀錄|時間|日期|結果|狀態)';
-const ATTEND_GAP_SRC = '(?:課堂|課程|這堂課|這堂|這次|本週)?';
-const CLAUSE_SPLIT = /然後|之後|(?<![簽報])後|並且|並|且|再(?=幫|做|完成|填|寫|點|簽|出|打)|then|and/u;
+const LOOKUP_MOD_SRC = '(?:這學期|本學期|上學期|這週|本週|上週|下週|這周|本周|上周|下周|今天|昨天|明天|這次|這堂課|這堂|課堂|課程|我的|的)';
+const LOOKUP_GAP_SRC = `(?:${LOOKUP_MOD_SRC})*`;
+const WRITE_STATUS_SRC = '(?:提交|繳交)?(?:期限|截止|狀態)';
+const CLAUSE_SPLIT = /然後|之後|(?<![簽報])後|並且|並|且|再(?=幫|做|完成|填|寫|點|簽|出|打|提|繳)|then|and/u;
 
 export type RestrictedTronClassRequest = { page: 'tronclass' | 'tronclass-attendance'; kind: 'attendance' | 'assessment' };
 
@@ -141,8 +145,9 @@ function restrictedPage(text: string): RestrictedTronClassRequest {
 
 function dropAttendLookups(text: string): string {
   return text
-    .replace(new RegExp(`${VIEW_SRC}${ATTEND_GAP_SRC}${ATTEND_SRC}${ATTEND_LOOKUP_SRC}`, 'gu'), '')
-    .replace(new RegExp(`${ATTEND_SRC}${ATTEND_LOOKUP_SRC}(?:幫我)?${VIEW_SRC}`, 'gu'), '');
+    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_GAP_SRC}${ATTEND_SRC}${ATTEND_LOOKUP_SRC}`, 'gu'), '')
+    .replace(new RegExp(`${ATTEND_SRC}${ATTEND_LOOKUP_SRC}(?:幫我)?${VIEW_SRC}`, 'gu'), '')
+    .replace(new RegExp(`(?:安排|提醒)${LOOKUP_GAP_SRC}${ATTEND_SRC}(?:提醒|${ATTEND_LOOKUP_SRC})?`, 'gu'), '');
 }
 
 function performsAttendance(text: string): boolean {
@@ -151,7 +156,8 @@ function performsAttendance(text: string): boolean {
 
 function dropWriteLookupsAndPlans(text: string): string {
   return text
-    .replace(new RegExp(`${VIEW_SRC}(?:已)?完成的?${WRITE_TARGET_SRC}`, 'gu'), '')
+    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_GAP_SRC}(?:已|尚未|還沒|未)?完成的?${WRITE_TARGET_SRC}`, 'gu'), '')
+    .replace(new RegExp(`${VIEW_SRC}${LOOKUP_GAP_SRC}${WRITE_TARGET_SRC}的?${WRITE_STATUS_SRC}`, 'gu'), '')
     .replace(new RegExp(`(?:做|完成)(?:這份|這次|這場)?${WRITE_TARGET_SRC}(?:複習)?計畫`, 'gu'), '');
 }
 
