@@ -223,6 +223,8 @@ test.each(['讀取例外', '損壞資料'])(
       />,
     );
     expect(screen.getByRole('status').textContent).toBe('無法讀取暫存，請重新讀取後再操作');
+    expect(screen.getByRole('heading', { name: '待送出簽到尚未讀取' })).toBeTruthy();
+    expect(screen.getByText('尚未讀取')).toBeTruthy();
     expect((screen.getByRole('button', { name: '確認簽到' }) as HTMLButtonElement).disabled).toBe(
       true,
     );

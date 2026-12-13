@@ -5,6 +5,8 @@ import { ClubProfile as ClubProfileScreen } from '../screens/ClubProfile';
 import { callClubPortal } from '../services/clubPortal';
 import { loadClubProfile } from '../services/clubProfile';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 jest.mock('../services/clubExport', () => ({ shareClubCsv: jest.fn() }));
 jest.mock('../services/clubPortal', () => ({ callClubPortal: jest.fn() }));
 jest.mock('../services/clubProfile', () => ({ loadClubProfile: jest.fn() }));
@@ -199,7 +201,12 @@ test('手機幹部可審核社員及新增活動公告', async () => {
   fireEvent.press(await screen.findByText('管理'));
   expect(screen.getByText('新增活動')).toBeTruthy();
   expect(screen.getByLabelText('公告內容')).toBeTruthy();
-  fireEvent.press(screen.getByText('通過'));
+  expect(screen.getByText('待審入社申請')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '審核申請：申請人' }));
+  expect(screen.getByText('入社申請詳情')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '通過申請' }));
+  expect(screen.getByText('通過入社申請')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '確認通過' }));
   await waitFor(() =>
     expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
       groupId: 'club',
@@ -208,6 +215,7 @@ test('手機幹部可審核社員及新增活動公告', async () => {
       decision: 'approved',
     }),
   );
+  expect((await screen.findAllByText('入社申請已通過')).length).toBeGreaterThan(0);
 });
 test('切換帳號丟棄舊回應', async () => {
   let finish!: (value: ClubPortalView) => void;
@@ -589,13 +597,27 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
   await screen.findByText('管理');
   fireEvent.press(screen.getByText('管理'));
+  fireEvent.press(screen.getByRole('button', { name: '審核申請：申請人' }));
+  fireEvent.press(screen.getByRole('button', { name: '不通過' }));
   fireEvent.changeText(screen.getByLabelText('不通過理由：申請人'), '請補充資料');
+  fireEvent.press(screen.getByRole('button', { name: '確認內容' }));
+  expect(screen.getByText('確認不通過入社申請')).toBeTruthy();
   jest.mocked(callClubPortal).mockRejectedValueOnce(new Error('連線中斷，請重試'));
-  fireEvent.press(screen.getByText('不通過'));
-  await screen.findByText('連線中斷，請重試');
+  fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(screen.getByRole('button', { name: '確認不通過' }));
+  await screen.findByText('不通過入社申請未完成');
+  expect(screen.queryByText('入社申請未通過')).toBeNull();
+  // 伺服器或連線回報的原因要留在未完成畫面上。
+  expect(screen.getByText('連線中斷，請重試')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '返回修改' }));
+  expect(screen.getByLabelText('不通過理由：申請人')).toHaveProp('value', '請補充資料');
   jest.mocked(callClubPortal).mockResolvedValue({ ...officerView, requests: [] });
-  fireEvent.press(screen.getByText('不通過'));
-  await screen.findByText('目前沒有待審申請。');
+  fireEvent.press(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(screen.getByRole('button', { name: '確認不通過' }));
+  expect((await screen.findAllByText('入社申請未通過')).length).toBeGreaterThan(0);
+  fireEvent.press(screen.getByRole('button', { name: '返回工作台' }));
+  await screen.findByText('目前沒有待審入社申請');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
     action: 'review',
     groupId: 'club',

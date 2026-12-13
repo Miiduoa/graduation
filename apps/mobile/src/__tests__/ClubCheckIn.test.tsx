@@ -21,6 +21,8 @@ jest.mock('@react-native-community/netinfo', () => ({
     return jest.fn();
   },
 }));
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 jest.mock('react-native-qrcode-svg', () => () => null);
 jest.mock('expo-camera', () => ({
   CameraView: () => null,
@@ -329,7 +331,10 @@ test.each(['read', 'parse', 'shape'])('暫存讀取失敗時保留原紀錄且�
     />,
   );
   fireEvent.press(screen.getByText('開始簽到'));
-  await screen.findByText('無法讀取暫存，請關閉後重新開啟此頁');
+  await screen.findByText('無法讀取暫存，請重新讀取後再操作');
+  expect(screen.getByText('待送出簽到尚未讀取')).toBeTruthy();
+  expect(screen.getByText('尚未讀取')).toBeTruthy();
+  expect(screen.queryByText('正在載入待送出紀錄…')).toBeNull();
   expect(screen.getByText('確認簽到碼')).toBeDisabled();
   expect(screen.getByText('相機掃描 QR')).toBeDisabled();
   expect(screen.getByText('重送待送出簽到')).toBeDisabled();
@@ -337,6 +342,13 @@ test.each(['read', 'parse', 'shape'])('暫存讀取失敗時保留原紀錄且�
   fireEvent.press(screen.getByText('確認簽到碼'));
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
   expect(mockStorage.get(key)).toBe(stored);
+  if (failure === 'read') {
+    // 讀取暫時失敗時，「重新讀取暫存」會再讀一次並恢復寫入。
+    fireEvent.press(screen.getByText('重新讀取暫存'));
+    await screen.findByText('1 筆待送出');
+    expect(screen.queryByText('待送出簽到尚未讀取')).toBeNull();
+    expect(screen.getByText('確認簽到碼')).toBeEnabled();
+  }
 });
 
 test('暫存寫入失敗時顯示錯誤並保留原佇列', async () => {

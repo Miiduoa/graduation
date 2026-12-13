@@ -5,6 +5,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { Button } from '../ui/components';
+import { StatePanel } from '../ui/kit';
 import { callClubPortal } from '../services/clubPortal';
 import { loadPersistedRawValue, savePersistedValue } from '../services/persistedStorage';
 export function ClubCheckIn({
@@ -37,7 +38,9 @@ export function ClubCheckIn({
     [failures, setFailures] = useState<Record<string, string>>({}),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
-    [loadedKey, setLoadedKey] = useState<string | null>(null);
+    [loadedKey, setLoadedKey] = useState<string | null>(null),
+    [hydrateFailed, setHydrateFailed] = useState(false),
+    [loadAttempt, setLoadAttempt] = useState(0);
   const [permission, requestPermission] = useCameraPermissions(),
     lock = useRef(false),
     ready = useRef<string | null>(null),
@@ -100,6 +103,7 @@ export function ClubCheckIn({
     let cancelled = false;
     ready.current = null;
     setLoadedKey(null);
+    setHydrateFailed(false);
     pending.current = [];
     setQueue([]);
     // Initial hydration shares the durable-write sequence, so it cannot overwrite an enqueue.
@@ -114,7 +118,10 @@ export function ClubCheckIn({
         ready.current = key;
         setLoadedKey(key);
       } catch {
-        if (!cancelled) setMessage('無法讀取暫存，請關閉後重新開啟此頁');
+        if (!cancelled) {
+          setHydrateFailed(true);
+          setMessage('無法讀取暫存，請重新讀取後再操作');
+        }
       }
     });
     writes.current = load;
@@ -133,7 +140,7 @@ export function ClubCheckIn({
       mounted.current = false;
       stop();
     };
-  }, [key]);
+  }, [key, loadAttempt]);
   async function enqueue(value: string) {
     if (ready.current !== key || !acceptingCheckIns || !value.trim() || lock.current) return;
     try {
@@ -203,7 +210,26 @@ export function ClubCheckIn({
                   />
                 </>
               ) : null}
-              {loadedKey !== key ? <Text>正在載入待送出紀錄…</Text> : null}
+              {loadedKey !== key && hydrateFailed ? (
+                <StatePanel
+                  kind="error"
+                  title="待送出簽到尚未讀取"
+                  rows={[
+                    { label: '本機暫存', value: '尚未讀取', tone: 'danger' },
+                    { label: '掃描與輸入', value: '暫停' },
+                  ]}
+                  primaryAction={{
+                    label: '重新讀取暫存',
+                    onPress: () => {
+                      setMessage('');
+                      setLoadAttempt((attempt) => attempt + 1);
+                    },
+                  }}
+                  testID="club-checkin-unread"
+                />
+              ) : loadedKey !== key ? (
+                <Text>正在載入待送出紀錄…</Text>
+              ) : null}
               <Text>{queue.length} 筆待送出</Text>
               {queue.map((entry, index) =>
                 failures[entry] ? (

@@ -41,6 +41,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+/** 核對後儲存（R317D）。 */
+function confirmSave() {
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '儲存進駐設定' }));
+}
+
 it('opens a school for store applications and says what stores can now do', async () => {
   fetcher.mockImplementation(async (_url: string, options: RequestInit) =>
     options.method === 'POST' ? ok({ ...opened, note: '限校內攤商' }) : ok(closed),
@@ -52,9 +59,12 @@ it('opens a school for store applications and says what stores can now do', asyn
   ).toBeTruthy();
   fireEvent.change(screen.getByLabelText('給店家的說明'), { target: { value: ' 限校內攤商 ' } });
   fireEvent.click(screen.getByRole('button', { name: '開放店家申請' }));
+  expect(screen.getByRole('heading', { name: '確認學校店家進駐設定' })).toBeTruthy();
+  confirmSave();
   expect(
     await screen.findByText('已開放店家申請。店家現在可以在進駐頁選擇第一學校。'),
   ).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '店家進駐設定已儲存' })).toBeTruthy();
   expect(screen.getByText('開放申請中')).toBeTruthy();
   // The answer to the save is what the page now shows, campuses included.
   expect(screen.getByText('店家申請時可以選的校區：主校區。')).toBeTruthy();
@@ -76,6 +86,7 @@ it('stops taking applications without touching the ones already sent', async () 
     (screen.getByRole('button', { name: '儲存給店家的說明' }) as HTMLButtonElement).disabled,
   ).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '停止接受店家申請' }));
+  confirmSave();
   expect(await screen.findByText('已停止接受店家申請。已經送出的申請不受影響。')).toBeTruthy();
   expect(screen.getByText('尚未開放申請')).toBeTruthy();
   expect(JSON.parse(posts()[0][1].body)).toMatchObject({ open: false, note: '歡迎校內攤商' });
@@ -109,7 +120,10 @@ it('explains a refusal and does not claim the school was opened', async () => {
   );
   show();
   fireEvent.click(await screen.findByRole('button', { name: '開放店家申請' }));
+  confirmSave();
   expect((await screen.findByRole('alert')).textContent).toContain('請先開始代操作再試一次');
+  expect(screen.getByRole('heading', { name: '學校店家進駐設定未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '店家進駐設定已儲存' })).toBeNull();
   expect(screen.getByText('尚未開放申請')).toBeTruthy();
   expect(screen.queryByText(/已開放店家申請/)).toBeNull();
 });
@@ -120,6 +134,7 @@ it('does not trust an answer about another school or the wrong state', async () 
   );
   show();
   fireEvent.click(await screen.findByRole('button', { name: '開放店家申請' }));
+  confirmSave();
   expect((await screen.findByRole('alert')).textContent).toBeTruthy();
   expect(screen.queryByText(/已開放店家申請/)).toBeNull();
 });
