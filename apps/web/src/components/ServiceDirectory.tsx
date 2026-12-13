@@ -262,17 +262,62 @@ function ServiceRow({
   );
 }
 
+/** A destination outside the shared service catalog that the search still finds. */
+export type SupplementalService = { name: string; href: string };
+
+/** A search result from outside the shared catalog: icon, name and arrow, like the catalog rows. */
+function SupplementalServiceRow({
+  service,
+  scope,
+  onVisit,
+}: {
+  service: SupplementalService;
+  scope: string;
+  onVisit: (event: MouseEvent<HTMLAnchorElement>, serviceHref: string) => void;
+}) {
+  const id = useId();
+  return (
+    <li className={styles.serviceRow}>
+      <Link
+        className={styles.service}
+        href={campusServiceHref(service.href, scope)}
+        data-service-href={service.href}
+        onClick={(event) => onVisit(event, service.href)}
+        aria-labelledby={`${id}-name`}
+      >
+        <span className={styles.icon} aria-hidden="true">
+          <ServiceIcon name={directoryIcon(service.href)} />
+        </span>
+        <div className={styles.serviceBody}>
+          <h3 id={`${id}-name`}>{service.name}</h3>
+        </div>
+        <ServiceIcon name="arrow" className={styles.serviceArrow} />
+        <NavigationLinkFeedback label={service.name} />
+      </Link>
+    </li>
+  );
+}
+
 export function ServiceDirectory({
   journey,
   idleContent,
+  idleCount,
+  supplementalResults,
   children,
 }: {
   journey: ServiceJourney;
   /**
    * Shown instead of the grouped directory while no search or filter is active
-   * (the 校園 tab shows its service tiles here). Omit to keep the grouped list.
+   * (the 校園 tab shows its service lists here). Omit to keep the grouped list.
    */
   idleContent?: ReactNode;
+  /** How many entries `idleContent` shows, for the screen-reader total. */
+  idleCount?: number;
+  /**
+   * More destinations for a keyword search (the 校園 tab also searches its full
+   * catalog), listed after the catalog matches. Duplicates are dropped.
+   */
+  supplementalResults?: (query: string) => readonly SupplementalService[];
   /** Rendered above the search while no search or filter is active. */
   children?: ReactNode;
 }) {
@@ -333,6 +378,20 @@ export function ServiceDirectory({
   const matches = journeyServices(journey, filters, lmsMode, tronClassConnectEnabled);
   const filtering = Boolean(filters.query.trim() || filters.group !== 'all' || filters.publicOnly);
   const searching = Boolean(filters.query.trim());
+  const extras =
+    searching && supplementalResults && filters.group === 'all' && !filters.publicOnly
+      ? supplementalResults(filters.query.trim()).filter(
+          (extra, index, all) =>
+            all.findIndex((other) => other.href === extra.href) === index &&
+            !matches.some(
+              (service) =>
+                service.href === extra.href ||
+                service.name === extra.name ||
+                (!extra.href.includes('?') && service.href.split('?', 1)[0] === extra.href),
+            ),
+        )
+      : [];
+  const resultTotal = matches.length + extras.length;
   const resultsId = `${journey}-service-results`;
   const resultsTitle = searching
     ? '搜尋結果'
@@ -484,7 +543,7 @@ export function ServiceDirectory({
       search.current?.focus();
     } else if (filter === 'group') {
       updateFilters({ ...filters, group: 'all' });
-      allCategories.current?.focus();
+      (allCategories.current ?? search.current)?.focus();
     } else {
       updateFilters({ ...filters, publicOnly: false });
       search.current?.focus();
@@ -493,7 +552,11 @@ export function ServiceDirectory({
 
   // A caller-provided idle view (the 校園 tab tiles) replaces the built-in campus grid.
   const campusGrid = journey === 'life' && !filtering && !idleContent;
-  const renderServices = (services: readonly CampusService[], grouped = false) => (
+  const renderServices = (
+    services: readonly CampusService[],
+    grouped = false,
+    more: readonly SupplementalService[] = [],
+  ) => (
     <ul className={campusGrid ? `${styles.serviceList} ${styles.campusGrid}` : styles.serviceList}>
       {services.map((service) => (
         <ServiceRow
@@ -509,18 +572,15 @@ export function ServiceDirectory({
           tile={campusGrid}
         />
       ))}
+      {more.map((service) => (
+        <SupplementalServiceRow key={service.href} service={service} scope={scope} onVisit={rememberReturn} />
+      ))}
     </ul>
   );
 
   return (
     <div ref={directory} className={styles.directory} data-journey={journey}>
       {!filtering && children}
-      {/* The categorised directory (/life/services) keeps its entry beside the 校園 tiles. */}
-      {journey === 'life' && !filtering && (
-        <Link className={styles.campusServiceEntry} href={campusServiceHref('/life/services', scope)}>
-          搜尋校園服務<CampusIcon name="chevron" size={18} />
-        </Link>
-      )}
       <div className={styles.finder}>
         <form
           role="search"
@@ -564,7 +624,7 @@ export function ServiceDirectory({
                     updateFilters({ ...filters, query: '' });
                   }
                 }}
-                placeholder={journey === 'all' ? '搜尋服務' : journey === 'life' ? '搜尋地點、餐廳與服務' : '話題、訊息、好友…'}
+                placeholder={journey === 'all' ? '搜尋服務' : journey === 'life' ? '找服務、地點或店家' : '話題、訊息、好友…'}
                 autoComplete="off"
                 enterKeyHint="search"
                 maxLength={journey === 'life' ? 80 : 100}
@@ -586,6 +646,8 @@ export function ServiceDirectory({
             </div>
           </div>
         </form>
+        {/* 校園 (Figma M20) has one search and no category chips. */}
+        {journey !== 'life' && (
         <div className={styles.filterBar}>
           <div className={styles.categories} role="group" aria-label="服務分類">
             {[{ id: 'all', label: '全部' }, ...groups].map((group) => (
@@ -603,6 +665,7 @@ export function ServiceDirectory({
             ))}
           </div>
         </div>
+        )}
         {filtering && (
           <div className={styles.activeFilters} role="group" aria-label="目前篩選條件">
             {searching && (
@@ -665,7 +728,7 @@ export function ServiceDirectory({
               aria-live="polite"
               aria-atomic="true"
             >
-              {filtering ? '找到' : '共'} {matches.length} 項服務
+              {filtering ? '找到' : '共'} {filtering ? resultTotal : (idleContent && idleCount) || matches.length} 項服務
             </p>
           </div>
           {filtering && (
@@ -676,8 +739,8 @@ export function ServiceDirectory({
         </div>
         {filtering ? (
           <>
-            {matches.length > 0 ? (
-              renderServices(matches)
+            {resultTotal > 0 ? (
+              renderServices(matches, false, extras)
             ) : (
               <div className={styles.emptyResults}>
                 <CampusIcon name="search" size={26} />

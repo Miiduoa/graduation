@@ -1,22 +1,21 @@
 /**
- * 校園分頁首頁（CampusDirectory 路由，Figma M26 樣式）。
- * 標題「校園」、目前學校（可切換）、搜尋欄與服務方塊。搜尋時列出相符的服務與完整服務目錄，
- * 並提供「在地圖搜尋」；只有搜尋中才顯示筆數。
+ * 校園分頁首頁（CampusDirectory 路由，Figma M20 · 校園）。
+ * 標題「校園」、目前學校（可切換）、一個搜尋欄，下面是「生活」和「校務」兩組入口清單。
+ * 搜尋時列出相符的服務與完整服務目錄，並提供「在地圖搜尋」；只有搜尋中才顯示筆數。
  *
- * 訪客（`guest`）看得到所有方塊：需要學校帳號的服務（例如附近餐廳、社團）改開
- * 「需要學校連線」頁，條件只放在 accessibilityHint，不在方塊上加說明文字。
+ * 訪客（`guest`）看得到所有入口：需要學校帳號的服務（例如校園餐飲、社團）改開
+ * 「需要學校連線」頁，條件只放在 accessibilityHint，不在列上加說明文字。
  */
 import React, { useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { useSchool } from '../state/school';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
-import { ServiceTile, ServiceTileGrid } from '../components/campus/ServiceTile';
 import { AIScreen } from '../ui/aiFirst';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useAnimateNextLayout } from '../ui/motion';
-import { EntryGroup, EntryRow, FieldInput, PageTitle, StatePanel, kitType } from '../ui/kit';
+import { EntryGroup, EntryRow, FieldInput, PageTitle, SectionHeading, StatePanel, kitType } from '../ui/kit';
 import { canNavigateToMobileService } from '../services/assistantServiceNavigation';
 import { safeNavigate } from '../utils/safeNavigate';
 import { campusHomeServices } from './guestCampusServices';
@@ -40,6 +39,16 @@ type Entry = {
 
 const SCHOOL_REQUIRED_HINT = '需要連接學校帳號';
 
+/** Figma M20 names; the earlier tile names stay searchable. */
+const FIGMA_NAMES: Partial<Record<string, string>> = {
+  map: '校園地圖',
+  food: '校園餐飲',
+  events: '活動',
+};
+const LIFE_KEYS = ['food', 'library', 'map', 'bus', 'dorm', 'lost-found'] as const;
+const SCHOOL_KEYS = ['events', 'leave', 'clubs', 'career', 'school-info', 'all', 'explore'] as const;
+const LEAVE = { id: 'leave', title: '請假', icon: 'calendar-clear-outline', keywords: '請假 假單 病假 事假 公假 缺課', routes: ['LeaveRequest'] } as const;
+
 export function CampusDirectoryScreen(props: Props) {
   const { school, selectionReady } = useSchool();
   // A school change starts a fresh search.
@@ -54,17 +63,18 @@ function normalize(text: string) {
   return text.normalize('NFKC').toLocaleLowerCase();
 }
 
-/** The tiles, in Figma order. Signed-in stacks hide a tile only when no route is registered. */
+/** The campus entries. Signed-in stacks hide an entry only when no route is registered. */
 function tileEntries(navigation: Navigation, guest: boolean): Entry[] {
-  return campusHomeServices.flatMap((service): Entry[] => {
+  return [...campusHomeServices, LEAVE].flatMap((service): Entry[] => {
     const route = firstRoute(navigation, service.routes);
     if (!route && !guest) return [];
+    const name = FIGMA_NAMES[service.id] ?? service.title;
     return [
       {
         key: service.id,
-        name: service.title,
-        icon: service.icon,
-        keywords: service.keywords,
+        name,
+        icon: service.icon as IconName,
+        keywords: name === service.title ? service.keywords : `${service.title} ${service.keywords}`,
         route,
         hint: route ? undefined : SCHOOL_REQUIRED_HINT,
       },
@@ -72,12 +82,12 @@ function tileEntries(navigation: Navigation, guest: boolean): Entry[] {
   });
 }
 
-/** 「查看所有服務」 and 探索: signed-in opens the full catalog, a guest opens the public exploration page. */
+/** 全部服務 and 探索: signed-in opens the full catalog, a guest opens the public exploration page. */
 function moreEntries(navigation: Navigation, guest: boolean): Entry[] {
   const entries: Entry[] = [];
   const all = firstRoute(navigation, guest ? ['Explore'] : ['CampusHome', 'Explore']);
   if (all) {
-    entries.push({ key: 'all', name: '查看所有服務', icon: 'grid-outline', keywords: '全部校園服務 公告 健康 設施 服務', route: all });
+    entries.push({ key: 'all', name: '全部服務', icon: 'grid-outline', keywords: '查看所有服務 全部校園服務 公告 健康 設施 服務', route: all });
   }
   if (!guest && canNavigateToMobileService(navigation, 'Explore')) {
     entries.push({ key: 'explore', name: '探索', icon: 'compass-outline', keywords: '助理 學習 工作', route: 'Explore' });
@@ -147,6 +157,11 @@ function CampusDirectoryContent({ navigation, guest = false }: Props) {
     setQuery(next);
   };
   const allServices = more.find((entry) => entry.key === 'all');
+  const byKey = new Map([...tiles, ...more].map((entry) => [entry.key, entry]));
+  const sections = [
+    { key: 'life', title: '生活', entries: LIFE_KEYS.flatMap((key) => byKey.get(key) ?? []) },
+    { key: 'school', title: '校務', entries: SCHOOL_KEYS.flatMap((key) => byKey.get(key) ?? []) },
+  ].filter((section) => section.entries.length > 0);
 
   return (
     <AIScreen
@@ -161,8 +176,8 @@ function CampusDirectoryContent({ navigation, guest = false }: Props) {
       <SchoolBrowsingControl variant="scope" />
       <FieldInput
         label="搜尋"
-        accessibilityLabel="搜尋地點、餐廳與服務"
-        placeholder="搜尋地點、餐廳與服務"
+        accessibilityLabel="找服務、地點或店家"
+        placeholder="找服務、地點或店家"
         value={query}
         onChangeText={changeQuery}
         maxLength={120}
@@ -211,33 +226,24 @@ function CampusDirectoryContent({ navigation, guest = false }: Props) {
           />
         )
       ) : (
-        <View style={s.section}>
-          <ServiceTileGrid testID="campus-service-grid">
-            {tiles.map((entry) => (
-              <ServiceTile
-                key={entry.key}
-                name={entry.name}
-                icon={entry.icon as React.ComponentProps<typeof ServiceTile>['icon']}
-                accessibilityHint={entry.hint}
-                onPress={() => open(entry)}
-                testID={`campus-tile-${entry.key}`}
-              />
-            ))}
-          </ServiceTileGrid>
-          {more.length ? (
-            <EntryGroup testID="campus-directory-more">
-              {more.map((entry) => (
+        sections.map((section) => (
+          <View key={section.key} style={s.section} testID={`campus-section-${section.key}`}>
+            <SectionHeading title={section.title} />
+            <EntryGroup testID={`campus-list-${section.key}`}>
+              {section.entries.map((entry) => (
                 <EntryRow
                   key={entry.key}
                   icon={entry.icon}
                   name={entry.name}
+                  accessibilityLabel={`開啟${entry.name}`}
+                  accessibilityHint={entry.hint}
                   onPress={() => open(entry)}
-                  testID={`campus-directory-${entry.key}`}
+                  testID={entry.key === 'all' || entry.key === 'explore' ? `campus-directory-${entry.key}` : `campus-tile-${entry.key}`}
                 />
               ))}
             </EntryGroup>
-          ) : null}
-        </View>
+          </View>
+        ))
       )}
     </AIScreen>
   );
