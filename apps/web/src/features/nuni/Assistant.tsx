@@ -173,7 +173,7 @@ import {
   isTronClassAuthorityError,
   type TronClassAgentQuestion,
 } from '@/lib/tronClassAgentClient';
-import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { AssistantTronClassResult } from './assistant/AssistantTronClassResult';
 import { parseAssistantFoodPickupIntent } from '@campus/shared/src/assistantFoodPickupIntent';
 import {
@@ -619,6 +619,12 @@ function V2Conversation({
   const localScope = { owner: 'platform:' + accountId, schoolId };
   const tronClassAgent = useMemo(
     () => createTronClassAgentClient({ kind: 'platform', context }),
+    [context],
+  );
+  // The student's own submission client. The assistant card uses it only after
+  // the account opens "繳交 TronClass 作業"; the server rechecks that grant.
+  const tronClassSubmission = useMemo(
+    () => createTronClassClient({ kind: 'platform', context }),
     [context],
   );
   const journalScope = { ...localScope, context };
@@ -3418,6 +3424,7 @@ function V2Conversation({
               composer={composer}
               question={turn.question}
               client={tronClassAgent}
+              submissionClient={tronClassSubmission}
               owner={localScope.owner}
               context={context}
               pending={pending}

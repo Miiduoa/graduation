@@ -10,6 +10,7 @@ import { getDefaultTronClassSubmissionService, TRONCLASS_MAX_FILE_BYTES } from '
 import type { TronClassPublicSubmissionService } from './tronClassPublicSubmissionService';
 import { createUidRateLimiter } from './uidRateLimit';
 import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
+import { readPlatformAssistantPermissions } from '../nuni/platformAssistantPermissionStore';
 
 import type { createTronClassAttendanceService } from './tronClassAttendance';
 
@@ -26,6 +27,8 @@ export type TronClassRouteDependencies = {
   submissions?: () => Promise<Submissions>;
   attendance?: ReturnType<typeof createTronClassAttendanceService>;
   rateLimit?: (ownerKey: string) => void;
+  /** Reads the account's assistant grants; injected only by tests. */
+  assistantPermissions?: typeof readPlatformAssistantPermissions;
 };
 
 const MAX_CONCURRENT_UPLOADS = 2;
@@ -58,6 +61,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   TRONCLASS_SOURCE_UNAVAILABLE: '暫時無法讀取 TronClass，已準備的內容仍保留在這個頁面。',
   TRONCLASS_INVALID_SOURCE: '這次取得的課程資料不完整，請稍後重新整理。',
   TRONCLASS_WRITE_DISABLED: '這份作業目前需到 TronClass 原頁繳交。',
+  ASSISTANT_PERMISSION_DENIED: '「繳交 TronClass 作業」的助理權限尚未開啟，請到設定的助理權限開啟，或到作業頁自己送出。',
+  ASSISTANT_PERMISSION_STORE_UNAVAILABLE: '目前無法確認助理權限，作業尚未送出。請稍後再試，或到作業頁自己送出。',
+  TRONCLASS_ASSISTANT_TEXT_ONLY: '助理只能代交文字作業；有附件的作業請到作業頁自己送出。',
   TRONCLASS_WRITES_DISABLED: '這份作業目前需到 TronClass 原頁繳交。',
   TRONCLASS_SUBMISSION_UNAVAILABLE: '目前無法核對 TronClass 的繳交方式，請使用原作業頁。',
   TRONCLASS_SUBMISSION_IN_PROGRESS: '已有送交紀錄需要確認，請先查詢繳交狀態。',
@@ -102,6 +108,32 @@ function response(status: number, value: unknown): Response {
 function inputRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
   return value as Record<string, unknown>;
+}
+
+/**
+ * A submission confirmed inside the assistant card needs the account's own
+ * opt-in, read fresh from the store on every request. It covers a first,
+ * text-only homework submission; the submission service still applies the
+ * write switch and the course release. Exams, quizzes, surveys and roll-call
+ * never reach this action.
+ */
+async function requireAssistantHomeworkGrant(
+  actor: { ownerKey: string; provider: string },
+  attachments: number,
+  read: typeof readPlatformAssistantPermissions,
+): Promise<void> {
+  const accountId = actor.provider === 'platform' && actor.ownerKey.startsWith('platform:')
+    ? actor.ownerKey.slice('platform:'.length) : null;
+  if (!accountId) throw new NuniError(403, 'ASSISTANT_PERMISSION_DENIED');
+  if (attachments !== 0) throw new NuniError(422, 'TRONCLASS_ASSISTANT_TEXT_ONLY');
+  let granted: boolean;
+  try {
+    granted = (await read(accountId)).permissions.submitTronClassHomework === true;
+  } catch (error) {
+    if ((error as { status?: number } | null)?.status === 401) throw error;
+    throw new NuniError(503, 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE');
+  }
+  if (!granted) throw new NuniError(403, 'ASSISTANT_PERMISSION_DENIED');
 }
 
 function only(input: Record<string, unknown>, keys: string[]): void {
@@ -312,10 +344,14 @@ export async function handleTronClassIntegration(
           }, request.signal));
           break;
         case 'submit':
-          only(input, ['action', 'courseId', 'homeworkId', 'revision', 'operationId', 'content', 'attachments', 'confirmed']);
+          only(input, ['action', 'courseId', 'homeworkId', 'revision', 'operationId', 'content', 'attachments', 'confirmed', 'via']);
           if (input.confirmed !== true || typeof input.content !== 'string' || input.content.length > 20_000 ||
             !Array.isArray(input.attachments) || input.attachments.length > 4 ||
-            new Set(input.attachments).size !== input.attachments.length) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+            new Set(input.attachments).size !== input.attachments.length ||
+            (input.via !== undefined && input.via !== 'assistant')) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+          if (input.via === 'assistant')
+            await requireAssistantHomeworkGrant(actor, input.attachments.length,
+              dependencies.assistantPermissions ?? readPlatformAssistantPermissions);
           result = await (await getSubmissions()).submit(actor.ownerKey, {
             courseId: id(input.courseId), homeworkId: id(input.homeworkId), revision: revision(input.revision),
             operationId: operationId(input.operationId), content: input.content,

@@ -602,6 +602,8 @@ export function createTronClassClient(identity: TronClassIdentity) {
       content: string;
       attachments: string[];
       confirmed: true;
+      /** Marks a submission confirmed in the assistant card; the server rechecks the account's grant. */
+      via?: 'assistant';
     }) => request<TronClassSubmissionResult>('submit', input),
     recoverOperation: (courseId: number, homeworkId: number, revision: string, hint?: string, signal?: AbortSignal) =>
       request<string | null>('recover-operation', { courseId, homeworkId, revision, ...(hint ? { hint } : {}) }, signal),

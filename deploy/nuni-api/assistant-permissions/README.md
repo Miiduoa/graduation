@@ -25,6 +25,15 @@
 
 本機隔離資料庫回歸包含執行 283／287、舊表讀寫、新欄位預設關閉、舊 client 保留已開啟的新權限及跨版本 CAS 衝突；正式 migration 與實際帳號驗收仍須對發布映像完成。
 
+## TronClass 作業權限的增量 migration
+
+`289_platform_assistant_tronclass_permission.sql` 只新增 `submit_tronclass_homework boolean NOT NULL DEFAULT false`，不改 283、287 或其 checksum，也不改既有選擇與 revision。這項權限讓助理的 TronClass 作業卡在學生逐次確認後直接送出文字作業；預設關閉，缺欄或舊資料一律視為關閉。
+
+- 新增 `/assistant-permissions/v3`，回傳四項權限並可儲存 `submitTronClassHomework`；v1、v2 維持原本的精確欄位，v2 POST 帶第四項會被拒絕，已發布的 App 不受影響。
+- v3 POST 帶 `submitTronClassHomework` 時必須同時帶 `submitAssignment`，兩欄在同一個 CAS 更新寫入。尚未套用 289 時，明確關閉仍可改走 287 的更新；要開啟則回 503，不會假裝已儲存。
+- 送出時 TronClass 路由會以 `via: 'assistant'` 標記來自助理卡的請求，伺服器重查這項權限、只接受純文字（不含附件），再交給既有的繳交服務；`TRONCLASS_HOMEWORK_WRITE_ENABLED` 與每門課的放行紀錄照舊把關。考試、測驗、問卷與點名不經過這條路徑。
+- 289 尚未納入 `prepare.py`／`source.json` 的固定候選。發布時須依下方流程把 289 加入以正式來源組裝的 API 候選、由既有 migrator 記錄 checksum，再發布 Web。不得由 BFF 在 request 中建立欄位。
+
 ## 可重現的 API 候選
 
 既有 `build.py` 新增明確的 `--assistant-permissions-candidate` 選項。它依固定來源重建 composed API，再保留目前版本的完整失物招領程式與 282 migration，最後只新增 `283_platform_assistant_permissions.sql`。`source.json` 固定三份前置 manifest、adapter、SQL checksum、完整 input tree 與 candidate tree；一般建置遇到漂移就失敗，不自行刷新綁定。

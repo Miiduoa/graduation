@@ -44,13 +44,13 @@ function request(
     method?: string;
     query?: string;
     cookie?: boolean;
-    version?: 1 | 2;
+    version?: 1 | 2 | 3;
   } = {},
 ) {
   const current = options.session ?? session();
   const method = options.method ?? (input === undefined ? 'GET' : 'POST');
   return new NextRequest('https://nuni.tw/api/nuni/assistant-permissions' +
-    (options.version === 2 ? '/v2' : '') + (options.query ?? ''), {
+    (options.version && options.version > 1 ? `/v${options.version}` : '') + (options.query ?? ''), {
     method,
     headers: {
       ...(options.cookie !== false
@@ -64,11 +64,11 @@ function request(
     ...(input !== undefined ? { body: JSON.stringify(input) } : {}),
   });
 }
-const handle = (req: NextRequest) => handleNuni(req,
-  req.nextUrl.pathname.endsWith('/v2') ? ['assistant-permissions', 'v2'] : ['assistant-permissions']);
+const handle = (req: NextRequest) => handleNuni(req, /\/v[23]$/.test(req.nextUrl.pathname)
+  ? ['assistant-permissions', req.nextUrl.pathname.slice(-2)] : ['assistant-permissions']);
 
-function nativeRequest(input?: unknown, extraHeaders: Record<string, string> = {}, version: 1 | 2 = 1) {
-  return new NextRequest('https://nuni.tw/api/nuni/assistant-permissions' + (version === 2 ? '/v2' : ''), {
+function nativeRequest(input?: unknown, extraHeaders: Record<string, string> = {}, version: 1 | 2 | 3 = 1) {
+  return new NextRequest('https://nuni.tw/api/nuni/assistant-permissions' + (version > 1 ? `/v${version}` : ''), {
     method: input === undefined ? 'GET' : 'POST',
     headers: {
       Authorization: `Platform ${session().sessionHandle}`,
@@ -91,12 +91,13 @@ beforeEach(() => {
     );
   vi.stubGlobal('fetch', fetcher);
   read.mockReset().mockImplementation(async (id) => ({ ...state(id),
-    permissions: { ...permissions, submitAssignment: false } }));
+    permissions: { ...permissions, submitAssignment: false, submitTronClassHomework: false } }));
   save
     .mockReset()
     .mockImplementation(async (id, revision, value) => ({
       ...state(id, revision + 1),
-      permissions: { ...value, submitAssignment: value.submitAssignment ?? false },
+      permissions: { ...value, submitAssignment: value.submitAssignment ?? false,
+        submitTronClassHomework: value.submitTronClassHomework ?? false },
     }));
 });
 afterEach(() => {
@@ -259,8 +260,8 @@ it('rejects query-based account selection, unsupported methods and oversized wri
 });
 
 it('keeps the exact legacy response shape even after the assignment preference is enabled', async () => {
-  read.mockResolvedValueOnce({ ...state(), permissions: { ...permissions, submitAssignment: true } });
-  save.mockResolvedValueOnce({ ...state(accountId, 2), permissions: { ...permissions, submitAssignment: true } });
+  read.mockResolvedValueOnce({ ...state(), permissions: { ...permissions, submitAssignment: true, submitTronClassHomework: true } });
+  save.mockResolvedValueOnce({ ...state(accountId, 2), permissions: { ...permissions, submitAssignment: true, submitTronClassHomework: true } });
   expect(await (await handle(request())).json()).toEqual(state());
   expect(await (await handle(request({ expectedRevision: 1, permissions }))).json()).toEqual(state(accountId, 2));
   expect(save).toHaveBeenCalledExactlyOnceWith(accountId, 1, permissions);
@@ -280,7 +281,7 @@ it.each(['web', 'native'] as const)('reads and explicitly saves assignment permi
 });
 
 it('preserves an omitted assignment key in versioned updates instead of converting it to false', async () => {
-  save.mockResolvedValueOnce({ ...state(accountId, 2), permissions: { ...permissions, submitAssignment: true } });
+  save.mockResolvedValueOnce({ ...state(accountId, 2), permissions: { ...permissions, submitAssignment: true, submitTronClassHomework: false } });
   const saved = await handle(request({ expectedRevision: 1, permissions }, { version: 2 }));
   expect(await saved.json()).toEqual({ ...state(accountId, 2), permissions: { ...permissions, submitAssignment: true } });
   expect(save).toHaveBeenCalledExactlyOnceWith(accountId, 1, permissions);
@@ -292,5 +293,33 @@ it('retains same-origin, exact session and native identity guards on the version
   expect((await handle(request(input, { version: 2, context: 'stale' }))).status).toBe(409);
   expect((await handle(nativeRequest(input, { Authorization: 'Platform invalid' }, 2))).status).toBe(401);
   expect(read).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('keeps the exact v2 shape when the TronClass grant is on, and refuses it in v2 updates', async () => {
+  const stored = { ...permissions, submitAssignment: false, submitTronClassHomework: true };
+  read.mockResolvedValueOnce({ ...state(), permissions: stored });
+  expect(await (await handle(request(undefined, { version: 2 }))).json()).toEqual({ ...state(),
+    permissions: { ...permissions, submitAssignment: false } });
+  const refused = await handle(request({ expectedRevision: 1, permissions: stored }, { version: 2 }));
+  expect(refused.status).toBe(422);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it.each(['web', 'native'] as const)('reads and explicitly saves the TronClass grant through the v3 %s route', async (client) => {
+  const makeRequest = (input?: unknown) => client === 'web' ? request(input, { version: 3 }) : nativeRequest(input, {}, 3);
+  expect(await (await handle(makeRequest())).json()).toEqual({ ...state(),
+    permissions: { ...permissions, submitAssignment: false, submitTronClassHomework: false } });
+  const updated = { ...permissions, submitAssignment: false, submitTronClassHomework: true };
+  const saved = await handle(makeRequest({ expectedRevision: 1, permissions: updated }));
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual({ ...state(accountId, 2), permissions: updated });
+  expect(save).toHaveBeenCalledExactlyOnceWith(accountId, 1, updated);
+});
+
+it('refuses a v3 TronClass grant that arrives without the assignment choice', async () => {
+  const response = await handle(request({ expectedRevision: 1,
+    permissions: { ...permissions, submitTronClassHomework: true } }, { version: 3 }));
+  expect(response.status).toBe(422);
   expect(save).not.toHaveBeenCalled();
 });
