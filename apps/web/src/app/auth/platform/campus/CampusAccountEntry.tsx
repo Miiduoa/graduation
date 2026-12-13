@@ -21,14 +21,19 @@ export type CampusLoginCapability = {
   provider: 'tronclass';
 };
 type Mode = 'sign-in' | 'link-existing';
+type Phase = 'start' | 'complete';
 type Outcome =
-  | { status: 'error'; message: string; requiresCheck: boolean }
+  | { status: 'error'; message: string; requiresCheck: boolean; reference?: string }
   | { status: 'conflict'; message: string }
   | { status: 'unsupported'; message: string }
   | { status: 'success'; returnUrl: string; courseworkConnected: boolean }
   | null;
 
 const COMPLETE_PATH = '/auth/platform/campus/complete';
+// Each wait covers its server deadline: start allows 55 s for the school and platform
+// flow after admission checks; complete allows 15 s. A shorter browser wait reports an
+// unknown result while the server can still finish.
+const PHASE_WAIT_MS: Record<Phase, number> = { start: 75_000, complete: 25_000 };
 const BROWSER_REQUIRED = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
 const LOGIN_IN_ANOTHER_WINDOW = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
 const UNKNOWN_OUTCOME = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
@@ -73,17 +78,30 @@ class CampusEntryFailure extends Error {
     message = UNKNOWN_OUTCOME,
     readonly requiresCheck = true,
     readonly code = '',
+    readonly reference = '',
   ) {
     super(message);
   }
 }
 
-function record(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CampusEntryFailure();
+// A short, non-secret reference for results the page cannot explain, so a screenshot
+// tells which step failed: S/C is start/complete, then the server code or what the
+// browser saw. Never includes the account, a state token or response text.
+function unknownReference(phase: Phase, detail: string): string {
+  return `${phase === 'start' ? 'S' : 'C'}-${detail}`;
+}
+
+function unknownFailure(phase: Phase, detail: string): CampusEntryFailure {
+  return new CampusEntryFailure(UNKNOWN_OUTCOME, true, '', unknownReference(phase, detail));
+}
+
+function record(value: unknown, phase: Phase, status: number): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw unknownFailure(phase, `HTTP${status}`);
   return value as Record<string, unknown>;
 }
 
-function retryableSchoolLogin(phase: 'start' | 'complete', code: string): boolean {
+function retryableSchoolLogin(phase: Phase, code: string): boolean {
   switch (phase) {
     case 'complete':
       // complete already consumed the one-time handoff; a 5xx or generic
@@ -110,16 +128,16 @@ function replyErrorCode(value: Record<string, unknown>): string {
 
 async function readReply(
   response: Response,
-  phase: 'start' | 'complete',
+  phase: Phase,
 ): Promise<Record<string, unknown>> {
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   let parsed: unknown;
   try {
     parsed = await response.json();
   } catch {
-    throw new CampusEntryFailure();
+    throw unknownFailure(phase, `HTTP${response.status}`);
   }
-  const value = record(parsed);
+  const value = record(parsed, phase, response.status);
   if (!response.ok) {
     const code = replyErrorCode(value);
     const known = Object.hasOwn(messages, code);
@@ -139,20 +157,22 @@ async function readReply(
             'ACCOUNT_UNAVAILABLE',
           ].includes(code)),
       code,
+      known ? '' : unknownReference(phase, code || `HTTP${response.status}`),
     );
   }
-  if (contentType !== 'application/json') throw new CampusEntryFailure();
+  if (contentType !== 'application/json') throw unknownFailure(phase, `HTTP${response.status}`);
   return value;
 }
 
 function successfulOutcome(
   value: Record<string, unknown>,
+  phase: Phase,
 ): Extract<Outcome, { status: 'success' }> {
   if (
     typeof value.returnUrl !== 'string' ||
     campusLoginDestination(value.returnUrl) !== value.returnUrl
   ) {
-    throw new CampusEntryFailure();
+    throw unknownFailure(phase, 'REPLY');
   }
   const lms =
     value.lms && typeof value.lms === 'object' && !Array.isArray(value.lms)
@@ -306,17 +326,28 @@ function CampusAccountForm({
     };
     controller.signal.addEventListener('abort', clearSubmission, { once: true });
     const current = () => generation.current === run && !controller.signal.aborted;
-    timeout.current = setTimeout(() => {
-      if (!current()) return;
-      ++generation.current;
-      controller.abort();
-      activeRequest.current = null;
-      timeout.current = null;
-      submitting.current = false;
-      setAccount('');
-      setBusy(false);
-      setOutcome({ status: 'error', message: UNKNOWN_OUTCOME, requiresCheck: true });
-    }, 60_000);
+    let phase: Phase = 'start';
+    const wait = (next: Phase) => {
+      phase = next;
+      if (timeout.current) clearTimeout(timeout.current);
+      timeout.current = setTimeout(() => {
+        if (!current()) return;
+        ++generation.current;
+        controller.abort();
+        activeRequest.current = null;
+        timeout.current = null;
+        submitting.current = false;
+        setAccount('');
+        setBusy(false);
+        setOutcome({
+          status: 'error',
+          message: UNKNOWN_OUTCOME,
+          requiresCheck: true,
+          reference: unknownReference(next, 'TIMEOUT'),
+        });
+      }, PHASE_WAIT_MS[next]);
+    };
+    wait('start');
     const options = {
       method: 'POST',
       credentials: 'same-origin',
@@ -355,8 +386,8 @@ function CampusAccountForm({
           if (!current()) return;
           let success: Extract<Outcome, { status: 'success' }>;
           if (linking) {
-            if (start.linked !== true) throw new CampusEntryFailure();
-            success = successfulOutcome(start);
+            if (start.linked !== true) throw unknownFailure('start', 'REPLY');
+            success = successfulOutcome(start, 'start');
           } else {
             if (
               start.next !== COMPLETE_PATH ||
@@ -364,8 +395,9 @@ function CampusAccountForm({
               typeof start.state !== 'string' ||
               !FLOW_TOKEN.test(start.state)
             ) {
-              throw new CampusEntryFailure();
+              throw unknownFailure('start', 'REPLY');
             }
+            wait('complete');
             const completed = await readReply(
               await fetch(COMPLETE_PATH, {
                 ...options,
@@ -374,7 +406,7 @@ function CampusAccountForm({
               'complete',
             );
             if (!current()) return;
-            success = successfulOutcome(completed);
+            success = successfulOutcome(completed, 'complete');
           }
           // Keep the origin-wide lock through response-body consumption and the navigation call.
           flushSync(() => setOutcome(success));
@@ -386,10 +418,16 @@ function CampusAccountForm({
         if (error instanceof BrowserCoordinationFailure || !lockCallbackStarted) {
           setOutcome({ status: 'unsupported', message: BROWSER_REQUIRED });
         } else {
-          const failure = error instanceof CampusEntryFailure ? error : new CampusEntryFailure();
+          // fetch rejects without a response for network loss or a redirect.
+          const failure = error instanceof CampusEntryFailure ? error : unknownFailure(phase, 'NETWORK');
           setOutcome(['CAMPUS_IDENTITY_CONFLICT', 'CAMPUS_LOGIN_CONFLICT'].includes(failure.code)
             ? { status: 'conflict', message: failure.message }
-            : { status: 'error', message: failure.message, requiresCheck: failure.requiresCheck });
+            : {
+                status: 'error',
+                message: failure.message,
+                requiresCheck: failure.requiresCheck,
+                ...(failure.reference ? { reference: failure.reference } : {}),
+              });
         }
       }
     } finally {
@@ -419,6 +457,9 @@ function CampusAccountForm({
           {(outcome?.status === 'error' || outcome?.status === 'unsupported' || outcome?.status === 'conflict') && (
             <p role="alert" className={styles.errorNotice}>
               {outcome.message}
+              {outcome.status === 'error' && outcome.reference && (
+                <span className={entryStyles.reference}>參考代碼：{outcome.reference}</span>
+              )}
             </p>
           )}
           {outcome?.status === 'conflict' ? (
