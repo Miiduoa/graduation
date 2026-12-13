@@ -243,7 +243,7 @@ export function appRoute(file: string): string {
       .join('/')
   );
 }
-export function matchesRoute(target: string, route: string): boolean {
+export function compileRoute(route: string): (target: string) => boolean {
   const segments = route
     .split('/')
     .filter(Boolean)
@@ -255,5 +255,10 @@ export function matchesRoute(target: string, route: string): boolean {
       if (/^:\w+$/.test(part)) return '/[^/]+';
       return '/' + escape(part);
     });
-  return new RegExp('^' + (segments.join('') || '/') + '/?$').test(target.split(/[?#]/)[0]);
+  const pattern = new RegExp('^' + (segments.join('') || '/') + '/?$');
+  return (target) => pattern.test(target.split(/[?#]/)[0]);
+}
+
+export function matchesRoute(target: string, route: string): boolean {
+  return compileRoute(route)(target);
 }
