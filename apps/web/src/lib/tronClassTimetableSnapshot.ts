@@ -323,7 +323,6 @@ export class TronClassTimetableStore {
   private controller: AbortController | null = null;
   private generation = 0;
   private knownRevision: string | null = null;
-  private expectedRevision: string | undefined;
   private attempted: StoredTimetable | null = null;
   private retired = false;
   private expiry: ReturnType<typeof setTimeout> | undefined;
@@ -342,9 +341,6 @@ export class TronClassTimetableStore {
         this.reject(message);
       },
     );
-  }
-  expectLoginRevision(revision?: string) {
-    if (revision) this.expectedRevision = revision;
   }
   getSnapshot = (): TronClassTimetableView => this.value;
   getServerSnapshot = (): TronClassTimetableView => initial;
@@ -488,15 +484,7 @@ export class TronClassTimetableStore {
             this.attempted = null;
           }
           this.knownRevision = connection.revision;
-          if (this.expectedRevision && this.expectedRevision !== connection.revision) {
-            this.publish({
-              ...initial,
-              phase: 'disconnected',
-              reconnect: true,
-              message: '連接已變更，請重新確認後再讀取。',
-            });
-            return;
-          }
+          // A login revision is a refresh hint; verified status owns the binding.
           const denial = rejectedTronClassTimetableAuthority(
             this.scope.context,
             connection.revision,
@@ -687,7 +675,6 @@ export function getTronClassTimetableStore(
       stores.delete(first);
     }
   }
-  if (scope.loginRevision) value.expectLoginRevision(scope.loginRevision);
   return value;
 }
 

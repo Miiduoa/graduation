@@ -25,6 +25,7 @@
 !backend/functions/dormName.js
 !backend/functions/dormSsoIdentity.js
 !backend/functions/puScraper.js
+!backend/functions/puTronClassRefresh.js
 !backend/functions/tronClassScraper.js
 !backend/functions/tronClassAccountLifecycle.js
 !backend/functions/tronClassSchoolGrantLifecycle.js
@@ -38,6 +39,7 @@
 !backend/functions/lib/
 !backend/functions/lib/notificationService.js
 !backend/functions/lib/puGradeDocument.js
+!backend/functions/lib/puTimetableDocument.js
 !backend/functions/lib/puCreditSummary.js
 !backend/functions/lib/puCourseTime.js
 !backend/functions/lib/taipeiDay.js

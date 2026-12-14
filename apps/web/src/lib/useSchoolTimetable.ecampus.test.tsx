@@ -155,12 +155,90 @@ it('honors a verified empty E campus schedule instead of reviving older TronClas
   expect(hook.result.current.connected).toBe(true);
 });
 
+it('does not let a complete empty earlier E campus semester remove current TronClass meetings', async () => {
+  state.pu.read.mockResolvedValue({ ...puSnapshot(), semester: '1142', courses: [] });
+  const hook = renderHook(() => useSchoolTimetable('pu'));
+  await waitFor(() => expect(hook.result.current.ecampus.view.phase).toBe('ready'));
+  await waitFor(() => expect(hook.result.current.view.phase).toBe('ready'));
+  expect(hook.result.current.records).toHaveLength(2);
+  expect(hook.result.current.records.every(row => row.id.startsWith('auto-tronclass-'))).toBe(true);
+  expect(hook.result.current.records.some(row => row.date === '2026-12-16')).toBe(true);
+  expect(hook.result.current.emptySchedule).toBe(false);
+  expect(hook.result.current.ecampus.view.snapshot?.semester).toBe('1142');
+  await act(async () => { await hook.result.current.reload(); });
+  expect(state.pu.read).toHaveBeenCalledTimes(2);
+  expect(state.tronclass.courses).toHaveBeenCalledTimes(2);
+});
+
+it.each(['1142', '1152'])('keeps E campus semester %s saved without projecting its recurring classes into today', async semester => {
+  state.pu.read.mockResolvedValue({ ...puSnapshot(), semester });
+  const index = tronclassIndex();
+  index.courses[0].schedule = '';
+  state.tronclass.courses.mockResolvedValue(index);
+  const hook = renderHook(() => useSchoolTimetable('pu'));
+  await waitFor(() => expect(hook.result.current.ecampus.view.phase).toBe('ready'));
+  await waitFor(() => expect(hook.result.current.view.phase).toBe('ready'));
+  expect(hook.result.current.records).toHaveLength(2);
+  expect(hook.result.current.records.every(row => row.id.startsWith('auto-tronclass-'))).toBe(true);
+  expect(hook.result.current.records.every(row => row.academicYear === '115' && row.semester === '1')).toBe(true);
+  expect(hook.result.current.records.find(row => row.title === '資料庫')?.startTime).toBeUndefined();
+  expect(hook.result.current.ecampus.records).toHaveLength(2);
+  expect(hook.result.current.ecampus.view.snapshot?.semester).toBe(semester);
+});
+
+it.each(['1142', null])('does not treat a saved or guessed TronClass semester %s as a current timetable', async semester => {
+  state.pu.read.mockResolvedValue({ ...puSnapshot(), semester: '1142' });
+  const index = tronclassIndex();
+  index.courses = index.courses.map(course => ({ ...course, semester }));
+  state.tronclass.courses.mockResolvedValue(index);
+  const hook = renderHook(() => useSchoolTimetable('pu'));
+  await waitFor(() => expect(hook.result.current.ecampus.view.phase).toBe('ready'));
+  await waitFor(() => expect(hook.result.current.view.phase).toBe('ready'));
+  expect(hook.result.current.records).toEqual([]);
+  expect(hook.result.current.emptySchedule).toBe(false);
+  expect(hook.result.current.error).toContain('本學期');
+  expect(hook.result.current.ecampus.records).toHaveLength(2);
+});
+
+it('does not confirm an empty timetable when E campus is partial even if the TronClass date window is empty', async () => {
+  state.pu.read.mockResolvedValue({ ...puSnapshot(), partial: true, courses: [] });
+  const index = tronclassIndex();
+  index.courses = index.courses.map(course => ({ ...course, datedMeetings: [],
+    scheduleWindow: { startDate: '2026-12-14', endDate: '2026-12-27' } }));
+  state.tronclass.courses.mockResolvedValue(index);
+  const hook = renderHook(() => useSchoolTimetable('pu'));
+  await waitFor(() => expect(hook.result.current.ecampus.view.phase).toBe('ready'));
+  await waitFor(() => expect(hook.result.current.view.phase).toBe('ready'));
+  expect(hook.result.current.records).toEqual([]);
+  expect(hook.result.current.emptySchedule).toBe(false);
+  expect(hook.result.current.error).toContain('部分');
+});
+
+it('keeps an available partial E campus timetable ready and updatable while TronClass is disconnected', async () => {
+  state.pu.read.mockResolvedValue({ ...puSnapshot(), partial: true });
+  state.tronclass.status.mockResolvedValue({ ...tronclassConnection, connected: false, revision: null, expiresAt: null });
+  const hook = renderHook(() => useSchoolTimetable('pu'));
+  await waitFor(() => expect(hook.result.current.ecampus.view.phase).toBe('ready'));
+  await waitFor(() => expect(hook.result.current.view.phase).toBe('disconnected'));
+  expect(hook.result.current.records).toHaveLength(2);
+  expect(hook.result.current.source).toBe('pu-ecampus');
+  expect(hook.result.current.phase).toBe('ready');
+  expect(hook.result.current.connected).toBe(true);
+  expect(hook.result.current.emptySchedule).toBe(false);
+  expect(hook.result.current.error).toContain('部分');
+  const statusCalls = state.tronclass.status.mock.calls.length;
+  await act(async () => { await hook.result.current.reload(); });
+  expect(state.pu.read).toHaveBeenCalledTimes(2);
+  expect(state.tronclass.courses).not.toHaveBeenCalled();
+  expect(state.tronclass.status).toHaveBeenCalledTimes(statusCalls);
+});
+
 
 it('keeps confirmed TronClass meetings when the first E campus result is partial and empty', async () => {
   state.pu.read.mockResolvedValue({ ...puSnapshot(), partial: true, courses: [] });
   const hook = renderHook(() => useSchoolTimetable('pu'));
   await waitFor(() => expect(hook.result.current.records.some(row => row.date === '2026-12-16')).toBe(true));
-  expect(hook.result.current.source).toBe('tronclass');
+  expect(hook.result.current.source).toBe('pu-ecampus');
   expect(hook.result.current.emptySchedule).toBe(false);
   expect(hook.result.current.records).toHaveLength(2);
   expect(hook.result.current.records.every(row => row.id.startsWith('auto-tronclass-'))).toBe(true);
@@ -177,7 +255,7 @@ it('merges a partial E campus result with dated TronClass meetings and drops the
   });
   const hook = renderHook(() => useSchoolTimetable('pu'));
   await waitFor(() => expect(hook.result.current.records.some(row => row.id.startsWith('auto-pu-ecampus-'))).toBe(true));
-  expect(hook.result.current.source).toBe('tronclass');
+  expect(hook.result.current.source).toBe('pu-ecampus');
   expect(hook.result.current.records.filter(row => row.courseCode === 'DB101')).toHaveLength(1);
   expect(hook.result.current.records.some(row => row.date === '2026-12-16' && row.courseCode === 'MG102')).toBe(true);
   expect(hook.result.current.error).toContain('部分');
@@ -187,7 +265,7 @@ it('does not let an unknown-semester E campus snapshot replace dated TronClass m
   state.pu.read.mockResolvedValue({ ...puSnapshot(), semester: null });
   const hook = renderHook(() => useSchoolTimetable('pu'));
   await waitFor(() => expect(hook.result.current.records.some(row => row.date === '2026-12-16')).toBe(true));
-  expect(hook.result.current.source).toBe('tronclass');
+  expect(hook.result.current.source).toBe('pu-ecampus');
   expect(hook.result.current.records.some(row => row.id.startsWith('auto-pu-ecampus-'))).toBe(true);
   expect(hook.result.current.emptySchedule).toBe(false);
 });
@@ -195,7 +273,7 @@ it('does not let an unknown-semester E campus snapshot replace dated TronClass m
 it('replaces TronClass rows after a later complete current-semester E campus result', async () => {
   state.pu.read.mockResolvedValueOnce({ ...puSnapshot(), partial: true, courses: [] });
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   expect(hook.result.current.records.some(row => row.date === '2026-12-16')).toBe(true);
   state.pu.read.mockResolvedValueOnce(puSnapshot());
   await act(async () => { await hook.result.current.reload(); });
@@ -211,7 +289,7 @@ it('supplements an unresolved E campus course without hiding its confirmed TronC
   partial.courses[1].meetings = [];
   state.pu.read.mockResolvedValue(partial);
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(3));
   expect(hook.result.current.records.filter(row => row.title === '資料庫')).toHaveLength(1);
   expect(hook.result.current.records.find(row => row.title === '資料庫')?.id).toMatch(/^auto-pu-ecampus-/);
@@ -233,7 +311,7 @@ it('deduplicates the same course and time across weekly E campus and dated TronC
   );
   state.tronclass.courses.mockResolvedValue(index);
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(3));
   expect(hook.result.current.records.filter(row => row.id.startsWith('auto-pu-ecampus-'))).toHaveLength(2);
   expect(hook.result.current.records.filter(row => row.id.startsWith('auto-tronclass-'))).toEqual([
@@ -254,7 +332,7 @@ it('does not combine another or guessed semester into a known E campus semester'
   );
   state.tronclass.courses.mockResolvedValue(index);
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(2));
   expect(hook.result.current.records.map(row => row.title)).toEqual(['資料庫', '管理學']);
   expect(hook.result.current.records.every(row => row.academicYear === '115' && row.semester === '1')).toBe(true);
@@ -263,7 +341,7 @@ it('does not combine another or guessed semester into a known E campus semester'
 it('preserves unknown E campus terms and keeps confirmed TronClass terms separate', async () => {
   state.pu.read.mockResolvedValue({ ...puSnapshot(), semester: null, partial: true });
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(4));
   const ecampus = hook.result.current.records.filter(row => row.id.startsWith('auto-pu-ecampus-'));
   const tronclass = hook.result.current.records.filter(row => row.id.startsWith('auto-tronclass-'));
@@ -282,7 +360,7 @@ it('keeps distinct course codes and uses the title only when a course code is ab
   index.courses[1].code = '';
   state.tronclass.courses.mockResolvedValue(index);
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(3));
   expect(hook.result.current.records.filter(row => row.title === '資料庫')).toHaveLength(2);
   expect(hook.result.current.records.filter(row => row.title === '管理學')).toHaveLength(1);
@@ -295,7 +373,7 @@ it('uses the older contributing source time until a complete E campus update rep
     .mockResolvedValueOnce(puSnapshot())
     .mockResolvedValueOnce({ ...puSnapshot(), courses: [] });
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(2));
   expect(hook.result.current.fetchedAt).toBe(earlier);
   const statusCalls = state.tronclass.status.mock.calls.length;
@@ -322,7 +400,7 @@ it('refreshes each contributing source once on manual update and waits for the l
   const pending = deferred<TronClassCourseIndex>();
   state.tronclass.courses.mockResolvedValueOnce(tronclassIndex()).mockReturnValueOnce(pending.promise);
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(2));
   expect(state.pu.read).toHaveBeenCalledTimes(1);
   expect(state.tronclass.courses).toHaveBeenCalledTimes(1);
@@ -354,7 +432,7 @@ it('refreshes only E campus when its partial result already supplies every displ
   state.pu.read.mockResolvedValue({ ...puSnapshot(), partial: true });
   state.tronclass.courses.mockResolvedValue({ ...tronclassIndex(), fetchedAt: new Date(NOW - 60_000).toISOString() });
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(state.tronclass.courses).toHaveBeenCalledTimes(1));
   expect(hook.result.current.records.every(row => row.id.startsWith('auto-pu-ecampus-'))).toBe(true);
   expect(hook.result.current.fetchedAt).toBe(new Date(NOW).toISOString());
@@ -369,7 +447,7 @@ it('shares the partial projection across consumers and remounts without another 
   state.pu.read.mockResolvedValue({ ...puSnapshot(), partial: true, courses: [] });
   const first = renderHook(() => useSchoolTimetable('pu'));
   const second = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(first.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(first.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(second.result.current.records).toHaveLength(2));
   first.unmount();
   second.unmount();
@@ -383,7 +461,7 @@ it('shares the partial projection across consumers and remounts without another 
 it('does not carry either source into another account while its new school connection loads', async () => {
   state.pu.read.mockResolvedValue({ ...puSnapshot(), partial: true, courses: [] });
   const hook = renderHook(() => useSchoolTimetable('pu'));
-  await waitFor(() => expect(hook.result.current.source).toBe('tronclass'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(2));
   const nextUser = { ...user, uid: 'pu-410000002' };
   const nextRevision = 'd'.repeat(32);

@@ -224,10 +224,9 @@ export async function handleSupabaseRelayRequest(
   const nonce = request.headers.get(RELAY_NONCE_HEADER)?.trim().toLowerCase() || '';
   const signature = request.headers.get(RELAY_SIGN_HEADER)?.trim() || '';
   const rawTarget = request.headers.get(RELAY_TARGET_HEADER)?.trim() || '';
-  const allowedHosts = parseAllowedHosts(
-    (options.allowedHosts ?? envGet(options, 'ALLOWED_HOSTS')).trim() ||
-      'alcat.pu.edu.tw,mypu.pu.edu.tw',
-  );
+  const configuredHosts = (options.allowedHosts ?? envGet(options, 'ALLOWED_HOSTS'))
+    .split(',').map((host) => host.trim()).filter(Boolean).join(',');
+  const allowedHosts = parseAllowedHosts(configuredHosts || 'alcat.pu.edu.tw,mypu.pu.edu.tw');
 
   const reject = (host?: string, path?: string) => {
     logRelay({

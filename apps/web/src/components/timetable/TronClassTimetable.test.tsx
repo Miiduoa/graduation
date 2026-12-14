@@ -300,7 +300,6 @@ it('rechecks status after a failed status read before retrying the school index'
 
 it.each([
   { connected: false, revision: null },
-  { revision: 'b'.repeat(32) },
   { expiresAt: new Date(now - 1).toISOString() },
 ])('requires campus re-login for an invalid binding %j', async (patch) => {
   state.api.status.mockResolvedValue(connection(patch));
@@ -308,6 +307,16 @@ it.each([
   await screen.findByRole('link', { name: '重新用 TronClass 登入' });
   expect(state.api.courses).not.toHaveBeenCalled();
   expect(screen.queryByRole('article')).toBeNull();
+});
+
+it('uses the verified current binding when the login revision hint is stale', async () => {
+  const nextRevision = 'b'.repeat(32);
+  state.api.status.mockResolvedValue(connection({ revision: nextRevision }));
+  state.api.courses.mockResolvedValue(index({ revision: nextRevision }));
+  render(<TronClassTimetable />);
+  await screen.findByRole('article', { name: '資料庫管理' });
+  expect(state.api.courses).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), nextRevision, true);
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('rejects a course index from a different binding', async () => {
@@ -327,7 +336,6 @@ it('rejects an expired course index', async () => {
 });
 
 it.each([
-  ['source expiry', TRONCLASS_SNAPSHOT_MAX_AGE_MS],
   // 240s stays under the snapshot max age, isolating binding expiry, and
   // exceeds the hook's real 60s expiry-timer cap: only setInterval is faked,
   // so a 5s binding let slow CI fire the real timer and flip to disconnected.
@@ -359,7 +367,40 @@ it.each([
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it.each(['account', 'context', 'revision', 'campus', 'logout'] as const)(
+it('keeps an accepted saved timetable after five minutes and remounting without another school read', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const first = render(<TronClassTimetable />);
+  await screen.findByRole('article', { name: '資料庫管理' });
+  vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS + 1);
+  await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(screen.getByRole('article', { name: '資料庫管理' })).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  first.unmount();
+  render(<TronClassTimetable />);
+  await screen.findByRole('article', { name: '資料庫管理' });
+  expect(state.api.courses).toHaveBeenCalledTimes(1);
+});
+
+it('rechecks a changed login revision hint and hides old rows only after the new binding is verified', async () => {
+  const nextRevision = 'b'.repeat(32);
+  const { rerender } = render(<TronClassTimetable />);
+  await screen.findByRole('article', { name: '資料庫管理' });
+  const pendingStatus = deferred<TronClassConnection>();
+  const pendingCourses = deferred<TronClassCourseIndex>();
+  state.api.status.mockReturnValueOnce(pendingStatus.promise);
+  state.api.courses.mockReturnValueOnce(pendingCourses.promise);
+  state.auth.session = { ...session, courseworkRevision: nextRevision };
+  rerender(<TronClassTimetable />);
+  expect(screen.getByRole('article', { name: '資料庫管理' })).toBeTruthy();
+  await act(async () => pendingStatus.resolve(connection({ revision: nextRevision })));
+  expect(screen.queryByRole('article')).toBeNull();
+  await act(async () => pendingCourses.resolve(index({ revision: nextRevision })));
+  await screen.findByRole('article', { name: '資料庫管理' });
+  expect(state.api.courses).toHaveBeenLastCalledWith(expect.any(AbortSignal), nextRevision, true);
+  expect(state.api.courses).toHaveBeenCalledTimes(2);
+});
+
+it.each(['account', 'context', 'campus', 'logout'] as const)(
   'hides the old source immediately across a %s change',
   async (boundary) => {
     const { rerender } = render(<TronClassTimetable />);
@@ -369,8 +410,6 @@ it.each(['account', 'context', 'revision', 'campus', 'logout'] as const)(
     state.api.status.mockReturnValue(pending.promise);
     if (boundary === 'account') state.auth.session = { ...session, platformAccountId: 'pa_second' };
     if (boundary === 'context') state.auth.session = { ...session, context: 'b'.repeat(43) };
-    if (boundary === 'revision')
-      state.auth.session = { ...session, courseworkRevision: 'b'.repeat(32) };
     if (boundary === 'campus') state.school.selectedSchoolId = 'nthu';
     if (boundary === 'logout') state.auth.session = null;
     rerender(<TronClassTimetable />);

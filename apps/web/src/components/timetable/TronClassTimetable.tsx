@@ -12,10 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
-import {
-  TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
-  TRONCLASS_SNAPSHOT_MAX_AGE_MS,
-} from '@/lib/tronClassSnapshotContinuity';
+import { TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS } from '@/lib/tronClassSnapshotContinuity';
 import { useTronClassTimetable } from '@/lib/useTronClassTimetable';
 import { useSchoolTimetable } from '@/lib/useSchoolTimetable';
 import { savedSchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
@@ -165,19 +162,18 @@ function TimetableReader({
   const now = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getServerSnapshot);
   const source = view.snapshot;
   const saved = savedSchoolTimetableRecords(view, 'pu', now);
+  // Response freshness is checked on receipt. Saved display data follows the
+  // verified binding lifetime instead of the coursework response cache limit.
   const age = source ? now - Date.parse(source.fetchedAt) : NaN;
   const connectionCurrent =
     view.connection?.connected &&
-    view.connection.revision === revision &&
     (view.connection.expiresAt === null || Date.parse(view.connection.expiresAt) > now);
   const sourceCurrent =
     view.phase !== 'disabled' && view.phase !== 'disconnected' &&
     connectionCurrent &&
     source?.revision === view.connection?.revision &&
-    source?.revision === revision &&
     Number.isFinite(age) &&
-    age >= -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS &&
-    age < TRONCLASS_SNAPSHOT_MAX_AGE_MS;
+    age >= -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS;
   const courses = sourceCurrent && source ? source.courses : null;
   const terms = [...new Set(courses?.map((course) => course.semester) ?? [])];
   const activeSemester = terms.some((term) => JSON.stringify(term) === semester) ? semester : 'all';

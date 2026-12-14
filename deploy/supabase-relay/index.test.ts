@@ -134,7 +134,7 @@ it('still verifies the timetable signature and prevents replay', async () => {
   expect(upstream).toHaveBeenCalledTimes(1);
 });
 
-it.each([undefined, '', '   '])('keeps the fallback host allowlist narrow when ALLOWED_HOSTS is %j', async (allowedHosts) => {
+it.each([undefined, '', '   ', ',', ' , ', ',,,'])('keeps the fallback host allowlist narrow when ALLOWED_HOSTS is %j', async (allowedHosts) => {
   const upstream = vi.fn(async () => new Response('should-not-run'));
   const loadSecret = vi.fn(async () => SECRET);
   const request = await signedRelayRequest('https://tronclass.pu.edu.tw/api/profile');

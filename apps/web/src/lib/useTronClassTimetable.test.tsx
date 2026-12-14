@@ -358,7 +358,7 @@ it('shares the pending response when login metadata arrives after the first cons
   expect(api.courses).toHaveBeenCalledTimes(1);
 });
 
-it('uses the verified new binding after reconnect and ignores the previous binding response', async () => {
+it.each([revision, nextRevision])('uses the verified new binding after reconnect and ignores the previous binding response (login hint %s)', async (loginHint) => {
   const pending = deferred<TronClassCourseIndex>();
   api.courses
     .mockReturnValueOnce(pending.promise)
@@ -368,7 +368,7 @@ it('uses the verified new binding after reconnect and ignores the previous bindi
   const oldSignal = api.courses.mock.calls[0][0] as AbortSignal;
   api.status.mockResolvedValue(connection(nextRevision));
   act(() => {
-    rerender({ ...options, loginRevision: nextRevision });
+    rerender({ ...options, loginRevision: loginHint });
     notifyTronClassConnectionSettled({ kind: 'platform', ...session, schoolId: 'pu' });
   });
   await settle();
