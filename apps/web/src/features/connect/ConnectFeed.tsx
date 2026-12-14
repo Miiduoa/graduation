@@ -1,12 +1,13 @@
 'use client';
 
 /**
- * 交流 feed (Figma M38): 校園 or 追蹤 posts as cards with 回覆 | 收藏.
+ * 交流 feed (Figma M31): 校園 or 追蹤 posts as cards — author, time, text,
+ * then the reply count (opens the replies) and 收藏.
  * Reads the same Firestore sources as the community FeedTab. Never sample data.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, StatusView, buttonClassName } from '@/components/ui';
+import { StatusView } from '@/components/ui';
 import {
   fetchRecentCampusPosts,
   fetchSchoolDirectoryProfiles,
@@ -47,7 +48,19 @@ export function formatPostTime(value: unknown, full = false): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
 }
 
-export function AvatarInitial({ name, size = 40 }: { name: string; size?: 40 | 48 }) {
+/** Figma M31 meta: 剛剛 / 20 分鐘前 / 3 小時前, then the date. */
+export function formatPostAge(value: unknown, now = Date.now()): string {
+  const d = toDate(value);
+  if (!d) return '';
+  const minutes = Math.floor((now - d.getTime()) / 60_000);
+  if (minutes < 0) return formatPostTime(value, true);
+  if (minutes < 1) return '剛剛';
+  if (minutes < 60) return `${minutes} 分鐘前`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小時前`;
+  return formatPostTime(value, true);
+}
+
+export function AvatarInitial({ name, size = 40 }: { name: string; size?: 36 | 40 | 48 }) {
   const initial = Array.from(name.trim())[0]?.toUpperCase() ?? '·';
   return (
     <span className={styles.avatar} data-size={size} aria-hidden="true">
@@ -182,7 +195,7 @@ export function ConnectFeed({
       <StatusView
         kind="empty"
         title="尚無校園貼文"
-        action={{ label: '發表', href: composeHref }}
+        action={{ label: '發布貼文', href: composeHref }}
         size="compact"
       />
     );
@@ -197,36 +210,45 @@ export function ConnectFeed({
         const href = `/community/post/${encodeURIComponent(post.id)}?schoolId=${encodeURIComponent(schoolId)}`;
         const title = post.title || '（無標題）';
         const isSaved = saved.has(post.id);
+        const age = formatPostAge(post.createdAt);
+        const replies = typeof post.commentCount === 'number' ? post.commentCount : 0;
+        const replyLabel = replies > 0 ? `${replies} 則回覆` : '回覆';
         return (
           <article key={post.id} className={styles.card} aria-label={title}>
             <div className={styles.author}>
-              <AvatarInitial name={author} />
-              <span className={styles.name}>{author}</span>
-              <span className={styles.time}>{formatPostTime(post.createdAt)}</span>
+              <AvatarInitial name={author} size={36} />
+              <div className={styles.byline}>
+                <span className={styles.name}>{author}</span>
+                {age ? (
+                  <time className={styles.time} dateTime={toDate(post.createdAt)?.toISOString()}>
+                    {age}
+                  </time>
+                ) : null}
+              </div>
             </div>
             <Link href={href} className={styles.bodyLink}>
               <h3 className={styles.title}>{title}</h3>
               {post.content ? <p className={styles.excerpt}>{post.content}</p> : null}
             </Link>
-            <div className={styles.cardActions}>
+            <div className={styles.cardFooter}>
               <Link
                 href={`${href}#reply`}
-                className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
-                aria-label={`回覆：${title}`}
+                className={styles.replyLink}
+                aria-label={`${replyLabel}：${title}`}
               >
-                回覆
+                {replyLabel}
               </Link>
-              <Button
-                variant={isSaved ? 'primary' : 'secondary'}
-                size="action"
-                fullWidth
+              <button
+                type="button"
+                className={styles.saveButton}
                 aria-pressed={isSaved}
-                aria-label={`${isSaved ? '取消收藏' : '收藏'}：${title}`}
-                loading={saving.has(post.id)}
+                aria-label={`${isSaved ? '已收藏' : '收藏'}：${title}`}
+                aria-busy={saving.has(post.id) || undefined}
+                disabled={saving.has(post.id)}
                 onClick={() => void toggleSave(post)}
               >
                 {isSaved ? '已收藏' : '收藏'}
-              </Button>
+              </button>
             </div>
             {saveError?.postId === post.id ? (
               <p role="alert" className={styles.error}>

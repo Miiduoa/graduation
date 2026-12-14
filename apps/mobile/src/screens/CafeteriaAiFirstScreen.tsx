@@ -1,18 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
 import { Screen } from '../ui/components';
 import {
   ActionButton,
+  EntryGroup,
   EntryRow,
   FieldInput,
   PageTitle,
-  SectionHeading,
   SegmentedTabs,
   StatePanel,
   SummaryCard,
-  SummaryRow,
   kitType,
 } from '../ui/kit';
 import { RestaurantCard } from '../ui/food/FoodKit';
@@ -451,10 +449,27 @@ function DiningContent({
     </>
   );
 
+  /** M21 校園餐坊: the store's facts, 菜單／我的訂單, one list of meals, then 確認餐點. */
   const renderMenu = () => (
     <>
-      <PageTitle title="餐點選擇" />
-      {venue ? <Text style={[kitType.label, styles.text]}>{venue.name}</Text> : null}
+      <PageTitle title={venue?.name ?? '餐點選擇'} />
+      {venue?.location ? (
+        <SummaryCard testID="venue-facts" rows={[{ label: '取餐地點', value: venue.location }]} />
+      ) : null}
+      {venue && scope.userId && navigation?.navigate ? (
+        <SegmentedTabs<'menu' | 'orders'>
+          testID="venue-sections"
+          accessibilityLabel="菜單與訂單"
+          tabs={[
+            { id: 'menu', label: '菜單' },
+            { id: 'orders', label: '我的訂單' },
+          ]}
+          selected="menu"
+          onSelect={(id) => {
+            if (id === 'orders') safeNavigate(navigation, 'StudentOrders');
+          }}
+        />
+      ) : null}
       {receiptCard}
       {pendingCard}
       {loading ? <StatePanel kind="loading" title="正在讀取菜單…" /> : null}
@@ -467,57 +482,36 @@ function DiningContent({
         />
       ) : null}
       {venue && !venueMenus.length ? <StatePanel kind="empty" title="尚未提供菜單" /> : null}
-      {venue && focusMenu ? (
-        <SummaryCard testID="selected-meal" variant="soft">
-          <View style={styles.identity}>
-            <View style={styles.mealIcon} importantForAccessibility="no">
-              <Ionicons name="restaurant-outline" size={22} color={theme.colors.accent} />
-            </View>
-            <Text accessibilityRole="header" style={[kitType.heading, styles.text, styles.flex]}>
-              {focusMenu.name}
-            </Text>
-            <Text style={[kitType.label, styles.text]}>
-              {focusMenu.price === null ? '未標價' : price(focusMenu.price)}
-            </Text>
-          </View>
-          {canOrder(focusMenu) ? (
-            <>
-              <SummaryRow label="份數" value="1" />
-              <ActionButton
-                label="確認餐點"
-                accessibilityLabel={`確認餐點：${focusMenu.name}`}
-                disabled={busy || Boolean(pending)}
-                onPress={() => {
-                  if (isCurrent()) setSelected(focusMenu);
-                }}
-              />
-            </>
-          ) : null}
-        </SummaryCard>
-      ) : null}
-      {venue && venueMenus.length > 1 ? <SectionHeading title="其他餐點" /> : null}
-      {venue
-        ? venueMenus
-            .filter((menu) => menu.id !== focusMenu?.id)
-            .map((menu) => (
-              <Pressable
+      {venue && venueMenus.length ? (
+        <EntryGroup testID="venue-menu">
+          {venueMenus.map((menu) => {
+            const amount = menu.price === null ? '未標價' : price(menu.price);
+            const chosen = menu.id === focusMenu?.id;
+            return (
+              <EntryRow
                 key={menu.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${menu.name}，${menu.price === null ? '未標價' : price(menu.price)}`}
+                testID={chosen ? 'selected-meal' : `meal-${menu.id}`}
+                icon="restaurant-outline"
+                name={menu.name}
+                selected={chosen}
+                accessibilityLabel={`${menu.name}，${amount}`}
+                trailing={<Text style={[kitType.small, styles.secondary, styles.tabular]}>{amount}</Text>}
                 onPress={() => setFocusMenuId(menu.id)}
-                style={({ pressed }) => [styles.mealRow, pressed && styles.pressed]}
-              >
-                <Ionicons name="restaurant-outline" size={22} color={theme.colors.accent} />
-                <View style={styles.flex}>
-                  <Text style={[kitType.label, styles.text]}>{menu.name}</Text>
-                  <Text style={[kitType.small, styles.secondary, styles.tabular]}>
-                    {menu.price === null ? '未標價' : price(menu.price)}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={20} color={theme.colors.muted} />
-              </Pressable>
-            ))
-        : null}
+              />
+            );
+          })}
+        </EntryGroup>
+      ) : null}
+      {venue && focusMenu && canOrder(focusMenu) ? (
+        <ActionButton
+          label="確認餐點"
+          accessibilityLabel={`確認餐點：${focusMenu.name}`}
+          disabled={busy || Boolean(pending)}
+          onPress={() => {
+            if (isCurrent()) setSelected(focusMenu);
+          }}
+        />
+      ) : null}
       {venue && navigation?.navigate ? (
         <EntryRow
           icon="storefront-outline"
@@ -604,26 +598,6 @@ function createStyles() {
     secondary: { color: c.textSecondary },
     danger: { color: c.danger },
     gap4: { gap: 4 },
-    flex: { flex: 1, minWidth: 0 },
     tabular: { fontVariant: ['tabular-nums'] },
-    identity: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    mealIcon: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: c.surface,
-    },
-    mealRow: {
-      minHeight: 82,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingHorizontal: 20,
-      borderRadius: 20,
-      backgroundColor: c.surface,
-    },
-    pressed: { opacity: 0.9 },
   });
 }

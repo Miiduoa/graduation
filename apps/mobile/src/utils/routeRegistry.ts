@@ -154,6 +154,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   FriendsManage: '訊息',
   FollowingLists: '訊息',
   CampusSocialScreen: '訊息',
+  ConnectServices: '訊息',
   BoardDetail: '訊息',
   PostCompose: '訊息',
   CreatorPostCompose: '訊息',

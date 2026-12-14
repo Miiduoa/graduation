@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionPressable } from '../interactive/ActionPressable';
 import { theme } from '../theme';
 import { useThemeVersion } from '../useThemeStyleSheet';
-import { ActionButton, ButtonPair, StatusPill, kitSize, kitType } from '../kit';
+import { ActionButton, StatusPill, kitSize, kitType } from '../kit';
 
 /** First visible character of a display name; anonymous posts pass their alias. */
 export function initialOf(name: string | null | undefined): string {
@@ -20,7 +20,7 @@ export function initialOf(name: string | null | undefined): string {
   return Array.from(trimmed)[0]!.toUpperCase();
 }
 
-export function AvatarInitial({ name, size = 40 }: { name: string; size?: 40 | 44 | 48 }) {
+export function AvatarInitial({ name, size = 40 }: { name: string; size?: 36 | 40 | 44 | 48 }) {
   useThemeVersion();
   return (
     <View
@@ -47,6 +47,8 @@ export type PostCardProps = {
   time: string;
   title: string;
   body?: string;
+  /** Reply count from the post; 0 shows 回覆. */
+  replies?: number;
   onOpen?: () => void;
   onReply?: () => void;
   onToggleSave?: () => void;
@@ -57,12 +59,13 @@ export type PostCardProps = {
   testID?: string;
 };
 
-/** Feed post: author row, title, two-line body, 回覆 | 收藏. */
+/** Feed post (Figma M31): avatar 36 with name and time, title, two-line body, divider, N 則回覆 | 收藏. */
 export function PostCard({
   author,
   time,
   title,
   body,
+  replies = 0,
   onOpen,
   onReply,
   onToggleSave,
@@ -73,6 +76,8 @@ export function PostCard({
 }: PostCardProps) {
   useThemeVersion();
   const c = theme.colors;
+  const replyLabel = replies > 0 ? `${replies} 則回覆` : '回覆';
+  const showSave = Boolean(onToggleSave && canSave);
   return (
     <View testID={testID} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
       <ActionPressable
@@ -84,41 +89,62 @@ export function PostCard({
         style={{ gap: 12 }}
       >
         <View style={styles.authorRow}>
-          <AvatarInitial name={author} />
-          <Text numberOfLines={1} style={{ ...kitType.label, color: c.text, flex: 1 }}>
-            {author}
-          </Text>
-          {time ? <Text style={{ ...kitType.small, color: c.textSecondary }}>{time}</Text> : null}
+          <AvatarInitial name={author} size={36} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ ...kitType.label, color: c.text }}>
+              {author}
+            </Text>
+            {time ? <Text style={{ ...kitType.small, color: c.textSecondary }}>{time}</Text> : null}
+          </View>
         </View>
-        <Text numberOfLines={2} style={{ ...kitType.subheading, color: c.text }}>
-          {title}
-        </Text>
-        {body ? (
-          <Text numberOfLines={2} style={{ ...kitType.body, color: c.text }}>
-            {body}
+        <View style={{ gap: 4 }}>
+          <Text numberOfLines={2} style={{ ...kitType.label, color: c.text }}>
+            {title}
           </Text>
-        ) : null}
+          {body ? (
+            <Text numberOfLines={2} style={{ ...kitType.body, color: c.text }}>
+              {body}
+            </Text>
+          ) : null}
+        </View>
       </ActionPressable>
-      {onReply || (onToggleSave && canSave) ? (
-        <ButtonPair>
+      {onReply || showSave ? (
+        <View style={[styles.footer, { borderTopColor: c.border }]}>
           {onReply ? (
-            <ActionButton
-              label="回覆"
-              variant="secondary"
+            <ActionPressable
+              accessibilityRole="button"
+              accessibilityLabel={`${replyLabel}：${title}`}
               onPress={onReply}
-              accessibilityLabel={`回覆：${title}`}
-            />
-          ) : null}
-          {onToggleSave && canSave ? (
-            <ActionButton
-              label={saved ? '已收藏' : '收藏'}
-              variant={saved ? 'primary' : 'secondary'}
-              onPress={onToggleSave}
-              loading={saveBusy}
+              pressScale={1}
+              style={styles.footerAction}
+            >
+              <Text style={{ ...kitType.small, fontWeight: '500', color: c.accent }}>{replyLabel}</Text>
+            </ActionPressable>
+          ) : (
+            <View />
+          )}
+          {showSave ? (
+            <ActionPressable
+              accessibilityRole="button"
               accessibilityLabel={`${saved ? '取消收藏' : '收藏'}：${title}`}
-            />
+              accessibilityState={{ selected: saved, busy: saveBusy, disabled: saveBusy }}
+              disabled={saveBusy}
+              onPress={onToggleSave}
+              pressScale={1}
+              style={[styles.footerAction, { opacity: saveBusy ? 0.6 : 1 }]}
+            >
+              <Text
+                style={{
+                  ...kitType.small,
+                  fontWeight: saved ? '600' : '500',
+                  color: saved ? c.accent : c.textSecondary,
+                }}
+              >
+                {saved ? '已收藏' : '收藏'}
+              </Text>
+            </ActionPressable>
           ) : null}
-        </ButtonPair>
+        </View>
       ) : null}
     </View>
   );
@@ -248,6 +274,20 @@ export function ActionSheet({
   );
 }
 
+/** 剛剛 / N 分鐘前 / N 小時前 within a day, otherwise formatPostTime. */
+export function formatPostAge(value: unknown, now: number = Date.now()): string {
+  const d = toDateLoose(value);
+  if (!d) return '';
+  const diff = now - d.getTime();
+  if (diff < 0) return formatPostTime(d, true);
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return '剛剛';
+  if (minutes < 60) return `${minutes} 分鐘前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小時前`;
+  return formatPostTime(d);
+}
+
 /** 12/11 10:20 style, or HH:mm for today. */
 export function formatPostTime(value: unknown, full = false): string {
   const d = toDateLoose(value);
@@ -282,4 +322,13 @@ const styles = StyleSheet.create({
   },
   convo: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16 },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 4,
+    marginTop: -4,
+  },
+  footerAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
 });

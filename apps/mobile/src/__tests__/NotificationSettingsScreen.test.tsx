@@ -5,6 +5,7 @@ import { aiTokens } from '../ui/aiFirst';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { NotificationSettingsScreen } from '../screens/NotificationSettingsScreen';
 import { defaultNotificationPreferences } from '@campus/shared/src/notifications';
+import { subscribeTimetableChanges } from '../widgets/timetableChanges';
 import {
   loadNotificationPreferencesState,
   saveNotificationPreferences,
@@ -170,6 +171,50 @@ test('late push response after context change is ignored, with no duplicate requ
   expect(view.queryByText('這台裝置已完成推播註冊。')).toBeNull();
   expect(view.queryByText(/private-token/)).toBeNull();
 });
+describe('class reminders on this phone are set again after a save that changes what decides them', () => {
+  type View = Awaited<ReturnType<typeof screen>>;
+  let changed: jest.Mock;
+  let stop: () => void;
+  beforeEach(() => {
+    load.mockResolvedValue({
+      preferences: { ...defaultNotificationPreferences, quietHoursEnabled: true, quietHoursStart: '22:00', quietHoursEnd: '08:00' },
+      source: 'server',
+    });
+    changed = jest.fn();
+    stop = subscribeTimetableChanges(changed);
+  });
+  afterEach(() => stop());
+
+  test.each<[string, 'server' | 'local', (view: View) => void]>([
+    ['通知總開關', 'server', (view) => fireEvent(view.getByLabelText('通知總開關'), 'valueChange', false)],
+    ['上課提醒', 'server', (view) => fireEvent(view.getByLabelText('上課提醒'), 'valueChange', false)],
+    ['上課提醒 saved only on this phone', 'local', (view) => fireEvent(view.getByLabelText('上課提醒'), 'valueChange', false)],
+    ['啟用免打擾', 'server', (view) => fireEvent(view.getByLabelText('啟用免打擾'), 'valueChange', false)],
+    ['免打擾開始時間', 'server', (view) => fireEvent.changeText(view.getByLabelText('免打擾開始時間'), '21:30')],
+    ['免打擾結束時間', 'local', (view) => fireEvent.changeText(view.getByLabelText('免打擾結束時間'), '07:30')],
+  ])('%s', async (_label, status, edit) => {
+    save.mockResolvedValueOnce({ status });
+    const view = await screen();
+    edit(view);
+    expect(changed).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(view.getByText('儲存設定')));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a change to another category or a failed save leaves them alone', async () => {
+    const view = await screen();
+    fireEvent(view.getByLabelText('公告通知'), 'valueChange', false);
+    await act(async () => fireEvent.press(view.getByText('儲存設定')));
+    expect(save).toHaveBeenCalledTimes(1);
+    save.mockRejectedValueOnce(new Error('permission-denied'));
+    fireEvent(view.getByLabelText('上課提醒'), 'valueChange', false);
+    await act(async () => fireEvent.press(view.getByText('儲存設定')));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(changed).not.toHaveBeenCalled();
+  });
+});
+
 test('invalid quiet-hour time blocks save and a valid minute value is preserved', async () => {
   const view = await screen();
   fireEvent(view.getByLabelText('啟用免打擾'), 'valueChange', true);
