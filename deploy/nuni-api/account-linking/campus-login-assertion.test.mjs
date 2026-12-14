@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign, randomBytes } from "node:crypto";
 import { createCampusAssertionVerifier, campusSourceSubject } from "./campus-login-assertion.mjs";
+// The school list tests run with these in CI (same node --test step).
+import "./campus-login-schools.test.mjs";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 const time = 1807000000;
@@ -65,4 +67,23 @@ test("trust configuration must explicitly pin an Ed25519 key and bounded key ID"
   assert.throws(() => createCampusAssertionVerifier({ publicKey, keyId: "" }), /configuration/u);
   assert.throws(() => createCampusAssertionVerifier({ publicKey, keyId: "bad key id" }), /configuration/u);
   assert.throws(() => createCampusAssertionVerifier({ publicKey: generateKeyPairSync("ec", { namedCurve: "prime256v1" }).publicKey, keyId: "ec" }), /Ed25519/u);
+});
+
+test("other listed schools are proof only when this host opens them, under their own issuer", async () => {
+  const thu = { ...claims, schoolId: "thu", sourceIssuer: "https://ilearn.thu.edu.tw" };
+  await invalid(assertion(thu));
+  const open = createCampusAssertionVerifier({ publicKey, keyId: header.kid, now: () => time * 1000, schoolIds: ["pu", "thu"] });
+  const check = token => open.verify({ assertion: token, transactionId, nonce });
+  assert.deepEqual(await check(assertion(thu)),
+    { issuer: "https://ilearn.thu.edu.tw", subject: "12345", schoolId: "thu", source: "authenticated-profile" });
+  assert.equal((await check(assertion())).schoolId, "pu");
+  for (const change of [{ sourceIssuer: claims.sourceIssuer }, { schoolId: "nsysu" }, { schoolId: "THU" },
+    { schoolId: "__proto__" }, { schoolId: "constructor" }, { schoolId: ["thu"] }, { sourceIssuer: "https://ilearn.thu.edu.tw/" }])
+    await assert.rejects(() => check(assertion({ ...thu, ...change })), { code: "CAMPUS_LOGIN_PROOF_INVALID" });
+});
+
+test("school configuration keeps PU open and accepts only listed schools", () => {
+  for (const schoolIds of [[], ["thu"], ["pu", "other"], ["pu", "__proto__"], "pu", null])
+    assert.throws(() => createCampusAssertionVerifier({ publicKey, keyId: "k", schoolIds }), /school configuration/u);
+  assert.doesNotThrow(() => createCampusAssertionVerifier({ publicKey, keyId: "k", schoolIds: ["pu", "thu", "ncut"] }));
 });
