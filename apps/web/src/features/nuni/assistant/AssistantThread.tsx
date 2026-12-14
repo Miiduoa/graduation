@@ -549,7 +549,6 @@ export function AssistantThread({
     observer.observe(node);
     return () => observer.disconnect();
   }, [question, fullWorkspace]);
-  const schoolQuery = '?schoolId=' + encodeURIComponent(schoolId);
   const navigation = taskProfile === 'student' && !!tronClassExplicitNavigationQuestion(question);
   const tronClass = taskProfile === 'student' && canAnswerTronClassQuestion(question);
   const publicCompound = !tronClass && publicCourseCompoundRequest(question, schoolId);
@@ -853,7 +852,7 @@ export function AssistantThread({
             <EntryRow name="最近的任務" href="/ai-assistant/tasks" srHint="這個瀏覽器保留、尚未核對的助理操作" />
           </EntryGroup>
         )}
-        {moreStarters.length > 0 || !inline ? (
+        {moreStarters.length > 0 ? (
           <details
             className={styles.more}
             open={usesOpen}
@@ -865,19 +864,6 @@ export function AssistantThread({
                 <div className={styles.starters} role="group" aria-label="其他問法">
                   {moreStarters.map(starterButton)}
                 </div>
-              )}
-              {!inline && (
-                <nav className={styles.services} aria-label="校園服務入口">
-                  <AssistantReplyLink href={'/map' + schoolQuery}>
-                    校園地圖<span aria-hidden="true"> →</span>
-                  </AssistantReplyLink>
-                  <AssistantReplyLink href={'/bus' + schoolQuery}>
-                    公車資訊<span aria-hidden="true"> →</span>
-                  </AssistantReplyLink>
-                  <AssistantReplyLink href={'/cafeteria' + schoolQuery}>
-                    餐廳資訊<span aria-hidden="true"> →</span>
-                  </AssistantReplyLink>
-                </nav>
               )}
             </div>
           </details>

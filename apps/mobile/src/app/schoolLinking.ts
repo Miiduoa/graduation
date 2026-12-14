@@ -108,6 +108,8 @@ export const schoolLinking: LinkingOptions<RootTabParamList> = {
   config: {
     screens: {
       Today: {
+        // A cold link to the calendar or an event keeps 今天 under it, so Back has a path.
+        initialRouteName: 'TodayHome',
         screens: {
           TodayHome: 'home',
           公告總覽: 'announcements',

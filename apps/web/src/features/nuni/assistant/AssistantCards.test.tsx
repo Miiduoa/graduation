@@ -335,7 +335,7 @@ it('offers only separate ordered confirmations when the owner requires individua
   expect(onConfirm.mock.calls).toEqual([[[cards[0]]], [[cards[1]]]]);
 });
 
-it('does not combine calendar writes and food-order review into one batch confirmation', () => {
+it('carries out calendar and food-order cards from one confirmation, in order', () => {
   const onConfirm = vi.fn();
   const calendar = eventCard('calendar-mixed-valid-1', '讀書：程式設計');
   const { rerender } = render(
@@ -347,8 +347,8 @@ it('does not combine calendar writes and food-order review into one batch confir
       onCancel={vi.fn()}
     />,
   );
-  expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
-  expect(screen.getByText(/點餐也不會和行程一起批次確認/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: '一次確認 2 項，依序代辦' })).toBeTruthy();
+  expect(screen.getByText(/確認後依序代辦/)).toBeTruthy();
   const confirm = screen.getAllByRole('button', { name: '確認' });
   expect(confirm).toHaveLength(2);
   // Food cannot advance while a preceding calendar item is not read back.
@@ -388,8 +388,10 @@ it('does not combine calendar writes and food-order review into one batch confir
       onCancel={vi.fn()}
     />,
   );
-  expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
+  expect(screen.getByRole('button', { name: '一次確認 2 項，依序代辦' })).toBeTruthy();
   expect(screen.getAllByRole('button', { name: '確認' })).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: '一次確認 2 項，依序代辦' }));
+  expect(onConfirm).toHaveBeenLastCalledWith([calendar, page]);
 });
 
 it('holds a mixed action until its uncertain prerequisite is read back', () => {

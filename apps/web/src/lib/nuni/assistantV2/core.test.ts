@@ -480,7 +480,7 @@ describe('runner and budget', () => {
     expect(model).toHaveBeenCalledTimes(2);
     const huge = await runCase(async () => ({
       ...result('get_today_context'),
-      usage: { prompt_tokens: 6999, completion_tokens: 1, total_tokens: 7000 },
+      usage: { prompt_tokens: 13999, completion_tokens: 1, total_tokens: 14000 },
     }));
     expect(huge.modelCalls).toBe(1);
     expect(huge.stopReason).toBe('TOKEN_BUDGET');

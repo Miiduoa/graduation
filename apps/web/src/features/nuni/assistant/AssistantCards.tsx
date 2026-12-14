@@ -594,6 +594,10 @@ export function AssistantCardStack({
 }) {
   if (!cards.length) return null;
   const open = cards.filter((c) => supportedCard(c) && canConfirmAction(states[c.mutationId]));
+  // One confirmation carries out the whole set in order (the executor stops
+  // at the first unverified step). Assignment submission stays individual:
+  // its exact text is reviewed on its own card.
+  const batchOpen = open.filter((c) => c.tool !== 'propose_assignment_submission');
   const calendarOnly = cards.every((card) => card.tool === 'propose_personal_event');
   const calendar = cards.filter((card) => card.tool === 'propose_personal_event');
   const verified = calendar.filter((card) => states[card.mutationId]?.status === 'verified').length;
@@ -631,25 +635,27 @@ export function AssistantCardStack({
           {retired ? ` · 已停止 ${retired} 項提議` : ''}
         </p>
       ) : null}
-      {allowBatchConfirmation && calendarOnly && open.length > 1 ? (
+      {allowBatchConfirmation && batchOpen.length > 1 ? (
         <button
           type="button"
           className={styles.batch}
           disabled={
             pending ||
             confirmationDisabled ||
-            !priorCalendarActionsVerified(cards, cards.indexOf(open[0]), states)
+            !priorCalendarActionsVerified(cards, cards.indexOf(batchOpen[0]), states)
           }
-          onClick={() => onConfirm(open)}
+          onClick={() => onConfirm(batchOpen)}
         >
-          依序確認 {open.length} 筆個人行程
+          {calendarOnly
+            ? `依序確認 ${batchOpen.length} 筆個人行程`
+            : `一次確認 ${batchOpen.length} 項，依序代辦`}
         </button>
       ) : null}
       {cards.length > 1 && !compact ? (
         <p className={styles.hint}>
           {calendarOnly
             ? '個人行程會逐筆建立並讀回核對；若其中一筆結果不明，後續安排會停止。'
-            : '這次包含不同類型的操作，請逐筆核對。開啟頁面不等於完成交易，點餐也不會和行程一起批次確認。'}
+            : '確認後依序代辦，任一步結果不明就停在那一步，不會繼續往下做。'}
         </p>
       ) : null}
       {cards.map((card, index) => (
