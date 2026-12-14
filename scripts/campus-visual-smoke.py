@@ -1055,20 +1055,23 @@ async def check_progressive_service_menu(page):
     # These are explicit fixture expectations, not counts computed from the UI.
     # Online ordering and the school-LMS reader stay disabled in this smoke build.
     all_destinations = {
-        '/student-card', '/calendar', '/import', '/timetable', '/leave', '/leave/review',
-        '/appeals', '/teacher', '/grades?tab=semester', '/grades?tab=feedback',
+        '/student-card', '/calendar', '/import', '/timetable', '/leave',
+        '/appeals', '/grades?tab=semester', '/grades?tab=feedback',
         '/classroom', '/classroom/material-bookmarks', '/school-courses', '/credit-planner',
         '/groups', '/announcements', '/events', '/clubs',
         '/messages?inbox=school', '/dms?inbox=school', '/social',
         '/community', '/friends', '/map', '/bus', '/food', '/cafeteria', '/dormitory',
         '/lost-found', '/merchant', '/library', '/career', '/school-info', '/ai-assistant',
-        '/support', '/account-deletion', '/profile', '/settings', '/classroom/account', '/admin',
+        '/support', '/account-deletion', '/profile', '/settings', '/classroom/account',
         '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace',
-        '/school/admin', '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
+        '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
         '/unsubscribe', '/account-deletion/status',
         # 2026.12 redesign: 作業 and 申請進度 have their own pages.
         '/assignments', '/requests',
     }
+    role_only = ('/leave/review', '/teacher', '/admin', '/school/admin')
+    assert len(all_destinations) == 49
+    assert all_destinations.isdisjoint(role_only)
     links = menu.locator('[data-service-link]')
     await expect(links).to_have_count(len(all_destinations))
     await expect(menu.locator('[data-service-link]:visible')).to_have_count(16)
@@ -1097,6 +1100,7 @@ async def check_progressive_service_menu(page):
         actual_destinations.append(href.path + (('?' + '&'.join(extra)) if extra else ''))
     assert len(actual_destinations) == len(set(actual_destinations)), actual_destinations
     assert set(actual_destinations) == all_destinations, actual_destinations
+    assert set(actual_destinations).isdisjoint(role_only), actual_destinations
 
     disclosures = menu.locator('details[data-directory-section]')
     await expect(disclosures).to_have_count(11)
