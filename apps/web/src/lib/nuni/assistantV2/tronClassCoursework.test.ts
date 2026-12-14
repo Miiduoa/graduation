@@ -33,7 +33,7 @@ function schoolSource() {
     account: '1234567@pu.edu.tw', role: 'student', studentId: '1234567', displayName: '合成學生' };
   const snapshot: TronClassSnapshot = { revision, fetchedAt: new Date(now).toISOString(), partial: false, errors: [],
     courses: [{ id: 12, name: '合成資料結構', code: 'CS301', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student',
-      href: 'https://tronclass.pu.edu.tw/course/12' }],
+      studentAuthorized: true, href: 'https://tronclass.pu.edu.tw/course/12' }],
     homework: [{ id: 51, courseId: 12, courseName: '合成資料結構', title: '樹與圖作業',
       deadline: '2026-11-05T23:59:00+08:00', deadlineLabel: '11/5 23:59', description: '完成樹與圖練習',
       submitted: false, href: 'https://tronclass.pu.edu.tw/course/12/learning-activity/full-screen#/51' }],
@@ -86,10 +86,43 @@ describe('TronClass exact coursework authority', () => {
     const f = schoolSource();
     if (role === undefined) delete f.snapshot.courses[0].courseRole;
     else f.snapshot.courses[0].courseRole = role;
+    delete f.snapshot.courses[0].studentAuthorized;
     await expect(readTronClassCourseworkSource(f.input, f.dependencies))
       .rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
     const options = f.read.mock.calls[0][1]!;
     expect(options.acceptCourseIndex?.(f.snapshot)).toBe(false);
+  });
+
+  it.each(['teacher', 'unknown'] as const)(
+    'does not read leftover homework grant on a %s display role', async role => {
+      const f = schoolSource();
+      f.snapshot.courses[0].courseRole = role;
+      f.snapshot.courses[0].studentAuthorized = true;
+      await expect(readTronClassCourseworkSource(f.input, f.dependencies))
+        .rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
+      const options = f.read.mock.calls[0][1]!;
+      expect(options.acceptCourseIndex?.(f.snapshot)).toBe(false);
+    },
+  );
+
+  it('does not treat a display-only listed student as a homework grant', async () => {
+    const f = schoolSource();
+    delete f.snapshot.courses[0].studentAuthorized;
+    f.snapshot.courses[0].courseRole = 'student';
+    await expect(readTronClassCourseworkSource(f.input, f.dependencies))
+      .rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
+    const options = f.read.mock.calls[0][1]!;
+    expect(options.acceptCourseIndex?.(f.snapshot)).toBe(false);
+  });
+
+  it('treats a complete non-instructor list without an explicit role as a homework grant', async () => {
+    const f = schoolSource();
+    f.snapshot.courses[0].courseRole = 'student';
+    f.snapshot.courses[0].studentAuthorized = true;
+    await expect(readTronClassCourseworkSource(f.input, f.dependencies))
+      .resolves.toMatchObject({ task: expect.objectContaining({ id: '51' }) });
+    const options = f.read.mock.calls[0][1]!;
+    expect(options.acceptCourseIndex?.(f.snapshot)).toBe(true);
   });
 
   it('reads one complete course snapshot for several exact homework selections', async () => {
@@ -261,12 +294,51 @@ describe('TronClass exact coursework authority', () => {
   it('pins the existing read grant without requiring homework preparation or creating consent', async () => {
     const f = schoolSource();
     await expect(assertTronClassCourseworkSourceCurrent({ ...f.input, grantVersion }, f.dependencies)).resolves.toBeUndefined();
+    expect(f.read).toHaveBeenCalledOnce();
+    expect(f.read.mock.calls[0][1]).toMatchObject({
+      courseId: target.courseId, include: { homework: false, announcements: false, materials: false },
+    });
     f.grant.version = 'c'.repeat(32);
     await expect(assertTronClassCourseworkSourceCurrent({ ...f.input, grantVersion }, f.dependencies))
       .rejects.toMatchObject({ code: 'TRONCLASS_AGENT_PERMISSION_CHANGED' });
-    expect(f.read).not.toHaveBeenCalled();
+    expect(f.read).toHaveBeenCalledOnce();
     expect(f.verifyIdentity).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['an incomplete upcoming list', (snapshot: TronClassSnapshot) => {
+      snapshot.partial = true;
+      snapshot.errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
+    }, 502, 'COURSEWORK_UNAVAILABLE'],
+    ['errors without the partial flag', (snapshot: TronClassSnapshot) => {
+      snapshot.errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
+    }, 502, 'COURSEWORK_UNAVAILABLE'],
+    ['a different binding revision', (snapshot: TronClassSnapshot) => {
+      snapshot.revision = 'd'.repeat(32);
+    }, 409, 'TRONCLASS_BINDING_CHANGED'],
+  ] as const)('does not confirm a leftover grant from %s', async (_case, mutate, status, code) => {
+    const f = schoolSource();
+    mutate(f.snapshot);
+    await expect(assertTronClassCourseworkSourceCurrent({ ...f.input, grantVersion }, f.dependencies))
+      .rejects.toMatchObject({ status, code });
+    expect(f.read).toHaveBeenCalledOnce();
+    expect(f.verifyIdentity).not.toHaveBeenCalled();
+  });
+
+  it.each(['teacher', 'unknown'] as const)(
+    'does not confirm leftover homework grant on a %s display role', async role => {
+      const f = schoolSource();
+      f.snapshot.courses[0].courseRole = role;
+      f.snapshot.courses[0].studentAuthorized = true;
+      await expect(assertTronClassCourseworkSourceCurrent({ ...f.input, grantVersion }, f.dependencies))
+        .rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
+      expect(f.read).toHaveBeenCalledOnce();
+      expect(f.read.mock.calls[0][1]).toMatchObject({
+        include: { homework: false, announcements: false, materials: false },
+      });
+      expect(f.verifyIdentity).not.toHaveBeenCalled();
+    },
+  );
 
   it('checks the grant after the final binding await before releasing a source snapshot', async () => {
     const f = schoolSource();
@@ -322,6 +394,55 @@ describe('TronClass batch workload with verified reservations', () => {
   const savedProof = (card: Card) => ({ issuedContext: binding.session, conversationId: binding.conversationId,
     token: card.token, args: eventArgs(card.args) });
 
+  it('does not plan leftover homework grant after a conflicting display role', async () => {
+    const f = lifecycle();
+    f.sourceSnapshot.courses[0].courseRole = 'unknown';
+    f.sourceSnapshot.courses[0].studentAuthorized = true;
+    const result = await f.workload();
+    expect(result.cards).toEqual([]);
+    expect(result.workload).toMatchObject({ plannedMinutes: 0, unplannedMinutes: 90 });
+    expect(result.workload.tasks[0].reasons).toContain('selection_unavailable');
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('does not confirm leftover homework grant after the display role is no longer student', async () => {
+    const f = lifecycle();
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    f.sourceSnapshot.courses[0].courseRole = 'unknown';
+    f.sourceSnapshot.courses[0].studentAuthorized = true;
+    await expect(f.save(result.cards[0])).rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('does not confirm leftover homework grant after upcoming courses fail', async () => {
+    const f = lifecycle();
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    f.sourceSnapshot.partial = true;
+    f.sourceSnapshot.errors.push({
+      courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。',
+    });
+    await expect(f.save(result.cards[0])).rejects.toMatchObject({ status: 502, code: 'COURSEWORK_UNAVAILABLE' });
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('does not confirm leftover homework grant after the course index reports errors without partial', async () => {
+    const f = lifecycle();
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    f.sourceSnapshot.errors.push({
+      courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。',
+    });
+    await expect(f.save(result.cards[0])).rejects.toMatchObject({ status: 502, code: 'COURSEWORK_UNAVAILABLE' });
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('does not confirm leftover homework grant after the course index revision changes', async () => {
+    const f = lifecycle();
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    f.sourceSnapshot.revision = 'd'.repeat(32);
+    await expect(f.save(result.cards[0])).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(f.writes).toHaveLength(0);
+  });
+
   it('plans two selected homework items from one source read and confirms every signed event in sequence', async () => {
     const f = lifecycle();
     f.sourceSnapshot.homework.push({ ...f.sourceSnapshot.homework[0], id: 52, title: '第二份作業' });
@@ -330,13 +451,13 @@ describe('TronClass batch workload with verified reservations', () => {
     expect(result.workload.tasks.map(task => task.source)).toEqual(['tronclass', 'tronclass']);
     expect(result.workload.sessions.every(session => !('workspaceId' in session) && !('taskId' in session))).toBe(true);
     expect(result.cards).toHaveLength(3);
-    expect(f.read).toHaveBeenCalledOnce();
+    expect(f.read).toHaveBeenCalledTimes(2);
     expect(f.verifyIdentity).toHaveBeenCalledOnce();
     expect(f.adapter.assertTronClassCourseworkCurrent).toHaveBeenCalledOnce();
     expect(f.writes).toHaveLength(0);
     for (const card of result.cards) expect(await f.save(card)).toMatchObject({ status: 'verified' });
     expect(f.writes).toHaveLength(3);
-    expect(f.read).toHaveBeenCalledTimes(4);
+    expect(f.read).toHaveBeenCalledTimes(8);
     expect(await f.followup(result.cards[0])).toMatchObject({ task: target, calendar: 'matching', status: 'scheduled' });
     expect(f.adapter.course).not.toHaveBeenCalled(); expect(f.adapter.work).not.toHaveBeenCalled();
     expect(f.model).not.toHaveBeenCalled();
@@ -394,7 +515,7 @@ describe('TronClass batch workload with verified reservations', () => {
     let permissions = 0;
     f.adapter.permissions = async () => {
       if (++permissions === 2) f.grant.permissions.readCourseData = false;
-      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false, submitTronClassHomework: false };
     };
     const result = await f.workload({}, writes);
     expect(result.workload.tasks[0]).toMatchObject({ title: null, courseTitle: null, plannedMinutes: 0, reservedMinutes: 0 });
@@ -409,7 +530,7 @@ describe('TronClass batch workload with verified reservations', () => {
     let permissions = 0;
     f.adapter.permissions = async () => {
       if (++permissions === 2) f.grant.permissions.readCourseData = false;
-      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false, submitTronClassHomework: false };
     };
     const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }], existingPlans: [savedProof(first.cards[0])] });
     expect(result.workload.tasks[0]).toMatchObject({ title: null, reservedMinutes: 0, plannedMinutes: 0 });
@@ -552,7 +673,7 @@ describe('TronClass plan, confirmation, followup and recovery', () => {
     expect(reply.cards[0].args).toMatchObject({ date: '2026-11-04', startTime: '10:35', endTime: '11:05' });
     const card = reply.cards[0];
     expect(await f.save(card)).toMatchObject({ status: 'verified', replay: false });
-    expect(f.read).toHaveBeenCalledTimes(2);
+    expect(f.read).toHaveBeenCalledTimes(4);
     expect(f.writes).toHaveLength(1);
     expect(f.snapshot().records.at(-1)).toMatchObject({ kind: 'events', schoolId: 'pu', ...card.args });
     expect(f.adapter.course).not.toHaveBeenCalled(); expect(f.adapter.work).not.toHaveBeenCalled();
@@ -588,7 +709,7 @@ describe('TronClass plan, confirmation, followup and recovery', () => {
     let permissions = 0;
     f.adapter.permissions = async () => {
       if (++permissions === 2) f.grant.permissions.readCourseData = false;
-      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false, submitTronClassHomework: false };
     };
     await expect(f.save(card)).rejects.toMatchObject({ code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
     expect(f.writes).toHaveLength(0);

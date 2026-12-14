@@ -32,7 +32,7 @@ function record(accountId = A, revision = 0): PlatformAssistantPermissionState {
     scope: 'platform-account',
     accountId,
     revision,
-    permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false },
+    permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false, submitTronClassHomework: false },
   };
 }
 function deferred<T>() {
@@ -47,6 +47,7 @@ function deferred<T>() {
 const calendar = () => screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement;
 const food = () => screen.getByRole('switch', { name: '整理訂餐草稿' }) as HTMLButtonElement;
 const assignment = () => screen.getByRole('switch', { name: '繳交課程作業' }) as HTMLButtonElement;
+const tronClass = () => screen.getByRole('switch', { name: '繳交 TronClass 作業' }) as HTMLButtonElement;
 const save = () =>
   screen.getByRole('button', { name: '儲存 nuni 帳號的助理權限' }) as HTMLButtonElement;
 // The save bar reports 已儲存 only after the server receipt matches the draft.
@@ -93,7 +94,7 @@ it('keeps an unsaved draft when the section unmounts, only while the server revi
   await ready();
   expect(calendar().getAttribute('aria-checked')).toBe('true');
   expect(saveStatus()).toBe('有未儲存的變更');
-  expect(state.request).not.toHaveBeenCalledWith('assistant-permissions/v2', 'context-a', expect.anything());
+  expect(state.request).not.toHaveBeenCalledWith('assistant-permissions/v3', 'context-a', expect.anything());
   // Toggling back to the stored value is not a draft.
   fireEvent.click(calendar());
   expect(screen.getByTestId('draft-pending').textContent).toBe('none');
@@ -144,9 +145,9 @@ it('lets a Google-only account save independent permissions and reads them after
   expect(saveStatus()).toBe('有未儲存的變更');
   fireEvent.click(save());
   await confirmedSaved();
-  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v2', 'context-a', {
+  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v3', 'context-a', {
     expectedRevision: 0,
-    permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false },
+    permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false, submitTronClassHomework: false },
   });
   view.unmount();
   render(<PlatformAssistantPermissions />);
@@ -156,7 +157,7 @@ it('lets a Google-only account save independent permissions and reads them after
   fireEvent.click(food());
   fireEvent.click(save());
   await confirmedSaved();
-  expect(stored.permissions).toEqual({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
+  expect(stored.permissions).toEqual({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false, submitTronClassHomework: false });
 });
 
 it('cannot save before an authoritative read and allows an explicit retry after failure', async () => {
@@ -177,7 +178,7 @@ it('discards an old account read immediately when another Google account becomes
   state.request.mockReturnValueOnce(old.promise).mockResolvedValue(record(B));
   const view = render(<PlatformAssistantPermissions />);
   await waitFor(() =>
-    expect(state.request).toHaveBeenCalledWith('assistant-permissions/v2', 'context-a'),
+    expect(state.request).toHaveBeenCalledWith('assistant-permissions/v3', 'context-a'),
   );
   state.auth.session = { platformAccountId: B, context: 'context-b' };
   view.rerender(<PlatformAssistantPermissions />);
@@ -190,7 +191,7 @@ it('discards an old account read immediately when another Google account becomes
   );
   expect(calendar().getAttribute('aria-checked')).toBe('false');
   expect(food().getAttribute('aria-checked')).toBe('false');
-  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v2', 'context-b');
+  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v3', 'context-b');
 });
 
 it('skips a queued read when the account changes before it starts', async () => {
@@ -202,7 +203,7 @@ it('skips a queued read when the account changes before it starts', async () => 
   view.rerender(<PlatformAssistantPermissions />);
   await ready();
   expect(state.request).toHaveBeenCalledTimes(1);
-  expect(state.request).toHaveBeenCalledWith('assistant-permissions/v2', 'context-b');
+  expect(state.request).toHaveBeenCalledWith('assistant-permissions/v3', 'context-b');
 });
 
 it('rejects permission responses belonging to another account', async () => {
@@ -342,7 +343,7 @@ it('keeps the assignment permission disabled when reading a legacy record', asyn
   expect(calendar().getAttribute('aria-checked')).toBe('true');
   expect(assignment().getAttribute('aria-checked')).toBe('false');
   expect(save().disabled).toBe(true);
-  expect(state.request).toHaveBeenCalledExactlyOnceWith('assistant-permissions/v2', 'context-a');
+  expect(state.request).toHaveBeenCalledExactlyOnceWith('assistant-permissions/v3', 'context-a');
   expect(screen.queryByText(/預設開啟/)).toBeNull();
 });
 
@@ -362,8 +363,8 @@ it('saves the assignment permission independently and keeps it after reloading t
   expect(save().disabled).toBe(false);
   fireEvent.click(save());
   await confirmedSaved();
-  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v2', 'context-a', {
-    expectedRevision: 4, permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: true },
+  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v3', 'context-a', {
+    expectedRevision: 4, permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: true, submitTronClassHomework: false },
   });
   expect(screen.getByTestId('draft-pending').textContent).toBe('none');
   view.unmount();
@@ -373,7 +374,26 @@ it('saves the assignment permission independently and keeps it after reloading t
   fireEvent.click(calendar());
   fireEvent.click(save());
   await confirmedSaved();
-  expect(stored.permissions).toEqual({ createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: true });
+  expect(stored.permissions).toEqual({ createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: true, submitTronClassHomework: false });
+});
+
+it('keeps the TronClass switch inside the assignment permission and saves both together', async () => {
+  let stored = record(A, 4);
+  state.request.mockImplementation(async (_path: string, _context: string,
+    input?: { expectedRevision: number; permissions: PlatformAssistantPermissionState['permissions'] }) => {
+    if (input) stored = { ...stored, revision: input.expectedRevision + 1, permissions: input.permissions };
+    return structuredClone(stored);
+  });
+  render(<PlatformAssistantPermissions />);
+  await ready();
+  expect(tronClass().getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(tronClass());
+  expect(assignment().getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(save());
+  await confirmedSaved();
+  expect(stored.permissions).toMatchObject({ submitAssignment: true, submitTronClassHomework: true });
+  fireEvent.click(assignment());
+  expect(tronClass().getAttribute('aria-checked')).toBe('false');
 });
 
 it('restores an unsaved assignment-only change until the stored revision changes', async () => {

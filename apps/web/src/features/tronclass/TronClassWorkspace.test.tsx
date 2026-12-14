@@ -92,6 +92,7 @@ const snapshot: TronClassSnapshot = {
       semester: '115-1',
       status: 'ongoing',
       courseRole: 'student',
+      studentAuthorized: true,
       href: 'https://tronclass.pu.edu.tw/course/12',
     },
     {
@@ -102,6 +103,7 @@ const snapshot: TronClassSnapshot = {
       semester: null,
       status: 'ongoing',
       courseRole: 'student',
+      studentAuthorized: true,
       href: 'https://tronclass.pu.edu.tw/course/13',
     },
   ],
@@ -963,7 +965,8 @@ describe('TronClass native school destinations and campus overview', () => {
     fetchMock.mockImplementation((url, init) => {
       const input = body(init);
       const stripped = { ...snapshot, courses: snapshot.courses.map((course) => {
-        const { courseRole: _role, ...rest } = course as typeof course & { courseRole?: string };
+        const { courseRole: _role, studentAuthorized: _grant, ...rest } = course as typeof course & {
+          courseRole?: string; studentAuthorized?: boolean };
         return rest;
       }) };
       if (input.action === 'courses') return Promise.resolve(json(courseIndex(stripped)));
@@ -1150,7 +1153,9 @@ describe('TronClass native school destinations and campus overview', () => {
 describe('TronClass course roles', () => {
   it('keeps teaching assignments separate from personal pending work on the same account', async () => {
     const mixed: TronClassSnapshot = { ...snapshot,
-      courses: snapshot.courses.map(course => ({ ...course, courseRole: course.id === 12 ? 'teacher' : 'student' })),
+      courses: snapshot.courses.map(course => course.id === 12
+        ? { ...course, courseRole: 'teacher' as const, studentAuthorized: undefined }
+        : { ...course, courseRole: 'student' as const, studentAuthorized: true }),
       homework: [homework, { ...homework, id: 52, courseId: 13, courseName: '資料庫', title: '自己的報告' }],
     };
     fetchMock.mockImplementation((url, init) => {
@@ -1178,7 +1183,7 @@ describe('TronClass course roles', () => {
 
   it.each([undefined, 'unknown'] as const)('keeps missing or unknown course roles out of confirmed pending work: %s', async courseRole => {
     const unverified: TronClassSnapshot = { ...snapshot,
-      courses: snapshot.courses.map(course => ({ ...course, courseRole })) };
+      courses: snapshot.courses.map(course => ({ ...course, courseRole, studentAuthorized: undefined })) };
     fetchMock.mockImplementation((url, init) => {
       if (body(init).action === 'courses') return Promise.resolve(json(courseIndex(unverified)));
       if (body(init).action === 'sync') return Promise.resolve(json(unverified));
@@ -1199,7 +1204,7 @@ describe('TronClass course roles', () => {
     fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '尚未提交的草稿' } });
     fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
     const changed: TronClassSnapshot = { ...snapshot, fetchedAt: '2026-11-13T01:00:01.000Z',
-      courses: snapshot.courses.map(course => ({ ...course, courseRole: 'teacher' })) };
+      courses: snapshot.courses.map(course => ({ ...course, courseRole: 'teacher', studentAuthorized: undefined })) };
     fetchMock.mockImplementation((url, init) => body(init).action === 'sync'
       ? Promise.resolve(json(changed)) : defaultResponse(url, init));
     fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
@@ -1221,7 +1226,7 @@ describe('TronClass course roles', () => {
     fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
     await screen.findByLabelText('作業內容');
     const changed: TronClassSnapshot = { ...snapshot, fetchedAt: '2026-11-13T01:00:01.000Z',
-      courses: snapshot.courses.map(course => ({ ...course, courseRole })) };
+      courses: snapshot.courses.map(course => ({ ...course, courseRole, studentAuthorized: undefined })) };
     await act(async () => directory.resolve(json(courseIndex(changed))));
     await screen.findByText('課程清單已變更，先前的課務已收起。請選擇目前的課程，或重新讀取跨課程作業。');
     expect(screen.queryByLabelText('作業內容')).toBeNull();

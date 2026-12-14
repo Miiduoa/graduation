@@ -16,7 +16,7 @@ import {
   readTronClassUserId, type TronClassProfileEvidence,
 } from './tronClassIdentityEvidence';
 import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
-import { logCampusLoginFailure } from './campusLoginLog';
+import { logCampusLoginFailure, logCampusLoginInfo } from './campusLoginLog';
 
 const ALCAT_ORIGIN = 'https://alcat.pu.edu.tw';
 const TRONCLASS_ORIGIN = 'https://tronclass.pu.edu.tw';
@@ -1033,7 +1033,11 @@ export function createPuCampusGateway(
           confirm.evidence.issuer === first.evidence.issuer &&
           confirm.evidence.subject === first.evidence.subject,
         );
-        if (!confirm.evidence || sessionRotatedAgain || !identityMatched) {
+        // TronClass issues a new covering session on each /api/profile. Confirm
+        // still has to name the same subject on a pinned JSON profile; persist
+        // the newest cookie so later LMS calls use the current session.
+        const confirmPinnedJson = confirm.profileUrlPinned && confirm.jsonContentType;
+        if (!confirm.evidence || !identityMatched || !confirmPinnedJson) {
           logCampusLoginFailure({
             code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
             stage: 'verify',
@@ -1046,6 +1050,17 @@ export function createPuCampusGateway(
             sessionRotatedAgain,
           });
           return null;
+        }
+        if (sessionRotatedAgain) {
+          logCampusLoginInfo({
+            stage: 'verify',
+            sessionCookieCount: confirm.sessionCookieCount,
+            jsonContentType: confirm.jsonContentType,
+            profileUrlPinned: confirm.profileUrlPinned,
+            sessionRotated: true,
+            identityMatched: true,
+            sessionRotatedAgain: true,
+          });
         }
         return {
           cookies: confirmPage.cookies,

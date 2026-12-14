@@ -1,4 +1,5 @@
 import type { TronClassCourseSummary } from '../tronClassCourseIndex';
+import { authorizedTronClassStudentCourse } from '../tronClassCourseRole';
 import { periodSlots, type PeriodProfileId } from '../timetable/schoolPeriods';
 import type { PersonalImportRow } from './types';
 
@@ -143,7 +144,7 @@ export function tronClassTimetableDrafts(
   const profile = options.profile ?? 'pu';
   const drafts: TronClassTimetableDraft[] = [];
   for (const course of courses) {
-    if (course.courseRole !== 'student') continue;
+    if (!authorizedTronClassStudentCourse(course)) continue;
     const scheduleText = (course.scheduleText || course.schedule || '').trim();
     const meetings = parseTronClassSchedule(scheduleText, profile).filter(
       (meeting) => meeting.dayOfWeek <= 5,

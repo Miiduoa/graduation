@@ -336,9 +336,9 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: '失物招領',
-    text: `用 ${ACCOUNT_TERMS.platformAccount}查看、刊登與管理失物`,
+    text: '查看學校失物招領，登入後刊登與管理',
     href: '/lost-found',
-    access: 'platform',
+    access: 'public',
     keywords: '失物 招領 遺失 拾獲 Google lost found',
     category: 'campus',
   },

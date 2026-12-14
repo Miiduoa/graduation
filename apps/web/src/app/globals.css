@@ -590,12 +590,58 @@ button,
   min-height: 44px;
 }
 
-input:not([type='checkbox']):not([type='radio']),
-select,
-textarea {
+/* Base field colours only. :where keeps this at zero specificity so a field
+   drawn inside its own frame (a search label with an icon) can stay transparent;
+   at full specificity this painted a white box inside grey frames. */
+:where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
   color: var(--text);
   background-color: var(--surface);
   border-color: var(--control-border);
+}
+
+/* Rows that scroll sideways (tabs, filter chips) show no scrollbar. Where the
+   browser can follow the scroll, the side that still has items fades out, so a
+   cut-off chip reads as more to swipe to rather than a broken edge. */
+@property --scroll-row-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-row-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-row-fade {
+  from {
+    --scroll-row-fade-start: 0px;
+    --scroll-row-fade-end: 32px;
+  }
+  to {
+    --scroll-row-fade-start: 32px;
+    --scroll-row-fade-end: 0px;
+  }
+}
+[data-scroll-row] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+[data-scroll-row]::-webkit-scrollbar {
+  display: none;
+}
+@supports (animation-timeline: scroll(self inline)) {
+  [data-scroll-row] {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--scroll-row-fade-start),
+      #000 calc(100% - var(--scroll-row-fade-end)),
+      transparent 100%
+    );
+    animation: scroll-row-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
 }
 
 :where(button, input, textarea, select, summary, a):focus-visible {

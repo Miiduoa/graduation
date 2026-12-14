@@ -67,7 +67,7 @@ function connection(overrides: Partial<TronClassConnection> = {}): TronClassConn
 function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot {
   return {
     revision, fetchedAt: now, partial: false, errors: [], announcements: [], materials: [],
-    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student', href: 'https://tronclass.pu.edu.tw/course/12/content' }],
+    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student', studentAuthorized: true, href: 'https://tronclass.pu.edu.tw/course/12/content' }],
     homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '校方報告',
       deadline: '2026-12-03T16:30:00.000Z', deadlineLabel: '', submitted: false,
       description: '', href: 'https://wrong.invalid/' }],
@@ -165,6 +165,7 @@ it('automatically shows coursework from school login and refreshes both sources 
 it('keeps course-role uncertainty visible without inventing personal deadlines or an empty calendar', async () => {
   const data = snapshot();
   data.courses[0].courseRole = 'unknown';
+  data.courses[0].studentAuthorized = undefined;
   state.sync.mockResolvedValue(data);
   render(<PersonalCalendar />);
   fireEvent.click(await screen.findByRole('button', { name: '更新課務' }));

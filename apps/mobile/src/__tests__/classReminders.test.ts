@@ -34,11 +34,10 @@ beforeEach(async () => {
   jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([]);
   await refreshClassReminders(null);
 });
-test('is on until turned off and schedules dated occurrences instead of recurring weekly notifications', async () => {
-  await setClassRemindersEnabled('synthetic', false);
+test('is opt in and schedules dated occurrences instead of recurring weekly notifications', async () => {
   await refreshClassReminders('synthetic', read, now);
   expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
-  await AsyncStorage.clear();
+  await setClassRemindersEnabled('synthetic', true);
   await refreshClassReminders('synthetic', read, now);
   expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(

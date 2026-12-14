@@ -14,7 +14,8 @@ require.extensions['.ts'] = (module, filename) => {
 const { searchSchools, matchingSchoolEnglishName } = require('../src/schools.ts');
 const { schoolEnglishNames } = require('../src/schoolEnglishNames.ts');
 const { publicSchoolInfoDirectory } = require('../src/publicSchoolInfoData.ts');
-const { resolveSchoolPublicServices } = require('../src/schoolPublicServices.ts');
+const { resolveSchoolPublicServices, resolveSchoolLostFoundSource } = require('../src/schoolPublicServices.ts');
+const { resolveOfficialLostFoundEntry } = require('../src/officialLostFound.ts');
 const { resolveOfficialCourseQueryLink, hasIntegratedCourseCatalog } = require('../src/courseCatalogCapability.ts');
 require.extensions['.ts'] = original;
 const schools = [
@@ -198,4 +199,32 @@ test('只為需要英文線索的結果解釋命中原因', () => {
     null,
   );
   assert.equal(matchingSchoolEnglishName({ id: 'pu', name: '另一所大學' }, 'Providence'), null);
+});
+
+test('失物招領連到各校自己的公開頁面，查不到專頁的學校改連官網', () => {
+  for (const id of ['pu', 'nchu', 'yuntech', 'nkust', 'fcu']) {
+    const source = resolveSchoolLostFoundSource(id);
+    assert.equal(source.schoolId, id);
+    const { protocol, hostname } = new URL(source.url);
+    assert.equal(protocol, 'https:');
+    assert.ok(hostname.endsWith(`.${id}.edu.tw`), hostname);
+    const entry = resolveOfficialLostFoundEntry(id);
+    assert.equal(entry.url, source.url);
+    assert.equal(entry.title, `${source.schoolName}學務處失物招領`);
+  }
+  assert.deepEqual(resolveOfficialLostFoundEntry('tw-pu'), {
+    title: '靜宜大學學務處失物招領',
+    actionLabel: '查看拾獲物品',
+    url: 'https://alcat.pu.edu.tw/lost/',
+    kind: 'list',
+  });
+  assert.equal(resolveOfficialLostFoundEntry('fcu').actionLabel, '查看認領方式');
+  const fallback = resolveOfficialLostFoundEntry('ncu');
+  assert.equal(fallback.kind, 'website');
+  assert.equal(fallback.title, '國立中央大學失物招領');
+  assert.equal(new URL(fallback.url).hostname, 'www.ncu.edu.tw');
+  for (const id of ['all', 'no-such-school', 'constructor', '', null, undefined]) {
+    assert.equal(resolveSchoolLostFoundSource(id), null);
+    assert.equal(resolveOfficialLostFoundEntry(id), null);
+  }
 });

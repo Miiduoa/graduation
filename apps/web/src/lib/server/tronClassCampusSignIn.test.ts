@@ -355,6 +355,74 @@ describe('authenticated profile to the existing platform identity', () => {
     expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/complete', 'sessions/current']);
   });
 
+  it('completes campus sign-in when every /api/profile rotates the session and identity matches', async () => {
+    const f = fixture();
+    let profiles = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/login')) {
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', 'set-cookie': 'session=login-session; Path=/' },
+        });
+      }
+      if (url.endsWith('/api/profile')) {
+        profiles += 1;
+        return new Response(JSON.stringify({ id: 57, login_name: 's1234567' }), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'set-cookie': `session=profile-${profiles}; Path=/`,
+          },
+        });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    const signIn = createTronClassCampusSignIn({
+      ...f.dependencies, login: createPuCampusGateway({ fetch: fetchMock }).loginTronClass,
+    });
+    await expect(signIn(input())).resolves.toMatchObject({ platformAccountId: ACCOUNT, created: true });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/profile'))).toHaveLength(2);
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/complete', 'sessions/current']);
+    const completed = f.request.mock.calls.find(([path]) => path === 'campus-login/complete')!;
+    const proof = completed[1]?.assertion as string;
+    const claims = JSON.parse(Buffer.from(proof.split('.')[1]!, 'base64url').toString()) as { sub: string };
+    expect(claims.sub).toBe('57');
+  });
+
+  it('maps a rotated confirm profile for a different subject as unverified, not unavailable', async () => {
+    const f = fixture();
+    let profiles = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/login')) {
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', 'set-cookie': 'session=login-session; Path=/' },
+        });
+      }
+      if (url.endsWith('/api/profile')) {
+        profiles += 1;
+        return new Response(JSON.stringify({
+          id: profiles === 1 ? 57 : 91,
+          login_name: 's1234567',
+        }), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'set-cookie': `session=profile-${profiles}; Path=/`,
+          },
+        });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    const signIn = createTronClassCampusSignIn({
+      ...f.dependencies, login: createPuCampusGateway({ fetch: fetchMock }).loginTronClass,
+    });
+    await expect(signIn(input())).rejects.toMatchObject({ status: 502, code: 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED' });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/profile'))).toHaveLength(2);
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
+    expect(f.createBinding).not.toHaveBeenCalled();
+  });
+
   it('maps a school identity miss before complete without using a generic unavailable code', async () => {
     const f = fixture();
     f.login.mockRejectedValue(new PuCampusError('unverified', '目前無法驗證校園帳號', {

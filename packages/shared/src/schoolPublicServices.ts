@@ -237,3 +237,72 @@ export function resolveSchoolPublicServices(
   if (!canonical) return null;
   return DIRECTORY[canonical];
 }
+
+/**
+ * 各校官方失物招領入口（2026-12-13 查核）。
+ *
+ * 失物招領是學校公開的資訊，不登入、不是該校的人也要看得到，所以這裡只放學校自己的頁面，
+ * 由 App 直接連過去，不抓資料：靜宜的失物系統在 e 校園（alcat.pu.edu.tw/lost/，由學務處網站
+ * 連結），該頁的 robots.txt 不允許自動擷取，e 校園資料擷取也依 puEcampusDataPolicy 暫停中。
+ * 之後有學校提供公開的 API 或 RSS，再新增會抓資料的來源種類。
+ */
+export type SchoolLostFoundSource = {
+  schoolId: CanonicalSchoolId;
+  schoolName: string;
+  /** 管理單位，例如「學務處」。 */
+  office: string;
+  url: string;
+  /** list：學校的拾獲物品清單；info：保管地點與認領方式。 */
+  kind: 'list' | 'info';
+};
+
+const LOST_FOUND: Partial<Record<CanonicalSchoolId, SchoolLostFoundSource>> = {
+  // 學務處首頁（osa.pu.edu.tw）的「失物招領」連到這裡。
+  pu: {
+    schoolId: 'pu',
+    schoolName: '靜宜大學',
+    office: '學務處',
+    url: 'https://alcat.pu.edu.tw/lost/',
+    kind: 'list',
+  },
+  // 學生事務處學生安全輔導室「遺失物品管理系統」。
+  nchu: {
+    schoolId: 'nchu',
+    schoolName: '國立中興大學',
+    office: '學務處',
+    url: 'https://www.osa.nchu.edu.tw/osa/arm/sys/modules/lostfound/',
+    kind: 'list',
+  },
+  // 學務處生活輔導組失物招領說明。
+  yuntech: {
+    schoolId: 'yuntech',
+    schoolName: '國立雲林科技大學',
+    office: '學務處',
+    url: 'https://asx.yuntech.edu.tw/index.php/2020-02-26-09-23-21/item/294-2021-08-12-02-11-15',
+    kind: 'info',
+  },
+  // 學生事務處「遺失物認領」，列出各校區遺失物清單與聯絡電話。
+  nkust: {
+    schoolId: 'nkust',
+    schoolName: '國立高雄科技大學',
+    office: '學務處',
+    url: 'https://osa.nkust.edu.tw/p/406-1154-91755,r1824.php?Lang=zh-tw',
+    kind: 'info',
+  },
+  // 學生事務處遺失物招領說明，生活輔導組承辦。
+  fcu: {
+    schoolId: 'fcu',
+    schoolName: '逢甲大學',
+    office: '學務處',
+    url: 'https://student.fcu.edu.tw/en/%E9%81%BA%E5%A4%B1%E7%89%A9%E6%8B%9B%E9%A0%98/',
+    kind: 'info',
+  },
+};
+
+export function resolveSchoolLostFoundSource(
+  schoolId: string | null | undefined,
+): SchoolLostFoundSource | null {
+  const canonical = normalizeCanonicalSchoolId(schoolId);
+  if (!canonical) return null;
+  return LOST_FOUND[canonical] ?? null;
+}

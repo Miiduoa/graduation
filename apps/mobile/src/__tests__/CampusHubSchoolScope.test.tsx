@@ -162,7 +162,7 @@ test('lost-found uses the Google platform entry while its screen retains the exp
   const view = render(<CampusHubScreen navigation={navigation} />);
   fireEvent.press(view.getByRole('button', { name: /^展開校園資源/ }));
   const lostFound = view.getByRole('button', { name: '失物招領' });
-  expect(lostFound.props.accessibilityHint).toBe('需登入 Google 帳號');
+  expect(lostFound.props.accessibilityHint).toBe('查看學校失物招領，登入後刊登與管理');
   expect(view.queryByText('需登入 Google 帳號')).toBeNull();
   fireEvent.press(lostFound);
   expect(safeNavigate).toHaveBeenCalledWith(
@@ -360,7 +360,7 @@ test('失物搜尋與自然語句捷徑使用同一平台入口，不重複顯�
   expect(view.queryByLabelText('依需求前往失物招領')).toBeNull();
   fireEvent.changeText(view.getByLabelText('搜尋校園服務'), '我找不到我的東西');
   const shortcut = view.getByLabelText('依需求前往失物招領');
-  expect(shortcut.props.accessibilityHint).toBe('需登入 Google 帳號');
+  expect(shortcut.props.accessibilityHint).toBeUndefined();
   fireEvent.press(shortcut);
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'PlatformLostFound', undefined, expect.any(Object));
 });

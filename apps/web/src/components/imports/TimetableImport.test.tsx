@@ -66,6 +66,7 @@ const course = (patch: Partial<TronClassCourseSummary>): TronClassCourseSummary 
   status: 'ongoing',
   href: 'https://tronclass.pu.edu.tw/course/1/content',
   courseRole: 'student',
+  studentAuthorized: true,
   ...patch,
 });
 const courses = [

@@ -176,9 +176,37 @@ describe('Google platform lost-found entry and identity', () => {
       ...search, q: '', mine: false, limit: 30,
     });
   });
+  it('shows signed-out visitors the school lost-and-found page without any platform read', async () => {
+    state.auth.session = null;
+    await act(async () => {
+      render(
+        <Suspense>
+          <RootLostFoundPage searchParams={Promise.resolve({ schoolId: 'pu' })} />
+        </Suspense>,
+      );
+    });
+    expect(await screen.findByRole('heading', { name: '靜宜大學學務處失物招領' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^查看拾獲物品/ }).getAttribute('href')).toBe(
+      'https://alcat.pu.edu.tw/lost/',
+    );
+    expect(screen.getByRole('link', { name: '使用 Google 帳號繼續' })).toBeTruthy();
+    expect(browserRequest).not.toHaveBeenCalled();
+    expect(listLostFoundItems).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the school website when no lost-and-found page is on file', () => {
+    state.auth.session = null;
+    render(<PlatformLostFound search={{ schoolId: 'ncu' }} />);
+    expect(screen.getByRole('heading', { name: '國立中央大學失物招領' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^前往國立中央大學官網/ }).getAttribute('href')).toBe(
+      'http://www.ncu.edu.tw',
+    );
+  });
+
   it('offers Google login with the original detail/campus and makes no anonymous read', () => {
     state.auth.session = null;
     render(<PlatformLostFound mode="detail" id={id} search={{ schoolId: 'ncu' }} />);
+    expect(screen.queryByTestId('official-lost-found')).toBeNull();
     const link = screen.getByRole('link', { name: '使用 Google 帳號繼續' });
     expect(decodeURIComponent(link.getAttribute('href')!)).toContain(
       '/lost-found/platform/' + id + '?schoolId=ncu',

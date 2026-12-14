@@ -100,6 +100,7 @@ export function AcademicMoreEntries({
     ...before,
     ...[
       { name: '成績與學分', href: '/grades', icon: 'calendar' },
+      { name: '課業成績與回饋', href: '/grades?tab=feedback', icon: 'calendar' },
       { name: '學分規劃', href: '/credit-planner', icon: 'course' },
       { name: '行事曆', href: '/calendar', icon: 'timetable' },
       ...[...lmsSections, ...(showConnect ? [TRONCLASS_SECTION] : [])].map(
