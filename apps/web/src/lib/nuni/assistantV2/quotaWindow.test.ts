@@ -129,7 +129,7 @@ describe('assistant v2 quota windows', () => {
   it('does not refund a timed-out Groq attempt that already left the process', async () => {
     vi.stubEnv('GROQ_API_KEY', groqKey);
     vi.stubEnv('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', '1');
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const hits: string[] = [];
     const model = createProviderModel(async (url, init) => {
       hits.push(String(url));
@@ -140,9 +140,12 @@ describe('assistant v2 quota windows', () => {
       max_completion_tokens: 32,
       signal: new AbortController().signal,
     });
-    const rejected = expect(pending).rejects.toMatchObject({ code: 'PROVIDER_TIMEOUT' });
-    await vi.advanceTimersByTimeAsync(PROVIDER_ATTEMPT_MS);
-    await rejected;
+    const failed = pending.then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    vi.advanceTimersByTime(PROVIDER_ATTEMPT_MS);
+    await expect(failed).resolves.toMatchObject({ code: 'PROVIDER_TIMEOUT' });
     await expect(
       model({
         messages: [{ role: 'user', content: '下一堂在哪' }],
