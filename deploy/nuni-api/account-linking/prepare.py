@@ -14,6 +14,9 @@ ROOT = API.parents[1]
 APP = 'apps/api/src/app.ts'
 SQL_FILE = '288_platform_tronclass_entry_and_google_link.sql'
 MIGRATION = f'apps/api/src/migrations/{SQL_FILE}'
+# Listed TronClass schools beyond PU. Shipped beside 288; applying it is a separate owner step.
+SCHOOLS_SQL_FILE = '290_platform_tronclass_login_schools.sql'
+SCHOOLS_MIGRATION = f'apps/api/src/migrations/{SCHOOLS_SQL_FILE}'
 RUNTIME = 'apps/api/src/account-linking'
 HOST_PATCH = HERE / 'register-host.patch'
 STALE_HOST_PATCH = HERE / 'testdata/register-host.b0a10ac.patch'
@@ -28,12 +31,12 @@ PRODUCTION_IMAGE_DIGEST = '8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd
 ASSISTANT_PERMISSIONS_MIGRATION = '287_platform_assistant_assignment_permission.sql'
 MODULES = (
     'campus-login-assertion.mjs', 'campus-login-host.mjs', 'campus-login-retention.mjs',
-    'campus-login-routes.mjs', 'campus-login-service.mjs', 'google-link-routes.mjs',
+    'campus-login-routes.mjs', 'campus-login-schools.mjs', 'campus-login-service.mjs', 'google-link-routes.mjs',
     'google-link-service.mjs', 'platform-entry-credential.mjs',
     'platform-entry-host.mjs', 'platform-entry-host.d.mts', 'platform-entry-host.test.ts',
 )
 COPIED_RUNTIME = tuple(f'{RUNTIME}/{name}' for name in MODULES)
-OVERLAY_PATHS = {APP, MIGRATION, *COPIED_RUNTIME}
+OVERLAY_PATHS = {APP, MIGRATION, SCHOOLS_MIGRATION, *COPIED_RUNTIME}
 FORBIDDEN_PACKAGED = (
     f'deploy/nuni-api/account-linking/{REVIEW_ONLY_GRANT}',
     f'deploy/nuni-api/account-linking/{PRECHECK_SQL}',
@@ -74,6 +77,10 @@ def source_files():
             'source': str((HERE / SQL_FILE).relative_to(ROOT)),
             'sha256': sha((HERE / SQL_FILE).read_bytes()),
         },
+        SCHOOLS_MIGRATION: {
+            'source': str((HERE / SCHOOLS_SQL_FILE).relative_to(ROOT)),
+            'sha256': sha((HERE / SCHOOLS_SQL_FILE).read_bytes()),
+        },
         APP: {
             'source': str(HOST_PATCH.relative_to(ROOT)),
             'sha256': sha(HOST_PATCH.read_bytes()),
@@ -100,6 +107,15 @@ def metadata():
         'expectedProductionImageDigest': PRODUCTION_IMAGE_DIGEST,
         'allowsPriorMigrationPrefix': '287_',
         'refusesOwnMigrationPrefix': '288_',
+        'schoolsMigration': '290_platform_tronclass_login_schools',
+        'refusesSchoolsMigrationPrefix': '290_',
+        'schoolsPolicy': (
+            '290 only widens the TronClass source issuer check to the schools listed in '
+            'campus-login-schools.mjs; it changes no rows. Run it as the owner of '
+            'platform_account_credentials, like 288. New sign-ins from a school other than '
+            'PU stay closed until NUNI_CAMPUS_LOGIN_SCHOOLS (API) and TRONCLASS_LOGIN_SCHOOLS '
+            '(Web) both list it. 290 is not 289 (assistant permissions).'
+        ),
         'preservesOpenAssistantPermissionMigration': ASSISTANT_PERMISSIONS_MIGRATION,
         'numberingPolicy': (
             'PR #1137 keeps 287_platform_assistant_assignment_permission. '
@@ -202,6 +218,9 @@ def refuse_occupied_288(migrations):
     occupied = sorted(path.name for path in migrations.glob('288_*.sql'))
     if occupied:
         raise ValueError('Migration number 288 already exists: ' + ', '.join(occupied))
+    occupied = sorted(path.name for path in migrations.glob('290_*.sql'))
+    if occupied:
+        raise ValueError('Migration number 290 already exists: ' + ', '.join(occupied))
 
 
 def copy_runtime_modules(checkout):
@@ -223,14 +242,18 @@ def apply_overlay(checkout):
         raise ValueError('Missing API migrations directory')
     refuse_occupied_288(migrations)
     destination = checkout / MIGRATION
-    if destination.exists() or destination.is_symlink():
+    schools = checkout / SCHOOLS_MIGRATION
+    if destination.exists() or destination.is_symlink() or schools.exists() or schools.is_symlink():
         raise ValueError('Campus-login migration target already exists')
     apply_host_patch(checkout, HOST_PATCH)
     copy_runtime_modules(checkout)
     destination.write_bytes((HERE / SQL_FILE).read_bytes())
-    subprocess.run(['git', 'add', '--', APP, MIGRATION, RUNTIME], cwd=checkout, check=True)
+    schools.write_bytes((HERE / SCHOOLS_SQL_FILE).read_bytes())
+    subprocess.run(['git', 'add', '--', APP, MIGRATION, SCHOOLS_MIGRATION, RUNTIME], cwd=checkout, check=True)
     if sha((checkout / MIGRATION).read_bytes()) != SQL_SHA256:
         raise ValueError('Packaged 288 SQL checksum mismatch')
+    if sha(schools.read_bytes()) != sha((HERE / SCHOOLS_SQL_FILE).read_bytes()):
+        raise ValueError('Packaged 290 SQL checksum mismatch')
     for path in FORBIDDEN_PACKAGED:
         if (checkout / path).exists():
             raise ValueError('Review-only grants must not be packaged into the API checkout: ' + path)
@@ -248,7 +271,7 @@ def verify_checkout(checkout, input_tree):
     clean_checkout(checkout)
     tree = git(checkout, 'write-tree')
     changed = set(git(checkout, 'diff-tree', '--no-commit-id', '--name-only', '-r', input_tree, tree).splitlines())
-    if not changed >= {APP, MIGRATION} or any(
+    if not changed >= {APP, MIGRATION, SCHOOLS_MIGRATION} or any(
             path not in OVERLAY_PATHS for path in changed):
         raise ValueError('Campus-login candidate changed unexpected paths')
     if sha((checkout / MIGRATION).read_bytes()) != SQL_SHA256:
