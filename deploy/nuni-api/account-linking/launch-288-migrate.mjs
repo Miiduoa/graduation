@@ -16,9 +16,11 @@ import { pathToFileURL } from 'node:url';
 
 export const SOURCE_OWNER = '/opt/release/verify-288-owner.mjs';
 export const SOURCE_VERIFIER = '/opt/release/verify-migration-session.mjs';
+export const SOURCE_OBJECT_OWNER = '/opt/release/object-owner-287289.mjs';
 export const PROTECTED_DIR = '/opt/release/root-readonly';
 export const PROTECTED_OWNER = `${PROTECTED_DIR}/verify-288-owner.mjs`;
 export const PROTECTED_VERIFIER = `${PROTECTED_DIR}/verify-migration-session.mjs`;
+export const PROTECTED_OBJECT_OWNER = `${PROTECTED_DIR}/object-owner-287289.mjs`;
 export const LAUNCHER_PATH = '/opt/release/launch-288-migrate.mjs';
 export const OWNER_URL_PATH = '/opt/release/owner-database-url';
 export const TOKEN_PATH = '/opt/release/neon-api-token';
@@ -95,21 +97,26 @@ export function protectPreloads({
   copyFile = copyFileSync,
   chown = chownSync,
   chmod = chmodSync,
-  sources = [
-    { from: SOURCE_OWNER, to: PROTECTED_OWNER },
-    { from: SOURCE_VERIFIER, to: PROTECTED_VERIFIER },
-  ],
+  exists = existsSync,
+  sources,
   destDir = PROTECTED_DIR,
 } = {}) {
+  const list = sources ?? [
+    { from: SOURCE_OWNER, to: PROTECTED_OWNER },
+    { from: SOURCE_VERIFIER, to: PROTECTED_VERIFIER },
+    ...(exists(SOURCE_OBJECT_OWNER)
+      ? [{ from: SOURCE_OBJECT_OWNER, to: PROTECTED_OBJECT_OWNER }]
+      : []),
+  ];
   mkdir(destDir, { recursive: true, mode: 0o755 });
   chown(destDir, 0, 0);
   chmod(destDir, 0o755);
-  for (const file of sources) {
+  for (const file of list) {
     copyFile(file.from, file.to);
     chown(file.to, 0, 0);
     chmod(file.to, 0o444);
   }
-  return sources.map((file) => file.to);
+  return list.map((file) => file.to);
 }
 
 export function groupsAllowed(groups) {

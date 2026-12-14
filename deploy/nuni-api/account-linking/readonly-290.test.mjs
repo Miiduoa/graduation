@@ -6,12 +6,16 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  ASSIGNMENT_MIGRATION_CHECKSUM,
+  ASSIGNMENT_MIGRATION_ID,
   IMAGE_SCHEMA_SQL,
   INITIAL_SCHEMA_MIGRATION_ID,
   MIGRATION_CHECKSUM,
   MIGRATION_ID,
   SCHOOLS_MIGRATION_CHECKSUM,
   SCHOOLS_MIGRATION_ID,
+  TRONCLASS_PERMISSION_CHECKSUM,
+  TRONCLASS_PERMISSION_ID,
   compareMigrations,
   imageBaselineChecksum,
   imageMigrations,
@@ -51,6 +55,72 @@ test('290 id and checksum are pinned to the packaged file', () => {
     SCHOOLS_MIGRATION_CHECKSUM,
   );
   assert.equal(sha256(readFileSync(join(HERE, `${MIGRATION_ID}.sql`))), MIGRATION_CHECKSUM);
+});
+
+test('287 and 289 checksums are pinned to the packaged files', () => {
+  const sqlDir = join(HERE, '..', 'assistant-permissions');
+  assert.equal(ASSIGNMENT_MIGRATION_ID, '287_platform_assistant_assignment_permission');
+  assert.equal(TRONCLASS_PERMISSION_ID, '289_platform_assistant_tronclass_permission');
+  assert.equal(
+    sha256(readFileSync(join(sqlDir, `${ASSIGNMENT_MIGRATION_ID}.sql`))),
+    ASSIGNMENT_MIGRATION_CHECKSUM,
+  );
+  assert.equal(
+    sha256(readFileSync(join(sqlDir, `${TRONCLASS_PERMISSION_ID}.sql`))),
+    TRONCLASS_PERMISSION_CHECKSUM,
+  );
+});
+
+test('287 and 289 report image and registered checksums against the pinned hashes', () => {
+  const image = new Map([
+    [ASSIGNMENT_MIGRATION_ID, ASSIGNMENT_MIGRATION_CHECKSUM],
+    [TRONCLASS_PERMISSION_ID, TRONCLASS_PERMISSION_CHECKSUM],
+    [MIGRATION_ID, MIGRATION_CHECKSUM],
+    [SCHOOLS_MIGRATION_ID, SCHOOLS_MIGRATION_CHECKSUM],
+  ]);
+  const pending = compare(image, [
+    baselineRow(),
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: SCHOOLS_MIGRATION_ID, checksum: SCHOOLS_MIGRATION_CHECKSUM },
+  ]);
+  assert.equal(pending.migration287.registered, false);
+  assert.equal(pending.migration287.checksum, null);
+  assert.equal(pending.migration287.imageChecksum, ASSIGNMENT_MIGRATION_CHECKSUM);
+  assert.equal(pending.migration287.imageMatchesExpected, true);
+  assert.equal(pending.migration289.imageChecksum, TRONCLASS_PERMISSION_CHECKSUM);
+  assert.equal(pending.migration289.imageMatchesExpected, true);
+  assert.deepEqual(pending.pending, [ASSIGNMENT_MIGRATION_ID, TRONCLASS_PERMISSION_ID]);
+
+  const wrongPending = compare(new Map([
+    [ASSIGNMENT_MIGRATION_ID, 'a'.repeat(64)],
+    [TRONCLASS_PERMISSION_ID, TRONCLASS_PERMISSION_CHECKSUM],
+    [MIGRATION_ID, MIGRATION_CHECKSUM],
+    [SCHOOLS_MIGRATION_ID, SCHOOLS_MIGRATION_CHECKSUM],
+  ]), [
+    baselineRow(),
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: SCHOOLS_MIGRATION_ID, checksum: SCHOOLS_MIGRATION_CHECKSUM },
+  ]);
+  assert.equal(wrongPending.migration287.imageMatchesExpected, false);
+  assert.equal(wrongPending.migration289.imageMatchesExpected, true);
+
+  const bothWrong = compare(new Map([
+    [ASSIGNMENT_MIGRATION_ID, 'a'.repeat(64)],
+    [TRONCLASS_PERMISSION_ID, 'b'.repeat(64)],
+    [MIGRATION_ID, MIGRATION_CHECKSUM],
+    [SCHOOLS_MIGRATION_ID, SCHOOLS_MIGRATION_CHECKSUM],
+  ]), [
+    baselineRow(),
+    { id: ASSIGNMENT_MIGRATION_ID, checksum: 'a'.repeat(64) },
+    { id: TRONCLASS_PERMISSION_ID, checksum: 'b'.repeat(64) },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: SCHOOLS_MIGRATION_ID, checksum: SCHOOLS_MIGRATION_CHECKSUM },
+  ]);
+  assert.deepEqual(bothWrong.checksumDrift, []);
+  assert.equal(bothWrong.migration287.registered, true);
+  assert.equal(bothWrong.migration287.matchesExpected, false);
+  assert.equal(bothWrong.migration287.imageMatchesExpected, false);
+  assert.equal(bothWrong.migration289.matchesExpected, false);
 });
 
 test('imageMigrations hashes forward migrations and skips rollback and review-only SQL', () => {
@@ -259,6 +329,39 @@ function fakeClient(rows, options = {}) {
       if (text === 'COMMIT') { transaction = 'committed'; return { rows: [] }; }
       if (text === 'ROLLBACK') { transaction = 'rolled-back'; return { rows: [] }; }
       if (text.startsWith('SELECT current_user')) return { rows: [{ role: options.role ?? 'neondb_owner' }] };
+      if (text.includes('nuni-287289-pg-class-owner')) {
+        return {
+          rows: options.objectOwners ?? [
+            {
+              schema: 'public',
+              name: 'platform_assistant_permissions',
+              kind: 'table',
+              owner: options.tableOwner ?? 'nuni_migrator',
+            },
+            {
+              schema: 'public',
+              name: 'schema_migrations',
+              kind: 'table',
+              owner: options.manifestOwner ?? 'nuni_migrator',
+            },
+          ],
+        };
+      }
+      if (text.includes('nuni-287289-role-settable')) {
+        const settable = options.settable ?? true;
+        return {
+          rows: [{
+            session_user: options.role ?? 'neondb_owner',
+            current_user: options.role ?? 'neondb_owner',
+            can_set_role: settable,
+            is_member: settable,
+            auth_member: settable,
+          }],
+        };
+      }
+      if (text.includes('nuni-287289-manifest-privilege')) {
+        return { rows: [{ can_insert: options.manifestInsertHeld ?? true }] };
+      }
       if (text.includes('FROM public.schema_migrations')) {
         if (options.failRead) throw new Error('relation missing');
         return { rows };
@@ -290,11 +393,46 @@ test('reportMigrations runs inside BEGIN READ ONLY and only reads', async () => 
   assert.equal(value.role, 'neondb_owner');
   assert.equal(client.transactionState, 'committed');
   assert.equal(client.statements[0], 'BEGIN READ ONLY');
+  assert.equal(value.objectOwnerSettable, true);
+  assert.equal(value.objectOwnerRole, 'nuni_migrator');
+  assert.deepEqual(value.objectOwners.map(row => row.name).sort(), [
+    'platform_assistant_permissions',
+    'schema_migrations',
+  ]);
   for (const statement of client.statements) {
     assert.doesNotMatch(statement, /\b(INSERT|UPDATE|DELETE|ALTER|CREATE|DROP|GRANT)\b/i);
+    assert.doesNotMatch(statement, /\bSET\s+LOCAL\s+ROLE\b/i);
   }
   const events = lines.map(line => JSON.parse(line).event);
   assert.deepEqual(events, ['migration.290.readonly', 'migration.290.readonly_completed']);
+  const completed = lines.map(line => JSON.parse(line))
+    .find(event => event.event === 'migration.290.readonly_completed');
+  assert.equal(completed.objectOwnerSettable, true);
+  assert.equal(completed.objectOwnerGate, null);
+});
+
+test('reportMigrations records when the object owner is not settable or is the wrong role', async () => {
+  const closed = fakeClient([{ id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }], {
+    settable: false,
+  });
+  const closedReport = await captureLogs(() => reportMigrations({
+    query: closed.query.bind(closed),
+    image: candidateImage(),
+    baselineChecksum: BASELINE_CHECKSUM,
+  }));
+  assert.equal(closedReport.value.objectOwnerSettable, false);
+  assert.equal(closedReport.value.objectOwnerGate, 'owner-role-not-settable');
+
+  const other = fakeClient([{ id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }], {
+    tableOwner: 'cloud_admin',
+  });
+  const otherReport = await captureLogs(() => reportMigrations({
+    query: other.query.bind(other),
+    image: candidateImage(),
+    baselineChecksum: BASELINE_CHECKSUM,
+  }));
+  assert.equal(otherReport.value.objectOwnerRole, 'cloud_admin');
+  assert.equal(otherReport.value.objectOwnerGate, 'object-owner-mismatch');
 });
 
 test('reportMigrations rolls back when the read fails', async () => {

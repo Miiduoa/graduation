@@ -9,6 +9,8 @@ import { ownerChildEnv } from './inject-owner-url.mjs';
 // Fly init chowns --file-local sources to 1000:1000; those originals stay unused.
 export const OWNER_PRELOAD = '/opt/release/root-readonly/verify-288-owner.mjs';
 export const SESSION_VERIFIER = '/opt/release/root-readonly/verify-migration-session.mjs';
+export const OBJECT_OWNER_PRELOAD = '/opt/release/root-readonly/object-owner-287289.mjs';
+export const SET_OBJECT_OWNER_ENV = 'NUNI_287289_SET_OBJECT_OWNER';
 export const MIGRATE_JS = '/app/apps/api/dist/migrate.js';
 export const TIMEOUT_PREFLIGHT_FLAG = '--timeout-preflight';
 export const TIMEOUT_PREFLIGHT_JS = '/opt/release/timeout-preflight-288.mjs';
@@ -91,6 +93,10 @@ export function assertVerifiersNotWritable(paths, access = accessSync) {
   if (writable) throw new Error('verifier-is-writable');
 }
 
+export function setObjectOwnerEnabled(env = {}) {
+  return String(env[SET_OBJECT_OWNER_ENV] ?? '').trim() === '1';
+}
+
 export function run({
   env = process.env,
   access = accessSync,
@@ -98,6 +104,7 @@ export function run({
   spawn = spawnSync,
   owner = OWNER_PRELOAD,
   verifier = SESSION_VERIFIER,
+  objectOwner = OBJECT_OWNER_PRELOAD,
   migrateJs = MIGRATE_JS,
   timeoutPreflightJs = TIMEOUT_PREFLIGHT_JS,
   argv = process.argv.slice(2),
@@ -113,13 +120,17 @@ export function run({
     if (!env.MIGRATION_DATABASE_URL) throw new Error('migrator-not-configured');
     assertDroppedPrivileges({ getuid, getgid, getgroups });
     assertSecretsUnreadable(secretPaths, { exists, access });
-    assertVerifiersNotWritable([owner, verifier], access);
+    const setObjectOwner = setObjectOwnerEnabled(env);
+    const verifiers = [owner, verifier];
+    if (setObjectOwner) verifiers.push(objectOwner);
+    assertVerifiersNotWritable(verifiers, access);
     const childEnv = ownerChildEnv(env, env.MIGRATION_DATABASE_URL);
     const preflight = argv.includes(TIMEOUT_PREFLIGHT_FLAG);
     const child = preflight ? timeoutPreflightJs : migrateJs;
+    const imports = ['--import', owner, '--import', verifier];
+    if (setObjectOwner) imports.push('--import', objectOwner);
     const result = spawn(execPath, [
-      '--import', owner,
-      '--import', verifier,
+      ...imports,
       child,
     ], {
       cwd,
