@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f5f6f1" />
+    <meta name="theme-color" content="#ffffff" />
     <title>離線 · nuni</title>
     <script>
       try {
@@ -18,7 +18,7 @@
         var dark =
           selectedTheme === 'dark' ||
           (selectedTheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.querySelector('meta[name="theme-color"]').content = dark ? '#171f1b' : '#f5f6f1';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#111214' : '#ffffff';
         if (selectedTheme === 'light' || selectedTheme === 'dark') {
           document.documentElement.setAttribute('data-theme', selectedTheme);
         }
@@ -34,10 +34,10 @@
         color-scheme: light dark;
         --light: initial;
         --dark: ;
-        --bg: var(--light, #f5f6f1) var(--dark, #171f1b);
-        --text: var(--light, #202124) var(--dark, #f2f0e8);
-        --muted: var(--light, #62666c) var(--dark, #b3b4aa);
-        --border: var(--light, #e0e3e6) var(--dark, #34362f);
+        --bg: var(--light, #ffffff) var(--dark, #111214);
+        --text: var(--light, #1c1d1f) var(--dark, #f2f2f0);
+        --muted: var(--light, #5f6368) var(--dark, #b8b9b5);
+        --border: var(--light, #e2e2df) var(--dark, #2e2f33);
         --brand: var(--light, #214c3d) var(--dark, #b6d0b9);
         --on-brand: var(--light, #ffffff) var(--dark, #0b140e);
         --focus-ring: color-mix(in srgb, var(--brand) 88%, var(--text));
@@ -72,6 +72,9 @@
       }
       * {
         box-sizing: border-box;
+      }
+      html {
+        background: var(--bg);
       }
       body {
         margin: 0;

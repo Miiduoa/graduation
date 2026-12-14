@@ -23,6 +23,7 @@ import { ActionButton, PageTitle } from '../ui/kit';
 import { OpenOrderCard } from '../components/OpenOrderCard';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { getMobileQuickActions } from '../services/quickCampusActions';
+import { useEffectiveFontScale } from '../ui/useEffectiveFontScale';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -274,7 +275,8 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
   const animateNext = useAnimateNextLayout();
   // The directory settles in once when it first appears; searching and expanding never replay it.
   const stagger = useStagger();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const stacked = fontScale >= 1.2 || width < 320;
   // Pushed from 探索 without a native header, so the way back lives in the page itself.
   const canGoBack = navigation?.canGoBack?.() === true;

@@ -68,3 +68,14 @@ it('only offers role spaces the session confirmed', () => {
     ),
   ).toEqual(['student', 'teacher', 'school', 'platform']);
 });
+
+it('school sidebar offers no dead teaching-admin entry and no duplicate link ids', () => {
+  const links = workspaceLinks('school', { pathname: '/school/admin' });
+  expect(links.some((link) => link.href.startsWith('/lms-admin'))).toBe(false);
+  expect(new Set(links.map((link) => link.id)).size).toBe(links.length);
+});
+
+it('teaching-admin space points at work that opens instead of dead sub-pages', () => {
+  const links = workspaceLinks('lms', { pathname: '/lms-admin/members' });
+  expect(links.map((link) => link.href)).toEqual(['/classroom', '/teacher']);
+});

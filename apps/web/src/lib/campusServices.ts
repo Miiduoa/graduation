@@ -45,6 +45,12 @@ export type CampusService = {
   access: keyof typeof SERVICE_ACCESS;
   parentHref?: string;
   note?: string;
+  /**
+   * Role-only work (teacher review, school/platform admin). Kept out of the
+   * default directory browse so students are not led into empty workbenches;
+   * an explicit search still finds it for the people who do that work.
+   */
+  audience?: 'teacher' | 'school' | 'operator';
 };
 
 export const CAMPUS_SERVICES = [
@@ -100,6 +106,7 @@ export const CAMPUS_SERVICES = [
     name: '請假核閱',
     text: '授課教師依指派課程核閱請假，查看待辦與已處理紀錄',
     href: '/leave/review',
+    audience: 'teacher',
     note: '授課教師',
     access: 'school',
     keywords: '老師 教師 請假 核閱 審核 管理 approve',
@@ -117,6 +124,7 @@ export const CAMPUS_SERVICES = [
     name: '課務申訴審核',
     text: '老師看自己課的學生申訴，核准或不核准；授課請到課程與作業',
     href: '/teacher',
+    audience: 'teacher',
     note: '授課教師',
     access: 'school',
     keywords: '老師 教師 申訴 核准 teacher 老師工作台 課務申訴審核',
@@ -426,6 +434,7 @@ export const CAMPUS_SERVICES = [
     name: PLATFORM_ADMIN_LABEL,
     text: '平台管理員處理學校接入、公開看板與跨校檢舉',
     href: '/admin',
+    audience: 'operator',
     access: 'operator',
     keywords: '管理員 後台 admin 審核 檢舉 看板',
     category: 'account',
@@ -469,6 +478,7 @@ export const CAMPUS_SERVICES = [
     name: '校方管理',
     text: '依校方授權核對學校資格與管理服務',
     href: '/school/admin',
+    audience: 'school',
     access: 'platform',
     keywords: '學校 校方 管理 審核 身分 教職員 admin',
     category: 'account',
@@ -631,7 +641,7 @@ export function directoryCampusServices(
   tronClassConnectEnabled = false,
 ) {
   return flattenCampusServices(lmsMode, tronClassConnectEnabled).filter(
-    (service) => !isSecondary(service),
+    (service) => !isSecondary(service) && !service.audience,
   );
 }
 

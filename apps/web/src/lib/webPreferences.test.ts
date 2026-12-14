@@ -91,6 +91,16 @@ describe('webPreferences', () => {
       label: '0.9375rem',
       labelSm: '0.75rem',
     },
+    {
+      fontSize: 'xlarge' as const,
+      body: '1.25rem',
+      bodySm: '1.125rem',
+      h1: '1.75rem',
+      h2: '1.5rem',
+      h3: '1.3125rem',
+      label: '1.0625rem',
+      labelSm: '0.8125rem',
+    },
   ])(
     'writes rem font tokens for $fontSize preserving the saved size steps',
     ({ fontSize, body, bodySm, h1, h2, h3, label, labelSm }) => {
@@ -218,7 +228,7 @@ describe('first paint', () => {
   });
 
   it('keeps the browser chrome, install manifest and offline page on the page background', () => {
-    expect(themeChromeColors).toEqual({ light: '#f5f6f1', dark: '#171f1b' });
+    expect(themeChromeColors).toEqual({ light: '#ffffff', dark: '#111214' });
     const publicDir = path.join(process.cwd(), 'public');
     const manifest = JSON.parse(readFileSync(path.join(publicDir, 'manifest.json'), 'utf8')) as {
       background_color: string;
@@ -231,6 +241,10 @@ describe('first paint', () => {
     expect(offline).toContain(`dark ? '${themeChromeColors.dark}' : '${themeChromeColors.light}'`);
     expect(offline).toContain(
       `--bg: var(--light, ${themeChromeColors.light}) var(--dark, ${themeChromeColors.dark});`,
+    );
+    const css = readFileSync(path.join(process.cwd(), 'src/app/globals.css'), 'utf8');
+    expect(css).toContain(
+      `--bg: light-dark(${themeChromeColors.light}, ${themeChromeColors.dark});`,
     );
   });
 

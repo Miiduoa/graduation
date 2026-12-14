@@ -9,6 +9,7 @@ import { ActionPressable } from '../../ui/interactive/ActionPressable';
 import { kitSize, kitType } from '../../ui/kit';
 import { theme } from '../../ui/theme';
 import { useThemeVersion } from '../../ui/useThemeStyleSheet';
+import { useEffectiveFontScale } from '../../ui/useEffectiveFontScale';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -50,7 +51,8 @@ export function ServiceTile({ name, icon, onPress, accessibilityHint, testID }: 
 
 /** 2 欄方塊；字級 ≥1.3 或寬度 <340 時改為單欄。 */
 export function ServiceTileGrid({ children, testID }: { children: React.ReactNode; testID?: string }) {
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const single = fontScale >= 1.3 || width < 340;
   const items = React.Children.toArray(children);
   const rows: React.ReactNode[][] = [];

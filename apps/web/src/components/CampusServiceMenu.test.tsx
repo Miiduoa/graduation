@@ -5,8 +5,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampusServiceMenu } from './CampusServiceMenu';
 import { AppHeader } from './AppHeader';
-import { visibleCampusServices } from '@/lib/campusServices';
 import { AssistantWorkspaceContext } from './AssistantWorkspaceContext';
+
+const ROLE_ONLY_HREFS = ['/leave/review', '/teacher', '/admin', '/school/admin'] as const;
 
 const navigation = vi.hoisted(() => ({ pathname: '/map', search: '' }));
 const auth = vi.hoisted(() => ({
@@ -228,8 +229,22 @@ it('retains all existing services and search while adding a separate classroom e
   );
   const routes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
   expect(routes).toContain('/leave');
-  expect(routes).toContain('/leave/review');
-  expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length + 1);
+  for (const href of ROLE_ONLY_HREFS) {
+    expect(routes).not.toContain(href);
+  }
+  expect(screen.getAllByRole('link')).toHaveLength(50);
+  fireEvent.change(search, { target: { value: '核閱' } });
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain(
+    '/leave/review',
+  );
+  fireEvent.change(search, { target: { value: '課務申訴審核' } });
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain('/teacher');
+  fireEvent.change(search, { target: { value: '管理員' } });
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain('/admin');
+  fireEvent.change(search, { target: { value: '校方管理' } });
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain(
+    '/school/admin',
+  );
 });
 
 it('hides the TronClass connect entry when the workspace is off', () => {
@@ -254,7 +269,11 @@ it('shows the TronClass connect entry for an eligible student', () => {
   expect(screen.getByRole('link', { name: '玩課雲課程' }).getAttribute('href')).toBe(
     '/tronclass',
   );
-  expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices(false, true).length + 1);
+  const routes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+  for (const href of ROLE_ONLY_HREFS) {
+    expect(routes).not.toContain(href);
+  }
+  expect(screen.getAllByRole('link')).toHaveLength(52);
 });
 
 it('preserves school context without copying unrelated session or return parameters', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import type { TronClassCourseSummary, TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
-import { classroomCourses, classroomCourseInDirectory, classroomTasks, groupClassroomTasks, manualClassroomSearch, sortClassroomTasks } from './unifiedCoursework';
+import { classroomCourses, classroomCourseInDirectory, classroomTasks, groupClassroomTasks, manualClassroomSearch, otherTermClassroomKeys, sortClassroomTasks } from './unifiedCoursework';
 
 const now = Date.parse('2026-12-11T08:00:00+08:00');
 const school = (id: number, role?: TronClassCourseSummary['courseRole']): TronClassCourseSummary => ({
@@ -36,6 +36,35 @@ describe('one classroom directory', () => {
     expect(manualClassroomSearch(result, 'ｄｂ４１')).toEqual(result);
     expect(manualClassroomSearch(result, '資料庫')).toEqual(result);
     expect(manualClassroomSearch(result, 'DB42')).toEqual([]);
+  });
+});
+
+describe('current term courses', () => {
+  const named = (id: number, name: string, semester: string | null) => ({ ...school(id, 'student'), name, semester });
+  it('folds earlier terms that TronClass still lists as ongoing, using the semester or the term a name starts with', () => {
+    const result = classroomCourses([{ id: '9', title: '平台課程', state: 'active', memberRole: 'student' }], [
+      named(1, '資料庫系統', '1151'),
+      named(2, '115-1 旅遊英語與文化 文化認知前後測', null),
+      named(3, '115(1) 學生學習社群-多元主題自主學習類', null),
+      named(4, '112-2 英文(二)重要通知', null),
+      named(5, '112學年度 大一英文分級測驗', null),
+      named(6, '109(1)營養代謝', null),
+      named(7, 'ICDL 教學影片【資訊考照教學】', null),
+      named(8, '程式設計', '1142'),
+    ]);
+    expect([...otherTermClassroomKeys(result, new Date(now))]).toEqual(
+      ['school:pu:4', 'school:pu:5', 'school:pu:6', 'school:pu:7', 'school:pu:8']);
+  });
+  it('moves to the next term on February 1 in Taipei', () => {
+    const result = classroomCourses([], [named(1, '資料庫系統', '115-1'), named(2, '115-2 專題', null)]);
+    expect([...otherTermClassroomKeys(result, new Date('2027-01-31T15:59:00Z'))]).toEqual(['school:pu:2']);
+    expect([...otherTermClassroomKeys(result, new Date('2027-01-31T16:00:00Z'))]).toEqual(['school:pu:1']);
+  });
+  it('keeps every course current when the school gives no semester or an unreadable one', () => {
+    const none = classroomCourses([], [named(1, '資料庫系統', null), named(2, 'ICDL 教學影片', null)]);
+    expect(otherTermClassroomKeys(none, new Date(now)).size).toBe(0);
+    const unknown = classroomCourses([], [named(1, '資料庫系統', '2026 Fall'), named(2, '程式設計', '115-1')]);
+    expect(otherTermClassroomKeys(unknown, new Date(now)).size).toBe(0);
   });
 });
 

@@ -62,7 +62,7 @@ export async function readAssistantSchoolCoursework(
     if (grant.revision !== connection.revision)
       return unavailable('學校課程連線已變更，請重新查詢。');
     if (!grant.version || !grant.permissions.readCourseData)
-      return unavailable('尚未開啟助理讀取學校課程的權限，這次未能核對校方作業。');
+      return unavailable('尚未開啟助理讀取 TronClass 課程的權限，這次未能核對作業。可到設定 → 助理權限的「TronClass 助理權限」開啟。');
     // A slow grant response cannot extend the snapshot or connection lifetime.
     const verified = readTronClassSnapshot(snapshotScope, connection);
     if (!verified || verified.fetchedAt !== snapshot.fetchedAt)

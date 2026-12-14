@@ -631,6 +631,9 @@
 .courseSection > .empty { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
 .courseList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; overflow: clip; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
 .courseList li + li { border-top: 1px solid var(--border); }
+.otherTerms { display: grid; gap: 0.5rem; }
+.otherTerms > summary { min-height: 44px; padding-block: 10px; color: var(--muted); font-size: 0.875rem; font-weight: 500; line-height: 1.6; cursor: pointer; }
+.workspace .otherTerms > summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; border-radius: 8px; }
 .courseRow { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 16px; color: var(--text); text-decoration: none; }
 .courseRow > svg { flex: none; }
 .courseRow > svg:first-child { color: var(--brand); }

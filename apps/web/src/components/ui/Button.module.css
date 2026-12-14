@@ -106,7 +106,7 @@ a.button:global(.btn) {
 .button.action {
   min-height: 52px;
   padding-inline: 20px;
-  border-radius: 16px;
+  border-radius: var(--radius);
   font-size: var(--font-body-size, 1rem);
   line-height: 1.5;
 }

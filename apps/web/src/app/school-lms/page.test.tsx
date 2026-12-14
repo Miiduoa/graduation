@@ -365,6 +365,20 @@ it('offers the nuni workspace only for the enabled Providence integration, witho
   expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
 });
 
+it('does not offer the nuni workspace for a listed school that is not enabled for TronClass login', () => {
+  context.uid = null;
+  context.schoolId = 'thu';
+  render(<SchoolLmsPage integrationEnabled />);
+  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+});
+
+it('offers the nuni workspace for another listed school once TronClass login is enabled there', () => {
+  context.uid = null;
+  context.schoolId = 'thu';
+  render(<SchoolLmsPage integrationEnabled tronClassLoginSchoolIds={['pu', 'thu']} />);
+  expect(screen.getByRole('link', { name: '開啟 TronClass 工作區' }).getAttribute('href')).toBe('/tronclass');
+});
+
 it('opens the selected assignment in nuni from both the deadline and homework lists', async () => {
   render(<SchoolLmsPage integrationEnabled />);
   await screen.findByRole('heading', { name: '期末專題提案' });
