@@ -34,6 +34,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { useAuth } from '@/components/AuthGuard';
+import { useSchoolSessionBridgeState } from '@/components/SchoolSessionNotice';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { SiteShell } from '@/components/SiteShell';
 import { TronClassScheduleList } from '@/components/timetable/TronClassScheduleList';
@@ -339,6 +340,13 @@ export function TronClassWorkspace({
   const returnUrl = fromStudentCard
     ? `${returnBase}${returnBase.includes('?') ? '&' : '?'}from=student-card`
     : returnBase;
+  const schoolAccountReturn = fixedDestination && address.target?.courseId && !landingHomework?.draftHandoff
+    ? schoolCourseHref(address.target.courseId, {
+        tab: courseTab === 'homework' ? 'homework' : viewToSchoolTab(courseTab ?? address.target.view),
+        homeworkId: address.target.homeworkId,
+        revision: workLanding?.revision,
+      })
+    : returnUrl;
   const courseworkPath = currentReturnPath(
     fixedDestination && address.target?.courseId
       ? `/classroom/school/${address.target.courseId}`
@@ -348,10 +356,21 @@ export function TronClassWorkspace({
   );
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const platform = useOptionalNuniSession();
+  const schoolBridge = useSchoolSessionBridgeState();
   const firebase = useAuth();
   const platformSession = platform?.session;
   const platformAccountId = platformSession?.platformAccountId ?? null;
   const platformContext = platformSession?.context ?? null;
+  // A legacy LMS binding is not proof that this school login belongs to the
+  // platform account. Only campus sign-in or a verified, current bridge is.
+  const schoolAccountLinked = !!platformSession?.courseworkRevision || (
+    schoolBridge?.status === 'ready' && !schoolBridge.busy &&
+    schoolBridge.scopeKey === JSON.stringify([platformAccountId, platformContext])
+  );
+  const schoolAccountRestricted = !!platformSession?.isPlatformOperator && campusLoginAvailable && !schoolAccountLinked;
+  const schoolAccountLink = platformSession && campusLoginAvailable && !schoolAccountLinked && !schoolAccountRestricted
+    ? `/auth/platform/campus?${new URLSearchParams({ mode: 'link-existing', school: 'pu', returnUrl: schoolAccountReturn })}`
+    : null;
   const firebaseOwner = platformSession ? null : (firebase.user?.uid ?? null);
   const latestFirebaseUser = useRef(firebase.user);
   useLayoutEffect(() => {
@@ -476,7 +495,7 @@ export function TronClassWorkspace({
                 <div className={styles.actions}>
                   <Link
                     className="btn primary"
-                    href={`${campusLoginAvailable ? '/auth/platform/campus' : '/classroom/login'}?returnUrl=${encodeURIComponent(returnUrl)}`}
+                    href={`${campusLoginAvailable ? '/auth/platform/campus' : '/classroom/login'}?returnUrl=${encodeURIComponent(schoolAccountReturn)}`}
                   >
                     {campusLoginAvailable ? '使用 TronClass 登入 nuni' : '登入 nuni'}
                   </Link>
@@ -512,6 +531,8 @@ export function TronClassWorkspace({
               ?? search?.get('campus')
               ?? null}
             tronClassLoginSchoolIds={tronClassLoginSchoolIds}
+            schoolAccountLink={schoolAccountLink}
+            schoolAccountRestricted={schoolAccountRestricted}
           />
         )}
       </div>
@@ -522,10 +543,12 @@ export function TronClassWorkspace({
 export function TronClassWorkspaceContent({
   standalone: _standalone = false,
   googleManagementEnabled = false,
+  campusLoginAvailable = false,
   destination,
 }: {
   standalone?: boolean;
   googleManagementEnabled?: boolean;
+  campusLoginAvailable?: boolean;
   destination?: SchoolCourseDestination;
 }) {
   const router = useRouter();
@@ -545,6 +568,7 @@ export function TronClassWorkspaceContent({
     <TronClassWorkspace
       key={destination ? `${destination.courseId}:${destination.tab}:${destination.homeworkId ?? ''}` : 'workspace'}
       googleManagementEnabled={googleManagementEnabled}
+      campusLoginAvailable={campusLoginAvailable}
       destination={
         destination
           ? {
@@ -572,10 +596,14 @@ function AccountDraftRetention({
   lockToDestination,
   pageSchoolId,
   tronClassLoginSchoolIds,
+  schoolAccountLink,
+  schoolAccountRestricted,
 }: {
   navigation: WorkspaceNavigation;
   workLanding: SchoolCourseLanding | null;
   lockToDestination: boolean;
+  schoolAccountLink: string | null;
+  schoolAccountRestricted: boolean;
   identity: TronClassIdentity;
   owner: string;
   active: boolean;
@@ -601,6 +629,8 @@ function AccountDraftRetention({
       lockToDestination={lockToDestination}
       pageSchoolId={pageSchoolId}
       tronClassLoginSchoolIds={tronClassLoginSchoolIds}
+      schoolAccountLink={schoolAccountLink}
+      schoolAccountRestricted={schoolAccountRestricted}
     />
   ) : null;
 }
@@ -617,10 +647,14 @@ function AccountWorkspace({
   lockToDestination,
   pageSchoolId,
   tronClassLoginSchoolIds,
+  schoolAccountLink,
+  schoolAccountRestricted,
 }: {
   navigation: WorkspaceNavigation;
   workLanding: SchoolCourseLanding | null;
   lockToDestination: boolean;
+  schoolAccountLink: string | null;
+  schoolAccountRestricted: boolean;
   identity: TronClassIdentity;
   owner: string;
   recoveryDrafts: SchoolDraft[];
@@ -884,7 +918,7 @@ function AccountWorkspace({
 
   async function connect(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current || submissionBusy || !account.trim() || !password || !connection || !connectSchool) return;
+    if (schoolAccountLink || schoolAccountRestricted || lock.current || submissionBusy || !account.trim() || !password || !connection || !connectSchool) return;
     lock.current = true;
     const request = ++connectionRequest.current;
     const controller = new AbortController();
@@ -1013,7 +1047,9 @@ function AccountWorkspace({
   // Once the binding is verified and idle, coursework is the page's subject;
   // the connection shrinks to one status row and expands again for any change.
   const connectionSettled = !!connection?.connected && !editing && !disconnecting &&
-    !loading && !error && !awaitingBindingConsent;
+    !loading && !error && !awaitingBindingConsent && !schoolAccountLink && !schoolAccountRestricted;
+  // A not-yet-acknowledged handoff also owns document-local text and File handles.
+  const preserveLocalWork = recoveryDrafts.length > 0 || !!homeworkLanding(workLanding)?.draftHandoff;
   const compactConnection = navigation.fixedDestination && connectionSettled;
   const ConnectionPanel = compactConnection ? 'details' : 'section';
   return (
@@ -1125,7 +1161,32 @@ function AccountWorkspace({
             這個連接來自{connectionSchool.name}的 TronClass 登入。要更新連接，請登出 nuni 後再用 TronClass 登入一次。
           </p>
         )}
-        {connection && editing && connectSchool && (
+        {schoolAccountLink && !loading && !disconnecting && !busy && !submissionBusy && (
+          <Link
+            className="btn primary"
+            href={schoolAccountLink}
+            target={preserveLocalWork ? '_blank' : undefined}
+            rel={preserveLocalWork ? 'noopener noreferrer' : undefined}
+            aria-label={preserveLocalWork ? '連結學校身分（另開分頁，保留此頁作業草稿）' : undefined}
+          >
+            連結學校身分
+          </Link>
+        )}
+        {schoolAccountRestricted && !loading && !disconnecting && !busy && !submissionBusy && (
+          <div role="alert">
+            <p>平台管理帳號無法連結學校身分，請使用個人帳號處理課務。</p>
+            <Link
+              className="btn"
+              href="/profile/work"
+              target={preserveLocalWork ? '_blank' : undefined}
+              rel={preserveLocalWork ? 'noopener noreferrer' : undefined}
+              aria-label={preserveLocalWork ? '返回工作區（另開分頁，保留此頁作業草稿）' : undefined}
+            >
+              返回工作區
+            </Link>
+          </div>
+        )}
+        {connection && editing && connectSchool && !schoolAccountLink && !schoolAccountRestricted && (
           <form onSubmit={(event) => void connect(event)} className={styles.form}>
             <p className={styles.muted}>
               使用{connectSchool.name}的 TronClass 帳號與密碼連接。nuni
@@ -1199,16 +1260,18 @@ function AccountWorkspace({
           <details className={styles.connectionSettings} ref={connectionControls}>
             <summary>連線設定</summary>
             <div className={styles.actions}>
-              <button
-                className="btn"
-                disabled={busy || submissionBusy}
-                onClick={() => {
-                  setEditing(true);
-                  setError('');
-                }}
-              >
-                重新連接／更換帳號
-              </button>
+              {!schoolAccountLink && !schoolAccountRestricted && (
+                <button
+                  className="btn"
+                  disabled={busy || submissionBusy}
+                  onClick={() => {
+                    setEditing(true);
+                    setError('');
+                  }}
+                >
+                  重新連接／更換帳號
+                </button>
+              )}
               <button
                 className={styles.textButton}
                 disabled={busy || submissionBusy}
