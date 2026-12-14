@@ -91,19 +91,46 @@ export function planRollback(before, current, candidateImage) {
   if (!current.every((row) => row.image === candidateImage)) {
     fail('Production no longer has the failed release on every machine; refusing an ambiguous rollback.');
   }
-  // The rollback manifest pins the read-only assistant configuration. If the
-  // old snapshot differs, redeploying that manifest cannot restore it safely.
-  if (!before.every((row) => row.assistant?.reads === true && row.assistant?.writes === false)) {
-    fail('Previous assistant settings differ from the rollback manifest; manual reconciliation required.');
-  }
+  // Rollback restores the previous assistant write switch explicitly (see
+  // rollbackDeployArgs). Any other drift cannot be restored from the manifest.
+  rollbackAssistantWrites(before);
   // Only the immutable image may differ from the pre-rollout snapshot.
   requireStable(before, current.map((row) => ({ ...row, image })));
   return { image, needed: true };
 }
 
-export function rollbackDeployArgs(image) {
+// The previous snapshot must have reads on and one write setting on every
+// machine; that exact write setting is what a rollback puts back.
+export function rollbackAssistantWrites(before) {
+  if (!Array.isArray(before) || !before.length || !before.every((row) => row?.assistant?.reads === true &&
+      typeof row.assistant.writes === 'boolean' && row.assistant.writes === before[0].assistant.writes)) {
+    fail('Previous assistant settings differ from the rollback manifest; manual reconciliation required.');
+  }
+  return before[0].assistant.writes;
+}
+
+// The manifest declares the assistant switches every release must end with.
+export function manifestAssistant(text) {
+  const env = String(text ?? '').split(/^\[env\]$/m)[1]?.split(/^\[/m)[0] ?? '';
+  const value = (name) => env.match(new RegExp(`^\\s*${name} = "(true|false)"$`, 'm'))?.[1];
+  const reads = value('CAMPUS_ASSISTANT_ENABLED') === 'true' && value('CAMPUS_ASSISTANT_V2_ENABLED') === 'true';
+  const writes = value('CAMPUS_ASSISTANT_V2_WRITES_ENABLED');
+  if (!reads || !writes) fail('The Web manifest must declare the assistant and its write switch.');
+  return { reads, writes: writes === 'true' };
+}
+
+export function requireManifestAssistant(rows, expected) {
+  if (!Array.isArray(rows) || !rows.length || !rows.every((row) => row?.assistant?.reads === expected.reads &&
+      row.assistant.writes === expected.writes)) {
+    fail('Every Web machine must have the assistant settings declared in the manifest.');
+  }
+}
+
+export function rollbackDeployArgs(image, writes) {
   if (!IMAGE.test(image)) fail('Cannot establish an immutable rollback image.');
+  if (typeof writes !== 'boolean') fail('Rollback needs the previous assistant write setting.');
   return ['deploy', '--app', APP, '--config', 'deploy/web/fly.nuni.toml', '--image', image,
+    '--env', `CAMPUS_ASSISTANT_V2_WRITES_ENABLED=${writes}`,
     '--strategy', 'rolling', '--update-only', '--ha=false', '--yes'];
 }
 
@@ -274,6 +301,11 @@ async function main() {
     return;
   }
   if (command === 'stable') return requireStable(await json(input), await json(output));
+  if (command === 'assistant') {
+    requireManifestAssistant(await json(input), manifestAssistant(await readFile('deploy/web/fly.nuni.toml', 'utf8')));
+    console.log('Every Web machine has the assistant settings declared in the manifest.');
+    return;
+  }
   if (command === 'smoke') {
     await inspectLocalPages(input);
     if (!await inspectAssistantEntry(input)) fail('Local assistant route did not require sign-in.');
@@ -305,7 +337,7 @@ async function main() {
     const { image, needed } = planRollback(before, current, env.RELEASE_IMAGE);
     if (needed) {
       try {
-        execFileSync('flyctl', rollbackDeployArgs(image), { timeout: 600_000, stdio: 'inherit' });
+        execFileSync('flyctl', rollbackDeployArgs(image, rollbackAssistantWrites(before)), { timeout: 600_000, stdio: 'inherit' });
       } catch { fail('web-release-rollback-failed'); }
     }
     const rows = listMachines();
