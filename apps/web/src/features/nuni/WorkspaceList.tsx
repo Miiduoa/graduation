@@ -2,12 +2,22 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { TimetableCourse } from '@campus/shared/src/courseScheduleMatch';
 import { importedCourseSchedule } from '@campus/shared/src/importedCourseSchedule';
 import { NuniError, nuniErrorMessage, type NuniWorkspace } from '@campus/shared/src/nuni';
 import { CampusIcon } from '@/components/CampusIcon';
-import { AcademicMoreEntries, AcademicWorkspaceTabs } from '@/components/academic/AcademicWorkspace';
+import {
+  AcademicWorkspaceTools,
+  AcademicWorkspaceTabs,
+} from '@/components/academic/AcademicWorkspace';
+import { Button } from '@/components/ui/Button';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { MutationForm, useClasses } from './CourseUI';
 import { CourseListSkeleton } from './CourseChrome';
@@ -20,7 +30,13 @@ import { teacherReviewHref } from './teacherReviewNavigation';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import type { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
-import { classroomCourses, classroomCourseInDirectory, manualClassroomSearch, otherTermClassroomKeys, type ClassroomCourse } from './unifiedCoursework';
+import {
+  classroomCourses,
+  classroomCourseInDirectory,
+  manualClassroomSearch,
+  otherTermClassroomKeys,
+  type ClassroomCourse,
+} from './unifiedCoursework';
 import {
   classroomCourseHref,
   classroomDirectoryHref,
@@ -36,7 +52,7 @@ import {
   filterCoursesByClassroomQuery,
 } from '@/components/timetable/timetableCourseWorkHref';
 import shared from './NuniApp.module.css';
-import styles from './StudyWorkspace.module.css';
+import styles from './WorkspaceList.module.css';
 
 const emptyWorkspaces: NuniWorkspace[] = [];
 
@@ -46,7 +62,6 @@ const directoryFilters: [CourseDirectoryFilter, string][] = [
   ['teaching', '我教的課'],
   ['archived', '已封存'],
 ];
-
 
 export function WorkspaceList({
   sidebarFooter,
@@ -71,12 +86,22 @@ export function WorkspaceList({
   const sessionRefresh = useRef(refreshSession);
   const active = useRef(false);
   const courseSearch = useRef<HTMLInputElement>(null);
+  const entryPanel = useRef<HTMLElement>(null);
+  const entryTrigger = useRef<HTMLElement | null>(null);
+  const joinTrigger = useRef<HTMLButtonElement>(null);
+  const materialPanel = useRef<HTMLElement>(null);
+  const materialTrigger = useRef<HTMLButtonElement>(null);
+  const materialFocusRequested = useRef(false);
   const composing = useRef(false);
   const [items, setItems] = useState<NuniWorkspace[] | null>(null);
   const [error, setError] = useState('');
   const [reading, setReading] = useState(true);
   const [epoch, setEpoch] = useState(0);
-  const [workspaceView, setWorkspaceView] = useState<'courses' | 'tasks'>(() => params.get('workspace') === 'tasks' ? 'tasks' : 'courses');
+  const [workspaceView, setWorkspaceView] = useState<'courses' | 'tasks'>(() =>
+    params.get('workspace') === 'tasks' ? 'tasks' : 'courses',
+  );
+  const [tasksVisited, setTasksVisited] = useState(() => params.get('workspace') === 'tasks');
+  const [materialsOpen, setMaterialsOpen] = useState(false);
   const [action, setAction] = useState<'join' | 'create' | null>(null);
   const [query, setQuery] = useState(() => (params.get('q') ?? '').slice(0, 120));
   const [filter, setFilter] = useState(() => courseDirectoryFilter(params.get('courses')));
@@ -109,7 +134,21 @@ export function WorkspaceList({
     setFilter(courseDirectoryFilter(filterFromUrl));
     setTaskFilter(studyAgendaFilter(taskFromUrl));
     setWorkspaceView(workspaceViewFromUrl === 'tasks' ? 'tasks' : 'courses');
+    if (workspaceViewFromUrl === 'tasks') setTasksVisited(true);
   }, [queryFromUrl, filterFromUrl, taskFromUrl, workspaceViewFromUrl]);
+  useEffect(() => {
+    // The material search already records its return in this history entry.
+    // Reveal that result on Back without storing a private query in another place.
+    if (window.history.state?.nuniMaterialReturn) setMaterialsOpen(true);
+  }, []);
+  useLayoutEffect(() => {
+    if (action)
+      entryPanel.current
+        ?.querySelector<HTMLInputElement>(
+          action === 'join' ? 'input[name="code"]' : 'input[name="title"]',
+        )
+        ?.focus();
+  }, [action]);
   useEffect(() => {
     let active = true;
     setError('');
@@ -172,44 +211,84 @@ export function WorkspaceList({
   const schoolEnabled = !!schoolCoursework && schoolCoursework.view.phase !== 'disabled';
   const schoolSnapshot = currentTronClassCourseworkSnapshot(schoolCoursework?.view);
   const hideSchoolDirectory = !schoolEnabled || schoolCoursework?.view.phase === 'checking';
-  const schoolCourses = hideSchoolDirectory ? []
+  const schoolCourses = hideSchoolDirectory
+    ? []
     : (schoolSnapshot?.courses ?? schoolCoursework?.view.courseIndex?.courses ?? []);
   const directory = classroomCourses(items ?? [], schoolCourses, schoolSnapshot?.revision);
-  const schoolBusy = schoolCoursework?.view.phase === 'checking' || schoolCoursework?.view.phase === 'reading';
-  const directoryReady = items !== null || schoolSnapshot !== null || (!hideSchoolDirectory && !!schoolCoursework?.view.courseIndex);
-  const schoolMessage = schoolCoursework?.view.message !== '顯示上次讀取的課務，可重新讀取以更新。'
-    ? schoolCoursework?.view.message : '';
-  const directoryComplete = items !== null && !error && (!schoolEnabled || !!schoolSnapshot && !schoolSnapshot.partial && !schoolSnapshot.errors.length);
+  const schoolBusy =
+    schoolCoursework?.view.phase === 'checking' || schoolCoursework?.view.phase === 'reading';
+  const directoryReady =
+    items !== null ||
+    schoolSnapshot !== null ||
+    (!hideSchoolDirectory && !!schoolCoursework?.view.courseIndex);
+  useLayoutEffect(() => {
+    if (materialsOpen && materialFocusRequested.current && directoryReady) {
+      const input = materialPanel.current?.querySelector<HTMLInputElement>('input[type="search"]');
+      if (input) {
+        input.focus();
+        materialFocusRequested.current = false;
+      }
+    }
+  }, [materialsOpen, directoryReady]);
+  const schoolMessage =
+    schoolCoursework?.view.message !== '顯示上次讀取的課務，可重新讀取以更新。'
+      ? schoolCoursework?.view.message
+      : '';
+  const directoryComplete =
+    items !== null &&
+    !error &&
+    (!schoolEnabled ||
+      (!!schoolSnapshot && !schoolSnapshot.partial && !schoolSnapshot.errors.length));
   const hasTeachingCourse = !!items?.some(isTeachingWorkspace);
   const refreshCourses = () => {
-    setEpoch(value => value + 1);
+    setEpoch((value) => value + 1);
     if (schoolCoursework) void schoolCoursework.load(schoolCoursework.view.phase === 'ready');
   };
-  const inScope = directory.filter(item => classroomCourseInDirectory(item, filter));
-  const shown = fromTimetable ? filterCoursesByClassroomQuery(inScope, query, {
-    fromTimetable,
-    courseCode: courseCode || undefined,
-  }) : manualClassroomSearch(inScope, query);
+  const inScope = directory.filter((item) => classroomCourseInDirectory(item, filter));
+  const shown = fromTimetable
+    ? filterCoursesByClassroomQuery(inScope, query, {
+        fromTimetable,
+        courseCode: courseCode || undefined,
+      })
+    : manualClassroomSearch(inScope, query);
   const matchKind = classroomQueryMatchKind(shown.length, Boolean(courseSearchKey(query)));
   // A search looks across every term; otherwise other-term school courses wait behind a fold.
   const otherTerms = otherTermClassroomKeys(directory);
   const otherTermKeys = filter === 'archived' || courseSearchKey(query) ? null : otherTerms;
-  const currentShown = otherTermKeys ? shown.filter(item => !otherTermKeys.has(item.key)) : shown;
-  const otherTermShown = otherTermKeys ? shown.filter(item => otherTermKeys.has(item.key)) : [];
+  const currentShown = otherTermKeys
+    ? shown.filter((item) => !otherTermKeys.has(item.key))
+    : shown;
+  const otherTermShown = otherTermKeys
+    ? shown.filter((item) => otherTermKeys.has(item.key))
+    : [];
   const courseRow = (item: ClassroomCourse) => {
     const highlighted = fromTimetable && matchKind === 'unique';
     // Imported times go only on this term's open courses, so 「112-2 體育」 never takes this term's slot.
-    const named = item.source === 'school' && !otherTerms.has(item.key) && classroomCourseInDirectory(item, 'all')
-      ? { name: item.title, code: item.code } : null;
-    const imported = named && importedTimetable?.length ? importedCourseSchedule(named, importedTimetable) : '';
+    const named =
+      item.source === 'school' &&
+      !otherTerms.has(item.key) &&
+      classroomCourseInDirectory(item, 'all')
+        ? { name: item.title, code: item.code }
+        : null;
+    const imported =
+      named && importedTimetable?.length
+        ? importedCourseSchedule(named, importedTimetable)
+        : '';
     // The user's own timetable wins; e-campus times only fill courses it does not have.
-    const ecampus = named && !imported && ecampusTimetable?.length ? importedCourseSchedule(named, ecampusTimetable) : '';
+    const ecampus =
+      named && !imported && ecampusTimetable?.length
+        ? importedCourseSchedule(named, ecampusTimetable)
+        : '';
     const schedule = item.source === 'school' ? imported || ecampus || item.course.schedule : '';
     return (
       <li key={item.key}>
         <Link
           className={`${styles.courseRow}${highlighted ? ` ${styles.courseRowHighlight}` : ''}`}
-          href={item.source === 'school' ? schoolCourseHref(item.course.id, { revision: schoolSnapshot?.revision }) : classroomCourseHref(item.course.id, context)}
+          href={
+            item.source === 'school'
+              ? schoolCourseHref(item.course.id, { revision: schoolSnapshot?.revision })
+              : classroomCourseHref(item.course.id, context)
+          }
           transitionTypes={['nav-forward']}
           data-testid={highlighted ? 'classroom-query-unique' : undefined}
           aria-current={highlighted ? 'page' : undefined}
@@ -220,7 +299,15 @@ export function WorkspaceList({
           }
         >
           <CampusIcon
-            name={item.source === 'school' ? item.course.courseRole === 'teacher' ? 'people' : 'library' : item.course.memberRole === 'student' ? 'library' : 'people'}
+            name={
+              item.source === 'school'
+                ? item.course.courseRole === 'teacher'
+                  ? 'people'
+                  : 'library'
+                : item.course.memberRole === 'student'
+                  ? 'library'
+                  : 'people'
+            }
             size={24}
           />
           <span className={styles.courseText}>
@@ -266,7 +353,26 @@ export function WorkspaceList({
   };
   const changeView = (view: 'courses' | 'tasks') => {
     setWorkspaceView(view);
+    if (view === 'tasks') setTasksVisited(true);
     replaceStudyQuery('workspace', view, 'courses');
+  };
+  const openEntry = (next: 'join' | 'create', trigger?: HTMLElement) => {
+    if (trigger) entryTrigger.current = trigger;
+    else if (document.activeElement instanceof HTMLElement)
+      entryTrigger.current = document.activeElement;
+    setAction(next);
+    if (action === next)
+      entryPanel.current
+        ?.querySelector<HTMLInputElement>(
+          next === 'join' ? 'input[name="code"]' : 'input[name="title"]',
+        )
+        ?.focus();
+  };
+  const closeEntry = () => {
+    setAction(null);
+    const trigger = entryTrigger.current;
+    if (trigger?.isConnected && !trigger.closest('[hidden]') && !entryPanel.current?.contains(trigger)) trigger.focus();
+    else joinTrigger.current?.focus();
   };
   const resetDirectory = () => {
     clearSearch();
@@ -277,17 +383,171 @@ export function WorkspaceList({
     <div className={styles.workspace}>
       <header className={styles.pageHeading}>
         <h1>課務</h1>
-        <button
+        <Button
           type="button"
-          className={`${shared.button} ${shared.secondary}`}
-          disabled={reading || schoolBusy}
+          variant="ghost"
+          loading={reading || schoolBusy}
           aria-describedby={items && reading ? 'course-list-refresh' : undefined}
           onClick={refreshCourses}
         >
           更新課程
-        </button>
+        </Button>
       </header>
       <AcademicWorkspaceTabs current={workspaceView} onSelect={changeView} />
+      <div className={styles.actions} role="group" aria-label="課務操作">
+        <Button
+          type="button"
+          variant="outline"
+          ref={materialTrigger}
+          icon={<CampusIcon name="search" size={18} />}
+          disabled={!directoryReady}
+          aria-expanded={materialsOpen}
+          aria-controls="course-material-panel"
+          onClick={() => {
+            materialFocusRequested.current = !materialsOpen;
+            setMaterialsOpen(!materialsOpen);
+          }}
+        >
+          找教材
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          ref={joinTrigger}
+          icon={<CampusIcon name="course" size={18} />}
+          aria-expanded={action === 'join'}
+          aria-controls="course-entry"
+          onClick={(event) =>
+            action === 'join' ? closeEntry() : openEntry('join', event.currentTarget)
+          }
+        >
+          加入課程
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-expanded={action === 'create'}
+          aria-controls="course-entry"
+          onClick={(event) =>
+            action === 'create' ? closeEntry() : openEntry('create', event.currentTarget)
+          }
+        >
+          我要開課
+        </Button>
+      </div>
+      <section
+        ref={materialPanel}
+        id="course-material-panel"
+        className={styles.actionPanel}
+        hidden={!materialsOpen}
+        aria-labelledby="course-material-title"
+        onKeyDown={(event) => {
+          if (
+            event.key === 'Escape' &&
+            !event.defaultPrevented &&
+            !event.nativeEvent.isComposing &&
+            event.keyCode !== 229
+          ) {
+            event.preventDefault();
+            setMaterialsOpen(false);
+            materialTrigger.current?.focus();
+          }
+        }}
+      >
+        <div className={styles.panelHeading}>
+          <h2 id="course-material-title">找教材</h2>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setMaterialsOpen(false);
+              materialTrigger.current?.focus();
+            }}
+          >
+            關閉教材搜尋
+          </Button>
+        </div>
+        {directoryReady && (
+          <CourseMaterialSearch
+            key={membershipKey}
+            compact
+            context={context}
+            schoolCoursework={schoolCoursework?.view}
+            onJoin={() => openEntry('join')}
+          />
+        )}
+      </section>
+      <section
+        ref={entryPanel}
+        id="course-entry"
+        className={styles.actionPanel}
+        hidden={action === null}
+        aria-labelledby="course-entry-title"
+        onKeyDown={(event) => {
+          if (
+            event.key === 'Escape' &&
+            !event.defaultPrevented &&
+            !event.nativeEvent.isComposing &&
+            event.keyCode !== 229
+          ) {
+            event.preventDefault();
+            closeEntry();
+          }
+        }}
+      >
+        <div className={styles.panelHeading}>
+          <h2 id="course-entry-title">{action === 'create' ? '建立課程' : '加入課程'}</h2>
+          <Button type="button" variant="ghost" onClick={closeEntry}>
+            關閉課程操作
+          </Button>
+        </div>
+        <div id="join-course-form" hidden={action !== 'join'} className={shared.nextForm}>
+          <MutationForm
+            label="確認加入"
+            submit={async (data, key) =>
+              open(
+                await classes.join(
+                  String(data.get('code'))
+                    .trim()
+                    .toUpperCase()
+                    .replace(/[\s-]+/g, ''),
+                  key,
+                ),
+              )
+            }
+          >
+            <label>
+              邀請碼
+              <input
+                name="code"
+                required
+                minLength={6}
+                maxLength={24}
+                autoCapitalize="characters"
+                autoComplete="off"
+                placeholder="輸入老師提供的代碼"
+              />
+            </label>
+          </MutationForm>
+        </div>
+        <div id="create-course-form" hidden={action !== 'create'} className={shared.nextForm}>
+          <MutationForm
+            label="確認建立課程"
+            submit={async (data, key) => open(await classes.create(String(data.get('title')), key))}
+          >
+            <label>
+              課程名稱
+              <input
+                name="title"
+                required
+                minLength={2}
+                maxLength={120}
+                placeholder="例如：設計專題"
+              />
+            </label>
+          </MutationForm>
+        </div>
+      </section>
       {error && (
         <div className={shared.notice} role="alert">
           {error}
@@ -305,58 +565,128 @@ export function WorkspaceList({
 
       <div className={styles.homeGrid}>
         <div className={styles.mainColumn}>
-          {schoolEnabled && schoolCoursework?.view.phase === 'ready' && !schoolSnapshot && !schoolBusy && (
-            <button type="button" className={shared.button} onClick={() => void schoolCoursework.load(true)}>確認並重新讀取學校課程</button>
-          )}
-          {schoolEnabled && schoolCoursework && (schoolBusy || !schoolCoursework.view.reconnect && (schoolMessage || schoolSnapshot?.partial || schoolSnapshot?.errors.length || !schoolSnapshot)) && (
-            <div className={shared.notice} role={schoolCoursework.view.phase === 'error' ? 'alert' : 'status'}>
-              {schoolBusy ? '正在更新學校課程與作業…'
-                : schoolCoursework.view.phase === 'disconnected' ? '學校課務尚未連接。'
-                  : schoolMessage ? schoolMessage
-                    : schoolSnapshot ? '部分學校課務尚未取得。' : '學校課程與作業尚未讀取。'}
-              {!schoolBusy && schoolCoursework.view.phase !== 'disconnected' && <button type="button" className={styles.textButton}
-                onClick={() => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')}>
-                {schoolCoursework.view.phase === 'error' ? '重新確認學校連接' : schoolSnapshot ? '重試學校課務' : '讀取學校課務'}
-              </button>}
-              {!schoolCoursework.view.reconnect && schoolCoursework.view.phase === 'disconnected' && <Link href="/tronclass?campus=pu">連接玩課雲</Link>}
-            </div>
-          )}
+          {schoolEnabled &&
+            schoolCoursework?.view.phase === 'ready' &&
+            !schoolSnapshot &&
+            !schoolBusy && (
+              <button
+                type="button"
+                className={shared.button}
+                onClick={() => void schoolCoursework.load(true)}
+              >
+                確認並重新讀取學校課程
+              </button>
+            )}
+          {schoolEnabled &&
+            schoolCoursework &&
+            (schoolBusy ||
+              (!schoolCoursework.view.reconnect &&
+                (schoolMessage ||
+                  schoolSnapshot?.partial ||
+                  schoolSnapshot?.errors.length ||
+                  !schoolSnapshot))) && (
+              <div
+                className={shared.notice}
+                role={schoolCoursework.view.phase === 'error' ? 'alert' : 'status'}
+              >
+                {schoolBusy
+                  ? '正在更新學校課程與作業…'
+                  : schoolCoursework.view.phase === 'disconnected'
+                    ? '學校課務尚未連接。'
+                    : schoolMessage
+                      ? schoolMessage
+                      : schoolSnapshot
+                        ? '部分學校課務尚未取得。'
+                        : '學校課程與作業尚未讀取。'}
+                {!schoolBusy && schoolCoursework.view.phase !== 'disconnected' && (
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    onClick={() =>
+                      void schoolCoursework.load(schoolCoursework.view.phase === 'ready')
+                    }
+                  >
+                    {schoolCoursework.view.phase === 'error'
+                      ? '重新確認學校連接'
+                      : schoolSnapshot
+                        ? '重試學校課務'
+                        : '讀取學校課務'}
+                  </button>
+                )}
+                {!schoolCoursework.view.reconnect &&
+                  schoolCoursework.view.phase === 'disconnected' && (
+                    <Link href="/tronclass?campus=pu">連接玩課雲</Link>
+                  )}
+              </div>
+            )}
           {schoolEnabled && schoolCoursework?.view.reconnect && (
             <div className={styles.warningCard} role="status">
               <p className={styles.warningTitle}>TronClass 登入已過期</p>
               <div className={styles.warningActions}>
-                <Link className={shared.button} href="/auth/platform/campus?returnUrl=%2Fclassroom">重新登入 TronClass</Link>
-                <Link className={styles.textButton} href="/tronclass?campus=pu">重新連接 TronClass</Link>
+                <Link className={shared.button} href="/auth/platform/campus?returnUrl=%2Fclassroom">
+                  重新登入 TronClass
+                </Link>
+                <Link className={styles.textButton} href="/tronclass?campus=pu">
+                  重新連接 TronClass
+                </Link>
               </div>
             </div>
           )}
-          <div hidden={workspaceView !== 'tasks'}>
-          {directoryReady && (
-            <StudyAgenda
-              workspaces={items ?? emptyWorkspaces}
-              schoolCoursework={schoolCoursework}
-              schoolSnapshot={schoolSnapshot}
-              schoolPending={schoolBusy}
-              schoolIncomplete={!!schoolCoursework && !schoolSnapshot}
-              platformLoading={reading}
-              platformIncomplete={items === null || !!error}
-              onRefreshSchool={schoolCoursework ? () => void schoolCoursework.load(schoolCoursework.view.phase === 'ready') : undefined}
-              filter={taskFilter}
-              onFilter={changeTaskFilter}
-              context={context}
-            />
-          )}
-          {directoryReady && !items?.some(item => item.state === 'active' && item.memberRole === 'student') &&
-            !schoolSnapshot?.courses.some(item => item.courseRole === 'student') && (
-              <section className={styles.empty} role="status">
-                <h2>{hasTeachingCourse ? '授課待辦' : '尚未取得修課待辦'}</h2>
-                {hasTeachingCourse ? <Link className={shared.button} href={teacherReviewHref(context)}>批閱工作台</Link> :
-                  <button type="button" className={shared.button} onClick={() => changeView('courses')}>查看課程</button>}
-              </section>
+          <div id="academic-workspace-tasks" hidden={workspaceView !== 'tasks'}>
+            {!directoryReady && (reading || schoolBusy) && (
+              <p className={styles.loading} role="status">
+                正在讀取課程與待辦…
+              </p>
             )}
+            {directoryReady && (tasksVisited || workspaceView === 'tasks') && (
+                <StudyAgenda
+                  workspaces={items ?? emptyWorkspaces}
+                  schoolCoursework={schoolCoursework}
+                  schoolSnapshot={schoolSnapshot}
+                  schoolPending={schoolBusy}
+                  schoolIncomplete={!!schoolCoursework && !schoolSnapshot}
+                  platformLoading={reading}
+                  platformIncomplete={items === null || !!error}
+                  onRefreshSchool={
+                    schoolCoursework
+                      ? () => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')
+                      : undefined
+                  }
+                  filter={taskFilter}
+                  onFilter={changeTaskFilter}
+                  context={context}
+                />
+            )}
+            {directoryReady &&
+              !items?.some((item) => item.state === 'active' && item.memberRole === 'student') &&
+              !schoolSnapshot?.courses.some((item) => item.courseRole === 'student') && (
+                <section className={styles.empty} role="status">
+                  <h2>{hasTeachingCourse ? '授課待辦' : '尚未取得修課待辦'}</h2>
+                  {hasTeachingCourse ? (
+                    <Link className={shared.button} href={teacherReviewHref(context)}>
+                      批閱工作台
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      className={shared.button}
+                      onClick={() => changeView('courses')}
+                    >
+                      查看課程
+                    </button>
+                  )}
+                </section>
+              )}
           </div>
-          <section hidden={workspaceView !== 'courses'} className={styles.courseSection} aria-labelledby="course-directory-title">
-            <h2 id="course-directory-title" className={styles.srOnly}>課程列表</h2>
+          <section
+            id="academic-workspace-courses"
+            hidden={workspaceView !== 'courses'}
+            className={styles.courseSection}
+            aria-labelledby="course-directory-title"
+          >
+            <h2 id="course-directory-title" className={styles.srOnly}>
+              課程列表
+            </h2>
             {items && (
               <span id="course-list-refresh" role="status" className={styles.resultCount}>
                 {reading || schoolBusy ? '正在更新…' : ''}
@@ -371,9 +701,10 @@ export function WorkspaceList({
                     <input
                       ref={courseSearch}
                       type="search"
+                      name="courseSearch"
                       value={query}
                       maxLength={120}
-                      placeholder="搜尋課程名稱"
+                      placeholder="搜尋課程名稱…"
                       autoComplete="off"
                       onChange={(event) => changeQuery(event.target.value)}
                       onCompositionStart={() => {
@@ -413,7 +744,14 @@ export function WorkspaceList({
                       onClick={() => changeFilter(value)}
                     >
                       {label}
-                      {query && <span>{directory.filter(item => classroomCourseInDirectory(item, value)).length}</span>}
+                      {query && (
+                        <span>
+                          {
+                            directory.filter((item) => classroomCourseInDirectory(item, value))
+                              .length
+                          }
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -424,15 +762,18 @@ export function WorkspaceList({
             ) : directoryReady && directory.length === 0 && !schoolBusy ? (
               <div className={styles.empty}>
                 <CampusIcon name="course" size={30} />
-                <h3>{directoryComplete ? schoolEnabled ? '目前沒有可顯示的課程' : '先加入你的第一門課' : '其他課程尚未讀取完成'}</h3>
+                <h3>
+                  {directoryComplete
+                    ? schoolEnabled
+                      ? '目前沒有可顯示的課程'
+                      : '先加入你的第一門課'
+                    : '其他課程尚未讀取完成'}
+                </h3>
                 <p>請向授課老師索取邀請碼。</p>
                 <button
                   type="button"
                   className={shared.button}
-                  onClick={() => {
-                    setAction('join');
-                    document.getElementById('course-entry')?.scrollIntoView({ block: 'nearest' });
-                  }}
+                  onClick={(event) => openEntry('join', event.currentTarget)}
                 >
                   輸入邀請碼
                 </button>
@@ -459,10 +800,7 @@ export function WorkspaceList({
                   <button
                     type="button"
                     className={shared.button}
-                    onClick={() => {
-                      setAction('join');
-                      document.getElementById('course-entry')?.scrollIntoView({ block: 'nearest' });
-                    }}
+                    onClick={(event) => openEntry('join', event.currentTarget)}
                   >
                     加入課程
                   </button>
@@ -470,17 +808,19 @@ export function WorkspaceList({
               </div>
             ) : directoryReady ? (
               <>
-                {query && <p
-                  className={styles.directoryStatus}
-                  role="status"
-                  data-testid={`classroom-query-status-${matchKind}`}
-                >
-                  {fromTimetable && matchKind === 'unique'
-                    ? `剛好找到「${query}」這門課`
-                    : query
-                      ? `「${query}」找到 ${shown.length} 門課程`
-                      : `${directoryFilters.find(([value]) => value === filter)?.[1]} · ${shown.length} 門`}
-                </p>}
+                {query && (
+                  <p
+                    className={styles.directoryStatus}
+                    role="status"
+                    data-testid={`classroom-query-status-${matchKind}`}
+                  >
+                    {fromTimetable && matchKind === 'unique'
+                      ? `剛好找到「${query}」這門課`
+                      : query
+                        ? `「${query}」找到 ${shown.length} 門課程`
+                        : `${directoryFilters.find(([value]) => value === filter)?.[1]} · ${shown.length} 門`}
+                  </p>
+                )}
                 {currentShown.length > 0 && (
                   <ul className={styles.courseList}>{currentShown.map(courseRow)}</ul>
                 )}
@@ -493,107 +833,27 @@ export function WorkspaceList({
               </>
             ) : null}
           </section>
-          <AcademicMoreEntries
-            before={hasTeachingCourse ? [{ name: '批閱工作台', href: teacherReviewHref(context), icon: 'course' }] : []}
+        </div>
+        <aside className={styles.sidebar} aria-label="課務工具">
+          <AcademicWorkspaceTools
+            before={
+              hasTeachingCourse
+                ? [{ name: '批閱工作台', href: teacherReviewHref(context), icon: 'course' }]
+                : []
+            }
             after={[
-              { name: '收藏的教材', href: classroomDirectoryHref(context, 'bookmarks'), icon: 'library' },
-              { name: '個人學習分析', href: campusServiceHref('/learning-analytics', campusSearch), icon: 'search' },
+              {
+                name: '收藏的教材',
+                href: classroomDirectoryHref(context, 'bookmarks'),
+                icon: 'library',
+              },
+              {
+                name: '個人學習分析',
+                href: campusServiceHref('/learning-analytics', campusSearch),
+                icon: 'search',
+              },
             ]}
           />
-        </div>
-        <aside className={styles.sidebar} aria-label="教材搜尋與課程操作">
-          {directoryReady && (
-            <section className={styles.sidePanel}>
-              <div className={styles.sideTitle}>
-                <CampusIcon name="search" size={20} />
-                <h2>找教材</h2>
-              </div>
-              <CourseMaterialSearch
-                key={membershipKey}
-                compact
-                context={context}
-                schoolCoursework={schoolCoursework?.view}
-                onJoin={() => {
-                  setAction('join');
-                  requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#join-course-form input[name="code"]')?.focus());
-                }}
-              />
-            </section>
-          )}
-          <section className={styles.sidePanel} id="course-entry">
-            <div className={styles.sideTitle}>
-              <CampusIcon name="course" size={21} />
-              <h2>加入新的課程</h2>
-            </div>
-            <div className={styles.entryActions} role="group" aria-label="選擇課程操作">
-              <button
-                className={`${shared.button} ${action === 'create' ? shared.secondary : ''}`}
-                type="button"
-                aria-expanded={action === 'join'}
-                aria-controls="join-course-form"
-                onClick={() => setAction(action === 'join' ? null : 'join')}
-              >
-                加入課程
-              </button>
-              <button
-                className={`${shared.button} ${shared.secondary}`}
-                type="button"
-                aria-expanded={action === 'create'}
-                aria-controls="create-course-form"
-                onClick={() => setAction(action === 'create' ? null : 'create')}
-              >
-                我要開課
-              </button>
-            </div>
-            <div id="join-course-form" hidden={action !== 'join'} className={shared.nextForm}>
-              <MutationForm
-                label="確認加入"
-                submit={async (data, key) =>
-                  open(
-                    await classes.join(
-                      String(data.get('code'))
-                        .trim()
-                        .toUpperCase()
-                        .replace(/[\s-]+/g, ''),
-                      key,
-                    ),
-                  )
-                }
-              >
-                <label>
-                  邀請碼
-                  <input
-                    name="code"
-                    required
-                    minLength={6}
-                    maxLength={24}
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    placeholder="輸入老師提供的代碼"
-                  />
-                </label>
-              </MutationForm>
-            </div>
-            <div id="create-course-form" hidden={action !== 'create'} className={shared.nextForm}>
-              <MutationForm
-                label="確認建立課程"
-                submit={async (data, key) =>
-                  open(await classes.create(String(data.get('title')), key))
-                }
-              >
-                <label>
-                  課程名稱
-                  <input
-                    name="title"
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    placeholder="例如：設計專題"
-                  />
-                </label>
-              </MutationForm>
-            </div>
-          </section>
           {sidebarFooter}
         </aside>
       </div>

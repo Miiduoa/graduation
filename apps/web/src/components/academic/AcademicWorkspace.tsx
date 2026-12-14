@@ -40,6 +40,7 @@ export function AcademicWorkspaceTabs({
             key={view}
             type="button"
             aria-pressed={current === view}
+            aria-controls={`academic-workspace-${view}`}
             onClick={() => onSelect(view)}
           >
             {label}
@@ -71,7 +72,7 @@ export type AcademicEntry = { name: string; href: string; icon: CampusIconName }
  * 放不進三格的課務入口，排成一張白色清單（Figma M05 的「成績與學分」列）。
  * 原本在課務導覽橫條上的成績、學分規劃、行事曆、校方平臺與匯入資料都在這裡。
  */
-export function AcademicMoreEntries({
+function useAcademicEntries({
   before = [],
   after = [],
 }: {
@@ -114,6 +115,11 @@ export function AcademicMoreEntries({
     ...after,
     shared({ name: '匯入資料', href: '/import?kind=timetable', icon: 'import' }),
   ];
+  return entries;
+}
+
+export function AcademicMoreEntries(props: { before?: AcademicEntry[]; after?: AcademicEntry[] }) {
+  const entries = useAcademicEntries(props);
   return (
     <EntryGroup label="其他課務" className={styles.more}>
       {entries.map((entry) => (
@@ -125,5 +131,48 @@ export function AcademicMoreEntries({
         />
       ))}
     </EntryGroup>
+  );
+}
+
+/** Frequently used destinations stay visible; the remaining tools open on demand. */
+export function AcademicWorkspaceTools(props: {
+  before?: AcademicEntry[];
+  after?: AcademicEntry[];
+}) {
+  const entries = useAcademicEntries(props);
+  const featured = entries.filter(
+    (entry) =>
+      props.before?.includes(entry) ||
+      entry.href.split('?')[0] === '/calendar' ||
+      entry.href.split('?')[0] === '/classroom/material-bookmarks' ||
+      (entry.href.split('?')[0] === '/grades' &&
+        !new URLSearchParams(entry.href.split('?')[1]).has('tab')),
+  );
+  const remaining = entries.filter((entry) => !featured.includes(entry));
+  const renderEntry = (entry: AcademicEntry) => (
+    <EntryRow
+      key={entry.href}
+      name={entry.name}
+      href={entry.href}
+      icon={<CampusIcon name={entry.icon} size={22} />}
+    />
+  );
+
+  return (
+    <section className={styles.tools} aria-labelledby="academic-tools-title">
+      <h2 id="academic-tools-title">課務工具</h2>
+      <EntryGroup label="常用課務" className={styles.toolEntries}>
+        {featured.map(renderEntry)}
+      </EntryGroup>
+      <details className={styles.toolDisclosure}>
+        <summary>
+          更多課務
+          <CampusIcon name="chevron" size={18} />
+        </summary>
+        <EntryGroup label="其他課務" className={styles.toolEntries}>
+          {remaining.map(renderEntry)}
+        </EntryGroup>
+      </details>
+    </section>
   );
 }

@@ -1,0 +1,1561 @@
+{
+  "sourceDigest": "bc6cf844",
+  "scope": "Actual WorkspaceList, AcademicWorkspace, StudyAgenda, CourseMaterialSearch, CourseUI and CSS; synthetic account, course, task and material sources. Local-only router, no production API requests or writes. The app shell and Next server are not exercised.",
+  "runtime": {
+    "playwright": "1.62.0",
+    "browser": "143.0.7499.0"
+  },
+  "scenarios": [
+    {
+      "viewport": 1280,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "Core actions are in the first viewport with 44px targets; no hidden agenda reads",
+        "join: no horizontal overflow",
+        "Join/create panels move focus and retain an unsubmitted invitation draft",
+        "materials: no horizontal overflow",
+        "Material search receives focus and retains its panel and query after opening a result and returning",
+        "tools-keyboard: no horizontal overflow",
+        "Featured and expanded tool links retain visible inset keyboard focus",
+        "tasks: no horizontal overflow",
+        "First task visit loads sources; returning keeps component state and does not refetch",
+        "Task row link activates from the right-side action"
+      ],
+      "screenshots": [
+        "1280-light-courses.png",
+        "1280-light-join.png",
+        "1280-light-materials.png",
+        "1280-light-tools-keyboard.png",
+        "1280-light-tasks.png"
+      ],
+      "initialTaskReads": 0,
+      "entryMetrics": {
+        "pageHeight": 900,
+        "join": {
+          "x": 154.015625,
+          "y": 175.578125,
+          "width": 122.015625,
+          "height": 44
+        },
+        "materials": {
+          "x": 40,
+          "y": 175.578125,
+          "width": 106.015625,
+          "height": 44
+        },
+        "activeElement": "BODY"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&view=materials#material-cwm_00000001-1111-4111-8111-111111111111",
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 1280,
+      "theme": "dark",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "Core actions are in the first viewport with 44px targets; no hidden agenda reads",
+        "join: no horizontal overflow",
+        "Join/create panels move focus and retain an unsubmitted invitation draft",
+        "materials: no horizontal overflow",
+        "Material search receives focus and retains its panel and query after opening a result and returning",
+        "tools-keyboard: no horizontal overflow",
+        "Featured and expanded tool links retain visible inset keyboard focus",
+        "tasks: no horizontal overflow",
+        "First task visit loads sources; returning keeps component state and does not refetch",
+        "Task row link activates from the right-side action"
+      ],
+      "screenshots": [
+        "1280-dark-courses.png",
+        "1280-dark-join.png",
+        "1280-dark-materials.png",
+        "1280-dark-tools-keyboard.png",
+        "1280-dark-tasks.png"
+      ],
+      "initialTaskReads": 0,
+      "entryMetrics": {
+        "pageHeight": 900,
+        "join": {
+          "x": 154.015625,
+          "y": 175.578125,
+          "width": 122.015625,
+          "height": 44
+        },
+        "materials": {
+          "x": 40,
+          "y": 175.578125,
+          "width": 106.015625,
+          "height": 44
+        },
+        "activeElement": "BODY"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&view=materials#material-cwm_00000001-1111-4111-8111-111111111111",
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 390,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "Core actions are in the first viewport with 44px targets; no hidden agenda reads",
+        "join: no horizontal overflow",
+        "Join/create panels move focus and retain an unsubmitted invitation draft",
+        "materials: no horizontal overflow",
+        "Material search receives focus and retains its panel and query after opening a result and returning",
+        "tools-keyboard: no horizontal overflow",
+        "Featured and expanded tool links retain visible inset keyboard focus",
+        "tasks: no horizontal overflow",
+        "First task visit loads sources; returning keeps component state and does not refetch",
+        "Task row link activates from the right-side action"
+      ],
+      "screenshots": [
+        "390-light-courses.png",
+        "390-light-join.png",
+        "390-light-materials.png",
+        "390-light-tools-keyboard.png",
+        "390-light-tasks.png"
+      ],
+      "initialTaskReads": 0,
+      "entryMetrics": {
+        "pageHeight": 1227,
+        "join": {
+          "x": 130.015625,
+          "y": 152,
+          "width": 122.015625,
+          "height": 44
+        },
+        "materials": {
+          "x": 20,
+          "y": 152,
+          "width": 106.015625,
+          "height": 44
+        },
+        "activeElement": "BODY"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&view=materials#material-cwm_00000001-1111-4111-8111-111111111111",
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 390,
+      "theme": "dark",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "Core actions are in the first viewport with 44px targets; no hidden agenda reads",
+        "join: no horizontal overflow",
+        "Join/create panels move focus and retain an unsubmitted invitation draft",
+        "materials: no horizontal overflow",
+        "Material search receives focus and retains its panel and query after opening a result and returning",
+        "tools-keyboard: no horizontal overflow",
+        "Featured and expanded tool links retain visible inset keyboard focus",
+        "tasks: no horizontal overflow",
+        "First task visit loads sources; returning keeps component state and does not refetch",
+        "Task row link activates from the right-side action"
+      ],
+      "screenshots": [
+        "390-dark-courses.png",
+        "390-dark-join.png",
+        "390-dark-materials.png",
+        "390-dark-tools-keyboard.png",
+        "390-dark-tasks.png"
+      ],
+      "initialTaskReads": 0,
+      "entryMetrics": {
+        "pageHeight": 1227,
+        "join": {
+          "x": 130.015625,
+          "y": 152,
+          "width": 122.015625,
+          "height": 44
+        },
+        "materials": {
+          "x": 20,
+          "y": 152,
+          "width": 106.015625,
+          "height": 44
+        },
+        "activeElement": "BODY"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&view=materials#material-cwm_00000001-1111-4111-8111-111111111111",
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 320,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "Core actions are in the first viewport with 44px targets; no hidden agenda reads",
+        "join: no horizontal overflow",
+        "Join/create panels move focus and retain an unsubmitted invitation draft",
+        "materials: no horizontal overflow",
+        "Material search receives focus and retains its panel and query after opening a result and returning",
+        "tools-keyboard: no horizontal overflow",
+        "Featured and expanded tool links retain visible inset keyboard focus",
+        "tasks: no horizontal overflow",
+        "First task visit loads sources; returning keeps component state and does not refetch",
+        "Task row link activates from the right-side action"
+      ],
+      "screenshots": [
+        "320-light-courses.png",
+        "320-light-join.png",
+        "320-light-materials.png",
+        "320-light-tools-keyboard.png",
+        "320-light-tasks.png"
+      ],
+      "initialTaskReads": 0,
+      "entryMetrics": {
+        "pageHeight": 1327,
+        "join": {
+          "x": 130.015625,
+          "y": 152,
+          "width": 122.015625,
+          "height": 44
+        },
+        "materials": {
+          "x": 20,
+          "y": 152,
+          "width": 106.015625,
+          "height": 44
+        },
+        "activeElement": "BODY"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&view=materials#material-cwm_00000001-1111-4111-8111-111111111111",
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 320,
+      "theme": "dark",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "Core actions are in the first viewport with 44px targets; no hidden agenda reads",
+        "join: no horizontal overflow",
+        "Join/create panels move focus and retain an unsubmitted invitation draft",
+        "materials: no horizontal overflow",
+        "Material search receives focus and retains its panel and query after opening a result and returning",
+        "tools-keyboard: no horizontal overflow",
+        "Featured and expanded tool links retain visible inset keyboard focus",
+        "tasks: no horizontal overflow",
+        "First task visit loads sources; returning keeps component state and does not refetch",
+        "Task row link activates from the right-side action"
+      ],
+      "screenshots": [
+        "320-dark-courses.png",
+        "320-dark-join.png",
+        "320-dark-materials.png",
+        "320-dark-tools-keyboard.png",
+        "320-dark-tasks.png"
+      ],
+      "initialTaskReads": 0,
+      "entryMetrics": {
+        "pageHeight": 1327,
+        "join": {
+          "x": 130.015625,
+          "y": 152,
+          "width": 122.015625,
+          "height": 44
+        },
+        "materials": {
+          "x": 20,
+          "y": 152,
+          "width": 106.015625,
+          "height": 44
+        },
+        "activeElement": "BODY"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000006-1111-4111-8111-111111111111/materials/page"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&view=materials#material-cwm_00000001-1111-4111-8111-111111111111",
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "scenario": "empty",
+      "viewport": 390,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "Empty-state join action focuses the invitation field",
+        "Rejected invite retains the draft; retry sends normalized code with an idempotency key",
+        "Course creation uses the actual MutationForm and parsed transport response",
+        "No horizontal overflow, page errors, or external requests"
+      ],
+      "screenshots": [
+        "390-light-empty-join-error.png"
+      ],
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/join",
+            "input": {
+              "code": "AB1234",
+              "idempotencyKey": "<redacted-idempotency-key>"
+            }
+          },
+          {
+            "path": "class-workspaces/join",
+            "input": {
+              "code": "AB1234",
+              "idempotencyKey": "<redacted-idempotency-key>"
+            }
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces",
+            "input": {
+              "title": "介面設計實作",
+              "idempotencyKey": "<redacted-idempotency-key>"
+            }
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu",
+          "/classroom/course/cw_00000006-1111-4111-8111-111111111111?campus=pu"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000006-1111-4111-8111-111111111111",
+          "search": "campus=pu"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "scenario": "read-error",
+      "viewport": 390,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "Initial source failure is not reported as an empty course list",
+        "Refresh failure retains known courses and a subsequent retry recovers",
+        "No horizontal overflow, page errors, or external requests"
+      ],
+      "screenshots": [
+        "390-light-refresh-error.png"
+      ],
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces"
+          }
+        ],
+        "navigations": [],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom",
+          "search": "campus=pu"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "scenario": "school",
+      "viewport": 390,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "Direct task URL mounts immediately; native and school task rows activate at both horizontal edges",
+        "No horizontal overflow, page errors, or external requests"
+      ],
+      "screenshots": [
+        "390-light-school-tasks.png"
+      ],
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111",
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111",
+          "/classroom/school/42?campus=pu&homework=4201&revision=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "/classroom/school/42?campus=pu&homework=4201&revision=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom",
+          "search": "workspace=tasks&campus=pu"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    }
+  ],
+  "evidenceNotes": {
+    "execution": "One complete run: six viewport/theme combinations and three edge scenarios; 9 scenarios / 75 checks passed.",
+    "postRunEditorialCorrections": "The right-side task-link check label was made markup-neutral. Assertion behavior and product source were not changed. The fixture builder default baseline ref was pinned after the run; manifests preserve the source hashes actually tested.",
+    "excluded": [
+      "SiteShell",
+      "sidebarFooter",
+      "Next server",
+      "production accounts and login",
+      "live TronClass connection",
+      "deployment"
+    ],
+    "postRunLintCleanup": "Explicit Node process/console imports and void statements for intentionally consumed Next-only Link options were added to the QA harness after the browser run. These are lint-only edits; product source and assertions are unchanged. Original source hashes remain preserved."
+  }
+}

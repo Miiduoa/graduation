@@ -26,7 +26,14 @@ vi.mock('./Session', () => ({
   }),
 }));
 vi.mock('./StudyAgenda', () => ({ StudyAgenda: () => <section aria-label="課業待辦測試" /> }));
-vi.mock('./CourseMaterialSearch', () => ({ CourseMaterialSearch: () => <p>教材檢索</p> }));
+vi.mock('./CourseMaterialSearch', () => ({
+  CourseMaterialSearch: () => (
+    <label>
+      教材關鍵字
+      <input type="search" defaultValue="" />
+    </label>
+  ),
+}));
 
 const memberships: NuniWorkspace[] = [
   {
@@ -72,12 +79,24 @@ it('opens teacher feedback from the directory and does not show student empty co
   render(<WorkspaceList />);
   expect(await screen.findByRole('heading', { name: '授課待辦' })).toBeTruthy();
   expect(screen.queryByText('尚未取得修課待辦')).toBeNull();
-  expect(screen.getByRole('link', { name: '個人學習分析' }).getAttribute('href')).toMatch(/^\/learning-analytics(?:\?|$)/);
+  expect(screen.getByRole('link', { name: '個人學習分析' }).getAttribute('href')).toMatch(
+    /^\/learning-analytics(?:\?|$)/,
+  );
   const nav = screen.getByRole('navigation', { name: '課務工作區' });
-  expect(within(screen.getByRole('list', { name: '其他課務' })).getByRole('link', { name: '批閱工作台' })).toBeTruthy();
-  expect(within(nav).getByRole('button', { name: '待辦' }).getAttribute('aria-pressed')).toBe('true');
+  expect(
+    within(screen.getByRole('list', { name: '常用課務' })).getByRole('link', {
+      name: '批閱工作台',
+    }),
+  ).toBeTruthy();
+  expect(within(nav).getByRole('button', { name: '待辦' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  );
   const links = screen.getAllByRole('link', { name: /批閱工作台/ });
-  expect(links.every(link => link.getAttribute('href') === '/classroom/review?campus=pu&courses=teaching')).toBe(true);
+  expect(
+    links.every(
+      (link) => link.getAttribute('href') === '/classroom/review?campus=pu&courses=teaching',
+    ),
+  ).toBe(true);
 });
 
 it('does not expose the teacher review entry solely from a student membership', async () => {
@@ -248,7 +267,7 @@ it('prefilters from /classroom?q=&from=timetable with unique, multi and zero mat
   );
   expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
-    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
+  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByRole('link', { name: /Data 資料庫系統/ })).toBeNull();
   unique.unmount();
 
@@ -328,7 +347,7 @@ it('hits a unique course when timetable q carries name plus course code', async 
   expect(screen.getByRole('link', { name: /資料庫系統/ })).toBeTruthy();
   expect(screen.queryByRole('link', { name: /互動設計/ })).toBeNull();
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
-    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
+  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 });
 
 it('clears timetable attribution copy after the user edits search from from=timetable', async () => {
@@ -340,7 +359,7 @@ it('clears timetable attribution copy after the user edits search from from=time
   render(<WorkspaceList />);
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
-    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
+  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋課程名稱' }), {
     target: { value: '不存在的課程' },
@@ -392,7 +411,7 @@ it('clears timetable attribution when the user changes course filter, and restor
   const view = render(<WorkspaceList />);
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
-    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
+  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 
   const filters = within(screen.getByRole('group', { name: '篩選課程' }));
   // 互動設計仍在「我教的課」，但手動改篩選即離開課表歸因語意
@@ -419,7 +438,7 @@ it('clears timetable attribution when the user changes course filter, and restor
   });
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
-    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
+  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 });
 
 it('drops timetable attribution after search edit when useSearchParams stays stale after replaceState', async () => {
@@ -455,7 +474,7 @@ it('drops timetable attribution after search edit when useSearchParams stays sta
   });
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
-    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
+  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 });
 
 it('restores URL filters and keeps campus, search and task context in course navigation', async () => {
@@ -493,12 +512,18 @@ it.each([
   async ({ status, retains }) => {
     render(<WorkspaceList />);
     await screen.findByRole('link', { name: /Data 資料庫系統/ });
+    // Open once, then leave it mounted while refreshing the directory.
+    fireEvent.click(screen.getByRole('button', { name: '待辦' }));
+    await screen.findByRole('region', { name: '課業待辦測試' });
+    fireEvent.click(screen.getByRole('button', { name: /^課程$/ }));
     state.request.mockRejectedValue(new NuniError(status, 'ACCESS_FAILURE'));
     fireEvent.click(screen.getByRole('button', { name: '更新課程' }));
     const alert = await screen.findByRole('alert');
     await waitFor(() => expect(screen.getByRole('button', { name: '更新課程' })).toBeTruthy());
     expect(Boolean(screen.queryByRole('link', { name: /Data 資料庫系統/ }))).toBe(retains);
-    expect(Boolean(screen.queryByRole('region', { name: '課業待辦測試', hidden: true }))).toBe(retains);
+    expect(Boolean(screen.queryByRole('region', { name: '課業待辦測試', hidden: true }))).toBe(
+      retains,
+    );
     expect(alert.textContent?.includes('已保留目前的課程清單')).toBe(retains);
   },
 );
@@ -533,7 +558,9 @@ it('keeps course, to-do and timetable destinations in the Figma order and preser
   await screen.findByRole('region', { name: '課業待辦測試' });
   const nav = screen.getByRole('navigation', { name: '課務工作區' });
   expect(Array.from(nav.children, (entry) => entry.textContent)).toEqual(['課程', '待辦', '課表']);
-  expect(within(nav).getByRole('link', { name: '課表' }).getAttribute('href')).toContain('campus=tw-pu');
+  expect(within(nav).getByRole('link', { name: '課表' }).getAttribute('href')).toContain(
+    'campus=tw-pu',
+  );
   fireEvent.click(within(nav).getByRole('button', { name: '課程' }));
   expect(new URLSearchParams(window.location.search).has('workspace')).toBe(false);
   expect(screen.queryByRole('region', { name: '課業待辦測試' })).toBeNull();
@@ -543,4 +570,85 @@ it('keeps course, to-do and timetable destinations in the Figma order and preser
     workspace: 'tasks',
     task: 'submitted',
   });
+});
+
+it('opens material search beside its trigger, preserves its draft and restores focus when closed', async () => {
+  render(<WorkspaceList />);
+  await screen.findByRole('link', { name: /Data 資料庫系統/ });
+  const trigger = screen.getByRole('button', { name: '找教材' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('searchbox', { name: '教材關鍵字' })).toBeNull();
+  fireEvent.click(trigger);
+  const input = screen.getByRole('searchbox', { name: '教材關鍵字' });
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input, { target: { value: '第三週講義' } });
+  fireEvent.click(screen.getByRole('button', { name: '關閉教材搜尋' }));
+  expect(document.activeElement).toBe(trigger);
+  expect(screen.queryByRole('searchbox', { name: '教材關鍵字' })).toBeNull();
+  fireEvent.click(trigger);
+  expect((screen.getByRole('searchbox', { name: '教材關鍵字' }) as HTMLInputElement).value).toBe(
+    '第三週講義',
+  );
+  fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(trigger);
+});
+
+it('reveals the material panel when returning to a recorded material result', async () => {
+  window.history.replaceState({ nuniMaterialReturn: 'existing-result' }, '', '/classroom');
+  render(<WorkspaceList />);
+  await screen.findByRole('link', { name: /Data 資料庫系統/ });
+  expect(screen.getByRole('button', { name: '找教材' }).getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('searchbox', { name: '教材關鍵字' })).toBeTruthy();
+});
+
+it('returns focus to the actual course-action button even when pointer clicks do not focus it', async () => {
+  render(<WorkspaceList />);
+  const join = screen.getByRole('button', { name: '加入課程' });
+  fireEvent.click(join);
+  const code = screen.getByLabelText('邀請碼');
+  expect(document.activeElement).toBe(code);
+  fireEvent.change(code, { target: { value: 'ABCDEF' } });
+  const create = screen.getByRole('button', { name: '我要開課' });
+  // fireEvent keeps focus on the old input, matching Safari pointer activation.
+  fireEvent.click(create);
+  expect(document.activeElement).toBe(screen.getByLabelText('課程名稱'));
+  fireEvent.click(screen.getByRole('button', { name: '關閉課程操作' }));
+  expect(document.activeElement).toBe(create);
+  fireEvent.click(join);
+  expect((code as HTMLInputElement).value).toBe('ABCDEF');
+  fireEvent.keyDown(code, { key: 'Escape', keyCode: 229 });
+  expect(join.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(code, { key: 'Escape' });
+  expect(join.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(join);
+  await screen.findByRole('link', { name: /Data 資料庫系統/ });
+});
+
+it('moves directly from the empty-state invitation action to its input and back', async () => {
+  state.request.mockResolvedValue({ workspaces: [] });
+  render(<WorkspaceList />);
+  const invitation = await screen.findByRole('button', { name: '輸入邀請碼' });
+  fireEvent.click(invitation);
+  expect(document.activeElement).toBe(screen.getByLabelText('邀請碼'));
+  fireEvent.click(screen.getByRole('button', { name: '關閉課程操作' }));
+  expect(document.activeElement).toBe(invitation);
+});
+
+it('keeps frequent tools visible and places the remaining destinations in one disclosure', async () => {
+  render(<WorkspaceList />);
+  await screen.findByRole('link', { name: /Data 資料庫系統/ });
+  const featured = within(screen.getByRole('list', { name: '常用課務' }));
+  expect(featured.getByRole('link', { name: '成績與學分' })).toBeTruthy();
+  expect(featured.getByRole('link', { name: '行事曆' })).toBeTruthy();
+  expect(featured.getByRole('link', { name: '收藏的教材' })).toBeTruthy();
+  const disclosure = screen.getByText('更多課務').closest('details')!;
+  expect(disclosure.open).toBe(false);
+  fireEvent.click(screen.getByText('更多課務'));
+  expect(disclosure.open).toBe(true);
+  expect(within(disclosure).getByRole('link', { name: '學分規劃' }).getAttribute('href')).toBe(
+    '/credit-planner',
+  );
 });

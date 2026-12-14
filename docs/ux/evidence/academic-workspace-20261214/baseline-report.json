@@ -1,0 +1,768 @@
+{
+  "sourceDigest": "20dc9345",
+  "scope": "Actual WorkspaceList, AcademicWorkspace, StudyAgenda, CourseMaterialSearch, CourseUI and CSS; synthetic account, course, task and material sources. Local-only router, no production API requests or writes. The app shell and Next server are not exercised.",
+  "scenarios": [
+    {
+      "viewport": 1280,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "tasks: no horizontal overflow",
+        "Task right-side text activates the existing stretched link"
+      ],
+      "screenshots": [
+        "1280-light-courses.png",
+        "1280-light-tasks.png"
+      ],
+      "initialTaskReads": 10,
+      "entryMetrics": {
+        "pageHeight": 1329,
+        "join": {
+          "x": 973,
+          "y": 430.1875,
+          "width": 119,
+          "height": 44
+        },
+        "materials": {
+          "x": 1003.390625,
+          "y": 195,
+          "width": 48.015625,
+          "height": 25.59375
+        },
+        "activeElement": "課務更新課程課程待辦課表課業待辦更新待辦待辦課程所有修習課程網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用待完成6未來七天5已過參考時間1老師回饋1已繳交／作答1已停止收件0全部7安排讀書時間專注計時專注計時準備25:00自主學習課程自主學習網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用完成回合0開始 25 分鐘返回學習建議先處理已過參考時間的排在前面，同一時段優先列出不同課程。網頁程式設計·作業期末網站操作流程待繳交已過建議時間 · 2026/12/13 下午6:00前往繳交資料庫管理·作業資料庫關聯設計待繳交建議完成 · 2026/12/16 下午6:00前往繳交網頁程式設計·測驗前端互動概念練習待作答建議完成 · 2026/12/16 下午6:00前往作答其他待完成項目資料庫管理·測驗單元小測待作答建議完成 · 2026/12/17 下午6:00前往作答管理資訊系統·作業資訊系統案例分析待繳交建議完成 · 2026/12/17 下午6:00前往繳交服務設計與跨領域創新專題：校園生活數位應用·作業校園服務設計提案待繳交建議完成 · 2026/12/19 下午6:00前往繳交顯示 6 / 6 項匯出未繳期限 ICS課程列表搜尋課程名稱進行中我修的課我教的課已封存網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用專題研究批閱工作台成績與學分課業成績與回饋學分規劃行事曆玩課雲課程校方課程收藏的教材個人學習分析匯入資料找教材找所有課的教材加入新的課程加入課程我要開課邀請碼確認加入課程名稱確認建立課程"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 1280,
+      "theme": "dark",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "tasks: no horizontal overflow",
+        "Task right-side text activates the existing stretched link"
+      ],
+      "screenshots": [
+        "1280-dark-courses.png",
+        "1280-dark-tasks.png"
+      ],
+      "initialTaskReads": 10,
+      "entryMetrics": {
+        "pageHeight": 1329,
+        "join": {
+          "x": 973,
+          "y": 430.1875,
+          "width": 119,
+          "height": 44
+        },
+        "materials": {
+          "x": 1003.390625,
+          "y": 195,
+          "width": 48.015625,
+          "height": 25.59375
+        },
+        "activeElement": "課務更新課程課程待辦課表課業待辦更新待辦待辦課程所有修習課程網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用待完成6未來七天5已過參考時間1老師回饋1已繳交／作答1已停止收件0全部7安排讀書時間專注計時專注計時準備25:00自主學習課程自主學習網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用完成回合0開始 25 分鐘返回學習建議先處理已過參考時間的排在前面，同一時段優先列出不同課程。網頁程式設計·作業期末網站操作流程待繳交已過建議時間 · 2026/12/13 下午6:00前往繳交資料庫管理·作業資料庫關聯設計待繳交建議完成 · 2026/12/16 下午6:00前往繳交網頁程式設計·測驗前端互動概念練習待作答建議完成 · 2026/12/16 下午6:00前往作答其他待完成項目資料庫管理·測驗單元小測待作答建議完成 · 2026/12/17 下午6:00前往作答管理資訊系統·作業資訊系統案例分析待繳交建議完成 · 2026/12/17 下午6:00前往繳交服務設計與跨領域創新專題：校園生活數位應用·作業校園服務設計提案待繳交建議完成 · 2026/12/19 下午6:00前往繳交顯示 6 / 6 項匯出未繳期限 ICS課程列表搜尋課程名稱進行中我修的課我教的課已封存網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用專題研究批閱工作台成績與學分課業成績與回饋學分規劃行事曆玩課雲課程校方課程收藏的教材個人學習分析匯入資料找教材找所有課的教材加入新的課程加入課程我要開課邀請碼確認加入課程名稱確認建立課程"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 390,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "tasks: no horizontal overflow",
+        "Task right-side text activates the existing stretched link"
+      ],
+      "screenshots": [
+        "390-light-courses.png",
+        "390-light-tasks.png"
+      ],
+      "initialTaskReads": 10,
+      "entryMetrics": {
+        "pageHeight": 1642,
+        "join": {
+          "x": 41,
+          "y": 1549.1875,
+          "width": 150,
+          "height": 44
+        },
+        "materials": {
+          "x": 71.390625,
+          "y": 1322,
+          "width": 48.015625,
+          "height": 25.59375
+        },
+        "activeElement": "課務更新課程課程待辦課表課業待辦更新待辦待辦課程所有修習課程網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用待完成6未來七天5已過參考時間1老師回饋1已繳交／作答1已停止收件0全部7安排讀書時間專注計時專注計時準備25:00自主學習課程自主學習網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用完成回合0開始 25 分鐘返回學習建議先處理已過參考時間的排在前面，同一時段優先列出不同課程。網頁程式設計·作業期末網站操作流程待繳交已過建議時間 · 2026/12/13 下午6:00前往繳交資料庫管理·作業資料庫關聯設計待繳交建議完成 · 2026/12/16 下午6:00前往繳交網頁程式設計·測驗前端互動概念練習待作答建議完成 · 2026/12/16 下午6:00前往作答其他待完成項目資料庫管理·測驗單元小測待作答建議完成 · 2026/12/17 下午6:00前往作答管理資訊系統·作業資訊系統案例分析待繳交建議完成 · 2026/12/17 下午6:00前往繳交服務設計與跨領域創新專題：校園生活數位應用·作業校園服務設計提案待繳交建議完成 · 2026/12/19 下午6:00前往繳交顯示 6 / 6 項匯出未繳期限 ICS課程列表搜尋課程名稱進行中我修的課我教的課已封存網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用專題研究批閱工作台成績與學分課業成績與回饋學分規劃行事曆玩課雲課程校方課程收藏的教材個人學習分析匯入資料找教材找所有課的教材加入新的課程加入課程我要開課邀請碼確認加入課程名稱確認建立課程"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 390,
+      "theme": "dark",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "tasks: no horizontal overflow",
+        "Task right-side text activates the existing stretched link"
+      ],
+      "screenshots": [
+        "390-dark-courses.png",
+        "390-dark-tasks.png"
+      ],
+      "initialTaskReads": 10,
+      "entryMetrics": {
+        "pageHeight": 1642,
+        "join": {
+          "x": 41,
+          "y": 1549.1875,
+          "width": 150,
+          "height": 44
+        },
+        "materials": {
+          "x": 71.390625,
+          "y": 1322,
+          "width": 48.015625,
+          "height": 25.59375
+        },
+        "activeElement": "課務更新課程課程待辦課表課業待辦更新待辦待辦課程所有修習課程網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用待完成6未來七天5已過參考時間1老師回饋1已繳交／作答1已停止收件0全部7安排讀書時間專注計時專注計時準備25:00自主學習課程自主學習網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用完成回合0開始 25 分鐘返回學習建議先處理已過參考時間的排在前面，同一時段優先列出不同課程。網頁程式設計·作業期末網站操作流程待繳交已過建議時間 · 2026/12/13 下午6:00前往繳交資料庫管理·作業資料庫關聯設計待繳交建議完成 · 2026/12/16 下午6:00前往繳交網頁程式設計·測驗前端互動概念練習待作答建議完成 · 2026/12/16 下午6:00前往作答其他待完成項目資料庫管理·測驗單元小測待作答建議完成 · 2026/12/17 下午6:00前往作答管理資訊系統·作業資訊系統案例分析待繳交建議完成 · 2026/12/17 下午6:00前往繳交服務設計與跨領域創新專題：校園生活數位應用·作業校園服務設計提案待繳交建議完成 · 2026/12/19 下午6:00前往繳交顯示 6 / 6 項匯出未繳期限 ICS課程列表搜尋課程名稱進行中我修的課我教的課已封存網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用專題研究批閱工作台成績與學分課業成績與回饋學分規劃行事曆玩課雲課程校方課程收藏的教材個人學習分析匯入資料找教材找所有課的教材加入新的課程加入課程我要開課邀請碼確認加入課程名稱確認建立課程"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 320,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "tasks: no horizontal overflow",
+        "Task right-side text activates the existing stretched link"
+      ],
+      "screenshots": [
+        "320-light-courses.png",
+        "320-light-tasks.png"
+      ],
+      "initialTaskReads": 10,
+      "entryMetrics": {
+        "pageHeight": 1691,
+        "join": {
+          "x": 41,
+          "y": 1597.984375,
+          "width": 115,
+          "height": 44
+        },
+        "materials": {
+          "x": 71.390625,
+          "y": 1370.796875,
+          "width": 48.015625,
+          "height": 25.59375
+        },
+        "activeElement": "課務更新課程課程待辦課表課業待辦更新待辦待辦課程所有修習課程網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用待完成6未來七天5已過參考時間1老師回饋1已繳交／作答1已停止收件0全部7安排讀書時間專注計時專注計時準備25:00自主學習課程自主學習網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用完成回合0開始 25 分鐘返回學習建議先處理已過參考時間的排在前面，同一時段優先列出不同課程。網頁程式設計·作業期末網站操作流程待繳交已過建議時間 · 2026/12/13 下午6:00前往繳交資料庫管理·作業資料庫關聯設計待繳交建議完成 · 2026/12/16 下午6:00前往繳交網頁程式設計·測驗前端互動概念練習待作答建議完成 · 2026/12/16 下午6:00前往作答其他待完成項目資料庫管理·測驗單元小測待作答建議完成 · 2026/12/17 下午6:00前往作答管理資訊系統·作業資訊系統案例分析待繳交建議完成 · 2026/12/17 下午6:00前往繳交服務設計與跨領域創新專題：校園生活數位應用·作業校園服務設計提案待繳交建議完成 · 2026/12/19 下午6:00前往繳交顯示 6 / 6 項匯出未繳期限 ICS課程列表搜尋課程名稱進行中我修的課我教的課已封存網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用專題研究批閱工作台成績與學分課業成績與回饋學分規劃行事曆玩課雲課程校方課程收藏的教材個人學習分析匯入資料找教材找所有課的教材加入新的課程加入課程我要開課邀請碼確認加入課程名稱確認建立課程"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    },
+    {
+      "viewport": 320,
+      "theme": "dark",
+      "status": "passed",
+      "checks": [
+        "courses: no horizontal overflow",
+        "tasks: no horizontal overflow",
+        "Task right-side text activates the existing stretched link"
+      ],
+      "screenshots": [
+        "320-dark-courses.png",
+        "320-dark-tasks.png"
+      ],
+      "initialTaskReads": 10,
+      "entryMetrics": {
+        "pageHeight": 1691,
+        "join": {
+          "x": 41,
+          "y": 1597.984375,
+          "width": 115,
+          "height": 44
+        },
+        "materials": {
+          "x": 71.390625,
+          "y": 1370.796875,
+          "width": 48.015625,
+          "height": 25.59375
+        },
+        "activeElement": "課務更新課程課程待辦課表課業待辦更新待辦待辦課程所有修習課程網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用待完成6未來七天5已過參考時間1老師回饋1已繳交／作答1已停止收件0全部7安排讀書時間專注計時專注計時準備25:00自主學習課程自主學習網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用完成回合0開始 25 分鐘返回學習建議先處理已過參考時間的排在前面，同一時段優先列出不同課程。網頁程式設計·作業期末網站操作流程待繳交已過建議時間 · 2026/12/13 下午6:00前往繳交資料庫管理·作業資料庫關聯設計待繳交建議完成 · 2026/12/16 下午6:00前往繳交網頁程式設計·測驗前端互動概念練習待作答建議完成 · 2026/12/16 下午6:00前往作答其他待完成項目資料庫管理·測驗單元小測待作答建議完成 · 2026/12/17 下午6:00前往作答管理資訊系統·作業資訊系統案例分析待繳交建議完成 · 2026/12/17 下午6:00前往繳交服務設計與跨領域創新專題：校園生活數位應用·作業校園服務設計提案待繳交建議完成 · 2026/12/19 下午6:00前往繳交顯示 6 / 6 項匯出未繳期限 ICS課程列表搜尋課程名稱進行中我修的課我教的課已封存網頁程式設計資料庫管理管理資訊系統數據分析與視覺化實務服務設計與跨領域創新專題：校園生活數位應用專題研究批閱工作台成績與學分課業成績與回饋學分規劃行事曆玩課雲課程校方課程收藏的教材個人學習分析匯入資料找教材找所有課的教材加入新的課程加入課程我要開課邀請碼確認加入課程名稱確認建立課程"
+      },
+      "taskReadsAfterOpen": 10,
+      "finalLedger": {
+        "requests": [
+          {
+            "path": "class-workspaces"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000001-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000002-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000003-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000004-1111-4111-8111-111111111111/quizzes"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/assignments"
+          },
+          {
+            "path": "class-workspaces/cw_00000005-1111-4111-8111-111111111111/quizzes"
+          }
+        ],
+        "navigations": [
+          "/classroom/course/cw_00000001-1111-4111-8111-111111111111?campus=pu&workspace=tasks&view=assignments#assignment-cwa_00000001-1111-4111-8111-111111111111"
+        ],
+        "unexpected": [],
+        "refreshes": 0,
+        "failNextList": false,
+        "failNextJoin": false,
+        "route": {
+          "pathname": "/classroom/course/cw_00000001-1111-4111-8111-111111111111",
+          "search": "campus=pu&workspace=tasks&view=assignments"
+        },
+        "fixture": "synthetic",
+        "courses": [
+          {
+            "id": "cw_00000001-1111-4111-8111-111111111111",
+            "title": "網頁程式設計",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000002-1111-4111-8111-111111111111",
+            "title": "資料庫管理",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000003-1111-4111-8111-111111111111",
+            "title": "管理資訊系統",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000004-1111-4111-8111-111111111111",
+            "title": "數據分析與視覺化實務",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000005-1111-4111-8111-111111111111",
+            "title": "服務設計與跨領域創新專題：校園生活數位應用",
+            "state": "active",
+            "memberRole": "student"
+          },
+          {
+            "id": "cw_00000006-1111-4111-8111-111111111111",
+            "title": "專題研究",
+            "state": "active",
+            "memberRole": "owner-teacher"
+          },
+          {
+            "id": "cw_00000007-1111-4111-8111-111111111111",
+            "title": "程式設計入門",
+            "state": "archived",
+            "memberRole": "student"
+          }
+        ]
+      },
+      "pageErrors": [],
+      "externalRequests": []
+    }
+  ]
+}

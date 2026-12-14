@@ -262,6 +262,8 @@ it('upgrades a homework-only home snapshot for material search and refreshes the
   }));
   const page = renderEligiblePuStudentApp();
   try {
+    await waitFor(() => expect(screen.getByRole('button', { name: '找教材' }).hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: '找教材' }));
     fireEvent.change(await screen.findByLabelText('找所有課的教材'), { target: { value: '主鍵' } });
     const hit = await screen.findByRole('link', { name: /主鍵講義/ });
     expect(hit.getAttribute('href')).toBe('/classroom/school/101?campus=pu&tab=materials');
@@ -284,7 +286,7 @@ it('adds the TronClass entry at the end of the side column so it never moves the
     throw new Error(`Unexpected request: ${path}`);
   });
   renderEligiblePuStudentApp();
-  const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
+  const aside = screen.getByRole('complementary', { name: '課務工具' });
   const entry = await within(aside).findByRole('link', { name: '連接靜宜玩課雲' });
   expect(aside.contains(entry)).toBe(true);
   expect(aside.lastElementChild?.contains(entry)).toBe(true);
@@ -327,7 +329,7 @@ it('shows the current TronClass courses on the signed-in classroom landing page'
     .toBe('/classroom/school/8?campus=pu');
   expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), revision, true);
   expect(screen.queryByRole('link', { name: '連接靜宜玩課雲' })).toBeNull();
-  const attendanceEntry = within(screen.getByRole('complementary', { name: '教材搜尋與課程操作' }))
+  const attendanceEntry = within(screen.getByRole('complementary', { name: '課務工具' }))
     .getByRole('link', { name: 'TronClass 點名' });
   expect(attendanceEntry.getAttribute('href')).toBe('/tronclass?tab=attendance');
 
@@ -354,7 +356,7 @@ it.each([
   mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError(code, '', 503));
   await act(async () => { renderEligiblePuStudentApp(); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
-  const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
+  const aside = screen.getByRole('complementary', { name: '課務工具' });
   expect(Boolean(within(aside).queryByRole('link', { name: '連接靜宜玩課雲' }))).toBe(visible);
   expect(Boolean(within(aside).queryByRole('link', { name: 'TronClass 點名' }))).toBe(visible);
   expect(Boolean(within(aside).queryByRole('button', { name: '重試載入課表' }))).toBe(visible);

@@ -41,11 +41,19 @@ beforeEach(() => {
   state.load.mockReset().mockResolvedValue({ tasks: [localTask], workspaces: [workspace], studiedCourseCount: 1, failedCourseIds: [], limitedCourseIds: [] });
 });
 
-it('shows both sources in one agenda, with school tasks opening their native course destination', async () => {
+it('shows both sources in one agenda, with each school task as one full-row link to its bound course destination', async () => {
   render(<Harness />);
   await screen.findByRole('link', { name: /平台待交作業/ });
   expect(screen.getAllByRole('heading', { name: '課業待辦' })).toHaveLength(1);
   const school = screen.getByRole('link', { name: /學校待交作業/ });
+  const row = school.closest('li')!;
+  expect(within(row).getAllByRole('link')).toEqual([school]);
+  expect(within(row).getByText('查看作業').closest('a')).toBe(school);
+  expect(within(school).getByText('學校資料庫')).toBeTruthy();
+  const description = document.getElementById(school.getAttribute('aria-describedby')!);
+  expect(description?.textContent).toContain('待繳交');
+  school.focus();
+  expect(document.activeElement).toBe(school);
   expect(school.getAttribute('href')).toBe('/classroom/school/41?campus=pu&homework=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
   expect(school.getAttribute('target')).toBeNull();
   expect(screen.queryByRole('link', { name: /學校待確認作業/ })).toBeNull();

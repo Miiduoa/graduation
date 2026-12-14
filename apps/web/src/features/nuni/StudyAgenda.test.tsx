@@ -195,7 +195,7 @@ it('labels source caps as incomplete counts instead of a complete todo total', a
   expect(within(summary).getByRole('button', { name: /待完成/ }).textContent).toContain('1+');
 });
 
-it('links each task to its own panel and anchor while preserving campus and directory context', async () => {
+it('makes the whole task one keyboard link to its panel and anchor, preserving campus and directory context', async () => {
   const assignment = task(1);
   const quiz = task(2, { id: 'cwq_00000000-0000-4000-8000-000000000002', kind: 'quiz' });
   state.load.mockResolvedValue(agenda([assignment, quiz]));
@@ -211,6 +211,17 @@ it('links each task to its own panel and anchor while preserving campus and dire
   await screen.findByRole('link', { name: new RegExp(`，${assignment.title}$`) });
   for (const item of [assignment, quiz]) {
     const title = screen.getByRole('link', { name: new RegExp(`，${item.title}$`) });
+    const row = title.closest('li')!;
+    const action = item.kind === 'assignment' ? '前往繳交' : '前往作答';
+    // The visible action, course and status share the same native click and
+    // keyboard target; a CSS overlay is not required to connect the row.
+    expect(within(row).getAllByRole('link')).toEqual([title]);
+    expect(within(row).getByText(action).closest('a')).toBe(title);
+    expect(within(title).getByText(item.courseTitle)).toBeTruthy();
+    const description = document.getElementById(title.getAttribute('aria-describedby')!);
+    expect(description?.textContent).toContain(item.kind === 'assignment' ? '待繳交' : '待作答');
+    title.focus();
+    expect(document.activeElement).toBe(title);
     const destination = new URL(title.getAttribute('href')!, window.location.origin);
     expect(destination.pathname).toBe(`/classroom/course/${memberships[0].id}`);
     expect(Object.fromEntries(destination.searchParams)).toMatchObject({

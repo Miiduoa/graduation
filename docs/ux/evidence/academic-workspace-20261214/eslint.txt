@@ -1,0 +1,89 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+/workspace/scratch/5b169436b605/graduation/apps/web/src/features/nuni/StudyAgenda.tsx
+  224:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/workspace/scratch/5b169436b605/graduation/apps/web/src/features/nuni/StudyAgenda.tsx:224:5
+  222 |   });
+  223 |   useEffect(() => {
+> 224 |     setTaskCourse(taskCourseFromUrl || 'all');
+      |     ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  225 |   }, [taskCourseFromUrl]);
+  226 |   useEffect(() => {
+  227 |     let active = true;                                                 react-hooks/set-state-in-effect
+  228:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/workspace/scratch/5b169436b605/graduation/apps/web/src/features/nuni/StudyAgenda.tsx:228:5
+  226 |   useEffect(() => {
+  227 |     let active = true;
+> 228 |     setReading(true);
+      |     ^^^^^^^^^^ Avoid calling setState() directly within an effect
+  229 |     setError('');
+  230 |     void loadNuniStudyAgenda(api.current, workspaces, { cancelled: () => !active })
+  231 |       .then((result) => {  react-hooks/set-state-in-effect
+
+/workspace/scratch/5b169436b605/graduation/apps/web/src/features/nuni/WorkspaceList.tsx
+  123:5   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/workspace/scratch/5b169436b605/graduation/apps/web/src/features/nuni/WorkspaceList.tsx:123:5
+  121 |   });
+  122 |   useEffect(() => {
+> 123 |     setQuery(queryFromUrl.slice(0, 120));
+      |     ^^^^^^^^ Avoid calling setState() directly within an effect
+  124 |     setFilter(courseDirectoryFilter(filterFromUrl));
+  125 |     setTaskFilter(studyAgendaFilter(taskFromUrl));
+  126 |     setWorkspaceView(workspaceViewFromUrl === 'tasks' ? 'tasks' : 'courses');                                                                                              react-hooks/set-state-in-effect
+  132:51  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/workspace/scratch/5b169436b605/graduation/apps/web/src/features/nuni/WorkspaceList.tsx:132:51
+  130 |     // The material search already records its return in this history entry.
+  131 |     // Reveal that result on Back without storing a private query in another place.
+> 132 |     if (window.history.state?.nuniMaterialReturn) setMaterialsOpen(true);
+      |                                                   ^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  133 |   }, []);
+  134 |   useLayoutEffect(() => {
+  135 |     if (action)  react-hooks/set-state-in-effect
+  144:5   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/workspace/scratch/5b169436b605/graduation/apps/web/src/features/nuni/WorkspaceList.tsx:144:5
+  142 |   useEffect(() => {
+  143 |     let active = true;
+> 144 |     setError('');
+      |     ^^^^^^^^ Avoid calling setState() directly within an effect
+  145 |     setReading(true);
+  146 |     void api.current
+  147 |       .list()                                                                                                                                                                                                                                  react-hooks/set-state-in-effect
+
+✖ 5 problems (0 errors, 5 warnings)
+
