@@ -241,6 +241,25 @@ fly machine update d897e35f345428 -a nuni-api --image registry.fly.io/nuni-api@s
 9. Set matching assertion `KEY_ID`, Web private key (`fly secrets set --stage` + Web release), API public key (`fly machine update --env` on the two serving machines). See key-setup plan above.
 10. Enable `NUNI_CAMPUS_LOGIN_ENABLED` then `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` on Web and API. Web also needs the TronClass integration/retention/closure config already required by `tronClassCampusSignIn.ts` on `44963b6d`.
 
+### Applying only 290 when 288 is already registered (`migrate290`)
+
+`--mode=migrate` refuses once 288 is registered, so 290 has its own modes. Both need `--confirm=run-290-oneoff` and an explicit `--image` of the candidate that carries 288 and 290 (built with `build.py --campus-login-candidate` from the current production API source, composed with any other registered overlay such as 287/289). Every step runs in that candidate image.
+
+1. `run_oneoff_288.py --mode=readonly290` (read-only, `readonly-290.mjs`): reports 288/290 registration and checksums, and compares the candidate's `/app/apps/api/dist/migrations/*.sql` with every `schema_migrations` row: `pending` (in the image, not registered), `unexpected` (registered, missing from the image) and `checksumDrift`. It prints `gateOpen` and the refusal reasons. If 288 is not registered, stop: that is the bigger 288 change, not this one.
+2. `run_oneoff_288.py --mode=probe-root --confirm=run-288-oneoff` on the same image and `--record-dir`.
+3. `run_oneoff_288.py --mode=migrate290`. It re-runs `readonly290` and refuses (`oneoff.290.migrate_refused`, nothing created or written) unless the role is `neondb_owner`, 288 is registered with `ee03d488…`, the image's 288 file matches, 290 is unregistered, the image's 290 file is `0f920ad8…`, `pending` is exactly `[290]` (so no 289 or any other migration runs with it), and `unexpected` and `checksumDrift` are empty. Then it creates the Neon restore point itself with `neonctl branches create --project-id orange-breeze-10512949 --parent br-broad-cell-b33p2qst --name pre-290-prod-<Taipei YYYYMMDD-HHMM> --no-compute --output json` (neonctl must be signed in; the runner passes no `NEON_API_KEY`), saves `restore-point-290.json`, and stops if that fails. After that it runs the same timeout preflight and owner-only migrate as 288, then `readonly290` again into `<record-dir>/after-migrate/`. Success (`oneoff.290.migrate_completed`, exit 0) needs 290 registered with `0f920ad8…` and nothing pending. A migrate that is unclear but shows 290 registered afterwards is exit 3 with `290 applied, switch both serving machines to this image by hand`; it never switches images.
+4. **Immediately** switch both serving machines (`857656ef1e7798`, `d897e35f345428`) to that candidate image. Once 290 is registered, an image without the 290 file fails boot verify (`unexpected migration records`) on its next restart. Never touch `8303d0c7191918`.
+5. Then `NUNI_CAMPUS_LOGIN_SCHOOLS` on both serving machines with `fly machine update <id> -a nuni-api --env`, and last the Web `TRONCLASS_LOGIN_SCHOOLS`.
+
+```sh
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly290 --confirm=run-290-oneoff \
+#   --image registry.fly.io/nuni-api@sha256:<candidate-with-288-and-290> \
+#   --owner-url-file /path/outside/repo/neondb-owner-url --record-dir "$RECORD"
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate290 --confirm=run-290-oneoff \
+#   --image registry.fly.io/nuni-api@sha256:<candidate-with-288-and-290> \
+#   --owner-url-file /path/outside/repo/neondb-owner-url --record-dir "$RECORD"
+```
+
 This overlay still produces local source only. The one-off runner plans Fly commands; it does not push images.
 
 ## Prepare and exercise the host

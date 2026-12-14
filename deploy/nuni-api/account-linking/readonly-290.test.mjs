@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  MIGRATION_CHECKSUM,
+  MIGRATION_ID,
+  SCHOOLS_MIGRATION_CHECKSUM,
+  SCHOOLS_MIGRATION_ID,
+  compareMigrations,
+  imageMigrations,
+  main,
+  reportMigrations,
+} from './readonly-290.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OLD_ID = '287_platform_assistant_assignment_permission';
+const OLD_CHECKSUM = 'a'.repeat(64);
+const PERMISSION_ID = '289_platform_assistant_tronclass_permission';
+
+function sha256(text) {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+test('290 id and checksum are pinned to the packaged file', () => {
+  assert.equal(SCHOOLS_MIGRATION_ID, '290_platform_tronclass_login_schools');
+  assert.equal(
+    SCHOOLS_MIGRATION_CHECKSUM,
+    '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd',
+  );
+  assert.equal(
+    sha256(readFileSync(join(HERE, `${SCHOOLS_MIGRATION_ID}.sql`))),
+    SCHOOLS_MIGRATION_CHECKSUM,
+  );
+  assert.equal(sha256(readFileSync(join(HERE, `${MIGRATION_ID}.sql`))), MIGRATION_CHECKSUM);
+});
+
+test('imageMigrations hashes forward migrations and skips rollback and review-only SQL', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nuni-290-image-'));
+  try {
+    writeFileSync(join(dir, `${OLD_ID}.sql`), 'select 1;\n');
+    writeFileSync(join(dir, `${SCHOOLS_MIGRATION_ID}.sql`), 'select 2;\n');
+    writeFileSync(join(dir, `${SCHOOLS_MIGRATION_ID}.rollback.sql`), 'select 3;\n');
+    writeFileSync(join(dir, '288_runtime_grants.review-only.sql'), 'select 4;\n');
+    writeFileSync(join(dir, 'README.md'), 'not a migration\n');
+    const files = imageMigrations({ dir });
+    assert.deepEqual([...files.keys()].sort(), [OLD_ID, SCHOOLS_MIGRATION_ID]);
+    assert.equal(files.get(OLD_ID), sha256('select 1;\n'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('imageMigrations refuses an empty directory', () => {
+  assert.throws(
+    () => imageMigrations({ dir: '/nowhere', readdir: () => ['notes.txt'] }),
+    /image-migrations-empty/,
+  );
+});
+
+function candidateImage(extra = {}) {
+  return new Map(Object.entries({
+    [OLD_ID]: OLD_CHECKSUM,
+    [MIGRATION_ID]: MIGRATION_CHECKSUM,
+    [SCHOOLS_MIGRATION_ID]: SCHOOLS_MIGRATION_CHECKSUM,
+    ...extra,
+  }));
+}
+
+test('ready shape: 288 registered, only 290 pending, nothing unexpected', () => {
+  const report = compareMigrations(candidateImage(), [
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+  ]);
+  assert.equal(report.migration288.registered, true);
+  assert.equal(report.migration288.matchesExpected, true);
+  assert.equal(report.migration288.imageMatchesExpected, true);
+  assert.equal(report.migration290.registered, false);
+  assert.equal(report.migration290.checksum, null);
+  assert.equal(report.migration290.imageMatchesExpected, true);
+  assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
+  assert.deepEqual(report.unexpected, []);
+  assert.deepEqual(report.checksumDrift, []);
+  assert.equal(report.imageCount, 3);
+  assert.equal(report.registeredCount, 2);
+});
+
+test('reports 289 as another pending migration and 288 as unregistered', () => {
+  const report = compareMigrations(candidateImage({ [PERMISSION_ID]: 'b'.repeat(64) }), [
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+  ]);
+  assert.equal(report.migration288.registered, false);
+  assert.deepEqual(report.pending, [MIGRATION_ID, PERMISSION_ID, SCHOOLS_MIGRATION_ID]);
+});
+
+test('reports records missing from the image and checksum drift', () => {
+  const report = compareMigrations(candidateImage(), [
+    { id: OLD_ID, checksum: 'c'.repeat(64) },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: PERMISSION_ID, checksum: 'b'.repeat(64) },
+  ]);
+  assert.deepEqual(report.unexpected, [PERMISSION_ID]);
+  assert.deepEqual(report.checksumDrift, [OLD_ID]);
+});
+
+test('reports a registered 290 and whether its checksum matches', () => {
+  const report = compareMigrations(candidateImage(), [
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: SCHOOLS_MIGRATION_ID, checksum: SCHOOLS_MIGRATION_CHECKSUM },
+  ]);
+  assert.equal(report.migration290.registered, true);
+  assert.equal(report.migration290.matchesExpected, true);
+  assert.deepEqual(report.pending, [OLD_ID]);
+});
+
+function fakeClient(rows, options = {}) {
+  let transaction = null;
+  const statements = [];
+  return {
+    statements,
+    get transactionState() { return transaction; },
+    async query(sql) {
+      const text = String(sql).trim();
+      statements.push(text);
+      if (text === 'BEGIN READ ONLY') { transaction = 'open'; return { rows: [] }; }
+      if (text === 'COMMIT') { transaction = 'committed'; return { rows: [] }; }
+      if (text === 'ROLLBACK') { transaction = 'rolled-back'; return { rows: [] }; }
+      if (text.startsWith('SELECT current_user')) return { rows: [{ role: options.role ?? 'neondb_owner' }] };
+      if (text.includes('FROM public.schema_migrations')) {
+        if (options.failRead) throw new Error('relation missing');
+        return { rows };
+      }
+      throw new Error(`unexpected-sql:${text.slice(0, 80)}`);
+    },
+  };
+}
+
+async function captureLogs(fn) {
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (...args) => { lines.push(args.map(String).join(' ')); };
+  try {
+    const value = await fn();
+    return { value, lines };
+  } finally {
+    console.log = originalLog;
+  }
+}
+
+test('reportMigrations runs inside BEGIN READ ONLY and only reads', async () => {
+  const client = fakeClient([{ id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }]);
+  const { value, lines } = await captureLogs(() => reportMigrations({
+    query: client.query.bind(client),
+    image: candidateImage(),
+  }));
+  assert.equal(value.role, 'neondb_owner');
+  assert.equal(client.transactionState, 'committed');
+  assert.equal(client.statements[0], 'BEGIN READ ONLY');
+  for (const statement of client.statements) {
+    assert.doesNotMatch(statement, /\b(INSERT|UPDATE|DELETE|ALTER|CREATE|DROP|GRANT)\b/i);
+  }
+  const events = lines.map(line => JSON.parse(line).event);
+  assert.deepEqual(events, ['migration.290.readonly', 'migration.290.readonly_completed']);
+});
+
+test('reportMigrations rolls back when the read fails', async () => {
+  const client = fakeClient([], { failRead: true });
+  await assert.rejects(
+    () => captureLogs(() => reportMigrations({
+      query: client.query.bind(client),
+      image: candidateImage(),
+    })),
+    /relation missing/,
+  );
+  assert.equal(client.transactionState, 'rolled-back');
+});
+
+test('main never prints the connection string and does not fall back to DATABASE_URL', async () => {
+  const url = 'postgresql://neondb_owner:placeholder@db.example.internal/nuni_database';
+  const { value: code, lines } = await captureLogs(() => main(
+    [],
+    { MIGRATION_DATABASE_URL: url, DATABASE_URL: url },
+    {
+      loadPg() { throw new Error(`connect failed ${url}`); },
+      listImage: () => candidateImage(),
+      connect: async () => { throw new Error(`connect failed ${url}`); },
+    },
+  ));
+  assert.equal(code, 1);
+  const joined = lines.join('\n');
+  assert.equal(joined.includes('placeholder'), false);
+  assert.equal(joined.includes('postgresql://'), false);
+  assert.equal(joined.includes('db.example.internal'), false);
+  assert.match(joined, /"event":"migration.290.readonly_failed"/);
+
+  const missing = await captureLogs(() => main([], { DATABASE_URL: url }));
+  assert.equal(missing.value, 1);
+  assert.match(missing.lines.join('\n'), /migrator-not-configured/);
+});
+
+test('main fails closed when the image has no migrations directory', async () => {
+  const url = 'postgresql://neondb_owner:placeholder@db.example.internal/nuni_database';
+  let connected = false;
+  const { value: code, lines } = await captureLogs(() => main(
+    [],
+    { MIGRATION_DATABASE_URL: url },
+    {
+      loadPg() { return { Client: class {} }; },
+      listImage: () => {
+        const error = new Error('ENOENT: no such file or directory');
+        error.code = 'ENOENT';
+        throw error;
+      },
+      connect: async () => { connected = true; throw new Error('should not connect'); },
+    },
+  ));
+  assert.equal(code, 1);
+  assert.equal(connected, false);
+  assert.match(lines.join('\n'), /image-migrations-missing/);
+});
+
+test('main reports through a read-only client and closes it', async () => {
+  const url = 'postgresql://neondb_owner:placeholder@db.example.internal/nuni_database';
+  const client = fakeClient([{ id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }]);
+  let ended = false;
+  client.end = async () => { ended = true; };
+  const { value: code, lines } = await captureLogs(() => main(
+    [],
+    { MIGRATION_DATABASE_URL: url },
+    {
+      loadPg() { return { Client: class {} }; },
+      listImage: () => candidateImage(),
+      connect: async () => client,
+    },
+  ));
+  assert.equal(code, 0);
+  assert.equal(ended, true);
+  const completed = lines.map(line => JSON.parse(line))
+    .find(event => event.event === 'migration.290.readonly_completed');
+  assert.deepEqual(completed.pending, [OLD_ID, SCHOOLS_MIGRATION_ID]);
+  assert.equal(lines.join('\n').includes('placeholder'), false);
+});
+
+test('main refuses extra arguments', async () => {
+  const { value: code, lines } = await captureLogs(() => main(['--write'], {}));
+  assert.equal(code, 1);
+  assert.match(lines.join('\n'), /unexpected-argument/);
+});

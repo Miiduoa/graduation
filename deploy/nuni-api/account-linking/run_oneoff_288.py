@@ -17,6 +17,21 @@ Modes:
                Refuses unless a successful probe-root record for the same image digest exists.
                Sequence is precheck, readonly, timeout-preflight, migrate.
   grantsB    — apply-288-grants.mjs --section=B --confirm=apply-288-grants.
+  readonly290 — candidate-image machine running readonly-290.mjs (BEGIN READ ONLY):
+               288/290 registration and checksums, plus the image's
+               dist/migrations files compared with every schema_migrations row
+               (pending, unexpected records, checksum drift). Read-only.
+  migrate290 — apply only 290 when 288 is already registered. Sequence is
+               readonly290, gate, Neon restore point (neonctl branches create
+               pre-290-prod-<Taipei time>), timeout-preflight, migrate,
+               readonly290 again. The gate refuses unless 288 is registered with
+               ee03d488…, 290 is unregistered, the image's 290 file is 0f920ad8…,
+               290 is the only pending migration (no 289 or other), no
+               registered migration is missing from the image and no registered
+               checksum drifted. No restore point, no migrate. Needs a probe-root
+               record for the same image and --confirm=run-290-oneoff. Success
+               needs 290 registered with 0f920ad8… afterwards. Never switches
+               images or sets env: those stay manual (README).
 
 Must run on a new Fly one-off machine (same pattern as 285 / composed RUNBOOK).
 Never prints secrets or connection strings. Never targets serving or do-not-touch
@@ -89,6 +104,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).resolve().parent
 API = HERE.parent
@@ -108,9 +124,22 @@ MIGRATION_CHECKSUM = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d93543
 REQUIRED_ROLE = 'neondb_owner'
 FORBIDDEN_ROLE = 'nuni_migrator'
 LIVE_CONFIRM = 'run-288-oneoff'
+LIVE_CONFIRM_290 = 'run-290-oneoff'
+SCHOOLS_MIGRATION_ID = '290_platform_tronclass_login_schools'
+SCHOOLS_MIGRATION_CHECKSUM = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
+RESTORE_POINT_290_PREFIX = 'pre-290-prod'
+RESTORE_POINT_290_RECORD = 'restore-point-290.json'
 GRANTS_CONFIRM = 'apply-288-grants'
-MODES = ('precheck', 'readonly', 'probe-root', 'timeout-preflight', 'migrate', 'grantsB')
-OWNER_MODES = ('precheck', 'readonly', 'timeout-preflight', 'migrate', 'grantsB')
+MODES = (
+    'precheck', 'readonly', 'probe-root', 'timeout-preflight', 'migrate', 'grantsB',
+    'readonly290', 'migrate290',
+)
+OWNER_MODES = (
+    'precheck', 'readonly', 'timeout-preflight', 'migrate', 'grantsB',
+    'readonly290', 'migrate290',
+)
+MODES_290 = ('readonly290', 'migrate290')
+MIGRATE_MODES = ('migrate', 'migrate290')
 TIMEOUT_PREFLIGHT_FLAG = '--timeout-preflight'
 NODE_UID = 1000
 NODE_GID = 1000
@@ -156,6 +185,7 @@ TOTAL_WAIT_SECONDS = {
     'timeout-preflight': DEFAULT_TOTAL_WAIT_SECONDS,
     'migrate': MIGRATE_TOTAL_WAIT_SECONDS,
     'grantsB': DEFAULT_TOTAL_WAIT_SECONDS,
+    'readonly290': DEFAULT_TOTAL_WAIT_SECONDS,
 }
 STOPPED_STATES = frozenset({'stopped', 'destroyed'})
 STARTED_STATES = frozenset({'started', 'starting', 'created', 'replacing'})
@@ -173,6 +203,9 @@ EXIT_FAILED = 1
 EXIT_UNKNOWN = 3
 UNKNOWN_EVENT = 'oneoff.288.unknown'
 READONLY_APPLIED_DECISION = 'applied, proceed to image switch path'
+READONLY_APPLIED_DECISION_290 = '290 applied, switch both serving machines to this image by hand'
+TAIPEI = ZoneInfo('Asia/Taipei')
+NEON_BRANCH_ID_RE = re.compile(r'br-[a-z0-9-]+')
 KEEP_WAITING_GUIDANCE = 'keep-waiting'
 MIGRATE_UNKNOWN_REASONS = frozenset({
     'migrate-exit-unconfirmed',
@@ -234,7 +267,8 @@ def parse_args(argv=None):
         parser.error('app-must-be-nuni-api')
     if args.region != REGION:
         parser.error('region-must-be-nrt')
-    if not args.dry_run and args.confirm != LIVE_CONFIRM:
+    expected = LIVE_CONFIRM_290 if args.mode in MODES_290 else LIVE_CONFIRM
+    if not args.dry_run and args.confirm != expected:
         parser.error('confirm-required')
     return args
 
@@ -248,6 +282,9 @@ def default_image(mode, explicit):
         raise ValueError('probe-root-image-required')
     if mode == 'timeout-preflight':
         raise ValueError('timeout-preflight-image-required')
+    if mode in MODES_290:
+        # 290 checks read the candidate image's dist/migrations, so the image is never implied.
+        raise ValueError(f'{mode}-image-required')
     return PRODUCTION_IMAGE
 
 
@@ -335,6 +372,7 @@ def machine_env(mode, tls_env=None):
         'timeout-preflight': 'nuni-288-timeout-preflight',
         'migrate': 'nuni-288-migrate',
         'grantsB': 'nuni-288-grants-b',
+        'readonly290': 'nuni-290-readonly',
     }[mode]
     env = {
         'EXPO_NO_DOTENV': '1',
@@ -363,6 +401,8 @@ def inner_cmd(mode):
         return ['/opt/release/apply-288-grants.mjs', '--precheck', f'--confirm={GRANTS_CONFIRM}']
     if mode == 'readonly':
         return ['/opt/release/readonly-288.mjs']
+    if mode == 'readonly290':
+        return ['/opt/release/readonly-290.mjs']
     if mode == 'timeout-preflight':
         return ['/opt/release/fly-migrate-288.mjs', TIMEOUT_PREFLIGHT_FLAG]
     if mode == 'migrate':
@@ -476,6 +516,79 @@ def neonctl_restore_point_argv(name, project_id=NEON_PROJECT_ID, parent=NEON_PRO
     ]
 
 
+def restore_point_290_name(now=None):
+    moment = now or datetime.now(TAIPEI)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=TAIPEI)
+    return f"{RESTORE_POINT_290_PREFIX}-{moment.astimezone(TAIPEI).strftime('%Y%m%d-%H%M')}"
+
+
+def neonctl_restore_point_290_argv(name):
+    # --no-compute: a restore point needs no endpoint, so neonctl prints no connection URI.
+    return neonctl_restore_point_argv(name) + ['--no-compute', '--output', 'json']
+
+
+def parse_neonctl_branch(text, name):
+    text = strip_ansi(redact(text))
+    start = text.find('{')
+    if start == -1:
+        raise ValueError('restore-point-unconfirmed')
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError as error:
+        raise ValueError('restore-point-unconfirmed') from error
+    if not isinstance(data, dict):
+        raise ValueError('restore-point-unconfirmed')
+    branch = data.get('branch') if isinstance(data.get('branch'), dict) else data
+    branch_id = branch.get('id')
+    if not isinstance(branch_id, str) or not NEON_BRANCH_ID_RE.fullmatch(branch_id):
+        raise ValueError('restore-point-unconfirmed')
+    if branch_id == NEON_PRODUCTION_BRANCH:
+        raise ValueError('restore-point-is-production')
+    if branch.get('name') != name:
+        raise ValueError('restore-point-name-mismatch')
+    parent = branch.get('parent_id')
+    if parent is not None and parent != NEON_PRODUCTION_BRANCH:
+        raise ValueError('restore-point-parent-mismatch')
+    created = branch.get('created_at')
+    return {
+        'id': branch_id,
+        'name': name,
+        'parentId': NEON_PRODUCTION_BRANCH,
+        'createdAt': created if isinstance(created, str) else None,
+    }
+
+
+def create_restore_point_290(runner, record_dir, now=None):
+    """Create the pre-290 Neon branch, or raise before anything is written."""
+    name = restore_point_290_name(now)
+    argv = neonctl_restore_point_290_argv(name)
+    refuse_forbidden_target(' '.join(argv))
+    log_event('oneoff.290.restore_point_plan', {'name': name, 'argv': argv})
+    try:
+        result = runner(argv)
+    except (OSError, ValueError) as error:
+        log_event('oneoff.290.restore_point_failed', {'code': redact(type(error).__name__)})
+        raise ValueError('restore-point-failed') from error
+    stdout = redact(getattr(result, 'stdout', '') or '')
+    stderr = redact(getattr(result, 'stderr', '') or '')
+    if result.returncode != 0:
+        log_event('oneoff.290.restore_point_failed', {
+            'code': result.returncode,
+            'stderr': stderr.strip()[:300],
+        })
+        raise ValueError('restore-point-failed')
+    branch = parse_neonctl_branch(stdout + '\n' + stderr, name)
+    record_dir = Path(record_dir)
+    record_dir.mkdir(parents=True, exist_ok=True)
+    dumped = json.dumps(branch, ensure_ascii=False) + '\n'
+    if URL_RE.search(dumped):
+        raise ValueError('record-leaked-url')
+    (record_dir / RESTORE_POINT_290_RECORD).write_text(dumped)
+    log_event('oneoff.290.restore_point', branch)
+    return branch
+
+
 def require_secret_mode(path, code='owner-url-file-mode'):
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode):
@@ -553,6 +666,7 @@ def file_locals(mode, files=None):
     grants = HERE / 'apply-288-grants.mjs'
     sql = HERE / '288_runtime_grants.review-only.sql'
     readonly = HERE / 'readonly-288.mjs'
+    readonly290 = HERE / 'readonly-290.mjs'
     wrapper = HERE / 'fly-migrate-288.mjs'
     launcher = HERE / 'launch-288-migrate.mjs'
     owner = HERE / 'verify-288-owner.mjs'
@@ -569,6 +683,14 @@ def file_locals(mode, files=None):
             ('/opt/release/readonly-288.mjs', readonly),
             ('/opt/release/apply-288-grants.mjs', grants),
         ]
+    elif mode == 'readonly290':
+        rows = [
+            ('/opt/release/readonly-290.mjs', readonly290),
+            ('/opt/release/apply-288-grants.mjs', grants),
+        ]
+        # readonly-290.mjs imports inject-owner-url.mjs for its TLS options.
+        if not inject:
+            rows.append(('/opt/release/inject-owner-url.mjs', inject_js))
     elif mode == 'timeout-preflight':
         rows = [
             ('/opt/release/launch-288-migrate.mjs', launcher),
@@ -676,15 +798,19 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file', tls_en
     jobs = []
     inject = owner_source != 'inherit-migrator'
     empty = {'url': None, 'token': None, 'request': None}
-    sequence = (
-        ('precheck', 'readonly', 'timeout-preflight', 'migrate') if mode == 'migrate' else (mode,)
-    )
+    if mode == 'migrate':
+        sequence = ('precheck', 'readonly', 'timeout-preflight', 'migrate')
+    elif mode == 'migrate290':
+        sequence = ('readonly290', 'timeout-preflight', 'migrate')
+    else:
+        sequence = (mode,)
     candidate_steps = ('migrate', 'timeout-preflight')
+    prefix = 'nuni-290' if mode in MODES_290 else 'nuni-288'
     for step in sequence:
-        step_image = image if step in candidate_steps else (
-            image if mode != 'migrate' else PRODUCTION_IMAGE
-        )
-        step_name = name if (name and step == mode) else f'nuni-288-{step}-{when}'
+        # Every 290 step runs in the candidate image: readonly290 must see its dist/migrations.
+        step_image = image if (step in candidate_steps or mode != 'migrate') else PRODUCTION_IMAGE
+        step_label = 'readonly' if step == 'readonly290' else step
+        step_name = name if (name and step == mode) else f'{prefix}-{step_label}-{when}'
         step_files = files if inject else empty
         jobs.append({
             'mode': step,
@@ -894,6 +1020,115 @@ def parse_readonly_logs(text, machine_id=None):
     if report is None:
         raise ValueError('readonly-unconfirmed')
     return report
+
+
+def _string_list(value):
+    if not isinstance(value, list):
+        return None
+    return [str(item) for item in value]
+
+
+def _migration_entry(value):
+    value = value if isinstance(value, dict) else {}
+    return {
+        'registered': bool(value.get('registered')),
+        'checksum': value.get('checksum') if isinstance(value.get('checksum'), str) else None,
+        'matchesExpected': bool(value.get('matchesExpected')),
+        'imageChecksum': (
+            value.get('imageChecksum') if isinstance(value.get('imageChecksum'), str) else None
+        ),
+        'imageMatchesExpected': bool(value.get('imageMatchesExpected')),
+    }
+
+
+def parse_readonly290_logs(text, machine_id=None):
+    report = None
+    failed = False
+    for event in iter_events(text, machine_id=machine_id):
+        name = event.get('event')
+        if name in {'migration.290.readonly', 'migration.290.readonly_completed'}:
+            pending = _string_list(event.get('pending'))
+            unexpected = _string_list(event.get('unexpected'))
+            drift = _string_list(event.get('checksumDrift'))
+            if pending is None or unexpected is None or drift is None:
+                raise ValueError('readonly290-incomplete')
+            report = {
+                'role': event.get('role'),
+                'migration288': _migration_entry(event.get('migration288')),
+                'migration290': _migration_entry(event.get('migration290')),
+                'pending': pending,
+                'unexpected': unexpected,
+                'checksumDrift': drift,
+                'imageCount': event.get('imageCount'),
+                'registeredCount': event.get('registeredCount'),
+            }
+        if name == 'migration.290.readonly_failed':
+            failed = True
+    if failed:
+        raise ValueError('readonly290-failed')
+    if report is None:
+        raise ValueError('readonly290-unconfirmed')
+    return report
+
+
+def migrate290_refusals(report):
+    """Every reason 290 must not run now. Empty list means the gate is open."""
+    reasons = []
+    m288 = report.get('migration288') or {}
+    m290 = report.get('migration290') or {}
+    if report.get('role') != REQUIRED_ROLE:
+        reasons.append('role-not-owner')
+    if not m288.get('registered'):
+        reasons.append('288-not-registered')
+    elif m288.get('checksum') != MIGRATION_CHECKSUM:
+        reasons.append('288-checksum-mismatch')
+    if m288.get('imageChecksum') != MIGRATION_CHECKSUM:
+        reasons.append('image-288-checksum-mismatch')
+    if m290.get('registered'):
+        reasons.append('290-already-registered')
+    if m290.get('imageChecksum') != SCHOOLS_MIGRATION_CHECKSUM:
+        reasons.append('image-290-checksum-mismatch')
+    if list(report.get('pending') or []) != [SCHOOLS_MIGRATION_ID]:
+        reasons.append('other-pending-migrations')
+    if report.get('unexpected'):
+        reasons.append('unexpected-migration-records')
+    if report.get('checksumDrift'):
+        reasons.append('registered-checksum-drift')
+    return reasons
+
+
+def migrate290_verified(report):
+    if not report:
+        return False
+    m290 = report.get('migration290') or {}
+    m288 = report.get('migration288') or {}
+    return (
+        bool(m290.get('registered'))
+        and m290.get('checksum') == SCHOOLS_MIGRATION_CHECKSUM
+        and bool(m288.get('registered'))
+        and m288.get('checksum') == MIGRATION_CHECKSUM
+        and not report.get('pending')
+        and not report.get('unexpected')
+        and not report.get('checksumDrift')
+    )
+
+
+def readonly290_summary(report):
+    m288 = report.get('migration288') or {}
+    m290 = report.get('migration290') or {}
+    return {
+        'role': report.get('role'),
+        'registered288': bool(m288.get('registered')),
+        'checksum288': m288.get('checksum'),
+        'registered290': bool(m290.get('registered')),
+        'checksum290': m290.get('checksum'),
+        'image290Checksum': m290.get('imageChecksum'),
+        'pending': list(report.get('pending') or []),
+        'unexpected': list(report.get('unexpected') or []),
+        'checksumDrift': list(report.get('checksumDrift') or []),
+        'expectedChecksum288': MIGRATION_CHECKSUM,
+        'expectedChecksum290': SCHOOLS_MIGRATION_CHECKSUM,
+    }
 
 
 def parse_timeout_preflight_logs(text, machine_id=None):
@@ -1257,6 +1492,8 @@ def evaluate_job(mode, logs, machine_exit, machine_id=None):
         return parse_readonly_logs(logs, machine_id=machine_id)
     if mode == 'probe-root':
         return parse_probe_root_logs(logs, machine_id=machine_id)
+    if mode == 'readonly290':
+        return parse_readonly290_logs(logs, machine_id=machine_id)
     raise ValueError('unknown-mode')
 
 
@@ -1287,13 +1524,17 @@ def print_plan(jobs, owner_source=None, record_dir=None):
             'autoDestroy': job['config'].get('auto_destroy'),
             'envKeys': sorted(job['config']['env']),
             'requiredRole': REQUIRED_ROLE if job['mode'] in (
-                'migrate', 'timeout-preflight', 'grantsB',
+                'migrate', 'timeout-preflight', 'grantsB', 'readonly290',
             ) else None,
             'forbiddenRole': FORBIDDEN_ROLE if job['mode'] in (
                 'migrate', 'timeout-preflight', 'grantsB',
             ) else None,
             'ownerSource': owner_source,
-            'expectedChecksum': MIGRATION_CHECKSUM if job['mode'] == 'readonly' else None,
+            'expectedChecksum': (
+                MIGRATION_CHECKSUM if job['mode'] == 'readonly'
+                else SCHOOLS_MIGRATION_CHECKSUM if job['mode'] == 'readonly290'
+                else None
+            ),
             'wait': job['wait'],
             'status': job['status'],
             'destroy': job['destroy'],
@@ -1697,6 +1938,127 @@ def conclude_migrate_job(error, files, owner_source, tls_env, runner, wait_timeo
     return EXIT_FAILED
 
 
+def conclude_migrate290_job(error, files, owner_source, tls_env, runner, wait_timeout,
+                            record_dir, image, restore):
+    migrate_state = (getattr(error, 'fields', None) or {}).get('state')
+    unknown = isinstance(error, OneoffUnknown)
+    unknown = unknown or migrate_state not in STOPPED_STATES
+    if unknown:
+        emit_unknown(error)
+    else:
+        emit_failed(error)
+    try:
+        follow = planned_jobs(
+            'readonly290', image, files=files,
+            owner_source=owner_source, tls_env=tls_env,
+        )[0]
+        readonly = execute_job(
+            follow, runner, wait_timeout, str(Path(record_dir) / 'after-migrate'))
+        report = readonly['evaluation']
+    except ValueError as readonly_error:
+        emit_unknown(OneoffUnknown('readonly290-after-migrate-unconfirmed', {
+            'cause': redact(str(readonly_error)),
+            'state': migrate_state,
+            'machine': (getattr(error, 'fields', None) or {}).get('machine'),
+        }))
+        return EXIT_UNKNOWN
+    log_event('oneoff.290.readonly', {**readonly290_summary(report), 'afterMigrate': True})
+    m290 = report.get('migration290') or {}
+    if m290.get('registered'):
+        log_event('oneoff.290.readonly_decision', {
+            'registered': True,
+            'checksum': m290.get('checksum'),
+            'decision': READONLY_APPLIED_DECISION_290,
+            'restorePoint': restore.get('name'),
+            'autoSwitch': False,
+            'switchImage': False,
+        })
+        return EXIT_UNKNOWN
+    if migrate_state not in STOPPED_STATES:
+        log_event('oneoff.290.readonly_decision', {
+            'registered': False,
+            'state': migrate_state,
+            'decision': 'unknown',
+            'guidance': KEEP_WAITING_GUIDANCE,
+            'switchImage': False,
+        })
+        emit_unknown(OneoffUnknown('wait-keep-waiting', {
+            'state': migrate_state,
+            'machine': (getattr(error, 'fields', None) or {}).get('machine'),
+        }))
+        return EXIT_UNKNOWN
+    log_event('oneoff.290.readonly_decision', {
+        'registered': False,
+        'state': migrate_state,
+        'decision': 'failed',
+        'restorePoint': restore.get('name'),
+    })
+    if unknown:
+        emit_failed(error, extra={'decision': 'failed'})
+    return EXIT_FAILED
+
+
+def run_migrate290(args, image, jobs, files, owner_source, tls_env, runner, record_dir):
+    require_probe_record(record_dir, image)
+    readonly_job, preflight_job, migrate_job = jobs
+    before = execute_job(readonly_job, runner, args.wait_timeout, record_dir)['evaluation']
+    log_event('oneoff.290.readonly', {**readonly290_summary(before), 'afterMigrate': False})
+    refusals = migrate290_refusals(before)
+    if refusals:
+        log_event('oneoff.290.migrate_refused', {
+            'reasons': refusals,
+            'pending': list(before.get('pending') or []),
+            'unexpected': list(before.get('unexpected') or []),
+            'checksumDrift': list(before.get('checksumDrift') or []),
+            'restorePointCreated': False,
+        })
+        return EXIT_FAILED
+    restore = create_restore_point_290(runner, record_dir)
+    preflight = execute_job(preflight_job, runner, args.wait_timeout, record_dir)
+    log_event('oneoff.290.timeout_preflight', {
+        'jobExit': preflight['evaluation']['jobExit'],
+        'verified': preflight['evaluation']['verified'],
+        'preflightOk': preflight['evaluation']['preflightOk'],
+        'machineExit': preflight['exit'],
+    })
+    try:
+        migrated = execute_job(migrate_job, runner, args.wait_timeout, record_dir)
+    except (OneoffUnknown, ValueError) as error:
+        return conclude_migrate290_job(
+            error, files, owner_source, tls_env, runner,
+            args.wait_timeout, record_dir, image, restore,
+        )
+    try:
+        follow = planned_jobs(
+            'readonly290', image, files=files,
+            owner_source=owner_source, tls_env=tls_env,
+        )[0]
+        after = execute_job(
+            follow, runner, args.wait_timeout, str(Path(record_dir) / 'after-migrate'),
+        )['evaluation']
+    except ValueError as error:
+        emit_unknown(OneoffUnknown('readonly290-after-migrate-unconfirmed', {
+            'cause': redact(str(error)),
+        }))
+        return EXIT_UNKNOWN
+    log_event('oneoff.290.readonly', {**readonly290_summary(after), 'afterMigrate': True})
+    if not migrate290_verified(after):
+        emit_unknown(OneoffUnknown('290-unverified-after-migrate'))
+        return EXIT_UNKNOWN
+    log_event('oneoff.290.migrate_completed', {
+        'requiredRole': REQUIRED_ROLE,
+        'jobExit': migrated['evaluation']['jobExit'],
+        'machineExit': migrated['exit'],
+        'verified': True,
+        'checksum290': SCHOOLS_MIGRATION_CHECKSUM,
+        'restorePoint': restore['name'],
+        'restorePointId': restore['id'],
+        'recordDir': record_dir,
+        'switchImage': False,
+    })
+    return EXIT_OK
+
+
 def default_runner(argv):
     env = {key: value for key, value in os.environ.items()
            if key not in {'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'NEON_API_KEY'}}
@@ -1731,15 +2093,27 @@ def main(argv=None, runner=default_runner, env=None):
         record_dir = str(default_record_dir(args.record_dir))
         if args.dry_run:
             print_plan(jobs, owner_source=owner_source, record_dir=record_dir)
-            log_event('oneoff.288.dry_run', {
+            dry = {
                 'mode': args.mode,
                 'jobs': [job['mode'] for job in jobs],
-                'migrateGated': args.mode == 'migrate',
-                'probeRequired': args.mode == 'migrate',
+                'migrateGated': args.mode in MIGRATE_MODES,
+                'probeRequired': args.mode in MIGRATE_MODES,
                 'ownerSource': owner_source,
                 'waitIsNotSuccess': True,
-            })
+            }
+            if args.mode == 'migrate290':
+                name = restore_point_290_name()
+                dry['restorePointFirst'] = True
+                dry['restorePoint'] = name
+                dry['restorePointArgv'] = neonctl_restore_point_290_argv(name)
+                dry['readonlyAfterMigrate'] = True
+                dry['expectedChecksum290'] = SCHOOLS_MIGRATION_CHECKSUM
+            log_event('oneoff.288.dry_run', dry)
             return EXIT_OK
+        if args.mode == 'migrate290':
+            return run_migrate290(
+                args, image, jobs, files, owner_source, tls_env, runner, record_dir,
+            )
         if args.mode == 'migrate':
             require_probe_record(record_dir, image)
             precheck_job, readonly_job, preflight_job, migrate_job = jobs
@@ -1787,6 +2161,15 @@ def main(argv=None, runner=default_runner, env=None):
             report = result['evaluation']
             log_event('oneoff.288.precheck', report)
             return EXIT_OK if report['duplicateAccounts'] == 0 else EXIT_FAILED
+        if args.mode == 'readonly290':
+            report = result['evaluation']
+            refusals = migrate290_refusals(report)
+            log_event('oneoff.290.readonly', {
+                **readonly290_summary(report),
+                'gateOpen': not refusals,
+                'refusals': refusals,
+            })
+            return EXIT_OK
         if args.mode == 'readonly':
             report = result['evaluation']
             log_event('oneoff.288.readonly', {
