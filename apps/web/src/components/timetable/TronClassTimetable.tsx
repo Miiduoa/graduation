@@ -337,7 +337,7 @@ export function TronClassCourseList({ accountId, context, revision, view: suppli
   const courseRow = (course: TronClassCourseSummary) => {
     const scheduleLabel = schoolScheduleLabel(course);
     return <li key={course.id}>
-      <Link className={listStyles.row} href={schoolCourseHref(course.id)} aria-label={course.name}>
+      <Link className={listStyles.row} href={schoolCourseHref(course.id)}>
         <span className={listStyles.title}>{course.name}</span>{' '}
         {scheduleLabel !== '校方未提供上課時間' && <><span>{scheduleLabel}</span>{' '}</>}
         {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
