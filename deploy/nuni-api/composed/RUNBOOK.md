@@ -269,7 +269,7 @@ chmod 0600 /path/outside/repo/neondb-owner-url
 
 若有人主張改在 nuni-api 放 `MIGRATION_DATABASE_URL`：只允許與 nuni-web 金鑰相同的 **`fly secrets set --app nuni-api --stage`**（`--stage` 不重啟機器）。**不要**對 nuni-api 跑不帶 `--stage` 的 `fly secrets set`、`fly secrets deploy` 或 `fly deploy`。本輪不設定任何 secret。
 
-`--mode=migrate` 在 288 已登記時拒絕；`--mode=migrate290` 要求 pending 恰好為 `[290]`，因此 287／289 缺口補齊不可走那兩條閘。改用 `--mode=migrate287289`（同一套 inject／`launch-288-migrate.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`），閘門要求 288／290 已以固定 checksum 登記、pending 恰好為 287 然後 289、沒有 286、沒有 checksum drift。`schema_migrations` 的 `001_initial` 是 API `database.ts` 的 `initialSchemaMigrationId`（`schema.sql` 基準，不是 `dist/migrations/*.sql`）；boot verify 接受這一筆、拒絕任何其他 unexpected 紀錄。`--mode=readonly290`／`migrate290` 同一條規則。probe-root 不讀 `schema_migrations`。
+`--mode=migrate` 在 288 已登記時拒絕；`--mode=migrate290` 要求 pending 恰好為 `[290]`，因此 287／289 缺口補齊不可走那兩條閘。改用 `--mode=migrate287289`（同一套 inject／`launch-288-migrate.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`），閘門要求 288／290 已以固定 checksum 登記、pending 恰好為 287 然後 289、沒有 286、沒有 checksum drift。`schema_migrations` 的 `001_initial` 是 API `database.ts` 的 `initialSchemaMigrationId`（`schema.sql` 基準，不是 `dist/migrations/*.sql`）。boot verify 要求這一筆存在，且 checksum 等於 `schemaMigrationChecksum`（UTF-8 SHA-256）對映像 `/app/apps/api/dist/schema.sql` 的雜湊；缺紀錄、讀不到 schema.sql、或 drift 都拒絕，且不把 `001_initial` 當成待執行 runtime migration。其他 unexpected 紀錄仍拒絕。`--mode=readonly290`／`migrate290` 同一條規則。probe-root 不讀 `schema_migrations`。
 
 ```sh
 # python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly290 --confirm=run-290-oneoff \

@@ -20,9 +20,10 @@ Modes:
   readonly290 — candidate-image machine running readonly-290.mjs (BEGIN READ ONLY):
                288/290 registration and checksums, plus the image's
                dist/migrations files compared with every schema_migrations row
-               (pending, unexpected records, checksum drift). The API's
-               schema.sql baseline id 001_initial is not unexpected.
-               Read-only.
+               (pending, unexpected records, checksum drift). 001_initial
+               must be registered with sha256(utf8(dist/schema.sql)); it is
+               not unexpected and not a pending runtime file. Missing,
+               unreadable, or drifted baseline fails closed. Read-only.
   migrate290 — apply only 290 when 288 is already registered. Sequence is
                readonly290, gate, Neon restore point (neonctl branches create
                pre-290-prod-<Taipei time>), timeout-preflight, migrate,
@@ -30,8 +31,9 @@ Modes:
                ee03d488…, 290 is unregistered, the image's 290 file is 0f920ad8…,
                290 is the only pending migration (no 289 or other), no
                registered migration is missing from the image (except the
-               API's known 001_initial baseline) and no registered checksum
-               drifted. No restore point, no migrate. Needs a probe-root
+               API's known 001_initial baseline, which must match the image
+               schema.sql checksum), and no registered checksum drifted.
+               No restore point, no migrate. Needs a probe-root
                record for the same image and --confirm=run-290-oneoff. Success
                needs 290 registered with 0f920ad8… afterwards. Never switches
                images or sets env: those stay manual (README).
@@ -43,7 +45,8 @@ Modes:
                refuses unless 288 and 290 are registered with ee03d488… /
                0f920ad8…, pending is exactly 287 then 289 (no 286 or other),
                unexpected is empty after dropping the API's known 001_initial
-               baseline, and checksumDrift is empty. Needs a probe-root
+               baseline, that baseline matches dist/schema.sql, and
+               checksumDrift is empty. Needs a probe-root
                record and --confirm=run-287289-oneoff. --mode=migrate and
                --mode=migrate290 both refuse this pending set.
 
@@ -148,9 +151,11 @@ TRONCLASS_PERMISSION_ID = '289_platform_assistant_tronclass_permission'
 TRONCLASS_PERMISSION_CHECKSUM = 'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75'
 PENDING_287_289 = (ASSIGNMENT_MIGRATION_ID, TRONCLASS_PERMISSION_ID)
 # apps/api database.ts initialSchemaMigrationId. schema.sql bootstrap, not a
-# file under dist/migrations. Boot verify expects this one id; any other
-# registered id without a matching file still fails.
+# file under dist/migrations. Boot verify expects this one id with
+# schemaMigrationChecksum(utf8(dist/schema.sql)); any other registered id
+# without a matching file still fails.
 INITIAL_SCHEMA_MIGRATION_ID = '001_initial'
+CHECKSUM_HEX_RE = re.compile(r'^[0-9a-f]{64}$')
 RESTORE_POINT_290_PREFIX = 'pre-290-prod'
 RESTORE_POINT_290_RECORD = 'restore-point-290.json'
 RESTORE_POINT_287289_PREFIX = 'pre-287289-prod'
@@ -1116,6 +1121,18 @@ def _migration_entry(value):
     }
 
 
+def _baseline_entry(value):
+    value = value if isinstance(value, dict) else {}
+    expected = value.get('expectedChecksum')
+    checksum = value.get('checksum')
+    return {
+        'registered': bool(value.get('registered')),
+        'checksum': checksum if isinstance(checksum, str) else None,
+        'expectedChecksum': expected if isinstance(expected, str) else None,
+        'matchesExpected': bool(value.get('matchesExpected')),
+    }
+
+
 def parse_readonly290_logs(text, machine_id=None):
     report = None
     failed = False
@@ -1125,12 +1142,19 @@ def parse_readonly290_logs(text, machine_id=None):
             pending = _string_list(event.get('pending'))
             unexpected = _string_list(event.get('unexpected'))
             drift = _string_list(event.get('checksumDrift'))
-            if pending is None or unexpected is None or drift is None:
+            baseline = _baseline_entry(event.get('baseline'))
+            if (
+                pending is None
+                or unexpected is None
+                or drift is None
+                or not isinstance(baseline.get('expectedChecksum'), str)
+            ):
                 raise ValueError('readonly290-incomplete')
             report = {
                 'role': event.get('role'),
                 'migration288': _migration_entry(event.get('migration288')),
                 'migration290': _migration_entry(event.get('migration290')),
+                'baseline': baseline,
                 'pending': pending,
                 'unexpected': unexpected,
                 'checksumDrift': drift,
@@ -1151,12 +1175,31 @@ def blocking_unexpected(report):
 
     dist/migrate.js / database.ts boot verify expects 001_initial from
     schema.sql. Any other id without a matching dist/migrations file still
-    blocks. probe-root does not read schema_migrations.
+    blocks. probe-root does not read schema_migrations. Checksum of
+    001_initial is a separate fail-closed gate (baseline_gate_reason).
     """
     return [
         item for item in (report.get('unexpected') or [])
         if item != INITIAL_SCHEMA_MIGRATION_ID
     ]
+
+
+def baseline_gate_reason(report):
+    """Refuse unless 001_initial is registered with the image schema.sql hash.
+
+    Missing, non-hex, or drifted checksum blocks. Does not treat the
+    baseline as a pending runtime migration.
+    """
+    baseline = report.get('baseline') if isinstance(report.get('baseline'), dict) else {}
+    expected = baseline.get('expectedChecksum')
+    actual = baseline.get('checksum')
+    if not isinstance(expected, str) or CHECKSUM_HEX_RE.fullmatch(expected) is None:
+        return 'initial-schema-checksum-unverified'
+    if not baseline.get('registered'):
+        return 'initial-schema-missing'
+    if not isinstance(actual, str) or actual != expected or not baseline.get('matchesExpected'):
+        return 'initial-schema-checksum-mismatch'
+    return None
 
 
 def migrate290_refusals(report):
@@ -1182,6 +1225,9 @@ def migrate290_refusals(report):
         reasons.append('unexpected-migration-records')
     if report.get('checksumDrift'):
         reasons.append('registered-checksum-drift')
+    baseline_reason = baseline_gate_reason(report)
+    if baseline_reason:
+        reasons.append(baseline_reason)
     return reasons
 
 
@@ -1213,6 +1259,9 @@ def migrate287289_refusals(report):
         reasons.append('unexpected-migration-records')
     if report.get('checksumDrift'):
         reasons.append('registered-checksum-drift')
+    baseline_reason = baseline_gate_reason(report)
+    if baseline_reason:
+        reasons.append(baseline_reason)
     return reasons
 
 
@@ -1233,12 +1282,14 @@ def migrate290_verified(report):
         and not report.get('pending')
         and not blocking_unexpected(report)
         and not report.get('checksumDrift')
+        and baseline_gate_reason(report) is None
     )
 
 
 def readonly290_summary(report):
     m288 = report.get('migration288') or {}
     m290 = report.get('migration290') or {}
+    baseline = report.get('baseline') if isinstance(report.get('baseline'), dict) else {}
     return {
         'role': report.get('role'),
         'registered288': bool(m288.get('registered')),
@@ -1246,6 +1297,9 @@ def readonly290_summary(report):
         'registered290': bool(m290.get('registered')),
         'checksum290': m290.get('checksum'),
         'image290Checksum': m290.get('imageChecksum'),
+        'baselineRegistered': bool(baseline.get('registered')),
+        'checksumInitial': baseline.get('checksum'),
+        'expectedChecksumInitial': baseline.get('expectedChecksum'),
         'pending': list(report.get('pending') or []),
         'unexpected': list(report.get('unexpected') or []),
         'checksumDrift': list(report.get('checksumDrift') or []),

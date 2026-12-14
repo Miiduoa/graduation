@@ -12,7 +12,11 @@
  *   - the only pending migration in the image is 290 (no 289 or any other)
  *   - no registered migration is missing from the image except the API's
  *     known schema.sql baseline id 001_initial (initialSchemaMigrationId),
- *     and no registered checksum differs from the image file (the API
+ *     which must be present with checksum sha256(utf8(/app/apps/api/dist/schema.sql))
+ *     matching database.ts schemaMigrationChecksum; missing, unreadable, or
+ *     drifted baseline fails closed. 001_initial is never a pending runtime
+ *     file (listRuntimeMigrationIds forbids 001_*.sql under migrations/)
+ *   - no other registered checksum differs from the image file (the API
  *     refuses to boot otherwise)
  *
  * Never prints secrets or connection strings, and prints no row besides
@@ -36,9 +40,14 @@ export const SCHOOLS_MIGRATION_ID = '290_platform_tronclass_login_schools';
 export const SCHOOLS_MIGRATION_CHECKSUM =
   '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd';
 export const IMAGE_MIGRATIONS_DIR = '/app/apps/api/dist/migrations';
+// API package.json copies src/schema.sql → dist/schema.sql; Dockerfile copies
+// dist to /app/apps/api/dist. database.ts readFile(resolve(here, "schema.sql"))
+// with here = dirname(migrate.js).
+export const IMAGE_SCHEMA_SQL = '/app/apps/api/dist/schema.sql';
 // Only forward migration files count. Rollback and review-only SQL carry a
 // second dot (`290_….rollback.sql`) and never match.
 export const MIGRATION_FILE_RE = /^(\d{3,}_[A-Za-z0-9_]+)\.sql$/;
+export const CHECKSUM_HEX_RE = /^[0-9a-f]{64}$/;
 // apps/api database.ts initialSchemaMigrationId. Boot verify expects this
 // record from schema.sql; listRuntimeMigrationIds forbids 001_*.sql under
 // migrations/, so it is never a file in dist/migrations.
@@ -56,6 +65,33 @@ function logEvent(event, fields = {}) {
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
+}
+
+/** Same algorithm as nuni-prod database.ts schemaMigrationChecksum. */
+export function schemaMigrationChecksum(sql) {
+  return createHash('sha256').update(sql).digest('hex');
+}
+
+export function imageBaselineChecksum({
+  path = IMAGE_SCHEMA_SQL,
+  readFile = readFileSync,
+} = {}) {
+  let sql;
+  try {
+    sql = readFile(path, 'utf8');
+  } catch (error) {
+    const code = error && typeof error === 'object' && typeof error.code === 'string'
+      ? error.code : '';
+    const failed = new Error(code === 'ENOENT' ? 'image-schema-sql-missing' : 'image-schema-sql-unreadable');
+    failed.code = failed.message;
+    throw failed;
+  }
+  if (typeof sql !== 'string' || sql.length === 0) {
+    const failed = new Error('image-schema-sql-empty');
+    failed.code = 'image-schema-sql-empty';
+    throw failed;
+  }
+  return schemaMigrationChecksum(sql);
 }
 
 export function imageMigrations({
@@ -84,20 +120,31 @@ function byId(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export function compareMigrations(image, rows) {
+export function compareMigrations(image, rows, options = {}) {
+  const baselineChecksum = options.baselineChecksum;
+  if (typeof baselineChecksum !== 'string' || !CHECKSUM_HEX_RE.test(baselineChecksum)) {
+    throw new Error('image-schema-sql-checksum-invalid');
+  }
   const registered = new Map();
   for (const row of rows) {
     if (typeof row?.id !== 'string') throw new Error('migration-row-invalid');
     registered.set(row.id, typeof row.checksum === 'string' ? row.checksum : null);
   }
-  const pending = [...image.keys()].filter(id => !registered.has(id)).sort(byId);
+  const pending = [...image.keys()]
+    .filter(id => !registered.has(id) && id !== INITIAL_SCHEMA_MIGRATION_ID)
+    .sort(byId);
   const unexpected = [...registered.keys()]
     .filter(id => !image.has(id) && id !== INITIAL_SCHEMA_MIGRATION_ID)
     .sort(byId);
   const checksumDrift = [...registered.entries()]
-    .filter(([id, checksum]) => image.has(id) && image.get(id) !== checksum)
+    .filter(([id, checksum]) => {
+      if (id === INITIAL_SCHEMA_MIGRATION_ID) return checksum !== baselineChecksum;
+      return image.has(id) && image.get(id) !== checksum;
+    })
     .map(([id]) => id)
     .sort(byId);
+  const baselineRegistered = registered.has(INITIAL_SCHEMA_MIGRATION_ID);
+  const baselineActual = baselineRegistered ? registered.get(INITIAL_SCHEMA_MIGRATION_ID) : null;
   const entry = (id, expected) => {
     const isRegistered = registered.has(id);
     const checksum = isRegistered ? registered.get(id) : null;
@@ -113,6 +160,12 @@ export function compareMigrations(image, rows) {
   return {
     migration288: entry(MIGRATION_ID, MIGRATION_CHECKSUM),
     migration290: entry(SCHOOLS_MIGRATION_ID, SCHOOLS_MIGRATION_CHECKSUM),
+    baseline: {
+      registered: baselineRegistered,
+      checksum: baselineActual,
+      expectedChecksum: baselineChecksum,
+      matchesExpected: baselineActual === baselineChecksum,
+    },
     pending,
     unexpected,
     checksumDrift,
@@ -121,18 +174,19 @@ export function compareMigrations(image, rows) {
   };
 }
 
-export async function reportMigrations({ query, image }) {
+export async function reportMigrations({ query, image, baselineChecksum }) {
   let begun = false;
   try {
     await query('BEGIN READ ONLY');
     begun = true;
     const role = await currentRole(query);
     const recorded = await query('SELECT id, checksum FROM public.schema_migrations ORDER BY id');
-    const report = { role, ...compareMigrations(image, recorded.rows) };
+    const report = { role, ...compareMigrations(image, recorded.rows, { baselineChecksum }) };
     logEvent('migration.290.readonly', {
       ...report,
       expectedChecksum288: MIGRATION_CHECKSUM,
       expectedChecksum290: SCHOOLS_MIGRATION_CHECKSUM,
+      expectedChecksumInitial: baselineChecksum,
     });
     await query('COMMIT');
     begun = false;
@@ -154,6 +208,7 @@ function fail(code) {
 export async function main(argv = process.argv.slice(2), env = process.env, io = {
   loadPg,
   listImage: () => imageMigrations(),
+  listBaseline: () => imageBaselineChecksum(),
   connect: async (Client, url, options) => {
     const client = new Client(options ?? postgresTlsClientOptions(url));
     await client.connect();
@@ -177,11 +232,28 @@ export async function main(argv = process.argv.slice(2), env = process.env, io =
       ? error.code : (error instanceof Error ? error.message : '');
     return fail(code === 'ENOENT' ? 'image-migrations-missing' : code || 'image-migrations-unreadable');
   }
+  let baselineChecksum;
+  try {
+    baselineChecksum = typeof io.listBaseline === 'function'
+      ? io.listBaseline()
+      : imageBaselineChecksum();
+  } catch (error) {
+    const code = error && typeof error === 'object' && typeof error.code === 'string'
+      ? error.code : (error instanceof Error ? error.message : '');
+    return fail(code === 'ENOENT' ? 'image-schema-sql-missing' : code || 'image-schema-sql-unreadable');
+  }
+  if (typeof baselineChecksum !== 'string' || !CHECKSUM_HEX_RE.test(baselineChecksum)) {
+    return fail('image-schema-sql-checksum-invalid');
+  }
   let client;
   try {
     const { Client } = io.loadPg();
     client = await io.connect(Client, clientOptions.connectionString, clientOptions);
-    await reportMigrations({ query: (sql, params) => client.query(sql, params), image });
+    await reportMigrations({
+      query: (sql, params) => client.query(sql, params),
+      image,
+      baselineChecksum,
+    });
     return 0;
   } catch (error) {
     const message = error && typeof error === 'object' && typeof error.message === 'string'
