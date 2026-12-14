@@ -17,9 +17,9 @@ python3 deploy/nuni-api/assignment-first-submission/prepare.py --verify-only
 python3 deploy/nuni-api/assignment-first-submission/prepare.py --source <production-source-checkout> --out <new-build-context>
 ```
 
-`prepare.py` 先呼叫既有 `security/current-base/prepare.py`，完整驗證其來源、依賴修補與 Node 版本，取得固定 security tree `ce60150ace32def36e1565952e4b63313fb05794`，再新增兩個 API 路徑、原子 INSERT helper，以及 `287_platform_assistant_assignment_permission.sql`。既有 283 migration 與其 frozen manifest 不變。來源插入點或 checksum 漂移會中止；腳本不會部署、執行 migration、推送 registry 或修改服務開關。
+`prepare.py` 先呼叫既有 `security/current-base/prepare.py`，完整驗證其來源、依賴修補與 Node 版本，取得固定 security tree `ce60150ace32def36e1565952e4b63313fb05794`，再新增兩個 API 路徑、原子 INSERT helper，以及 `287_platform_assistant_assignment_permission.sql` 與 `289_platform_assistant_tronclass_permission.sql`（TronClass 代交權限欄位，預設關閉）。既有 283 migration 與其 frozen manifest 不變。來源插入點或 checksum 漂移會中止；腳本不會部署、執行 migration、推送 registry 或修改服務開關。
 
-287 會複製到既有 API migrator 讀取的 `apps/api/src/migrations/`，不是只保留在 graduation 儲存庫。成功建置會輸出實際 input/candidate tree。尚未取得完整的現行正式來源 checkout 前，不發布或捏造 candidate tree、部署完成紀錄或線上可用性證明。
+287 與 289 會複製到既有 API migrator 讀取的 `apps/api/src/migrations/`，不是只保留在 graduation 儲存庫。成功建置會輸出實際 input/candidate tree。尚未取得完整的現行正式來源 checkout 前，不發布或捏造 candidate tree、部署完成紀錄或線上可用性證明。
 
 ## 驗證
 
