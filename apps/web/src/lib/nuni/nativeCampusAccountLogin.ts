@@ -1,9 +1,10 @@
 import type { NextRequest } from 'next/server';
 import { NuniError, nuniId } from '@campus/shared/src/nuni';
-import { rateLimitCampusAccountLogin } from './campusAccountLogin';
+import { campusLoginRateKey, rateLimitCampusAccountLogin } from './campusAccountLogin';
 import { boundedJson, errorResponse, HANDLE, jsonResponse, publicOrigin, revokeSession, type PlatformSession } from './server';
 import { LoginRateLimitError, LoginRateStoreError } from '../server/loginRateLimit';
-import { canonicalizePuCampusAccount } from '../server/puIdentity';
+import { normalizeTronClassLoginAccount } from '@campus/shared/src/tronClassLoginSchools';
+import { enabledTronClassLoginSchool } from '../server/tronClassLoginSchoolPolicy';
 import { getTronClassCampusLoginCapability, signInWithTronClassCampus } from '../server/tronClassCampusSignIn';
 
 const defaults = {
@@ -31,20 +32,21 @@ export function createNativeCampusAccountLogin(overrides: Partial<typeof default
       const input = await boundedJson(request, 4096);
       if (!input || typeof input !== 'object' || Array.isArray(input) ||
           Object.keys(input).some(key => !['schoolId', 'account', 'password', 'consent'].includes(key)) ||
-          !('schoolId' in input) || input.schoolId !== 'pu' || !('account' in input) ||
+          !('schoolId' in input) || !('account' in input) ||
           typeof input.account !== 'string' || input.account.length > 100 ||
           !('password' in input) || typeof input.password !== 'string' || !input.password || input.password.length > 1024 ||
           !('consent' in input) || input.consent !== true) throw new NuniError(400, 'INVALID_REQUEST');
-      const account = canonicalizePuCampusAccount(input.account);
-      if (!account) throw new NuniError(400, 'INVALID_REQUEST');
+      const school = enabledTronClassLoginSchool(input.schoolId);
+      const account = normalizeTronClassLoginAccount(input.account);
+      if (!school || !account) throw new NuniError(400, 'INVALID_REQUEST');
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(55_000)]);
       signal.throwIfAborted();
       if (!(await deps.capability()).available) throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
       signal.throwIfAborted();
-      await deps.rateLimit(request, account);
+      await deps.rateLimit(request, campusLoginRateKey(school.schoolId, account));
       signal.throwIfAborted();
       const result = await deps.signIn({
-        schoolId: 'pu', account: input.account.trim(), password: input.password, consent: true, mode: 'sign-in',
+        schoolId: school.schoolId, account, password: input.password, consent: true, mode: 'sign-in',
       }, { signal });
       if (result.session && HANDLE.test(result.session.sessionHandle)) pending = result.session;
       signal.throwIfAborted();

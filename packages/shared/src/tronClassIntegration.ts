@@ -25,7 +25,8 @@ export function isTronClassActorRevoked(code: string): boolean {
 
 /** Public connection metadata. School cookies and passwords never belong in this contract. */
 export type TronClassBindingStatus = {
-  schoolId: 'pu';
+  /** 這個 TronClass 連線屬於哪一間學校（學校清單上的代號）；沒有連線時是 'pu'。 */
+  schoolId: string;
   connected: boolean;
   revision: string | null;
   account: string | null;
@@ -36,7 +37,8 @@ export type TronClassBindingStatus = {
 };
 
 export type TronClassConnectInput = {
-  schoolId: 'pu';
+  /** 學校清單上、而且伺服器有開放 TronClass 登入的學校。 */
+  schoolId: string;
   account: string;
   password: string;
   expectedRevision: string | null;

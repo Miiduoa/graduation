@@ -130,14 +130,14 @@ function LoginForm({
     selection.selectedSchool?.id === selectedSchoolId
       ? selection.selectedSchool
       : null;
-  // A TronClass sign-in is the school account: it signs in to nuni, connects the
-  // coursework and the session bridge restores the school identity from it.
-  const campusSchool = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
+  // TronClass 登入就是學校身分：登入 nuni、連接課程，登入後依 TronClass 回傳的身分還原。
+  // 伺服器只對開放 TronClass 登入的學校回報 campusAccountLogin。
+  const campusSchool = Boolean(confirmedSchool) && options.campusAccountLogin &&
     !options.loading && !options.error && isStudentLoginDestination(taskPath);
   const campusTask = schoolTask && campusSchool;
   const schoolRequired = schoolTask && (schoolAvailable || campusTask);
   const schoolUnavailable = schoolTask && !options.loading && !options.error && !schoolAvailable && !campusTask;
-  const campusSignIn = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
+  const campusSignIn = Boolean(confirmedSchool) && options.campusAccountLogin &&
     !options.loading && !options.error && !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout &&
     !platformAuth.session && platformDestination(destination) === destination &&
     isStudentLoginDestination(taskPath);
@@ -314,7 +314,7 @@ function LoginForm({
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
   const nuniWorkspaceLink = workspaceAvailable && !campusSchool ? (
     <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
-      {campusSignIn ? '查看靜宜玩課雲' : '在 nuni 連接靜宜玩課雲'}
+      {campusSignIn ? '查看 TronClass 課程' : '在 nuni 連接 TronClass'}
     </Link>
   ) : null;
   const schoolPortals = officialLms ? (
@@ -395,7 +395,7 @@ function LoginForm({
       {busy && (
         <div role="status" className={loginStyles.progress}>
           <strong>正在確認身分</strong>
-          <span>{puStudentPaused ? '正在確認教師帳號…' : '正在確認校園帳號…'}</span>
+          <span>{puStudentPaused ? '正在確認教師帳號…' : '正在確認 TronClass 帳號…'}</span>
         </div>
       )}
       <Button
@@ -419,7 +419,10 @@ function LoginForm({
       {puStudentPaused && importAction}
     </form>
   ) : null;
-  const campusReturn = `/auth/platform/campus?${new URLSearchParams({ returnUrl: campusLoginDestination(destination) })}`;
+  const campusReturn = `/auth/platform/campus?${new URLSearchParams({
+    returnUrl: campusLoginDestination(destination),
+    ...(confirmedSchool ? { school: confirmedSchool.id } : {}),
+  })}`;
   const campusEntry = platformAuth.loading || schoolLoading ? (
     <StatusView kind="loading" size="inline" title="正在確認 TronClass 帳號…" />
   ) : !platformAuth.session ? (
@@ -427,7 +430,7 @@ function LoginForm({
       className={buttonClassName({ variant: 'primary', size: 'action', fullWidth: true })}
       href={campusReturn}
     >
-      使用靜宜 TronClass 登入
+      使用 TronClass 登入
     </Link>
   ) : (
     <div className={loginStyles.actions}>
@@ -436,7 +439,10 @@ function LoginForm({
           返回原頁面
         </Link>
       )}
-      <Link className={hasSchoolIdentity ? 'btn' : 'btn primary'} href="/tronclass?campus=pu">
+      <Link
+        className={hasSchoolIdentity ? 'btn' : 'btn primary'}
+        href={`/tronclass?${new URLSearchParams({ campus: confirmedSchool?.id ?? 'pu' })}`}
+      >
         {hasSchoolIdentity ? '重新連接 TronClass' : '連接 TronClass'}
       </Link>
     </div>

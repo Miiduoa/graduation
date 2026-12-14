@@ -22,7 +22,8 @@ service firebase.storage {
         && token.tronClassOwnerKey.matches('(platform:pa_[A-Za-z0-9_-]+|firebase:[^/[:space:][:cntrl:]]{1,128})')
         && token.get('bindingRevision', '') is string
         && token.bindingRevision.matches('[0-9a-f]{32}')
-        && token.get('schoolId', '') == 'pu'
+        // 與 packages/shared/src/tronClassLoginSchools.ts 的學校清單一致。
+        && token.get('schoolId', '') in ['pu', 'thu', 'nsysu', 'yuntech', 'cyut', 'cgust', 'ntut', 'ncut']
         && token.get('role', '') is string && token.role.matches('[a-z][a-z_-]{0,63}')
         && token.get('schoolIdentityExpiresAt', '') is string
         && token.schoolIdentityExpiresAt.matches('[1-9][0-9]{0,15}')
@@ -30,7 +31,7 @@ service firebase.storage {
         && int(token.schoolIdentityExpiresAt) > request.time.toMillis()
         && ((token.role == 'student'
             && token.get('campusCardStudentId', '') is string
-            && token.campusCardStudentId.matches('[0-9]{7,10}'))
+            && token.campusCardStudentId.matches(token.schoolId == 'pu' ? '[0-9]{7,10}' : '[a-z0-9]{4,20}'))
           || (token.role != 'student' && !token.keys().hasAny(['campusCardStudentId'])));
     }
 

@@ -279,7 +279,7 @@ export function AccountEntry() {
         <section className={styles.actions} aria-label="登入方式">
           {campusSignIn && !busy && (
             <Link className={`btn primary ${styles.primary}`} href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: returnPath })}`}>
-              使用靜宜 TronClass 登入 nuni
+              使用 TronClass 登入 nuni
             </Link>
           )}
           <button

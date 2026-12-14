@@ -213,7 +213,9 @@ describe('independent TronClass binding', () => {
     expect(status).toMatchObject({ connected: true, account: '410123456', userName: '學生甲' });
     expect(status.revision).toMatch(/^[a-f0-9]{32}$/);
     expect(status.studentKey).toMatch(/^[a-f0-9]{64}$/);
-    expect(login).toHaveBeenCalledWith('410123456', PASSWORD, expect.objectContaining({ route: 'student' }));
+    // 不從輸入的帳號猜學生或老師，帳號原樣交給 TronClass。
+    expect(login).toHaveBeenCalledWith('410123456', PASSWORD, expect.objectContaining({ timeoutMs: 25_000 }));
+    expect(login.mock.calls[0]?.[2]).not.toHaveProperty('route');
     expect(await service.requireBinding(OWNER)).toMatchObject({ revision: status.revision, userId: 123, cookies: SOURCE_COOKIES });
     const persisted = JSON.stringify([...docs]);
     for (const value of [PASSWORD, SOURCE_COOKIES.session, SOURCE_COOKIES.route, '_puSessions', 'schools/', 'users/']) expect(persisted).not.toContain(value);
@@ -1265,7 +1267,8 @@ describe('independent TronClass binding', () => {
     expect(login).not.toHaveBeenCalled();
   });
 
-  it.each(['https://evil.example/login', 'someone@other.edu.tw', 'a/b', ''])('rejects invalid accounts without attempting login: %s', async (account) => {
+  // 每間學校的帳號格式不同：只擋空白、控制字元和過長的輸入，其餘交給 TronClass 判斷。
+  it.each(['', '   ', 'a b', 'a\tb', 'x'.repeat(129)])('rejects invalid accounts without attempting login: %j', async (account) => {
     const { service, login } = setup();
     await expect(service.connect(OWNER, input(null, account))).rejects.toMatchObject({ status: 422 });
     expect(login).not.toHaveBeenCalled();

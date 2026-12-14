@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassAttendanceCheckInInput } from '@campus/shared/src/tronClassAttendance';
-import type { TronClassBoundSession } from './tronClassBinding';
+import type { TronClassBoundSession, TronClassSchoolBoundSession } from './tronClassBinding';
 import {
   createTronClassAttendanceService,
   normalizeTronClassAttendance,
@@ -49,7 +49,7 @@ function fixture() {
     assertCurrent: vi.fn(async (_owner: string, revision: string, userId?: number) => {
       if (revision !== current.revision || userId !== current.userId) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
     }),
-    refreshCookies: vi.fn(async (_owner: string, _bound: TronClassBoundSession, cookies: Readonly<Record<string, string>>) => {
+    refreshCookies: vi.fn(async (_owner: string, _bound: TronClassSchoolBoundSession, cookies: Readonly<Record<string, string>>) => {
       current = { ...current, cookies: { ...cookies } };
     }),
   };

@@ -15,13 +15,16 @@ import {
   campusIdentityEvidenceLogFields, inspectTronClassProfileIdentity, parseTronClassProfileIdentity,
   readTronClassUserId, type TronClassProfileEvidence,
 } from './tronClassIdentityEvidence';
-import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
+import { canonicalizePuStudentId } from './puIdentity';
+import {
+  getTronClassLoginSchool, normalizeTronClassLoginAccount, PU_TRONCLASS_LOGIN_SCHOOL,
+  type TronClassLoginSchool,
+} from '@campus/shared/src/tronClassLoginSchools';
 import { logCampusLoginFailure, logCampusLoginInfo } from './campusLoginLog';
 
 const ALCAT_ORIGIN = 'https://alcat.pu.edu.tw';
-const TRONCLASS_ORIGIN = 'https://tronclass.pu.edu.tw';
-const IDENTITY_ORIGIN = 'https://identity.pu.edu.tw';
-const IDENTITY_PASSWORD_HOST = 'identity.pu.edu.tw';
+const TRONCLASS_ORIGIN = PU_TRONCLASS_LOGIN_SCHOOL.lmsOrigin;
+const IDENTITY_ORIGIN = PU_TRONCLASS_LOGIN_SCHOOL.identityOrigin;
 /** 單次校園 HTTP 逾時。Fly nrt 到學校比台灣慢，需大於舊版 10 秒。 */
 export const DEFAULT_TIMEOUT_MS = 15_000;
 const CAS_MIN_REMAINING_MS = 500;
@@ -157,7 +160,7 @@ function mergeCookies(jar: CookieJar, headers: Headers): CookieJar {
 }
 
 type StrictTronClassCookies = Map<string, { value: string; path: string; expiresAt: number | null }>;
-const TRONCLASS_PROFILE_URL = TRONCLASS_ORIGIN + '/api/profile';
+const profileUrlOf = (lmsOrigin: string) => lmsOrigin + '/api/profile';
 const COOKIE_NAME = /^[!#$%&'*+\-.^_\x60|~0-9A-Za-z]+$/u;
 const COOKIE_VALUE = /^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]*$/u;
 
@@ -165,9 +168,9 @@ function cookiePathMatches(path: string, pathname: string): boolean {
   return pathname === path || pathname.startsWith(path.endsWith('/') ? path : path + '/');
 }
 
-function strictCookieValues(jar: StrictTronClassCookies, url: string): CookieJar {
+function strictCookieValues(jar: StrictTronClassCookies, url: string, lmsOrigin: string): CookieJar {
   const target = new URL(url);
-  if (target.origin !== TRONCLASS_ORIGIN) return {};
+  if (target.origin !== lmsOrigin) return {};
   const now = Date.now();
   return Object.fromEntries([...jar].filter(([name, cookie]) => {
     if (cookie.expiresAt !== null && cookie.expiresAt <= now) {
@@ -299,8 +302,14 @@ export function rewriteCampusPortalLocation(
   return rewriteAllowedCampusLocation(location, requestUrl, [portalOrigin]);
 }
 
-/** CAS 含密碼的 POST 只能送到這個精確主機，不含帳密、也不接受非 443 連接埠。 */
-export function isCasPasswordPostUrl(url: string | null | undefined): boolean {
+/**
+ * CAS 含密碼的 POST 只能送到這間學校登入主機的精確主機名，不含帳密、也不接受非 443 連接埠。
+ * 沒指定時是靜宜的登入主機。
+ */
+export function isCasPasswordPostUrl(
+  url: string | null | undefined,
+  identityOrigin: string = IDENTITY_ORIGIN,
+): boolean {
   if (!url) return false;
   try {
     const target = new URL(url);
@@ -308,7 +317,7 @@ export function isCasPasswordPostUrl(url: string | null | undefined): boolean {
       target.protocol === 'https:' &&
       !target.username &&
       !target.password &&
-      normalizeRelayHostname(target.hostname) === IDENTITY_PASSWORD_HOST &&
+      normalizeRelayHostname(target.hostname) === normalizeRelayHostname(new URL(identityOrigin).hostname) &&
       (target.port === '' || target.port === '443')
     );
   } catch {
@@ -555,8 +564,8 @@ function isTronClassUserIndexUrl(url: string): boolean {
   }
 }
 
-function isCasLoginBounce(html: string): boolean {
-  return html.includes('/auth/realms/pu') || html.includes('identity.pu.edu.tw');
+function isCasLoginBounce(html: string, identityOrigin: string, realm: string): boolean {
+  return html.includes(`/auth/realms/${realm}`) || html.includes(new URL(identityOrigin).hostname);
 }
 
 function looksLikeHtml(body: string): boolean {
@@ -587,18 +596,18 @@ function authenticatedJson(page: SentPage): Record<string, unknown> | null {
   return asRecord(page.json);
 }
 
-function inspectStrictProfilePage(page: SentPage) {
+function inspectStrictProfilePage(page: SentPage, school: TronClassLoginSchool) {
   const sessionCookieCount = Object.keys(page.cookies)
     .filter(key => key.toLowerCase() === 'session').length;
   const jsonContentType = /^application\/json(?:\s*;|$)/i.test(page.contentType ?? '');
-  const profileUrlPinned = page.url === TRONCLASS_PROFILE_URL;
+  const profileUrlPinned = page.url === profileUrlOf(school.lmsOrigin);
   const profileData = authenticatedJson(page);
   const inspection = inspectTronClassProfileIdentity(profileData);
   const session = page.cookies.session;
   const evidence = page.status === 200 && profileUrlPinned && jsonContentType &&
     sessionCookieCount === 1 &&
     typeof session === 'string' && /^[\x21-\x3a\x3c-\x7e]+$/u.test(session)
-    ? parseTronClassProfileIdentity(profileData)
+    ? parseTronClassProfileIdentity(profileData, school)
     : null;
   return { evidence, inspection, sessionCookieCount, jsonContentType, profileUrlPinned, profileData };
 }
@@ -639,14 +648,21 @@ export function createPuCampusGateway(
     portalOrigin?: string;
     lmsOrigin?: string;
     identityOrigin?: string;
+    /** 用 TronClass 帳號登入的學校；網址取自學校清單，沒指定時是靜宜。 */
+    school?: TronClassLoginSchool;
   } = {},
 ): PuCampusGateway {
   const request = options.fetch ?? createPuRelayFetch();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const portalOrigin = options.portalOrigin || ALCAT_ORIGIN;
-  const lmsOrigin = options.lmsOrigin || TRONCLASS_ORIGIN;
-  const identityOrigin = options.identityOrigin || IDENTITY_ORIGIN;
+  const lmsOrigin = options.school?.lmsOrigin || options.lmsOrigin || TRONCLASS_ORIGIN;
+  const identityOrigin = options.school?.identityOrigin || options.identityOrigin || IDENTITY_ORIGIN;
   const lmsAllowedOrigins = [lmsOrigin, identityOrigin];
+  // 嚴格登入只接受學校清單上的學校，而且網址必須和清單完全相同。
+  const listedSchool = getTronClassLoginSchool(options.school?.schoolId ?? 'pu');
+  const loginSchool = listedSchool && listedSchool.lmsOrigin === lmsOrigin &&
+    listedSchool.identityOrigin === identityOrigin ? listedSchool : null;
+  const lmsProfileUrl = profileUrlOf(lmsOrigin);
 
   async function send(
     url: string,
@@ -675,7 +691,7 @@ export function createPuCampusGateway(
     const context = init.context || {};
     const cancelled = () => new PuCampusError('unavailable', '學校登入已取消', { ...context, code: 'CANCELLED' });
     const strictJar = init.strictCookies;
-    const pinLmsCookies = Boolean(strictJar) && target.origin === TRONCLASS_ORIGIN;
+    const pinLmsCookies = Boolean(strictJar) && target.origin === lmsOrigin;
     const deadline = strictJar
       ? Math.min(init.deadline ?? Infinity, Date.now() + (init.timeoutMs ?? timeoutMs))
       : init.deadline;
@@ -720,7 +736,7 @@ export function createPuCampusGateway(
       headers.set('User-Agent', USER_AGENT);
       headers.set('Accept-Language', 'zh-TW,zh;q=0.9');
       const jar = pinLmsCookies && strictJar
-        ? strictCookieValues(strictJar, url)
+        ? strictCookieValues(strictJar, url, lmsOrigin)
         : (init.cookiesByOrigin ? init.cookiesByOrigin.get(target.origin) : init.cookies) ?? {};
       if (Object.keys(jar).length > 0) headers.set('Cookie', cookieHeader(jar));
       const read = async () => {
@@ -756,7 +772,7 @@ export function createPuCampusGateway(
         mergeStrictTronClassCookies(strictJar, response.headers, url, receivedAt, context);
       }
       const cookies = pinLmsCookies && strictJar
-        ? strictCookieValues(strictJar, TRONCLASS_PROFILE_URL)
+        ? strictCookieValues(strictJar, lmsProfileUrl, lmsOrigin)
         : mergeCookies(jar, response.headers);
       if (!pinLmsCookies) init.cookiesByOrigin?.set(target.origin, cookies);
       let json: unknown = null;
@@ -871,7 +887,7 @@ export function createPuCampusGateway(
       strictCookies?: StrictTronClassCookies;
     },
   ): Promise<SentPage> {
-    if (!isCasPasswordPostUrl(action)) {
+    if (!isCasPasswordPostUrl(action, identityOrigin)) {
       logCasPasswordPostRejected({
         reason: 'untrusted_action',
         host: hostnameOf(action),
@@ -899,7 +915,7 @@ export function createPuCampusGateway(
     while ([301, 302, 303, 307, 308].includes(page.status) && hops > 0) {
       const preservesBody = page.status === 307 || page.status === 308;
       if (carryingPassword && preservesBody) {
-        if (!page.location || !isCasPasswordPostUrl(page.location)) {
+        if (!page.location || !isCasPasswordPostUrl(page.location, identityOrigin)) {
           logCasPasswordPostRejected({
             reason: 'redirect_preserves_body',
             host: hostnameOf(page.location),
@@ -962,7 +978,7 @@ export function createPuCampusGateway(
       Referer: `${lmsOrigin}/user/index`,
     };
     const sentSession = strictCookies
-      ? strictCookieValues(strictCookies, TRONCLASS_PROFILE_URL).session
+      ? strictCookieValues(strictCookies, lmsProfileUrl, lmsOrigin).session
       : cookies.session;
     const profilePage = await send(`${lmsOrigin}/api/profile`, {
       cookies,
@@ -983,7 +999,7 @@ export function createPuCampusGateway(
     if (identityEvidence) {
       // The general compatibility parser may recover IDs from the login response or HTML.
       // That is not sufficient evidence for a new account identity.
-      const first = inspectStrictProfilePage(profilePage);
+      const first = inspectStrictProfilePage(profilePage, loginSchool ?? PU_TRONCLASS_LOGIN_SCHOOL);
       if (!first.evidence) {
         logCampusLoginFailure({
           code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
@@ -1024,7 +1040,7 @@ export function createPuCampusGateway(
           });
           return null;
         }
-        const confirm = inspectStrictProfilePage(confirmPage);
+        const confirm = inspectStrictProfilePage(confirmPage, loginSchool ?? PU_TRONCLASS_LOGIN_SCHOOL);
         const sessionRotatedAgain = confirmPage.cookies.session !== persistedSession;
         const identityMatched = Boolean(
           confirm.evidence &&
@@ -1276,11 +1292,10 @@ export function createPuCampusGateway(
         return Math.min(hopCap, available);
       };
       try {
-        if (strict && (lmsOrigin !== TRONCLASS_ORIGIN || identityOrigin !== IDENTITY_ORIGIN ||
-            typeof account !== 'string' || account.length > 128 ||
+        if (strict && (!loginSchool || typeof account !== 'string' || account.length > 128 ||
             (identityEvidence === 'student'
-              ? route !== 'student' || !canonicalizePuStudentId(account)
-              : !canonicalizePuCampusAccount(account)) || typeof password !== 'string' || !password ||
+              ? loginSchool.schoolId !== 'pu' || route !== 'student' || !canonicalizePuStudentId(account)
+              : !normalizeTronClassLoginAccount(account)) || typeof password !== 'string' || !password ||
             password.length > 1024 || typeof budget !== 'number' || !Number.isSafeInteger(budget) ||
             budget <= 0 || budget > 60_000 || !Number.isSafeInteger(hopCap) || hopCap <= 0)) {
           throw new PuCampusError('unverified', '目前無法驗證校園帳號', { route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
@@ -1418,7 +1433,7 @@ export function createPuCampusGateway(
         if (isCredentialPage(indexPage.html)) {
           throw new PuCampusError('credentials', '學號或密碼錯誤', { route, stage: 'verify' });
         }
-        if (isCasLoginBounce(indexPage.html)) {
+        if (isCasLoginBounce(indexPage.html, identityOrigin, loginSchool?.realm ?? 'pu')) {
           throw new PuCampusError('unavailable', '學校系統無回應', { route, stage: 'verify' });
         }
         const lmsCookies = cookiesByOrigin.get(new URL(lmsOrigin).origin) ?? {};
