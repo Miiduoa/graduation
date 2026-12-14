@@ -1,7 +1,8 @@
 import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { LinkedSchoolTimetable, TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
+import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
+import { LinkedSchoolTimetable, TronClassCourseList, TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassCourseIndex } from '@/lib/tronClassIntegrationTypes';
@@ -452,4 +453,20 @@ it('keeps the three Figma destinations in the real personal timetable flow', () 
   expect(screen.getByRole('link', { name: '分享課表' }).getAttribute('href')).toBe(
     '#timetable-share',
   );
+});
+
+it('lists this term\'s TronClass courses first and folds older ones still marked ongoing', async () => {
+  const term = currentAcademicTermTaipei();
+  const value = index({ courses: [
+    { ...index().courses[0], semester: `${term.academicYear}${term.semester}`, schedule: undefined },
+    { ...index().courses[1], semester: null, name: '109(1)營養代謝', status: 'ongoing' },
+  ] });
+  state.api.courses.mockResolvedValue(value);
+  render(<TronClassCourseList accountId="pa_first" context={session.context} revision={revision} />);
+  const current = await screen.findByRole('link', { name: '資料庫管理' });
+  expect(current.closest('details')).toBeNull();
+  const folded = screen.getByText('其他學期的課程').closest('details')!;
+  expect(folded.open).toBe(false);
+  expect(within(folded).getByRole('link', { name: '109(1)營養代謝' })).toBeTruthy();
+  expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
 });

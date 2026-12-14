@@ -285,9 +285,9 @@ it('pins a connect compare-and-set rejection to expectedRevision rather than blo
       ),
   );
   const client = createTronClassClient({ kind: 'platform', context: scope.context });
-  await expect(client.connect('synthetic', 'synthetic', A)).rejects.toBeInstanceOf(
-    TronClassRequestError,
-  );
+  await expect(client.connect('synthetic', 'synthetic', A, 'pu')).rejects.toMatchObject({
+    code: 'TRONCLASS_BINDING_CHANGED',
+  });
   expect(rejectedTronClassTimetableAuthority(scope.context, A)).not.toBeNull();
   expect(rejectedTronClassTimetableAuthority(scope.context, B)).toBeNull();
 });

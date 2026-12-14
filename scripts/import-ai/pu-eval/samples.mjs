@@ -118,7 +118,7 @@ function blockGrid({ courses = COURSES } = {}) {
   const heads = ['一', '二', '三', '四', '五'].map((d, i) =>
     `<div class="h" style="left:${left + i * colW}px;width:${colW}px">週${d}</div>`);
   return `<style>${css}
-    body { padding: 0; background: #f5f6f1; }
+    body { padding: 0; background: #ffffff; }
     .w { position: relative; width: ${left + colW * 5 + 10}px; height: ${top + rowH * 11 + 10}px; }
     .h { position: absolute; top: 12px; text-align: center; font-size: 15px; font-weight: 600; }
     .p { position: absolute; left: 10px; width: 50px; text-align: center; font-size: 15px; color: #333; }

@@ -178,6 +178,7 @@ it('shows verified school lessons in one automatic timetable alongside manual co
   expect(screen.queryByRole('region', { name: '校方課表' })).toBeNull();
   expect(screen.queryByRole('link', { name: '匯入我的課表' })).toBeNull();
   expect(screen.queryByText(/連接已變更/)).toBeNull();
+  expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
   expect(state.courses).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), revision, true);
   const tronClass = screen.getByRole('link', { name: 'TronClass 課務' });
   expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');

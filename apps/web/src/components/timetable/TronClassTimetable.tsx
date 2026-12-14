@@ -1,6 +1,7 @@
 'use client';
 
 import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
+import { splitCurrentTermCourses } from '@campus/shared/src/tronClassCourseTerm';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import listStyles from '@/components/today/TodaySchoolCoursework.module.css';
 import Link from 'next/link';
@@ -331,6 +332,18 @@ export function TronClassCourseList({ accountId, context, revision, view: suppli
   const current = savedSchoolTimetableRecords(view, 'pu');
   const range = current.window;
   const busy = view.phase === 'checking' || view.phase === 'reading';
+  // TronClass keeps old courses "ongoing"; this term's courses lead and the rest fold away.
+  const terms = source ? splitCurrentTermCourses(source.courses) : null;
+  const courseRow = (course: TronClassCourseSummary) => {
+    const scheduleLabel = schoolScheduleLabel(course);
+    return <li key={course.id}>
+      <Link className={listStyles.row} href={schoolCourseHref(course.id)} aria-label={course.name}>
+        <span className={listStyles.title}>{course.name}</span>{' '}
+        {scheduleLabel !== '校方未提供上課時間' && <><span>{scheduleLabel}</span>{' '}</>}
+        {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
+      </Link>
+    </li>;
+  };
 
   return <section className={listStyles.section} aria-label="玩課雲課表" aria-busy={busy}>
     <div className={listStyles.heading}>
@@ -344,15 +357,12 @@ export function TronClassCourseList({ accountId, context, revision, view: suppli
         <time dateTime={range.startDate}>{range.startDate}</time>{' ～ '}<time dateTime={range.endDate}>{range.endDate}</time>
       </p>}
       {source.partial && <p className={listStyles.notice} role="status">部分課程尚未載入，可手動更新課表。</p>}
-      {source.courses.length > 0 ? <ul className={listStyles.list}>
-        {source.courses.map(course => <li key={course.id}>
-          <Link className={listStyles.row} href={schoolCourseHref(course.id)}>
-            <span className={listStyles.title}>{course.name}</span>{' '}
-            <span>{schoolScheduleLabel(course)}</span>{' '}
-            {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
-          </Link>
-        </li>)}
-      </ul> : !source.partial && !current.error && <p>玩課雲目前沒有進行中或即將開始的課程。</p>}
+      {terms && terms.current.length > 0 && <ul className={listStyles.list}>{terms.current.map(courseRow)}</ul>}
+      {terms && terms.other.length > 0 && <details className={listStyles.otherTerms} open={!terms.current.length}>
+        <summary>其他學期的課程</summary>
+        <ul className={listStyles.list}>{terms.other.map(courseRow)}</ul>
+      </details>}
+      {!source.courses.length && !source.partial && !current.error && <p>玩課雲目前沒有進行中或即將開始的課程。</p>}
       <time dateTime={source.fetchedAt}>最後更新：{formatTaipeiDateTime(source.fetchedAt)}</time>
     </>}
     {!suppliedView && (source || view.phase === 'error') && <button className={listStyles.button}

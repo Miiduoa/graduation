@@ -13,6 +13,25 @@ export function acceptsAssistantWorkspaceRoute(search: { get(key: string): strin
   return !search?.get('courseId') && !search?.get('groupId');
 }
 type EntryResult = { ok: true } | { ok: false; message: string };
+export type AssistantConversationOpenResult = EntryResult;
+export type AssistantConversationOpenHandler = (conversationKey: string) => AssistantConversationOpenResult;
+export const ASSISTANT_CONVERSATION_UNAVAILABLE =
+  '原對話已不在這個分頁，通知中的回覆摘要仍可查看。';
+export const AssistantConversationHandoffContext = createContext<{
+  register: (handler: AssistantConversationOpenHandler) => () => void;
+} | null>(null);
+
+/** Only the currently mounted account/campus engine can resume one of its conversations. */
+export function useAssistantConversationHandoff(handler: AssistantConversationOpenHandler) {
+  const handoff = useContext(AssistantConversationHandoffContext);
+  const latest = useRef(handler);
+  useLayoutEffect(() => { latest.current = handler; });
+  useLayoutEffect(() => {
+    if (!handoff) return;
+    return handoff.register((conversationKey) => latest.current(conversationKey));
+  }, [handoff]);
+}
+
 export type AssistantWorkspaceEntryHandler = (entry: AssistantWorkspaceEntryRequest) => EntryResult;
 export const AssistantWorkspaceHandoffContext = createContext<{
   register: (handler: AssistantWorkspaceEntryHandler) => () => void;
@@ -51,6 +70,8 @@ export interface AssistantWorkspace {
   }): void;
   /** Explicit entry only; never sends a request or silently replaces a draft. */
   requestEntry(entry: AssistantWorkspaceEntryRequest): boolean;
+  /** Resume an exact in-memory conversation without replacing an unrelated draft or operation. */
+  openConversation?: AssistantConversationOpenHandler;
   minimize(restoreFocus?: boolean): void;
   scopeKey: string;
   /** Identity without route/campus; null only while initial identity is unknown.

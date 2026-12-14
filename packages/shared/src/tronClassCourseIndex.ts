@@ -1,3 +1,4 @@
+import { tronClassListedOriginOf } from './tronClassLoginSchools';
 import { consistentTronClassStudentGrant, isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
 import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow,
   type TronClassDatedMeeting, type TronClassScheduleWindow } from './tronClassSchedule';
@@ -56,6 +57,13 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
     typeof value.partial !== 'boolean' || value.partial !== (value.errors.length > 0)) return null;
   const courses: TronClassCourseSummary[] = [];
   const seen = new Set<number>();
+  // One index comes from one school's TronClass: every course link uses the same listed school origin.
+  let origin: string | null = null;
+  const sameOrigin = (found: string | null): boolean => {
+    if (!found || (origin !== null && found !== origin)) return false;
+    origin = found;
+    return true;
+  };
   for (const row of value.courses) {
     if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'schedule', 'datedMeetings', 'scheduleWindow', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
       typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id) ||
@@ -67,7 +75,7 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       (Object.hasOwn(row, 'courseRole') && !isTronClassCourseRole(row.courseRole)) ||
       (Object.hasOwn(row, 'studentAuthorized') && typeof row.studentAuthorized !== 'boolean') ||
       !consistentTronClassStudentGrant(row) ||
-      row.href !== `https://tronclass.pu.edu.tw/course/${row.id}/content`) return null;
+      typeof row.href !== 'string' || !sameOrigin(tronClassListedOriginOf(row.href, `/course/${row.id}/content`))) return null;
     const datedMeetings = row.datedMeetings === undefined ? undefined : decodeTronClassDatedMeetings(row.datedMeetings);
     const scheduleWindow = row.scheduleWindow === undefined ? undefined : decodeTronClassScheduleWindow(row.scheduleWindow);
     if (datedMeetings === null || scheduleWindow === null ||

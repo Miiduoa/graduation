@@ -4,6 +4,7 @@ import {
   schoolHttpStatus,
   type SchoolReadErrorKind,
 } from '@campus/shared/src/puLmsReadonly';
+import { getTronClassLoginSchool, isTronClassLoginSchoolId, PU_TRONCLASS_LOGIN_SCHOOL } from '@campus/shared/src/tronClassLoginSchools';
 import { createPuRelayFetch } from './puEdgeRelay';
 import { installCampusRelayFetch, readCampusHttpSetter } from './puCampusRelayInstall';
 
@@ -156,3 +157,23 @@ export const tronClassLmsReadonlySource: LmsReadonlySource = {
   fetchExamSubmissions: (cookies, examId, readOptions) =>
     wrapRead(() => tronClassScraper.tcFetchExamSubmissionsStrict(cookies, examId, readOptions)),
 };
+
+const schoolSources = new Map<string, LmsReadonlySource>([[PU_TRONCLASS_LOGIN_SCHOOL.schoolId, tronClassLmsReadonlySource]]);
+
+/**
+ * 依連線的學校讀該校 TronClass。網址只從學校清單來，不收外部傳入的網址；
+ * 每次讀取都在該校網址下跑完（含 await 之後），靜宜沿用原本的來源。
+ */
+export function tronClassLmsReadonlySourceFor(schoolId: string): LmsReadonlySource {
+  if (!isTronClassLoginSchoolId(schoolId)) throw new Error('TronClass school is not listed');
+  const cached = schoolSources.get(schoolId);
+  if (cached) return cached;
+  const origin = getTronClassLoginSchool(schoolId)!.lmsOrigin;
+  const source = Object.fromEntries(Object.entries(tronClassLmsReadonlySource).map(([name, read]) => [
+    name,
+    (...args: unknown[]) => tronClassScraper.runWithTronClassOrigin(origin,
+      () => (read as (...input: unknown[]) => unknown)(...args)),
+  ])) as LmsReadonlySource;
+  schoolSources.set(schoolId, Object.freeze(source));
+  return source;
+}

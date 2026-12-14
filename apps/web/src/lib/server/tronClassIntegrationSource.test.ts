@@ -592,6 +592,39 @@ describe('independent TronClass source', () => {
     expect(JSON.stringify(result)).not.toContain('hidden-key');
   });
 
+  it('reads another listed school through the read binding and links to that school, without PU downloads', async () => {
+    const { source } = setup();
+    const thu = { ...binding, schoolId: 'thu' };
+    const bindings = { requireBinding: vi.fn(), requireReadBinding: vi.fn().mockResolvedValue(thu),
+      assertCurrent: vi.fn().mockResolvedValue(undefined) };
+    const material = { id: 301, course_id: 101, title: '講義', type: 'material', uploads: [
+      { name: 'notes.pdf', key: 'visible', allow_download: true },
+    ] };
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookie, _course, query) => ({ ok: true, value: query ? [] : [material] }));
+    vi.mocked(source.fetchSiteAnnouncements).mockResolvedValue({ ok: true, value: [{ id: 9, title: '全校公告' }] });
+    const result = await createTronClassIntegrationReader({ bindings, source })('platform:pa_fixture', { courseId: 101 });
+    expect(bindings.requireReadBinding).toHaveBeenCalledExactlyOnceWith('platform:pa_fixture', undefined);
+    expect(bindings.requireBinding).not.toHaveBeenCalled();
+    expect(result.courses[0].href).toBe('https://ilearn.thu.edu.tw/course/101/content');
+    expect(result.homework[0].href).toBe('https://ilearn.thu.edu.tw/course/101/content#/activity/201');
+    expect(result.materials[0].href).toBe('https://ilearn.thu.edu.tw/course/101/content#/activity/301');
+    expect(result.materials[0].files).toEqual([{ name: 'notes.pdf', allowDownload: true, downloadHref: null }]);
+    expect(JSON.stringify(result)).not.toContain('tronclass.pu.edu.tw');
+    const overview = await createTronClassIntegrationReader({ bindings, source })('platform:pa_fixture',
+      { revision: binding.revision, overviewContents: true });
+    expect(overview.announcements.find(item => item.source === 'site')?.href).toBe('https://ilearn.thu.edu.tw/');
+    expect(JSON.stringify(overview)).not.toContain('tronclass.pu.edu.tw');
+  });
+
+  it.each(['example', 'tw-pu', ''])('refuses a read binding for an unlisted school %j before calling the school', async schoolId => {
+    const { source } = setup();
+    const bindings = { requireBinding: vi.fn(), requireReadBinding: vi.fn().mockResolvedValue({ ...binding, schoolId }),
+      assertCurrent: vi.fn().mockResolvedValue(undefined) };
+    await expect(createTronClassCourseIndexReader({ bindings, source })('platform:pa_fixture'))
+      .rejects.toMatchObject({ code: 'TRONCLASS_SCHOOL_NOT_SUPPORTED' });
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  });
+
   it('keeps known course actions out of materials and indexes their trusted course entry', async () => {
     const { reader, source } = setup();
     const types = ['attendance', 'survey', 'forum', 'discussion', 'classroom', 'live'];

@@ -165,6 +165,12 @@ export default function HomePage() {
     ...schoolTasks,
   ], [nuniTasks, rows.nuni?.loading, rows.nuni?.error, schoolTasks]);
   const refreshing = loading && Boolean(data);
+  // A missing school connection is setup, not a failed read; TodayWelcome holds the entry.
+  const readFailures = sources.filter((source) => {
+    const row = rows[source];
+    return !row?.requiresConnection &&
+      Boolean(row?.error || (source === 'tronclass' && row?.data?.tasksError));
+  });
 
   const assistant = (
     <TodayAssistantDisclosure
@@ -355,39 +361,26 @@ export default function HomePage() {
               正在更新課程待辦…
             </p>
           ) : null}
-          {sources.some(
-            (source) =>
-              rows[source]?.error || (source === 'tronclass' && rows[source]?.data?.tasksError),
-          ) ? (
+          {readFailures.length ? (
             // Only a failure is shown; a successful read adds no standing status line.
             <section className={styles.sourceAlert} aria-labelledby="source-alert-title">
               <h2 id="source-alert-title">暫時讀不到課程資料</h2>
               <div className={styles.sourceAlertActions}>
-                {sources.map((source) => {
+                {readFailures.map((source) => {
                   const row = rows[source];
                   const sourceError =
                     row?.error || (source === 'tronclass' ? row?.data?.tasksError : null);
                   if (!row || !sourceError) return null;
                   return (
                     <span key={source} className={styles.sourceAlertItem}>
-                      {row.requiresConnection ? (
-                        <Link
-                          className={styles.sourceRetry}
-                          href="/auth/platform/campus?returnUrl=%2F%3Fcampus%3Dpu"
-                          aria-describedby={`source-error-${source}`}
-                        >
-                          登入 TronClass
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          className={styles.sourceRetry}
-                          onClick={() => retrySource(source)}
-                          aria-describedby={`source-error-${source}`}
-                        >
-                          重試{source === 'nuni' ? ' nuni ' : source === 'tronclass' ? '學校' : '校園'}課程
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className={styles.sourceRetry}
+                        onClick={() => retrySource(source)}
+                        aria-describedby={`source-error-${source}`}
+                      >
+                        重試{source === 'nuni' ? ' nuni ' : source === 'tronclass' ? '學校' : '校園'}課程
+                      </button>
                       <span id={`source-error-${source}`} className={styles.srOnly}>
                         {sourceError}
                       </span>

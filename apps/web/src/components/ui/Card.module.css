@@ -1,7 +1,7 @@
 .card {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   transition:
@@ -10,7 +10,7 @@
 }
 
 .elevated {
-  box-shadow: var(--shadow-md);
+  border-color: var(--border-strong);
 }
 
 .filled {
@@ -31,15 +31,15 @@
 }
 
 .paddingSm {
-  padding: 14px;
+  padding: 12px;
 }
 
 .paddingMd {
-  padding: 20px;
+  padding: 16px;
 }
 
 .paddingLg {
-  padding: 24px;
+  padding: 20px;
 }
 
 .clickable {
@@ -77,10 +77,10 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-xs);
+  background: var(--panel);
   color: var(--brand);
   font-size: 18px;
 }

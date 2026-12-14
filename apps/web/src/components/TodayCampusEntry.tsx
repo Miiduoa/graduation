@@ -256,22 +256,22 @@ export function TodayCampusEntry({
       attributeFilter: ['disabled'],
     });
     // A conversation that cannot take the question yet (consent, sign-in, offline)
-    // keeps it in the field. Once the person acts here themselves, for example by
-    // ticking consent, the question waits for their own 送出 and is never sent twice.
+    // keeps it in the field. Any new interaction, including a notification outside
+    // this entry, hands control back to the person before a different draft can be sent.
     const standDown = () => {
       completedSendRequest.current = sendRequest;
       observer.disconnect();
       window.clearTimeout(giveUp);
-      for (const type of HAND_OVER) root?.removeEventListener(type, standDown, true);
+      for (const type of HAND_OVER) document.removeEventListener(type, standDown, true);
     };
     const HAND_OVER = ['pointerdown', 'keydown', 'input', 'change', 'click'] as const;
-    for (const type of HAND_OVER) root.addEventListener(type, standDown, true);
+    for (const type of HAND_OVER) document.addEventListener(type, standDown, true);
     const giveUp = window.setTimeout(standDown, 15_000);
     trySend();
     return () => {
       observer.disconnect();
       window.clearTimeout(giveUp);
-      for (const type of HAND_OVER) root.removeEventListener(type, standDown, true);
+      for (const type of HAND_OVER) document.removeEventListener(type, standDown, true);
     };
   }, [active, paused, sendRequest]);
   return (

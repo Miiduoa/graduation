@@ -93,9 +93,9 @@
   align-items: center;
   gap: 4px;
   box-sizing: border-box;
-  min-height: 30px;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.125rem;
@@ -142,7 +142,7 @@
   overflow: hidden;
   list-style: none;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -161,10 +161,10 @@
   gap: 12px;
   box-sizing: border-box;
   width: 100%;
-  min-height: 60px;
-  padding: 8px 16px;
+  min-height: 52px;
+  padding: 6px 14px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -396,7 +396,7 @@
   box-sizing: border-box;
   min-height: 52px;
   padding: 4px;
-  border-radius: 16px;
+  border-radius: var(--radius);
   background: var(--panel);
 }
 
@@ -545,7 +545,7 @@
   min-height: 60px;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -623,7 +623,7 @@ button.taskCard:focus-visible,
   min-height: 60px;
   padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -635,7 +635,7 @@ button.taskCard:focus-visible,
 .tableWrap {
   overflow-x: auto;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 

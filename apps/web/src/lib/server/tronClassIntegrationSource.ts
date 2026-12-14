@@ -31,7 +31,8 @@ import type {
   TronClassSyncError,
 } from '../tronClassIntegrationTypes';
 import type { LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
-import { tronClassLmsReadonlySource } from './tronClassLmsSource';
+import { tronClassLmsReadonlySource, tronClassLmsReadonlySourceFor } from './tronClassLmsSource';
+import { getTronClassLoginSchool, PU_TRONCLASS_LOGIN_SCHOOL } from '@campus/shared/src/tronClassLoginSchools';
 import { createTronClassBindingService, type TronClassBoundSession } from './tronClassBinding';
 import { assertTronClassStudentEnrollment } from './tronClassCourseEnrollment';
 import { parseTronClassCourseGradePublication, parseTronClassOwnCourseScores, releasedCourseGrade } from './tronClassCourseGrades';
@@ -42,7 +43,12 @@ const MAX_OVERVIEW_COURSES = 40;
 const READ_BUDGET_MS = 50_000;
 const MAX_FEED_ITEMS = 5_000;
 
-type BindingReader = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent'>;
+type BindingService = ReturnType<typeof createTronClassBindingService>;
+/**
+ * 唯讀的課程、作業、成績、考試可以讀目前開放 TronClass 登入的學校連線（requireReadBinding）。
+ * 只提供 requireBinding 的呼叫端維持只讀靜宜。
+ */
+type BindingReader = Pick<BindingService, 'requireBinding' | 'assertCurrent'> & Partial<Pick<BindingService, 'requireReadBinding'>>;
 type Source = LmsReadonlySource;
 type CourseContents = Pick<TronClassSnapshot, 'announcements' | 'materials' | 'otherActivities' | 'errors'>;
 type ReadStep = <T>(request: (options: LmsReadOptions) => Promise<T>) => Promise<T>;
@@ -79,6 +85,7 @@ function parseCourses(
   includeSchedule = false,
   boundUserId?: number,
   incompleteSchedules?: Set<number>,
+  origin: string = TRONCLASS_ORIGIN,
 ): TronClassCourseSummary[] {
   if (!Array.isArray(raw) || raw.length > 1000) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
   const seen = new Set<number>();
@@ -115,11 +122,20 @@ function parseCourses(
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
-      status: text(row.status, 40), href: tronClassCourseHref(id),
+      status: text(row.status, 40), href: tronClassCourseHref(id, origin),
       courseRole,
       ...(studentAuthorized ? { studentAuthorized: true as const } : {}),
     };
   });
+}
+
+/** 課程連結是讀取時用連線學校的網址建的，同一門課的其他連結沿用它。 */
+function courseOrigin(course: TronClassCourseSummary): string {
+  try {
+    return new URL(course.href).origin;
+  } catch {
+    return TRONCLASS_ORIGIN;
+  }
 }
 
 function parseHomework(raw: unknown, course: TronClassCourseSummary): TronClassHomeworkItem | null {
@@ -134,7 +150,7 @@ function parseHomework(raw: unknown, course: TronClassCourseSummary): TronClassH
     // A draft or an unrecognised response must never be labelled as submitted.
     submitted: typeof row.submitted === 'boolean' ? row.submitted : null,
     description: homeworkDescriptionText(record(row.data).description ?? row.description),
-    href: tronClassActivityHref(course.id, id),
+    href: tronClassActivityHref(course.id, id, courseOrigin(course)),
   };
 }
 
@@ -197,7 +213,8 @@ function announcement(raw: unknown, course: TronClassCourseSummary, source: 'cou
     id: `${source}:${course.id}:${id}`, courseId: course.id, courseName: course.name, title,
     content: homeworkDescriptionText(row.content ?? record(row.data).description ?? row.description),
     publishedAt: time(row.created_at) || time(row.publish_time) || time(row.start_time), source,
-    href: source === 'activity' ? tronClassActivityHref(course.id, id) : tronClassCourseHref(course.id),
+    href: source === 'activity' ? tronClassActivityHref(course.id, id, courseOrigin(course))
+      : tronClassCourseHref(course.id, courseOrigin(course)),
   };
 }
 
@@ -236,7 +253,7 @@ async function readSiteAnnouncements(context: CourseReadContext): Promise<Pick<T
       announcements.push({
         id: `site:${id}`, courseId: null, courseName: '全校公告', title,
         content: homeworkDescriptionText(row.content ?? data.description ?? row.description),
-        publishedAt: release ?? time(row.created_at), source: 'site', href: `${TRONCLASS_ORIGIN}/`,
+        publishedAt: release ?? time(row.created_at), source: 'site', href: `${context.origin}/`,
       });
     }
     return { announcements, errors: [] };
@@ -260,14 +277,16 @@ function material(raw: unknown, course: TronClassCourseSummary) {
     if (!isTronClassSourceVisible(file)) return [];
     const name = text(file.name || file.filename, 200);
     if (!name) return [];
-    const key = isTronClassMaterialDownloadAllowed(file) ? tronClassMaterialUploadKey(file) : null;
+    // 教材下載只經過靜宜的下載路徑；別校的檔案請到該校 TronClass 頁面下載。
+    const key = isTronClassMaterialDownloadAllowed(file) && courseOrigin(course) === TRONCLASS_ORIGIN
+      ? tronClassMaterialUploadKey(file) : null;
     const allowDownload = file.allow_download === true;
     return [{ name, allowDownload, downloadHref: allowDownload && key ? tronClassUploadHref(key) : null }];
   });
   const content = materialDescriptionText(record(row.data).description ?? row.description);
   return {
     id, courseId: course.id, courseName: course.name, title, type, files,
-    ...(content ? { content } : {}), href: tronClassActivityHref(course.id, id),
+    ...(content ? { content } : {}), href: tronClassActivityHref(course.id, id, courseOrigin(course)),
   };
 }
 
@@ -318,7 +337,7 @@ function otherActivities(
     if (conflicting.has(id)) return null;
     if (seen.has(id)) continue;
     seen.add(id);
-    result.push({ id, courseId: course.id, title, type, href: tronClassCourseHref(course.id) });
+    result.push({ id, courseId: course.id, title, type, href: tronClassCourseHref(course.id, courseOrigin(course)) });
   }
   return result;
 }
@@ -393,6 +412,8 @@ export type TronClassReaderDependencies = {
   bindings?: BindingReader; source?: Source; now?: () => number; budgetMs?: number;
 };
 
+type TronClassReadBinding = Omit<TronClassBoundSession, 'schoolId'> & { schoolId: string };
+
 export type TronClassSnapshotAuthorization = {
   binding: TronClassBoundSession;
   assertGrant: () => Promise<void>;
@@ -400,7 +421,9 @@ export type TronClassSnapshotAuthorization = {
 
 type CourseReadContext = {
   statuses: readonly ('ongoing' | 'upcoming' | 'ended')[];
-  binding: Awaited<ReturnType<BindingReader['requireBinding']>>;
+  binding: TronClassReadBinding;
+  /** 連線學校的 TronClass 網址（來自學校清單）。 */
+  origin: string;
   courses: TronClassCourseSummary[];
   deniedStudentRoles: ReadonlySet<number>;
   errors: TronClassCourseIndexError[];
@@ -413,7 +436,7 @@ type CourseReadContext = {
 /** Shared identity, course-list and cancellation boundary for both read shapes. */
 function createTronClassCourseOperation(dependencies: TronClassReaderDependencies) {
   const bindings = dependencies.bindings ?? createTronClassBindingService();
-  const source = dependencies.source ?? tronClassLmsReadonlySource;
+  const fixedSource = dependencies.source;
   const now = dependencies.now ?? Date.now;
   return async <T>(ownerKey: string, readResult: (context: CourseReadContext) => Promise<T>,
     signal?: AbortSignal, authorization?: TronClassSnapshotAuthorization, revision?: string,
@@ -487,8 +510,15 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     const operation = async (): Promise<T> => {
       try {
         active();
-        const binding = authorization?.binding ?? await bindings.requireBinding(ownerKey, revision);
+        const binding: TronClassReadBinding = authorization?.binding ?? await (bindings.requireReadBinding
+          ? bindings.requireReadBinding(ownerKey, revision) : bindings.requireBinding(ownerKey, revision));
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+        const school = getTronClassLoginSchool(binding.schoolId);
+        if (!school || school.schoolId !== binding.schoolId) throw new NuniError(409, 'TRONCLASS_SCHOOL_NOT_SUPPORTED');
+        const origin = school.lmsOrigin;
+        // 靜宜沿用原本的來源；別校每次讀取都在該校網址下執行。
+        const source = fixedSource ?? (school.schoolId === PU_TRONCLASS_LOGIN_SCHOOL.schoolId
+          ? tronClassLmsReadonlySource : tronClassLmsReadonlySourceFor(school.schoolId));
         // The captured authorization snapshot is checked against the current store below.
         boundUserId = binding.userId;
         boundRevision = binding.revision;
@@ -506,7 +536,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
               source.fetchCourses(binding.cookies, {
                 userId: binding.userId, status, ...(includeSchedule ? { includeSchedule: true } : {}),
               }, options)),
-            deniedStudentRoles, includeSchedule, binding.userId, incompleteSchedules);
+            deniedStudentRoles, includeSchedule, binding.userId, incompleteSchedules, origin);
             for (const item of rows) {
               const previous = indexed.get(item.id);
               if (!previous) {
@@ -527,7 +557,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         }
         // Do not classify membership from a directory belonging to a replaced binding.
         await check();
-        const result = await readResult({ binding, courses, deniedStudentRoles, statuses, errors, check, read, source, now });
+        const result = await readResult({ binding, origin, courses, deniedStudentRoles, statuses, errors, check, read, source, now });
         // Consent can change while the last school response is in flight.
         // Do not release the assembled snapshot without rechecking the grant.
         if (authorization) await checkGrant(authorization);
@@ -629,7 +659,7 @@ function parseExam(raw: unknown, course: TronClassCourseSummary, studentId: numb
       attempts: submissions ? submissions.length : null,
       score: null,
       scoreStatus: attempted === true ? (published ? 'unread' : 'unpublished') : attempted === false ? 'none' : 'unread',
-      href: tronClassCourseHref(course.id),
+      href: tronClassCourseHref(course.id, courseOrigin(course)),
     },
     readScore: attempted === true && published, invalidAttempts,
   };
@@ -808,7 +838,7 @@ async function isTronClassStudent(context: CourseReadContext, courseId: number, 
     for (const status of context.statuses) {
       await check();
       const courses = parseCourses(await read(options => source.fetchCourses(binding.cookies,
-        { userId: binding.userId, status }, options)), deniedStudentRoles, false, binding.userId);
+        { userId: binding.userId, status }, options)), deniedStudentRoles, false, binding.userId, undefined, context.origin);
       if (courses.some(course => course.id === courseId)) enrolled = true;
     }
     if (!enrolled || deniedStudentRoles.has(courseId)) return false;
@@ -830,7 +860,7 @@ export function createTronClassCourseGradesReader(dependencies: TronClassReaderD
         if (errors.length) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
         throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
       }
-      const target = () => ({ source: 'tronclass' as const, schoolId: 'pu' as const,
+      const target = () => ({ source: 'tronclass' as const, schoolId: binding.schoolId,
         courseId, revision: binding.revision, fetchedAt: new Date(now()).toISOString() });
       const unavailable = (): TronClassCourseGradesResult => ({ ...target(),
         totalScore: { state: 'unavailable', score: null }, rawScore: { state: 'unavailable', score: null } });
