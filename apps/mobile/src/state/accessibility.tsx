@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setUserTextScale } from '../ui/theme';
 
 export type TextSize = 'small' | 'medium' | 'large' | 'xlarge';
 export type ContrastMode = 'normal' | 'high';
@@ -97,6 +98,10 @@ export function AccessibilityProvider(props: { children: React.ReactNode }) {
   const resetToDefaults = useCallback(() => {
     saveSettings(DEFAULT_SETTINGS);
   }, [saveSettings]);
+
+  useEffect(() => {
+    setUserTextScale(TEXT_SCALE_MAP[settings.textSize] ?? 1);
+  }, [settings.textSize]);
 
   const value = useMemo<AccessibilityContextValue>(
     () => ({

@@ -24,6 +24,7 @@ let mockPerception: {
 let mockWork = { roles: [] as { id: string }[], pending: false, failed: false, retry: jest.fn() };
 const mockNavigation = { navigate: jest.fn(), dispatch: jest.fn() };
 const mockSetMode = jest.fn();
+const mockUpdateSetting = jest.fn();
 
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../state/nuniSession', () => ({
@@ -36,6 +37,12 @@ jest.mock('../state/school', () => ({
 }));
 jest.mock('../state/theme', () => ({
   useThemeMode: () => ({ mode: 'light', appearanceMode: 'system', setMode: mockSetMode }),
+}));
+jest.mock('../state/accessibility', () => ({
+  useOptionalAccessibility: () => ({
+    settings: { textSize: 'medium' },
+    updateSetting: mockUpdateSetting,
+  }),
 }));
 jest.mock('../state/agentPerceptionContext', () => ({
   useOptionalAgentPerception: () => mockPerception,
@@ -327,5 +334,12 @@ describe('外觀', () => {
     expect(view.getByRole('tab', { name: '跟隨系統' })).toHaveAccessibilityState({ selected: true });
     fireEvent.press(view.getByRole('tab', { name: '深色' }));
     expect(mockSetMode).toHaveBeenCalledWith('dark');
+  });
+
+  test('字體大小可調整並寫入設定', () => {
+    const view = render(<AppearanceSettingsScreen />);
+    expect(view.getByRole('tab', { name: '中' })).toHaveAccessibilityState({ selected: true });
+    fireEvent.press(view.getByRole('tab', { name: '特大' }));
+    expect(mockUpdateSetting).toHaveBeenCalledWith('textSize', 'xlarge');
   });
 });

@@ -752,6 +752,29 @@ export function createSchoolTheme(
 }
 
 let userAccent: string | null = null;
+let userTextScale = 1;
+
+/** 字體大小倍率（外觀設定）：縮放共用 typography，間距與版面不變。 */
+export function setUserTextScale(scale: number) {
+  const next = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  if (next === userTextScale) return;
+  userTextScale = next;
+  applyTheme(_currentTheme.mode);
+}
+
+function scaledTypography(scale: number): ThemeTypography {
+  if (scale === 1) return sharedTypography;
+  return Object.fromEntries(
+    Object.entries(sharedTypography).map(([name, style]) => [
+      name,
+      {
+        ...style,
+        fontSize: Math.round(style.fontSize * scale * 10) / 10,
+        lineHeight: Math.round(style.lineHeight * scale * 10) / 10,
+      },
+    ]),
+  ) as ThemeTypography;
+}
 export function setUserAccent(value: string | null) {
   userAccent = value;
   applyTheme(_currentTheme.mode);
@@ -808,10 +831,12 @@ export function applyTheme(mode: ThemeMode, schoolId?: string, fallbackAccent?: 
   }
 
   if (userAccent) next = getTheme(mode, userAccent, effectiveSchoolId, next.brand);
+  if (userTextScale !== 1) next = { ...next, typography: scaledTypography(userTextScale) };
   const sameCore =
     _currentTheme.mode === next.mode &&
     _currentTheme.schoolId === next.schoolId &&
-    _currentTheme.colors.accent === next.colors.accent;
+    _currentTheme.colors.accent === next.colors.accent &&
+    _currentTheme.typography.callout.fontSize === next.typography.callout.fontSize;
   /** 漸層／品牌球體 token 單獨改版時也要套用，否則 HMR 後仍握著舊 Theme 參考 */
   const sameGradients = JSON.stringify(_currentTheme.gradients) === JSON.stringify(next.gradients);
   if (sameCore && sameGradients) {
