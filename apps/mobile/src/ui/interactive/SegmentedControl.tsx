@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAnimatedValue } from '../../hooks/useAnimatedValue';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useHaptics } from '../haptics';
 import { motionDuration, motionEasing } from '../motion/tokens';
 import { theme } from '../theme';
 import { useThemeVersion } from '../useThemeStyleSheet';
+import { useEffectiveFontScale } from '../useEffectiveFontScale';
 
 type SegmentId = string | number;
 type SegmentOption<Id extends SegmentId> =
@@ -27,7 +28,7 @@ export function SegmentedControl<const Id extends SegmentId>(props: {
   useThemeVersion();
   const reducedMotion = useReducedMotion();
   const haptics = useHaptics();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const selected =
     props.selected ?? (props.options.length ? optionId(props.options[0]) : undefined);
   const handleChange = props.onSelect ?? props.onChange;
