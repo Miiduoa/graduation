@@ -249,8 +249,8 @@ it('shows an outbound order link only when the shop has an https ordering URL', 
   expect(linked.queryByRole('link', { name: /點餐|下單/ })).toBeNull();
   const info = within(screen.getByRole('region', { name: '只看資訊' }));
   expect(info.queryByRole('link', { name: '到店家網站訂餐' })).toBeNull();
-  expect(info.getByText('位置：活動中心')).toBeTruthy();
-  expect(info.getByText('營業時間：週一到週五')).toBeTruthy();
+  expect(info.getByText('位置').nextElementSibling?.textContent).toBe('活動中心');
+  expect(info.getByText('營業時間').nextElementSibling?.textContent).toBe('週一到週五');
 });
 
 it('restores menus and budget when clearing an empty search', async () => {
@@ -519,4 +519,43 @@ it('shows pay-at-store ordering when the food-counter flag is on and the shop is
   expect(vi.mocked(browserRequest).mock.calls.some(([path]) => String(path).startsWith('food-counter'))).toBe(
     true,
   );
+});
+
+it('follows M21: ordering entries in one card, filters folded away, menu rows with prices', async () => {
+  await receive({
+    cafeterias: [{ id: 'stall', name: '校園餐坊', location: '學生餐廳 1F' }],
+    menus: [{ id: 'meal', cafeteriaId: 'stall', name: '香煎雞腿餐', category: '主餐', price: 135 }],
+  });
+  const entries = screen.getByRole('list', { name: '點餐與訂單' });
+  expect(
+    within(entries)
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')]),
+  ).toEqual([
+    ['線上點餐', '/food'],
+    ['我的訂單', '/orders?schoolId=pu'],
+    ['我的菜單提醒', '/cafeteria/reminders?schoolId=pu'],
+  ]);
+  expect(within(entries).getByText('App 餐廳訂單')).toBeTruthy();
+  const filters = screen.getByText('篩選與排序').closest('details')!;
+  expect(filters.open).toBe(false);
+  expect(within(filters).getByRole('combobox', { name: '餐點預算' })).toBeTruthy();
+  expect(within(filters).getByRole('group', { name: '餐點分類' })).toBeTruthy();
+  const card = within(screen.getByRole('region', { name: '校園餐坊' }));
+  expect(card.getByText('位置').nextElementSibling?.textContent).toBe('學生餐廳 1F');
+  const row = card.getByRole('heading', { level: 3, name: '香煎雞腿餐' }).closest('li')!;
+  expect(row.textContent).toContain('NT$135');
+});
+
+it('keeps saved filter choices in view when returning to the directory', async () => {
+  state.catalog = {
+    cafeterias: [{ id: 'stall', name: '早餐店' }],
+    menus: [{ id: 'meal', cafeteriaId: 'stall', name: '吐司', price: 50 }],
+  };
+  const first = await act(async () => render(<CafeteriaPage />));
+  expect(screen.getByText('篩選與排序').closest('details')!.open).toBe(false);
+  fireEvent.change(screen.getByRole('combobox', { name: '排序' }), { target: { value: 'price' } });
+  first.unmount();
+  await act(async () => render(<CafeteriaPage />));
+  expect(screen.getByText('篩選與排序').closest('details')!.open).toBe(true);
 });

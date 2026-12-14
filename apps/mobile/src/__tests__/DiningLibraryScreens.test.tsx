@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import CafeteriaAiFirstScreen from '../screens/CafeteriaAiFirstScreen';
@@ -626,7 +626,8 @@ test('restaurant keeps the school catalog and does not invite platform ordering 
     ),
   ).toBeNull();
   fireEvent.press(view.getByText('校園餐廳甲'));
-  expect(view.getByText('餐點選擇')).toBeTruthy();
+  // M21: the store's name is the page title.
+  expect(view.getByRole('header', { name: '校園餐廳甲' })).toBeTruthy();
   expect(view.getByText('確認餐點')).toBeTruthy();
   expect(navigate).not.toHaveBeenCalled();
 });
@@ -848,7 +849,7 @@ test('the 可取餐 segment keeps only restaurants with a menu', async () => {
   expect(view.getByText('空菜單餐廳')).toBeTruthy();
 });
 
-test('the menu page selects the first meal and lists the others without inline expansion', async () => {
+test('the M21 menu page lists every meal in one list, selects the first and confirms the chosen one', async () => {
   jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
     venues: catalog.venues,
     menus: Array.from({ length: 5 }, (_, index) => ({
@@ -865,12 +866,28 @@ test('the menu page selects the first meal and lists the others without inline e
   expect(view.queryByText(/NT\$ ?80 起/)).toBeNull();
   expect(view.queryByLabelText('展開校園餐廳甲的菜單')).toBeNull();
   fireEvent.press(view.getByText('校園餐廳甲'));
-  expect(view.getByText('其他餐點')).toBeTruthy();
-  expect(view.getByText('餐點 5')).toBeTruthy();
+  const meals = view.getByTestId('venue-menu');
+  expect(within(meals).getByText('餐點 5')).toBeTruthy();
+  expect(within(meals).getByText('NT$84')).toBeTruthy();
+  expect(view.getByTestId('selected-meal').props.accessibilityState).toMatchObject({ selected: true });
+  expect(view.getByLabelText('確認餐點：餐點 1')).toBeTruthy();
   fireEvent.press(view.getByText('餐點 3'));
+  expect(view.getByLabelText('確認餐點：餐點 3')).toBeTruthy();
+  expect(view.getByText('取餐地點')).toBeTruthy();
+  expect(view.getByText('一樓')).toBeTruthy();
   fireEvent.press(view.getByText('確認餐點'));
   expect(view.getByText('餐點 3 · 1 份')).toBeTruthy();
   expect(view.getByText('NT$86')).toBeTruthy();
+});
+
+test('the M21 menu page switches to 我的訂單 like the Figma segmented control', async () => {
+  const navigate = jest.fn();
+  const view = render(<CafeteriaAiFirstScreen navigation={{ navigate }} />);
+  await act(async () => {});
+  fireEvent.press(view.getByText('校園餐廳甲'));
+  expect(view.getByRole('tab', { name: '菜單' }).props.accessibilityState).toMatchObject({ selected: true });
+  fireEvent.press(view.getByRole('tab', { name: '我的訂單' }));
+  expect(navigate).toHaveBeenCalledWith('學習', expect.objectContaining({ screen: 'StudentOrders' }));
 });
 
 test('back from the menu returns to the list, and a school change resets the flow', async () => {
@@ -889,7 +906,7 @@ test('back from the menu returns to the list, and a school change resets the flo
   const preventDefault = jest.fn();
   act(() => listeners.at(-1)!({ preventDefault }));
   expect(preventDefault).toHaveBeenCalledTimes(1);
-  expect(view.getByText('餐點選擇')).toBeTruthy();
+  expect(view.getByRole('header', { name: '校園餐廳甲' })).toBeTruthy();
   act(() => listeners.at(-1)!({ preventDefault }));
   expect(preventDefault).toHaveBeenCalledTimes(2);
   expect(view.getByText('附近餐廳')).toBeTruthy();

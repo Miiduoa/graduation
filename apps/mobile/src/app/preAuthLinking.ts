@@ -127,6 +127,7 @@ const SCHOOL_FEATURE_LABELS: Record<string, string> = {
   LostFoundPost: '校內失物招領',
   Payment: '校園支付',
   CampusSocialScreen: '校園社群',
+  ConnectServices: '社群服務',
   BoardDetail: '校園社群看板',
   PostCompose: '校園社群發文',
   StoryCompose: '校園社群限時動態',

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import ConnectPage from './page';
@@ -50,25 +50,32 @@ afterEach(() => {
   state.feed.mockReset();
 });
 
-it('交流首頁：發表、訊息、三個分類與我的社團／朋友入口', () => {
+it('交流首頁（Figma M31）：校園／社團／訊息、校園貼文、發布貼文與社群服務', () => {
   state.auth.user = { uid: 'student-a' };
   render(<ConnectPage />);
   expect(screen.getByRole('heading', { name: '交流', level: 1 })).toBeTruthy();
-  const compose = new URL(screen.getByRole('link', { name: '發表' }).getAttribute('href')!, 'https://x');
+  const sections = screen.getByRole('navigation', { name: '社群分類' });
+  const links = within(sections).getAllByRole('link');
+  expect(links.map((link) => link.textContent)).toEqual(['校園', '社團', '訊息']);
+  expect(links[0].getAttribute('aria-current')).toBe('page');
+  const paths = links.map((link) => new URL(link.getAttribute('href')!, 'https://x'));
+  expect(paths.map((url) => url.pathname)).toEqual(['/connect', '/clubs', '/dms']);
+  for (const url of paths) {
+    expect(url.searchParams.get('schoolId')).toBe('nthu');
+    expect(url.searchParams.get('campus')).toBe('nthu');
+  }
+  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.getByText('feed:campus')).toBeTruthy();
+  const compose = new URL(screen.getByRole('link', { name: '發布貼文' }).getAttribute('href')!, 'https://x');
   expect(compose.pathname).toBe('/community/post/new');
   expect(compose.searchParams.get('schoolId')).toBe('nthu');
   expect(compose.searchParams.get('campus')).toBe('nthu');
-  const dms = new URL(screen.getByRole('link', { name: '訊息' }).getAttribute('href')!, 'https://x');
-  expect(dms.pathname).toBe('/dms');
-  expect(dms.searchParams.get('schoolId')).toBe('nthu');
-  expect(dms.searchParams.get('campus')).toBe('nthu');
-  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['校園', '跨校', '追蹤']);
-  expect(screen.getByRole('tab', { name: '校園' }).getAttribute('aria-selected')).toBe('true');
-  expect(screen.getByText('feed:campus')).toBeTruthy();
-  expect(new URL(screen.getByRole('link', { name: '我的課程' }).getAttribute('href')!, 'https://x').pathname).toBe('/school-courses');
-  expect(new URL(screen.getByRole('link', { name: '課程公告' }).getAttribute('href')!, 'https://x').pathname).toBe('/announcements');
-  expect(new URL(screen.getByRole('link', { name: '我的社團' }).getAttribute('href')!, 'https://x').pathname).toBe('/clubs');
-  expect(new URL(screen.getByRole('link', { name: '朋友' }).getAttribute('href')!, 'https://x').pathname).toBe('/friends');
+  const services = new URL(
+    screen.getByRole('link', { name: '限時動態與社群服務' }).getAttribute('href')!,
+    'https://x',
+  );
+  expect(services.pathname).toBe('/connect/services');
+  expect(services.searchParams.get('campus')).toBe('nthu');
 });
 
 it('通知改由頂部鈴鐺開啟，列表不再顯示服務目錄、項目數或說明小字', () => {
@@ -83,13 +90,14 @@ it('通知改由頂部鈴鐺開啟，列表不再顯示服務目錄、項目數�
   }
 });
 
-it('分類切換寫入 ?tab=，追蹤分頁讀取追蹤動態', () => {
+it('舊連結 ?tab=following 仍讀取追蹤動態，並可回到校園貼文', () => {
   state.auth.user = { uid: 'student-a' };
   state.query = 'campus=nthu&tab=following';
   render(<ConnectPage />);
+  expect(screen.getByRole('heading', { name: '追蹤的動態' })).toBeTruthy();
   expect(screen.getByText('feed:following')).toBeTruthy();
-  fireEvent.click(screen.getByRole('tab', { name: '跨校' }));
-  expect(state.replace).toHaveBeenCalledWith('/connect?campus=nthu&tab=public', { scroll: false });
+  fireEvent.click(screen.getByRole('button', { name: '追蹤的動態，校園貼文' }));
+  expect(state.replace).toHaveBeenCalledWith('/connect?campus=nthu', { scroll: false });
 });
 
 it('跨校分頁連到公開交流，不讀取校內貼文', () => {
@@ -102,9 +110,13 @@ it('跨校分頁連到公開交流，不讀取校內貼文', () => {
   expect(state.feed).not.toHaveBeenCalled();
 });
 
-it('未登入 TronClass 時不讀取校內貼文，顯示登入入口', () => {
+it('未登入 TronClass 時不讀取校內貼文，顯示 TronClass 登入入口', () => {
   render(<ConnectPage />);
-  expect(screen.getByText('登入學校以查看校園貼文')).toBeTruthy();
+  expect(screen.getByText('登入 TronClass 查看校園貼文')).toBeTruthy();
+  expect(screen.queryByText(/學校帳號|登入學校/)).toBeNull();
+  const login = new URL(screen.getByRole('link', { name: '登入 TronClass' }).getAttribute('href')!, 'https://x');
+  expect(login.pathname).toBe('/login');
+  expect(login.searchParams.get('returnUrl')).toBe('/connect');
   expect(state.feed).not.toHaveBeenCalled();
 });
 
@@ -116,14 +128,14 @@ it('尚未選擇學校時顯示公開入口、登入後開啟訊息與選擇學�
   expect(screen.getByRole('link', { name: '登入後開啟訊息' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '選擇學校' })).toBeTruthy();
   expect(screen.getByText('選擇學校清單')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '發表' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '發布貼文' })).toBeNull();
 });
 
-it('發表與訊息不轉送網址上的 token／returnUrl，切換使用者時重新讀取動態', () => {
+it('發布貼文與訊息不轉送網址上的 token／returnUrl，切換使用者時重新讀取動態', () => {
   state.auth.user = { uid: 'first' };
   state.query = 'token=hidden&returnUrl=/admin';
   const page = render(<ConnectPage />);
-  for (const label of ['發表', '訊息']) {
+  for (const label of ['發布貼文', '訊息', '限時動態與社群服務']) {
     const url = new URL(screen.getByRole('link', { name: label }).getAttribute('href')!, 'https://x');
     expect(url.searchParams.get('campus')).toBe('nthu');
     expect(url.searchParams.has('token')).toBe(false);

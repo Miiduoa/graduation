@@ -713,6 +713,51 @@
   padding-block: 14px;
 }
 
+
+/* Figma M37 overview: one entry list, then 登出 and the assistant settings as full-width buttons. */
+.home {
+  display: grid;
+  gap: 16px;
+  max-width: 560px;
+}
+
+.homeValue {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.homeActions {
+  display: grid;
+  gap: 12px;
+}
+
+.backToSettings {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0 0 12px;
+  padding: 8px 0;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.backToSettings:hover {
+  color: var(--text);
+}
+
+.backToSettings:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -756,6 +801,12 @@
   }
 
   .profileLink {
+    display: none;
+  }
+
+  /* Phones follow M37: the overview list replaces the category strip, and each
+     section returns to it with 返回設定. */
+  .layout[data-view] .sidebar {
     display: none;
   }
 }

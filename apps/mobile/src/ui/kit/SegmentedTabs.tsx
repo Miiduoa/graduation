@@ -11,12 +11,15 @@ export type SegmentedTab<Id extends string> = {
   label: string;
   /** Optional count shown only while it is real (e.g. unread); screen readers hear it. */
   badge?: number;
+  /** Spoken unit after the badge count, e.g. 「則未讀」; defaults to 「項」. */
+  badgeUnit?: string;
   disabled?: boolean;
 };
 
 export type SegmentedTabsProps<Id extends string> = {
   tabs: readonly SegmentedTab<Id>[];
-  selected: Id;
+  /** `undefined` when the page shows a view that no segment stands for, so every segment can be pressed. */
+  selected: Id | undefined;
   onSelect: (id: Id) => void;
   /** Accessible name of the tab list, e.g. 「作業狀態」. */
   accessibilityLabel?: string;
@@ -52,7 +55,7 @@ export function SegmentedTabs<Id extends string>({
     >
       {tabs.map((tab) => {
         const isSelected = tab.id === selected;
-        const label = tab.badge ? `${tab.label}，${tab.badge} 項` : tab.label;
+        const label = tab.badge ? `${tab.label}，${tab.badge} ${tab.badgeUnit ?? '項'}` : tab.label;
         return (
           <ActionPressable
             key={tab.id}

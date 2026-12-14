@@ -1,8 +1,11 @@
 'use client';
 
 /**
- * 交流 (Figma M38 / desktop twin): title, 發表 | 訊息, 校園 / 跨校 / 追蹤 tabs
- * (`?tab=campus|public|following`), the feed, then 我的社團 and 朋友.
+ * 交流 (Figma M31 社群): 校園 / 社團 / 訊息 sections, the campus post feed,
+ * then 發布貼文 and 限時動態與社群服務 (`/connect/services`).
+ * 社團 and 訊息 open their own pages, as the Figma prototype does.
+ * Older links keep working: `?tab=following` shows the followed authors' posts
+ * and `?tab=public` the cross-campus entry, each with a way back to 校園.
  * The page title comes from SiteShell.
  * Without a school (LA578D) it shows public entries and the school selector.
  */
@@ -15,10 +18,9 @@ import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import {
   EntryGroup,
   EntryRow,
-  SegmentedTabs,
+  SectionHeading,
   StatusView,
   buttonClassName,
-  tabPanelId,
 } from '@/components/ui';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
@@ -27,17 +29,40 @@ import styles from './Connect.module.css';
 
 export type ConnectTab = 'campus' | 'public' | 'following';
 
-const TABS: { id: ConnectTab; label: string }[] = [
-  { id: 'campus', label: '校園' },
-  { id: 'public', label: '跨校' },
-  { id: 'following', label: '追蹤' },
-];
+const TABS: ConnectTab[] = ['campus', 'public', 'following'];
 
 export function connectTabFor(value: string | null | undefined): ConnectTab {
-  return TABS.find((tab) => tab.id === value)?.id ?? 'campus';
+  return TABS.find((tab) => tab === value) ?? 'campus';
 }
 
-const ID_PREFIX = 'connect';
+const SECTION_TITLES: Record<Exclude<ConnectTab, 'campus'>, string> = {
+  following: '追蹤的動態',
+  public: '跨校交流',
+};
+
+/** Figma M31 segmented control: 校園 is this page; 社團 and 訊息 open their pages. */
+export function ConnectSections({ current }: { current: 'campus' | 'clubs' | 'messages' }) {
+  const params = useSearchParams();
+  const search = useCampusNavigationSearch(params);
+  const sections: ['campus' | 'clubs' | 'messages', string, string][] = [
+    ['campus', '校園', '/connect'],
+    ['clubs', '社團', '/clubs'],
+    ['messages', '訊息', '/dms'],
+  ];
+  return (
+    <nav className={styles.sections} aria-label="社群分類">
+      {sections.map(([id, label, path]) => (
+        <Link
+          key={id}
+          href={campusServiceHref(path, search)}
+          aria-current={current === id ? 'page' : undefined}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
 
 export function ConnectHome() {
   const router = useRouter();
@@ -78,8 +103,10 @@ export function ConnectHome() {
 
   function select(next: ConnectTab) {
     const query = new URLSearchParams(params?.toString() ?? '');
-    query.set('tab', next);
-    router.replace(`/connect?${query.toString()}`, { scroll: false });
+    if (next === 'campus') query.delete('tab');
+    else query.set('tab', next);
+    const rest = query.toString();
+    router.replace(rest ? `/connect?${rest}` : '/connect', { scroll: false });
   }
 
   let panel: ReactNode;
@@ -100,10 +127,10 @@ export function ConnectHome() {
     panel = (
       <StatusView
         kind="unavailable"
-        title="登入學校以查看校園貼文"
+        title="登入 TronClass 查看校園貼文"
         action={{
           label: '登入 TronClass',
-          href: `/login?returnUrl=${encodeURIComponent(`/connect?tab=${tab}`)}`,
+          href: `/login?returnUrl=${encodeURIComponent(tab === 'campus' ? '/connect' : `/connect?tab=${tab}`)}`,
         }}
         size="compact"
       />
@@ -123,40 +150,33 @@ export function ConnectHome() {
 
   return (
     <div className={styles.column}>
-      <div className={styles.actions}>
+      <ConnectSections current="campus" />
+      {tab === 'campus' ? (
+        panel
+      ) : (
+        <section className={styles.subsection} aria-labelledby="connect-subsection">
+          <SectionHeading
+            id="connect-subsection"
+            title={SECTION_TITLES[tab]}
+            action={{ label: '校園貼文', onClick: () => select('campus') }}
+          />
+          {panel}
+        </section>
+      )}
+      <div className={styles.footerActions}>
         <Link
           href={composeHref}
-          className={buttonClassName({ variant: 'primary', size: 'action', fullWidth: true })}
+          className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
         >
-          發表
+          發布貼文
         </Link>
         <Link
-          href={href('/dms')}
-          className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+          href={href('/connect/services')}
+          className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
         >
-          訊息
+          限時動態與社群服務
         </Link>
       </div>
-      <SegmentedTabs
-        tabs={TABS}
-        selected={tab}
-        onSelect={select}
-        label="交流分類"
-        idPrefix={ID_PREFIX}
-      />
-      <div
-        id={tabPanelId(ID_PREFIX, tab)}
-        role="tabpanel"
-        aria-labelledby={`${ID_PREFIX}-tab-${tab}`}
-      >
-        {panel}
-      </div>
-      <EntryGroup label="交流入口">
-        <EntryRow name="我的課程" icon={<CampusIcon name="course" />} href={href('/school-courses')} />
-        <EntryRow name="課程公告" icon={<CampusIcon name="announcements" />} href={href('/announcements')} />
-        <EntryRow name="我的社團" icon={<CampusIcon name="people" />} href={href('/clubs')} />
-        <EntryRow name="朋友" icon={<CampusIcon name="friends" />} href={href('/friends')} />
-      </EntryGroup>
     </div>
   );
 }

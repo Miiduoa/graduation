@@ -75,8 +75,8 @@ test('authentication retry asserts the replacement fixture before the second sub
   );
   const profile = flow.slice(flow.indexOf('id: tab-我的'), flow.indexOf('authenticated_seeded_profile'));
   // 2026.12: 我的 shows one identity status; the account status moved to the 設定 account row.
-  assert.match(profile, /id: me-home[\s\S]+測試學生甲[\s\S]+id: me-identity-status[\s\S]+校園身分已確認[\s\S]+id: settings-current-account[\s\S]+帳號狀態：學校帳號 已登入[\s\S]+個人資料[\s\S]+基本資訊[\s\S]+測試學生甲/);
-  assert.match(profile, /- assertVisible:\n\s+id: settings-current-account\n\s+text: '\^測試學生甲，帳號狀態：學校帳號 已登入\$'/);
+  assert.match(profile, /id: me-home[\s\S]+測試學生甲[\s\S]+id: me-identity-status[\s\S]+校園身分已確認[\s\S]+id: settings-current-account[\s\S]+帳號狀態：TronClass 帳號 已登入[\s\S]+個人資料[\s\S]+基本資訊[\s\S]+測試學生甲/);
+  assert.match(profile, /- assertVisible:\n\s+id: settings-current-account\n\s+text: '\^測試學生甲，帳號狀態：TronClass 帳號 已登入\$'/);
   assert.doesNotMatch(profile, /目前登入帳號|optional:/);
 });
 
