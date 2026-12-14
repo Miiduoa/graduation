@@ -120,7 +120,7 @@ class PackagingTests(unittest.TestCase):
         web = HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts'
         self.assertTrue(web.exists())
         signer_blob = subprocess.check_output(['git', 'hash-object', str(web)], text=True).strip()
-        self.assertEqual(signer_blob, 'f1106d8b63a4a583d1a6ba1a621d550858f0d282')
+        self.assertEqual(signer_blob, 'bd1f3a2d03f3550f5fcc32242c05b97ee6bbff90')
         web_src = web.read_text()
         self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', web_src)
         self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', web_src)
@@ -129,6 +129,7 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', readme)
         self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
         self.assertIn('f1106d8b63a4a583d1a6ba1a621d550858f0d282', readme)
+        self.assertIn('bd1f3a2d03f3550f5fcc32242c05b97ee6bbff90', readme)
         self.assertIn('live deploy evidence', readme)
         self.assertNotIn('still has no Web signer file', readme)
         self.assertEqual(prepare.ASSERTION_ENV['webPrivateKey'], 'NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY')

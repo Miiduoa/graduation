@@ -67,12 +67,15 @@ export function WorkspaceList({
   sidebarFooter,
   schoolCoursework,
   importedTimetable,
+  ecampusTimetable,
 }: {
   /** Optional entries that may arrive late; rendered last so nothing above moves. */
   sidebarFooter?: ReactNode;
   schoolCoursework?: Pick<ReturnType<typeof useTronClassCoursework>, 'view' | 'load'>;
   /** This term's timetable the user imported; fills class times TronClass does not give. */
   importedTimetable?: readonly TimetableCourse[];
+  /** 登入時讀到的 E校園本學期課表；只補匯入課表沒有的課。 */
+  ecampusTimetable?: readonly TimetableCourse[];
 } = {}) {
   const classes = useClasses();
   const { refresh: refreshSession } = useNuniSession();
@@ -261,14 +264,22 @@ export function WorkspaceList({
   const courseRow = (item: ClassroomCourse) => {
     const highlighted = fromTimetable && matchKind === 'unique';
     // Imported times go only on this term's open courses, so 「112-2 體育」 never takes this term's slot.
-    const imported =
+    const named =
       item.source === 'school' &&
-      importedTimetable?.length &&
       !otherTerms.has(item.key) &&
       classroomCourseInDirectory(item, 'all')
-        ? importedCourseSchedule({ name: item.title, code: item.code }, importedTimetable)
+        ? { name: item.title, code: item.code }
+        : null;
+    const imported =
+      named && importedTimetable?.length
+        ? importedCourseSchedule(named, importedTimetable)
         : '';
-    const schedule = item.source === 'school' ? imported || item.course.schedule : '';
+    // The user's own timetable wins; e-campus times only fill courses it does not have.
+    const ecampus =
+      named && !imported && ecampusTimetable?.length
+        ? importedCourseSchedule(named, ecampusTimetable)
+        : '';
+    const schedule = item.source === 'school' ? imported || ecampus || item.course.schedule : '';
     return (
       <li key={item.key}>
         <Link

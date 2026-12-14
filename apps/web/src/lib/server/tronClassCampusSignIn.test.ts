@@ -742,3 +742,77 @@ describe('one-time delivery of the short-lived platform session', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
+
+describe('one-time e-campus course times at login', () => {
+  const TIMES = { academicYear: 114, semester: 1 as const, courses: [
+    { name: '資料庫系統', code: '1234', slots: [{ dayOfWeek: 5, startTime: '10:10', endTime: '12:00' }] },
+  ] };
+  const withUserNo = () => ({ ...source(), profileUserNo: '411012345' });
+
+  it('reads the times once with the typed account after TronClass accepts it, and returns them', async () => {
+    const f = fixture();
+    f.login.mockImplementation(async () => withUserNo());
+    const readCourseTimes = vi.fn(async () => TIMES);
+    const signIn = createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes });
+    const result = await signIn(input(), { readCourseTimes: true });
+    expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' }, courseTimes: TIMES });
+    expect(readCourseTimes).toHaveBeenCalledTimes(1);
+    expect(readCourseTimes).toHaveBeenCalledWith({
+      account: 's1234567', password: PASSWORD, profileUserNo: '411012345', signal: expect.any(AbortSignal),
+    });
+    // The platform never sees the password, the student number or the times.
+    expect(JSON.stringify(f.request.mock.calls)).not.toMatch(/411012345|資料庫系統|fixture-school-password/);
+  });
+
+  it('never reads e-campus unless asked, for another school, or without a TronClass student number', async () => {
+    for (const [context, school, userNo] of [
+      [{}, 'pu', '411012345'], [{ readCourseTimes: true }, 'pu', undefined],
+    ] as const) {
+      const f = fixture();
+      f.login.mockImplementation(async () => ({ ...source(), ...(userNo ? { profileUserNo: userNo } : {}) }));
+      const readCourseTimes = vi.fn(async () => TIMES);
+      const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes })(
+        input({ schoolId: school }), context);
+      expect(result).not.toHaveProperty('courseTimes');
+      expect(readCourseTimes).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps the TronClass login when the e-campus read fails or finds nothing', async () => {
+    for (const outcome of [async () => null, async () => { throw new Error('e-campus down'); }]) {
+      const f = fixture();
+      f.login.mockImplementation(async () => withUserNo());
+      const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes: vi.fn(outcome) })(
+        input(), { readCourseTimes: true });
+      expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' } });
+      expect(result).not.toHaveProperty('courseTimes');
+    }
+  });
+
+  it('does not start the e-campus read when the TronClass login fails', async () => {
+    const f = fixture();
+    f.login.mockRejectedValue(new PuCampusError('credentials', '帳號或密碼錯誤', { stage: 'submit' }));
+    const readCourseTimes = vi.fn(async () => TIMES);
+    await expect(createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes })(input(), { readCourseTimes: true }))
+      .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_INVALID_CREDENTIALS' });
+    expect(readCourseTimes).not.toHaveBeenCalled();
+  });
+
+  it('stops the e-campus read when the login is abandoned', async () => {
+    const f = fixture();
+    f.login.mockImplementation(async () => withUserNo());
+    let seen: AbortSignal | undefined;
+    const readCourseTimes = vi.fn(({ signal }: { signal: AbortSignal }) => {
+      seen = signal;
+      return new Promise<null>(resolve => signal.addEventListener('abort', () => resolve(null)));
+    });
+    f.request.mockImplementation(async (path) => {
+      if (path === 'campus-login/start') return TRANSACTION;
+      if (path === 'campus-login/complete') throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+      return { status: 'cancelled' };
+    });
+    await expect(createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes })(input(), { readCourseTimes: true }))
+      .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_UNAVAILABLE' });
+    expect(seen?.aborted).toBe(true);
+  });
+});

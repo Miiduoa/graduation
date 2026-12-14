@@ -2,6 +2,7 @@ import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 import {
   isPuEcampusDataFetchEnabled,
   isPuEcampusDataHost,
+  isPuEcampusLoginCourseReadEnabled,
   PU_ECAMPUS_DATA_PAUSED_CODE,
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
 } from '@campus/shared/src/puEcampusDataPolicy';
@@ -69,6 +70,8 @@ export type StudentCampusLogin = {
   studentId?: string;
   studentName?: string;
   studentClass?: string;
+  /** 課表頁的 HTML，只在 `coursePage: true` 時回傳；呼叫端讀完就丟，不保存。 */
+  coursePage?: string;
 };
 
 export type StudentCampusInfo = {
@@ -84,6 +87,11 @@ export type TronClassSession = {
   role: string;
   /** Server-only profile evidence, not permission to mint a platform session. */
   identityEvidence?: TronClassProfileEvidence;
+  /**
+   * 同一份 TronClass 個人資料的 `user_no`（嚴格登入才有）。只用來確認登入時讀的
+   * E校園課表是同一個人的；不是身分，也不保存。
+   */
+  profileUserNo?: string;
 };
 
 export type TronClassCourse = {
@@ -111,6 +119,10 @@ export type StudentLoginOptions = {
   timeoutMs?: number;
   /** 單跳上限，需與總預算分開；未傳時等於 gateway 預設逾時。 */
   hopTimeoutMs?: number;
+  /** 登入被放棄時停止所有 E校園請求。 */
+  signal?: AbortSignal;
+  /** 一併回傳課表頁的 HTML（登入最後一跳本來就會讀這頁）。 */
+  coursePage?: boolean;
 };
 
 export type PuCampusGateway = {
@@ -612,6 +624,24 @@ function inspectStrictProfilePage(page: SentPage, school: TronClassLoginSchool) 
   return { evidence, inspection, sessionCookieCount, jsonContentType, profileUrlPinned, profileData };
 }
 
+/** The one `user_no` a profile names at the top level or in `user`; none when absent or disagreeing. */
+function profileUserNoField(profile: Record<string, unknown> | null): { profileUserNo?: string } {
+  if (!profile) return {};
+  const user = profile.user;
+  const nested = user && typeof user === 'object' && !Array.isArray(user) ? user as Record<string, unknown> : null;
+  const values = new Set<string>();
+  for (const source of nested ? [profile, nested] : [profile]) {
+    if (!Object.hasOwn(source, 'user_no')) continue;
+    const value = source.user_no;
+    if (value === null || value === undefined || value === '') continue;
+    const text = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value)
+      : typeof value === 'string' ? value.trim() : '';
+    if (!text || text.length > 64) return {};
+    values.add(text);
+  }
+  return values.size === 1 ? { profileUserNo: [...values][0]! } : {};
+}
+
 export function isTransientCampusError(error: unknown): boolean {
   if (error instanceof PuCampusError) {
     return error.kind === 'timeout' || error.kind === 'unavailable';
@@ -650,6 +680,11 @@ export function createPuCampusGateway(
     identityOrigin?: string;
     /** 用 TronClass 帳號登入的學校；網址取自學校清單，沒指定時是靜宜。 */
     school?: TronClassLoginSchool;
+    /**
+     * E校園仍暫停，只放行 TronClass 登入時讀一次課表（擁有者 2026-12-14 指示）。
+     * 只開 E校園入口（alcat），myPU 與其他 E校園資料仍擋下。
+     */
+    ecampusLoginCourseRead?: boolean;
   } = {},
 ): PuCampusGateway {
   const request = options.fetch ?? createPuRelayFetch();
@@ -676,12 +711,16 @@ export function createPuCampusGateway(
       cookiesByOrigin?: Map<string, CookieJar>;
       initialTronClassLogin?: boolean;
       strictCookies?: StrictTronClassCookies;
+      /** 只有 loginStudent 讀課表的那幾跳會帶；見 ecampusLoginCourseRead。 */
+      loginCourseRead?: boolean;
     } = {},
   ): Promise<SentPage> {
     const target = new URL(url);
     const hostname = normalizeRelayHostname(target.hostname);
     const portalHostname = normalizeRelayHostname(new URL(portalOrigin).hostname);
-    if (!isPuEcampusDataFetchEnabled() &&
+    const loginCourseRead = options.ecampusLoginCourseRead === true && init.loginCourseRead === true &&
+      isPuEcampusLoginCourseReadEnabled() && hostname === portalHostname && hostname !== 'mypu.pu.edu.tw';
+    if (!isPuEcampusDataFetchEnabled() && !loginCourseRead &&
       (hostname === portalHostname || isPuEcampusDataHost(hostname))) {
       throw new PuCampusError('paused', PU_ECAMPUS_DATA_PAUSED_MESSAGE, {
         ...init.context,
@@ -1084,6 +1123,7 @@ export function createPuCampusGateway(
           userName: displayNameFrom(confirm.profileData!, account),
           role: '', // LMS profile evidence does not establish school membership or any role.
           identityEvidence: confirm.evidence,
+          ...profileUserNoField(confirm.profileData),
         };
       }
       return {
@@ -1092,6 +1132,7 @@ export function createPuCampusGateway(
         userName: displayNameFrom(first.profileData!, account),
         role: '', // LMS profile evidence does not establish school membership or any role.
         identityEvidence: first.evidence,
+        ...profileUserNoField(first.profileData),
       };
     }
     // Who signed in is TronClass's own profile id for this fresh session, never
@@ -1145,6 +1186,8 @@ export function createPuCampusGateway(
               timeoutMs: studentLoginHopTimeoutMs(hopCap, leftoverMs),
               context: { ...student, stage },
               confineOrigin: init.confineOrigin,
+              ...(options.signal ? { signal: options.signal } : {}),
+              ...(options.coursePage === true ? { loginCourseRead: true } : {}),
             });
           } catch (error) {
             lastError = error;
@@ -1241,6 +1284,7 @@ export function createPuCampusGateway(
           studentId: studentNumberOnPage(verify, portalOrigin),
           studentName: nameMatch?.[1],
           studentClass: verify.html.match(/班級\(Class\)[：:]\s*([^\s<]+)/)?.[1],
+          ...(options.coursePage ? { coursePage: verify.html } : {}),
         };
       } catch (error) {
         throw classifyCampusFailure(error, student);

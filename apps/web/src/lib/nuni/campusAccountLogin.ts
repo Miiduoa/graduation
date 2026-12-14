@@ -7,6 +7,7 @@ import { accountConsentFailureReasonOf, readJsonAccountConsent } from '../server
 import { getFirebaseAdmin } from '../server/firebaseAdmin';
 import { canonicalizePuCampusAccount } from '../server/puIdentity';
 import { normalizeTronClassLoginAccount } from '@campus/shared/src/tronClassLoginSchools';
+import { parseEcampusCourseTimes, type EcampusCourseTimes } from '@campus/shared/src/ecampusCourseTimes';
 import { enabledTronClassLoginSchool } from '../server/tronClassLoginSchoolPolicy';
 import {
   consumeLoginAccountLimit, consumeLoginIpLimit, requireRateLimitSalt,
@@ -163,6 +164,17 @@ function responseError(error: unknown) {
   return errorResponse(error instanceof NuniError ? edgeSafeError(error) : error);
 }
 
+/**
+ * 上課時間連同讀到它的平台帳號一起交給瀏覽器。瀏覽器只在目前登入的就是這個帳號時才保存，
+ * 避免登入後、進課務前換了帳號（另一分頁或同一分頁換登入方式），時間被歸到別人名下。
+ */
+function courseTimesField(result: { courseTimes?: unknown; platformAccountId: string }):
+  { courseTimes?: EcampusCourseTimes; courseTimesAccount?: string } {
+  const courseTimes = parseEcampusCourseTimes(result.courseTimes);
+  return courseTimes && ACCOUNT.test(result.platformAccountId)
+    ? { courseTimes, courseTimesAccount: result.platformAccountId } : {};
+}
+
 export function createCampusAccountLoginRoutes(overrides: Partial<typeof defaults> = {}) {
   const deps = { ...defaults, ...overrides };
   // Cleanup is best effort. Never put an opaque handle or upstream response in a log.
@@ -242,7 +254,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         const result = await deps.signIn({
           schoolId: school.schoolId, account, password: value.password,
           consent: true, mode: value.mode,
-        }, { signal, ...(existing ? { existingSession: existing } : {}) });
+        }, { signal, readCourseTimes: true, ...(existing ? { existingSession: existing } : {}) });
         if (!existing && validSession(result.session, deps.now())) newSession = result.session;
         signal.throwIfAborted();
         if (!validSession(result.session, deps.now(), existing ? 31 * 86400_000 : 180_000) ||
@@ -258,7 +270,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
           if (!validSession(existing, deps.now(), 31 * 86400_000))
             throw new NuniError(401, 'SIGN_IN_REQUIRED');
           // Linking never replaces the existing session cookie, even if another tab changes accounts.
-          const response = jsonResponse({ linked: true, returnUrl, lms });
+          const response = jsonResponse({ linked: true, returnUrl, lms, ...courseTimesField(result) });
           // 課業讀取目前只連靜宜，別校不發課業連線的 cookie。
           if (result.lms.status === 'connected' && school.schoolId === 'pu') {
             if (typeof result.lms.revision !== 'string' || !/^[a-f0-9]{32}$/.test(result.lms.revision))
@@ -276,7 +288,10 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         const expiresAt = issuedAt + CAMPUS_LOGIN_HANDOFF_TTL_MS;
         await deps.createHandoff(state, result.session.sessionHandle, expiresAt, value.browserFlow);
         signal.throwIfAborted();
-        const response = jsonResponse({ next: `${CAMPUS_ACCOUNT_PAGE}/complete`, state, mode: 'sign-in' });
+        // E校園上課時間只交給這個瀏覽器存，不放進登入 cookie。
+        const response = jsonResponse({
+          next: `${CAMPUS_ACCOUNT_PAGE}/complete`, state, mode: 'sign-in', ...courseTimesField(result),
+        });
         setCookie(response, CAMPUS_LOGIN_COOKIE, {
           state, browserFlow: value.browserFlow,
           session: { ...result.session, consent: accountConsent }, platformAccountId: result.platformAccountId,
