@@ -93,9 +93,15 @@ it('uses the dedicated timetable capability for login and never reopens the broa
     return new Response('unexpected', { status: 500 });
   });
   const reader = createPuCampusGateway({ fetch });
+  const timetable = vi.spyOn(reader, 'loginStudentTimetable');
+  const broadLogin = vi.spyOn(reader, 'loginStudent');
   const login = await reader.loginStudentTimetable('411012345', 'typed', { expectedStudentId: '411012345' });
   expect(login.timetable).toEqual({ success: true, semester: '1151', courses: [], partial: false });
   expect(login).not.toHaveProperty('coursePage');
+  expect(timetable).toHaveBeenCalledTimes(1);
+  expect(broadLogin).not.toHaveBeenCalled();
+  expect(fetch.mock.calls.filter(([url]) => url.endsWith('/stu_query/query_course.html'))).toHaveLength(1);
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
   expect(fetch.mock.calls.every(([url]) => String(url).startsWith('https://alcat.pu.edu.tw/'))).toBe(true);
 
   // The same gateway still keeps every other e-campus read paused.

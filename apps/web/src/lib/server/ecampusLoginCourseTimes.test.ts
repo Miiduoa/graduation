@@ -43,12 +43,16 @@ it('reads one verified course page with the original login spelling and retains 
   const fetch = transport();
   const gateway = createPuCampusGateway({ fetch });
   const login = vi.spyOn(gateway, 'loginStudentTimetable');
+  const broadLogin = vi.spyOn(gateway, 'loginStudent');
+  const profileRead = vi.spyOn(gateway, 'fetchStudentInfo');
   const result = await createEcampusLoginCourseRead({ gateway, now: () => NOW })(input());
   expect(login).toHaveBeenCalledExactlyOnceWith('verified-tronclass-alias', 'typed-password', expect.objectContaining({
     expectedStudentId: '411012345', accountFromTronClass: true, timeoutMs: 15_000, hopTimeoutMs: 8_000,
   }));
   expect(fetch.mock.calls.filter(([url]) => url === COURSE_URL)).toHaveLength(1);
   expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+  expect(broadLogin).not.toHaveBeenCalled();
+  expect(profileRead).not.toHaveBeenCalled();
   expect(new URLSearchParams(String(fetch.mock.calls[1][1]?.body)).get('uid')).toBe('verified-tronclass-alias');
   expect(result).toMatchObject({ studentId: '411012345', cookies: { SID: 'server-only-cookie' }, fetchedAt: NOW,
     timetable: { success: true, semester: '1151', partial: true, courses: [

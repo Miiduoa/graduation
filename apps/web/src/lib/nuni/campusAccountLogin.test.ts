@@ -191,7 +191,10 @@ describe('campus account browser entry', () => {
     f.deps.signIn.mockResolvedValueOnce({ session: session(), platformAccountId: accountId, created: true,
       lms: { status: 'connected', revision: courseworkRevision }, timetableLogin });
     const start = await f.start(request('start', body()));
+    expect(f.deps.signIn).toHaveBeenCalledTimes(1);
+    expect(f.deps.signIn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ readCourseTimes: true }));
     expect(await start.json()).toEqual({ next: CAMPUS_ACCOUNT_PAGE + '/complete', state, mode: 'sign-in', timetableLogin });
+    expect(start.headers.get('set-cookie')).not.toContain(timetableLogin.token);
     expect(JSON.stringify(openCookie(CAMPUS_LOGIN_COOKIE, start.cookies.get(CAMPUS_LOGIN_COOKIE)?.value)))
       .not.toMatch(/pu-timetable-login|timetableLogin|courseTimes/);
     for (const patch of [{ token: 'invalid' }, { accountId: 'pa_22222222-2222-4222-8222-222222222222' },

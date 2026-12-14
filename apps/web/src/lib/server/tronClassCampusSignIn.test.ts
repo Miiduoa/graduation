@@ -7,6 +7,7 @@ import {
   type TronClassCampusSignInDependencies, type TronClassCampusSignInInput,
 } from './tronClassCampusSignIn';
 import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
+import { createEcampusLoginCourseRead } from './ecampusLoginCourseTimes';
 import { createTronClassBindingService, type TronClassBindingStore } from './tronClassBinding';
 vi.mock('server-only', () => ({}));
 
@@ -775,6 +776,58 @@ describe('one-time e-campus timetable handoff at login', () => {
     expect(JSON.stringify(f.request.mock.calls)).not.toMatch(/411012345|資料庫系統|fixture-school-password|server-only-ecampus-cookie/);
     expect(JSON.stringify(result)).not.toMatch(/411012345|資料庫系統|fixture-school-password|server-only-ecampus-cookie|coursePage/);
     expect(f.login).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands off the actual login-time timetable without a second school login or course read', async () => {
+    const f = fixture();
+    f.login.mockResolvedValue(withUserNo());
+    const courseUrl = 'https://alcat.pu.edu.tw/stu_query/query_course.html';
+    const coursePage = `
+<html><body>
+<div>班級(Class)：資管三A&#12288;學號(Student No.)：411012345&#12288;姓名(Student Name)：測試學生</div>
+<div>114學年度 第1學期 選課資料</div>
+<table><tr><td>導覽</td></tr></table>
+<table>
+  <tr><th>選課代號<br>Course Code</th><th>開課班級</th><th>科目名稱 Course</th><th>選別</th><th>學分 Credits</th><th>上課時間/地點</th><th>授課教師</th></tr>
+  <tr><td>1234</td><td>資管三A</td><td>資料庫系統Database Systems</td><td>必</td><td>3</td><td>五(Fri)3,4:主顧樓306</td><td>wang@pu.edu.tw</td></tr>
+</table>
+</body></html>`;
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === 'https://alcat.pu.edu.tw/') return new Response('<form action="index_check.php"></form>');
+      if (url === 'https://alcat.pu.edu.tw/index_check.php' && init?.method === 'POST')
+        return new Response('登入完成', { headers: { 'set-cookie': 'SID=server-only-ecampus-cookie; Path=/; HttpOnly' } });
+      if (url === courseUrl) return new Response(coursePage);
+      throw new Error('Unexpected school request');
+    });
+    const campus = createPuCampusGateway({ fetch });
+    const timetableLogin = vi.spyOn(campus, 'loginStudentTimetable');
+    const broadLogin = vi.spyOn(campus, 'loginStudent');
+    const profileRead = vi.spyOn(campus, 'fetchStudentInfo');
+    const writeTimetableLogin = vi.fn(async () => RECEIPT);
+    const result = await createTronClassCampusSignIn({
+      ...f.dependencies, readCourseTimes: createEcampusLoginCourseRead({ gateway: campus, now: () => NOW }),
+      writeTimetableLogin,
+    })(input(), { readCourseTimes: true });
+    expect(f.login).toHaveBeenCalledTimes(1);
+    expect(timetableLogin).toHaveBeenCalledExactlyOnceWith('s1234567', PASSWORD, expect.objectContaining({
+      expectedStudentId: '411012345', accountFromTronClass: true,
+    }));
+    expect(broadLogin).not.toHaveBeenCalled();
+    expect(profileRead).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([url]) => url === courseUrl)).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(writeTimetableLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      ownerKey: `platform:${ACCOUNT}`, bindingRevision: REVISION, studentId: '411012345',
+      result: { cookies: { SID: 'server-only-ecampus-cookie' }, fetchedAt: NOW,
+        timetable: { success: true, semester: '1141', partial: false, courses: [{
+          code: '1234', name: '資料庫系統Database Systems', meetings: [{ dayOfWeek: 5,
+            startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00', location: '主顧樓306' }],
+        }] } },
+    }));
+    expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' }, timetableLogin: RECEIPT });
+    expect(result).not.toHaveProperty('courseTimes');
+    expect(JSON.stringify(result)).not.toMatch(/411012345|資料庫系統|fixture-school-password|server-only-ecampus-cookie|coursePage/);
   });
 
   it('never starts the optional read without opt-in or a verified student number', async () => {

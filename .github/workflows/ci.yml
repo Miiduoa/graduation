@@ -118,6 +118,10 @@ jobs:
           python3 deploy/nuni-api/account-linking/prepare_test.py
           python3 deploy/nuni-api/account-linking/prepare.py --verify-only
           python3 deploy/nuni-api/account-linking/run_oneoff_290_test.py
+          python3 deploy/nuni-api/account-linking/run_oneoff_287289_test.py
+          python3 deploy/nuni-api/assignment-first-submission/prepare_test.py
+          python3 deploy/nuni-api/assignment-first-submission/prepare.py --verify-only
+          node --test deploy/nuni-api/assignment-first-submission/migrate-gap-fill.test.mjs
           python3 deploy/nuni-api/admin-operations/prepare.py --verify-only
           node --test deploy/nuni-web-legacy/source.test.mjs deploy/nuni-web-legacy/build.test.mjs deploy/nuni-api/security/source.test.mjs deploy/nuni-api/admin-operations/source.test.mjs
 
