@@ -43,6 +43,18 @@
   background: var(--surface);
 }
 .history button:disabled { opacity: .55; cursor: default; }
+.history .taskLog {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+.history .taskLog:hover { color: var(--brand); }
+.history .taskLog:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .history button:focus-visible, .details button:focus-visible,
 .history summary:focus-visible, .details summary:focus-visible {
   outline: 3px solid var(--focus-ring);

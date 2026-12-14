@@ -1365,7 +1365,7 @@ it('opens the Today text input from the header and starts recording only from it
     const shortcut = screen.getByRole('button', { name: '頁首助理' });
     fireEvent.click(shortcut);
     expect(panel.open).toBe(true);
-    const input = await screen.findByRole('textbox', { name: '問校園助理' });
+    const input = await screen.findByRole('textbox', { name: '問 nuni' });
     expect(document.activeElement).toBe(input);
     expect(start).not.toHaveBeenCalled();
     const mic = await screen.findByRole('button', { name: '使用語音輸入' });
@@ -1383,7 +1383,7 @@ it('focuses the Today input from the header when the browser lacks speech recogn
   state.uid = null;
   render(<HomePage />);
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const input = await screen.findByRole('textbox', { name: '問校園助理' });
+  const input = await screen.findByRole('textbox', { name: '問 nuni' });
   expect(document.activeElement).toBe(input);
 });
 

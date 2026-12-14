@@ -96,7 +96,7 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
   },
   '/ai-assistant': {
     route: 'AIChat',
-    label: '校園助理',
+    label: '問 nuni',
     description: '詢問現有資料與服務使用方式',
   },
   '/support': { route: 'Help', label: '使用協助', description: '查看正式支援資訊' },

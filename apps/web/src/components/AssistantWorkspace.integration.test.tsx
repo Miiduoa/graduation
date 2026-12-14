@@ -99,7 +99,7 @@ function askRequests() {
 async function openQuestion(text: string) {
   fireEvent.change(screen.getByLabelText('想完成的事'), { target: { value: text } });
   fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   await within(panel).findByRole('textbox', { name: '問題' }, { timeout: 5000 });
   return panel;
 }
@@ -157,8 +157,8 @@ it.each(['unselected', 'loading', 'error'])('offers direct campus recovery witho
   state.campusError = status === 'error';
   const view = render(<Fixture />);
   const setup = screen.getByRole('region', { name: '選擇助理使用的校園' });
-  expect(screen.queryByRole('button', { name: '開啟目前任務' })).toBeNull();
-  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^(繼續|開始)對話$/ })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'nuni 對話' })).toBeNull();
   if (status === 'unselected') {
     // The campus is chosen right here instead of through the page header.
     const picker = within(setup).getByRole('group', { name: '先選擇你的學校' });
@@ -176,7 +176,7 @@ it.each(['unselected', 'loading', 'error'])('offers direct campus recovery witho
   state.campusLoading = false;
   state.campusError = false;
   view.rerender(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   expect(await within(panel).findByRole('textbox', { name: '問題' })).toHaveProperty('value', '');
   expect(panel.closest('[data-assistant-workspace-stage]')).not.toBeNull();
   expect(askRequests()).toHaveLength(0);
@@ -186,15 +186,15 @@ it('keeps the campus-scoped full-page route inside the standalone assistant', ()
   const view = render(<AppHeader />);
   const sidebar = () => within(screen.getByRole('navigation', { name: '工作工具' }));
   // The standalone header still uses the same single assistant entry as the shared workspace.
-  expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
-  expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
-  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  expect(sidebar().queryByRole('link', { name: '展開對話' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: '問 nuni' })).toHaveLength(1);
+  const trigger = screen.getByRole('button', { name: '問 nuni' });
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(trigger);
   expect(trigger.getAttribute('aria-expanded')).toBe('true');
-  const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
-  expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
-  const link = panel.getByRole('link', { name: '助理工作區' });
+  const panel = within(screen.getByRole('dialog', { name: '問 nuni' }));
+  expect(panel.getAllByRole('link', { name: '展開對話' })).toHaveLength(1);
+  const link = panel.getByRole('link', { name: '展開對話' });
   const destination = new URL(link.getAttribute('href')!, window.location.origin);
   expect(destination.pathname).toBe('/ai-assistant');
   expect(destination.searchParams.get('campus')).toBe('pu');
@@ -202,9 +202,9 @@ it('keeps the campus-scoped full-page route inside the standalone assistant', ()
   expect(askRequests()).toHaveLength(0);
 
   view.rerender(<Fixture />);
-  expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
-  expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
-  expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
+  expect(sidebar().queryByRole('link', { name: '展開對話' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: '問 nuni' })).toHaveLength(1);
+  expect(screen.queryByRole('dialog', { name: '問 nuni' })).toBeNull();
   expect(askRequests()).toHaveLength(0);
 });
 
@@ -222,9 +222,9 @@ it('carries the real conversation, consent and draft through page navigation wit
   state.pathname = '/classroom';
   state.search = 'campus=pu&tab=assignments';
   view.rerender(<Fixture />);
-  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  const resumed = await screen.findByRole('region', { name: '校園助理' });
+  expect(screen.queryByRole('region', { name: 'nuni 對話' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
+  const resumed = await screen.findByRole('region', { name: 'nuni 對話' });
   expect(resumed).toBe(panel);
   expect(within(resumed).getByText('先整理目標，再確認需要的資料。')).toBeTruthy();
   expect((within(resumed).getByLabelText('問題') as HTMLTextAreaElement).value).toBe(
@@ -242,7 +242,7 @@ it('shares edits in both directions and keeps IME confirmation from opening or c
   const homeDraft = screen.getByLabelText('想完成的事');
   fireEvent.compositionStart(homeDraft);
   fireEvent.keyDown(homeDraft, { key: 'Enter', isComposing: true });
-  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'nuni 對話' })).toBeNull();
   fireEvent.compositionEnd(homeDraft);
   fireEvent.click(screen.getByRole('button', { name: '這禮拜有什麼要交的' }));
   expect(askRequests()).toHaveLength(0);
@@ -251,7 +251,7 @@ it('shares edits in both directions and keeps IME confirmation from opening or c
     target: { value: '在助理內修改過的內容' },
   });
   fireEvent.keyDown(panel, { key: 'Escape', isComposing: true });
-  expect(screen.getByRole('region', { name: '校園助理' })).toBe(panel);
+  expect(screen.getByRole('region', { name: 'nuni 對話' })).toBe(panel);
   fireEvent.click(within(panel).getByRole('button', { name: '收合' }));
   expect((screen.getByLabelText('想完成的事') as HTMLTextAreaElement).value).toBe(
     '在助理內修改過的內容',
@@ -281,14 +281,14 @@ it('discards a late response and consent when the account changes', async () => 
   state.account = 'beta';
   state.context = 'b'.repeat(43);
   view.rerender(<Fixture />);
-  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'nuni 對話' })).toBeNull();
   expect((screen.getByLabelText('想完成的事') as HTMLTextAreaElement).value).toBe('');
   expect(oldSignal?.aborted).toBe(true);
   await act(async () => {
     finish(Response.json({ answer: '前一個帳號的私人回覆', steps: [], cards: [] }));
   });
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  const next = await screen.findByRole('region', { name: '校園助理' });
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
+  const next = await screen.findByRole('region', { name: 'nuni 對話' });
   await within(next).findByRole('checkbox');
   expect(within(next).queryByText('前一個帳號的私人回覆')).toBeNull();
   expect((within(next).getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
@@ -306,8 +306,8 @@ it('clears drafts when the campus changes and shares a guest request with local 
   // A visitor's home question is answered from public data, never by the account assistant.
   fireEvent.change(screen.getByLabelText('想完成的事'), { target: { value: '圖書館' } });
   fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
-  const panel = await screen.findByRole('region', { name: '校園助理' });
-  const field = await within(panel).findByRole('textbox', { name: '問校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
+  const field = await within(panel).findByRole('textbox', { name: '問 nuni' });
   expect(await within(panel).findByRole('link', { name: '圖書館頁面' })).toBeTruthy();
   expect(field).toHaveProperty('value', '');
   expect((screen.getByLabelText('想完成的事') as HTMLTextAreaElement).value).toBe('');
@@ -327,7 +327,7 @@ it('keeps the signed-in home question when choosing the first school without sub
     target: { value: '今天想找地方讀書，接著查公車' },
   });
   fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
-  const beforeSelection = await screen.findByRole('region', { name: '校園助理' });
+  const beforeSelection = await screen.findByRole('region', { name: 'nuni 對話' });
   expect(await within(beforeSelection).findByRole('searchbox', { name: '想做什麼？' })).toHaveProperty(
     'value', '今天想找地方讀書，接著查公車',
   );
@@ -341,7 +341,7 @@ it('keeps the signed-in home question when choosing the first school without sub
   state.search = 'schoolId=pu&campus=pu';
   window.history.replaceState({}, '', '/?' + state.search);
   view.rerender(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   const input = await within(panel).findByRole('textbox', { name: '問題' });
   expect(input).toHaveProperty('value', '今天想找地方讀書，接著查公車');
   expect(screen.getByLabelText('想完成的事')).toHaveProperty('value', '今天想找地方讀書，接著查公車');
@@ -358,7 +358,7 @@ it('asks a visitor for the school inside the conversation, then answers the same
   const view = render(<Fixture />);
   fireEvent.change(screen.getByLabelText('想完成的事'), { target: { value: '圖書館怎麼走' } });
   fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
-  const beforeSelection = await screen.findByRole('region', { name: '校園助理' });
+  const beforeSelection = await screen.findByRole('region', { name: 'nuni 對話' });
   const picker = await within(beforeSelection).findByRole('group', { name: '選擇你的學校' });
   expect(within(beforeSelection).getByText('圖書館怎麼走')).toBeTruthy();
   fireEvent.click(within(picker).getByRole('button', { name: '靜宜大學' }));
@@ -372,7 +372,7 @@ it('asks a visitor for the school inside the conversation, then answers the same
   state.search = 'schoolId=pu&campus=pu';
   window.history.replaceState({}, '', '/?' + state.search);
   view.rerender(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   // The question asked before the campus was known is answered without retyping it.
   expect(await within(panel).findByText('蓋夏圖書館')).toBeTruthy();
   expect(within(panel).getByText('圖書館怎麼走')).toBeTruthy();
@@ -399,15 +399,15 @@ it.each([
     fireEvent.change(screen.getByLabelText('想完成的事'), { target: { value: privateDraft } });
     fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
   } else if (pathname !== '/ai-assistant') {
-    fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+    fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   }
-  const panel = await screen.findByRole('region', { name: '校園助理' });
-  const field = await within(panel).findByRole('textbox', { name: '問校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
+  const field = await within(panel).findByRole('textbox', { name: '問 nuni' });
   if (initialQuestion) expect(await within(panel).findByText(initialQuestion)).toBeTruthy();
   fireEvent.change(field, { target: { value: privateDraft } });
   fireEvent.click(within(panel).getByRole('button', { name: '收合' }));
   fireEvent.click(screen.getByRole('button', {
-    name: pathname === '/ai-assistant' ? '開啟目前任務' : '開啟校園助理',
+    name: pathname === '/ai-assistant' ? '繼續對話' : '問 nuni',
   }));
   expect(field).toHaveProperty('value', privateDraft);
 
@@ -437,8 +437,8 @@ it.each([
   state.search = destination.search.slice(1);
   window.history.replaceState({}, '', returnPath);
   render(<Fixture />);
-  const returned = await screen.findByRole('region', { name: '校園助理' });
-  const returnedField = await within(returned).findByRole('textbox', { name: '問校園助理' });
+  const returned = await screen.findByRole('region', { name: 'nuni 對話' });
+  const returnedField = await within(returned).findByRole('textbox', { name: '問 nuni' });
   expect(returnedField).toHaveProperty('value', '');
   if (initialQuestion) expect(await within(returned).findByText(initialQuestion)).toBeTruthy();
   expect(within(returned).queryByText(privateDraft)).toBeNull();
@@ -467,7 +467,7 @@ it('pauses private content during a same-session recheck, then restores history 
   state.nuniLoading = false;
   state.campusLoading = false;
   view.rerender(<Fixture />);
-  expect(screen.getByRole('region', { name: '校園助理' })).toBe(panel);
+  expect(screen.getByRole('region', { name: 'nuni 對話' })).toBe(panel);
   expect(within(panel).getByText('先整理目標，再確認需要的資料。')).toBeTruthy();
   expect((within(panel).getByLabelText('問題') as HTMLTextAreaElement).value).toBe(
     '等我回來的第二題',
@@ -508,7 +508,7 @@ it('stops an in-flight answer on revalidation and never resumes it automatically
   view.rerender(<Fixture />);
   expect(screen.queryByText('過期回覆不應重新出現')).toBeNull();
   expect(askRequests()).toHaveLength(1);
-  expect(screen.getByRole('region', { name: '校園助理' })).toBe(panel);
+  expect(screen.getByRole('region', { name: 'nuni 對話' })).toBe(panel);
 });
 
 it('keeps an unconfirmed action visible across navigation without confirming or replaying it', async () => {
@@ -550,10 +550,10 @@ it('keeps an unconfirmed action visible across navigation without confirming or 
   await waitFor(() => expect(panel.closest('[data-assistant-workspace-stage]')).not.toBeNull());
   expect(within(panel).getByRole('button', { name: '確認' })).toBe(confirmation);
   expect(within(panel).getByRole('checkbox')).toHaveProperty('checked', true);
-  expect(screen.queryByRole('button', { name: '開啟目前任務' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^(繼續|開始)對話$/ })).toBeNull();
   state.pathname = '/calendar';
   view.rerender(<Fixture />);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   expect(within(panel).getByRole('button', { name: '確認' })).toBe(confirmation);
   expect(within(panel).getByRole('heading', { name: '報告準備' })).toBeTruthy();
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
@@ -636,7 +636,7 @@ it('brings an exploration into the existing conversation with its explicit task 
   view.rerender(<Fixture />);
   fireEvent.click(screen.getByRole('link', { name: '查看授課進度' }));
   await waitFor(() => expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '查我的授課概況'));
-  expect(screen.getByRole('region', { name: '校園助理' })).toBe(panel);
+  expect(screen.getByRole('region', { name: 'nuni 對話' })).toBe(panel);
   expect(within(panel).getByRole('combobox', { name: '目前處理的工作' })).toHaveProperty('value', 'teacher');
   expect(askRequests()).toHaveLength(1);
   fireEvent.change(within(panel).getByLabelText('問題'), { target: { value: '協助我思考報告的架構' } });
@@ -666,8 +666,8 @@ it('keeps an unsent draft until replacement is explicit and discards an outstand
   state.search = 'campus=nchu';
   view.rerender(<Fixture />);
   expect(screen.queryByRole('region', { name: '帶入新的問題' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  const newPanel = await screen.findByRole('region', { name: '校園助理' });
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
+  const newPanel = await screen.findByRole('region', { name: 'nuni 對話' });
   await within(newPanel).findByRole('textbox', { name: '問題' });
   expect(within(newPanel).getByLabelText('問題')).toHaveProperty('value', '');
   expect(askRequests()).toHaveLength(0);
@@ -677,7 +677,7 @@ it('opens a direct assistant question in one workspace and consumes its URL draf
   state.pathname = '/ai-assistant';
   state.search = 'campus=pu&taskProfile=teacher&q=查我的授課概況';
   const view = render(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   await waitFor(() => expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '查我的授課概況'));
   expect(screen.queryByTestId('scoped-assistant')).toBeNull();
   expect(within(panel).getByRole('combobox', { name: '目前處理的工作' })).toHaveProperty('value', 'teacher');
@@ -696,7 +696,7 @@ it.each(['courseId', 'groupId'])('keeps an explicit %s deep link in its real sco
   render(<Fixture />);
   expect(screen.getByTestId('scoped-assistant')).toBeTruthy();
   await waitFor(() => expect(screen.getByRole('textbox', { name: '你的問題' })).toHaveProperty('value', '這門課的作業'));
-  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'nuni 對話' })).toBeNull();
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/nuni/assistant/capability')).toHaveLength(0);
 });
 
@@ -707,12 +707,12 @@ it.each(['error', 'unselected'])('preserves an explicit URL question through cam
   state.school = status === 'unselected' ? '' : 'pu';
   const view = render(<Fixture />);
   expect(screen.getByRole('textbox', { name: '保留的問題' })).toHaveProperty('value', '查我的授課概況');
-  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'nuni 對話' })).toBeNull();
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/nuni/assistant/capability')).toHaveLength(0);
   state.campusError = false;
   state.school = 'pu';
   view.rerender(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   await waitFor(() => expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '查我的授課概況'));
   expect(within(panel).getByRole('combobox', { name: '目前處理的工作' })).toHaveProperty('value', 'teacher');
   expect(askRequests()).toHaveLength(0);
@@ -732,7 +732,7 @@ it.each([false, true])('does not replay a pending URL question after changing th
   state.school = rewriteCampus ? 'nchu' : 'pu';
   if (rewriteCampus) state.search = 'schoolId=nchu&campus=nchu&school=NCHU&taskProfile=teacher&q=原本帳號尚未送出的問題';
   view.rerender(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   await within(panel).findByRole('textbox', { name: '問題' });
   expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '');
   expect(askRequests()).toHaveLength(0);
@@ -746,7 +746,7 @@ it('follows the exploration URL when no school can receive the question, then re
   const link = screen.getByRole('link', { name: '查看授課進度' });
   const destination = new URL(link.getAttribute('href')!, 'http://localhost');
   expect(fireEvent.click(link)).toBe(true);
-  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'nuni 對話' })).toBeNull();
   state.pathname = destination.pathname;
   state.search = destination.search.slice(1);
   view.rerender(<Fixture />);
@@ -756,7 +756,7 @@ it('follows the exploration URL when no school can receive the question, then re
   state.school = 'pu';
   state.search = destination.searchParams.toString();
   view.rerender(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   await waitFor(() => expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '查我的授課概況'));
   expect(within(panel).getByRole('combobox', { name: '目前處理的工作' })).toHaveProperty('value', 'teacher');
   expect(askRequests()).toHaveLength(0);
@@ -778,7 +778,7 @@ it('binds an already known URL owner during a paused initial render before a dif
   state.campusLoading = false;
   state.school = 'nchu';
   view.rerender(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   await within(panel).findByRole('textbox', { name: '問題' });
   expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '');
   expect(askRequests()).toHaveLength(0);
@@ -856,12 +856,12 @@ it('allows an explicit URL question to bind to its first identity after unknown 
   state.campusLoading = true;
   const view = render(<Fixture />);
   expect(screen.getByRole('textbox', { name: '保留的問題' })).toBeTruthy();
-  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'nuni 對話' })).toBeNull();
   state.context = 'a'.repeat(43);
   state.nuniLoading = false;
   state.campusLoading = false;
   view.rerender(<Fixture />);
-  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const panel = await screen.findByRole('region', { name: 'nuni 對話' });
   await waitFor(() => expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '查我的授課概況'));
   expect(within(panel).getByRole('combobox', { name: '目前處理的工作' })).toHaveProperty('value', 'teacher');
   expect(askRequests()).toHaveLength(0);

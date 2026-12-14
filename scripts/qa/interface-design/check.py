@@ -534,7 +534,7 @@ async def scenario(browser, origin, config, report):
     async def expect_one_popover(voice=False):
         details = page.locator('header[data-campus-navigation] details[name="campus-navigation-popover"][open]')
         await expect(details).to_have_count(0 if voice else 1)
-        await expect(page.get_by_role('dialog', name='校園助理')).to_have_count(1 if voice else 0)
+        await expect(page.get_by_role('dialog', name='問 nuni')).to_have_count(1 if voice else 0)
 
     try:
         params = {key: value for key, value in config.items() if key in ('theme', 'role', 'text', 'motion', 'font')}
@@ -563,7 +563,7 @@ async def scenario(browser, origin, config, report):
             report['checks'].append('Guest starts with timetable import and does not receive an account menu')
 
         account = page.locator('summary[aria-label="帳號"]')
-        voice = page.get_by_role('button', name='開啟校園助理', exact=True)
+        voice = page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True)
         school = page.locator('summary[aria-label="切換校園：靜宜大學"]')
         services = page.locator('summary[aria-label="搜尋與所有服務"]')
         if config['role'] != 'guest':
@@ -579,7 +579,7 @@ async def scenario(browser, origin, config, report):
         await voice.click()
         await expect_one_popover(voice=True)
         if config['width'] <= 760:
-            assert await page.get_by_role('dialog', name='校園助理').evaluate('''panel => {
+            assert await page.get_by_role('dialog', name='問 nuni').evaluate('''panel => {
               const bounds=panel.getBoundingClientRect();
               const header=document.querySelector('header[data-campus-navigation]').getBoundingClientRect();
               const nav=document.querySelector('nav[aria-label="主要導覽"]').getBoundingClientRect();

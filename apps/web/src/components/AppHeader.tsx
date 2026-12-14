@@ -293,7 +293,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             ref={quickTrigger}
             type="button"
             className={headerStyles.voiceTrigger}
-            aria-label={workspace?.open ? t('收合校園助理', 'Minimize Nuni') : t('開啟校園助理', 'Ask Nuni')}
+            aria-label={t('問 nuni', 'Ask Nuni')}
             // ui-gate: allow-helper-copy — screen readers announce the reminder count on the single assistant trigger.
             aria-description={workspace?.attentionCount ? t(`${workspace.attentionCount} 件事需留意`, `${workspace.attentionCount} assistant reminders`) : undefined}
             aria-describedby={noticedCount > 0 ? 'campus-assistant-noticed-count' : undefined}
@@ -608,7 +608,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           id="campus-assistant-entry"
           ref={quickPanel}
           role="dialog"
-          aria-label="校園助理"
+          aria-label="問 nuni"
           tabIndex={-1}
           hidden={!assistantOpen}
           className={headerStyles.voicePanel}
@@ -625,13 +625,13 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           }}
         >
           <div className={headerStyles.voicePanelHeading}>
-            <h2>校園助理</h2>
-            <button type="button" onClick={closeAssistant} aria-label="關閉校園助理">
+            <h2>問 nuni</h2>
+            <button type="button" onClick={closeAssistant} aria-label="關閉 nuni">
               關閉
             </button>
           </div>
           <p className={headerStyles.voiceContext}>
-            <Link href={href('/ai-assistant')}>助理工作區</Link>
+            <Link href={href('/ai-assistant')}>展開對話</Link>
             {' · '}
             <Link href={href('/explore')}>探索更多用法</Link>
           </p>
