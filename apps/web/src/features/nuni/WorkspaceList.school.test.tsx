@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
 import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { WorkspaceList } from './WorkspaceList';
 import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
@@ -24,6 +25,9 @@ vi.mock('@/lib/useTronClassCoursework', () => ({
 const revision = 'a'.repeat(32);
 const session = { platformAccountId: 'pa_one', context: 'context_one' };
 const boundSession = { ...session, courseworkRevision: revision };
+const term = currentAcademicTermTaipei();
+const currentSemester = `${term.academicYear}-${term.semester}`;
+const earlierSemester = `${term.academicYear - 1}-${term.semester}`;
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/classroom');
@@ -37,8 +41,8 @@ beforeEach(() => {
     connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: 'Student', expiresAt: null },
     snapshot: { revision, fetchedAt: new Date().toISOString(), partial: false, errors: [], homework: [], announcements: [], materials: [],
       courses: [
-        { id: 41, name: '學校資料庫', code: 'DB41', teachers: [], semester: '115-1', status: 'ongoing', href: '', courseRole: 'student' },
-        { id: 42, name: '角色待確認課程', code: 'DB42', teachers: [], semester: '115-1', status: 'ongoing', href: '' },
+        { id: 41, name: '學校資料庫', code: 'DB41', teachers: [], semester: currentSemester, status: 'ongoing', href: '', courseRole: 'student' },
+        { id: 42, name: '角色待確認課程', code: 'DB42', teachers: [], semester: currentSemester, status: 'ongoing', href: '' },
       ],
     },
   };
@@ -60,6 +64,34 @@ it('places school and nuni courses in one list and searches both without a secon
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   fireEvent.click(within(screen.getByRole('group', { name: '篩選課程' })).getByRole('button', { name: '我教的課' }));
   expect(screen.queryByRole('link', { name: /角色待確認課程/ })).toBeNull();
+});
+
+it('folds courses from other terms that TronClass still lists as ongoing, and searches them too', async () => {
+  const courses = state.view.snapshot!.courses;
+  courses.push(
+    { id: 43, name: '109(1)營養代謝', code: 'N43', teachers: [], semester: null, status: 'ongoing', href: '', courseRole: 'student' },
+    { id: 44, name: '去年程式設計', code: 'P44', teachers: [], semester: earlierSemester, status: 'ongoing', href: '', courseRole: 'student' },
+  );
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  const folded = screen.getByText('其他學期的課程').closest('details')!;
+  expect(folded.open).toBe(false);
+  expect(within(folded).getByRole('link', { name: /109\(1\)營養代謝/ })).toBeTruthy();
+  expect(within(folded).getByRole('link', { name: /去年程式設計/ })).toBeTruthy();
+  expect(within(folded).queryByRole('link', { name: /學校資料庫/ })).toBeNull();
+  expect(within(folded).queryByRole('link', { name: /平台程式設計/ })).toBeNull();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '營養' } });
+  expect(screen.getByRole('link', { name: /109\(1\)營養代謝/ }).closest('details')).toBeNull();
+  expect(screen.queryByText('其他學期的課程')).toBeNull();
+});
+
+it('opens the other-term fold when no course belongs to this term', async () => {
+  state.list.mockResolvedValue([]);
+  state.view.snapshot!.courses.forEach(course => { course.semester = earlierSemester; });
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  const course = await screen.findByRole('link', { name: /學校資料庫/ });
+  expect(course.closest('details')?.open).toBe(true);
+  expect(screen.queryByText('這個分類目前沒有課程')).toBeNull();
 });
 
 it('keeps school courses available when the nuni directory fails', async () => {
