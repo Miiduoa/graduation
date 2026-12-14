@@ -4,7 +4,12 @@ import { usePersonalImportScope } from '../state/personalImportScope';
 import { loadPersonalImports, subscribePersonalImports } from '../services/personalImports';
 import { loadPersonalTimetable, personalTimetableRecords } from '../services/personalTimetable';
 import { refreshClassReminders } from '../services/classReminders';
-import { cachedNotificationPreferences } from '../services/notifications';
+import { notificationPopupAllowed } from '@campus/shared/src/notificationCenter';
+import {
+  cachedNotificationPreferences,
+  defaultNotificationPreferences,
+  type NotificationPreferences,
+} from '../services/notifications';
 import { subscribeTimetableChanges } from '../widgets/timetableChanges';
 
 export function useClassReminders() {
@@ -18,11 +23,24 @@ export function useClassReminders() {
     }
     const uid = owner.startsWith('firebase:') ? owner.slice(9) : null;
     let live = true;
+    let latest = 0;
     const refresh = async () => {
-      // The account's 上課提醒 switch (通知設定) turns this phone's class reminders off too.
-      const synced = uid ? await cachedNotificationPreferences(uid, schoolId).catch(() => null) : null;
-      if (!live) return;
-      if (synced?.classReminders === false) return refreshClassReminders(null).catch(() => undefined);
+      const mine = ++latest;
+      // The account's 通知設定 (all notifications, 上課提醒 and quiet hours) decide this phone's class
+      // reminders too. A read that fails counts as off; only the newest read is acted on.
+      let preferences: NotificationPreferences | null;
+      try {
+        preferences = uid
+          ? ((await cachedNotificationPreferences(uid, schoolId)) ?? defaultNotificationPreferences)
+          : defaultNotificationPreferences;
+      } catch {
+        preferences = null;
+      }
+      if (!live || mine !== latest) return;
+      if (!preferences || !preferences.enabled || preferences.classReminders === false) {
+        return refreshClassReminders(null).catch(() => undefined);
+      }
+      const settings = preferences;
       return refreshClassReminders(JSON.stringify({ owner, schoolId }), async () => {
         const [ledger, timetable] = await Promise.all([
           loadPersonalImports({ owner, schoolId }),
@@ -33,7 +51,7 @@ export function useClassReminders() {
           ),
         ]);
         return { records: personalTimetableRecords(timetable, ledger.records), schoolId };
-      }).catch(() => undefined);
+      }, undefined, (remindAt) => notificationPopupAllowed(settings, 'classReminders', remindAt)).catch(() => undefined);
     };
     void refresh();
     const imports = subscribePersonalImports(({ scope: changed }) => {

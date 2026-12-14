@@ -146,6 +146,41 @@ describe('reconciling the reminders on the device', () => {
     expect(schedule).toHaveBeenCalledTimes(1);
   });
 
+  test('a reminder whose own time is not allowed is not set, and one already set is taken back', async () => {
+    const morning = new Date('2026-11-02T08:50:00+08:00').getTime();
+    await refreshClassReminders('synthetic', read, now, (remindAt) => remindAt !== morning);
+    expect(schedule).not.toHaveBeenCalled();
+
+    await refreshClassReminders('synthetic', read, now);
+    const [id] = [...inventory.keys()].filter((key) => key !== 'unrelated');
+    expect(id).toBeDefined();
+    schedule.mockClear();
+    const allowed = jest.fn((remindAt: number) => remindAt !== morning);
+    await refreshClassReminders('synthetic', read, now, allowed);
+    expect(allowed).toHaveBeenCalledWith(morning);
+    expect(cancel.mock.calls).toEqual([[id]]);
+    expect(schedule).not.toHaveBeenCalled();
+    expect([...inventory.entries()]).toEqual([['unrelated', unrelated]]);
+  });
+
+  test('a failed read still takes back the reminders no longer allowed and keeps the rest', async () => {
+    const afternoon = { ...row, id: 'afternoon', title: '合成下午課', startTime: '13:10', endTime: '15:00' };
+    await refreshClassReminders('synthetic', async () => ({ records: [row, afternoon], schoolId: 'pu' }), now);
+    const set = [...inventory.entries()].filter(([key]) => key !== 'unrelated');
+    expect(set.map(([, alarm]) => alarm.data?.courseId)).toEqual([row.id, afternoon.id]);
+    schedule.mockClear();
+
+    const morning = new Date('2026-11-02T08:50:00+08:00').getTime();
+    const offline = jest.fn(async () => { throw new Error('offline'); });
+    await expect(
+      refreshClassReminders('synthetic', offline, now, (remindAt) => remindAt !== morning),
+    ).rejects.toThrow('offline');
+    expect(offline).toHaveBeenCalledTimes(1);
+    expect(cancel.mock.calls).toEqual([[set[0][0]]]);
+    expect(schedule).not.toHaveBeenCalled();
+    expect([...inventory.keys()]).toEqual(['unrelated', set[1][0]]);
+  });
+
   test('an unchanged refresh leaves the native request in place and a room change replaces it by ID', async () => {
     await refreshClassReminders('synthetic', read, now);
     const [id] = [...inventory.keys()].filter((key) => key !== 'unrelated');

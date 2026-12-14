@@ -39,6 +39,14 @@ const categories: Array<{ key: BooleanKey; label: string }> = [
   { key: 'assistantReplies', label: '助理回覆' },
   { key: 'libraryDueWatch', label: libraryDueWatchLabel },
 ];
+/** The settings that decide whether, and when, this phone's class reminders go off. */
+const CLASS_REMINDER_RULES = [
+  'enabled',
+  'classReminders',
+  'quietHoursEnabled',
+  'quietHoursStart',
+  'quietHoursEnd',
+] as const satisfies ReadonlyArray<keyof NotificationPreferences>;
 const pushMessages: Record<PushRegistrationResult['status'], string> = {
   enabled: '這台裝置已完成推播註冊。',
   denied: '系統通知權限已關閉，請到裝置設定開啟。',
@@ -186,11 +194,12 @@ function NotificationEditor({
       if (current()) {
         const preferences = { ...prepared.preferences,
           libraryDueWatch: result.libraryDueWatch ?? prepared.preferences.libraryDueWatch };
-        const classSwitched = preferences.classReminders !== baseline.current?.classReminders;
+        const previous = baseline.current;
+        const classRulesChanged = CLASS_REMINDER_RULES.some((key) => preferences[key] !== previous?.[key]);
         baseline.current = preferences;
         setSaved(result.status);
-        // Class reminders on this phone follow the 上課提醒 switch.
-        if (classSwitched) notifyTimetableChanged();
+        // Class reminders on this phone follow the switches and quiet hours: set them again.
+        if (classRulesChanged) notifyTimetableChanged();
         setState({ preferences, source: result.status,
           ...(result.status === 'local' && watchEdited ? { pendingWatchEdit: true } : {}) });
         setDirty(false);
