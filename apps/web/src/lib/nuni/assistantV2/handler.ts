@@ -21,7 +21,9 @@ import { directReads } from './directRead';
 import { restrictedTronClassAnswer, restrictedTronClassRequest } from './tronClassOverview';
 import { directPlanRevision, selectPlanRevision, shiftPlanRevision } from './directPlanRevision';
 import {
+  assistantModelConfig,
   bounded,
+  estimateTokens,
   hash,
   history,
   id,
@@ -32,14 +34,7 @@ import {
 } from './contracts';
 import { deviceSituationContext } from './deviceSituationContext';
 import { hasRoleWorkspaceReader } from './roleWorkspaceReads';
-import {
-  createProviderModel,
-  fallbackReady,
-  geminiReady,
-  PROVIDER_USER_MESSAGES,
-  providerUserMessage,
-  withProviderSession,
-} from './groq';
+import { createProviderModel, fallbackReady, PROVIDER_USER_MESSAGES, providerUserMessage } from './groq';
 import { run, safeCode } from './runner';
 import { courseworkStudyTarget } from './courseworkStudy';
 import { COURSEWORK_STUDY_MESSAGES, prepareCourseworkStudyRequest } from './courseworkStudyRequest';
@@ -96,6 +91,12 @@ function claimFollowupRead(account: string, now: number) {
     else followupActive.delete(key);
   };
 }
+let minute = 0,
+  requests = 0,
+  tokens = 0,
+  day = 0,
+  dailyRequests = 0,
+  dailyTokens = 0;
 const provider = createProviderModel();
 const PLAN_PROTECTION_MESSAGES: Record<string, string> = {
   INVALID_PLAN_SHIFT: '平移設定無效，請核對分鐘數、所選行程與保留項目後再試。',
@@ -111,6 +112,30 @@ const PLAN_PROTECTION_MESSAGES: Record<string, string> = {
   PLAN_REVISION_TIME_CONFLICT: '修改後的時段有重疊，這次沒有提供可確認的安排。請調整修改條件後重新預覽；不會自動移動時間或省略行程。',
   PLAN_REVISION_INCOMPLETE: '有行程無法完成預覽，這次沒有提供可確認的安排。請核對日期、時間與修改條件後重新預覽。',
 };
+function quota(now: number, amount: number) {
+  if (Math.floor(now / 60000) !== minute) {
+    minute = Math.floor(now / 60000);
+    requests = 0;
+    tokens = 0;
+  }
+  if (Math.floor(now / 86400000) !== day) {
+    day = Math.floor(now / 86400000);
+    dailyRequests = 0;
+    dailyTokens = 0;
+  }
+  const limit = assistantModelConfig();
+  if (
+    requests >= limit.minuteRequests ||
+    tokens + amount > limit.minuteTokens ||
+    dailyRequests >= limit.dailyRequests ||
+    dailyTokens + amount > limit.dailyTokens
+  )
+    throw new V2Error(429, 'LOCAL_QUOTA_EXCEEDED', 60);
+  requests++;
+  dailyRequests++;
+  tokens += amount;
+  dailyTokens += amount;
+}
 /** Native callers are admitted only by the dedicated, freshly authenticated
  * Platform-bearer route. Web callers keep the original cookie/CSRF checks. */
 export async function handleV2(request: NextRequest, action: string, admittedNativeSession?: PlatformSession) {
@@ -142,7 +167,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
       return jsonResponse({
         enabled: true,
         version: 2,
-        ready: Boolean(process.env.GROQ_API_KEY || geminiReady() || fallbackReady()),
+        ready: Boolean(process.env.GROQ_API_KEY || fallbackReady()),
         planning: true,
         eventPreview: true,
         assignmentSubmissionPreview: true,
@@ -469,7 +494,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
         });
       }
       const savedMemoryContext = createSavedMemoryContext({ accountId: binding.account, schoolId: binding.schoolId });
-      const result = await withProviderSession(() => run({
+      const result = await run({
         question,
         ...(profile ? { taskProfile: profile.id } : {}),
         ...(studyTarget ? { studyTarget } : {}),
@@ -491,9 +516,25 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
             const position = firstUser < 0 ? input.messages.length : firstUser;
             input = { ...input, messages: [...input.messages.slice(0, position), ...quoted, ...input.messages.slice(position)] };
           }
-          return provider(input);
+          const amount =
+            estimateTokens({ messages: input.messages, tools: input.tools }) +
+            input.max_completion_tokens +
+            128;
+          quota(Date.now(), amount);
+          try {
+            const result = await provider(input);
+            tokens += result.usage.total_tokens - amount;
+            dailyTokens += result.usage.total_tokens - amount;
+            return result;
+          } catch (error) {
+            requests = Math.max(0, requests - 1);
+            dailyRequests = Math.max(0, dailyRequests - 1);
+            tokens = Math.max(0, tokens - amount);
+            dailyTokens = Math.max(0, dailyTokens - amount);
+            throw error;
+          }
         },
-      }), { deadlineAt: started + 55000, signal }).catch(error => {
+      }).catch(error => {
         // A failed revision may already have issued internal cards.
         if (protection) beginProposal(binding, Date.now());
         throw error;

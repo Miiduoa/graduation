@@ -53,7 +53,6 @@ import {
   clip,
   proposalPermission,
   requireAssistantPermission,
-  billedRequestTokens,
   V2Error,
   type Adapter,
   type Card,
@@ -74,7 +73,6 @@ import { explicitPageRequest, informationAnswer, informationReads, type Informat
 import { withoutDeclinedPlanning } from './planningIntent';
 import { parseReadScope, readScopeAllowsTool, PUBLIC_READ_SCOPE_MESSAGE } from './readScope';
 import { parsePublicLibraryRequest } from './publicLibraryRequest';
-import { lockedProviderKind, providerMessageExtras, providerSessionActive } from './groq';
 import { TOOL_RETRIEVAL_RUNTIME } from './toolRetrieval';
 import { TOOL_ROUTER_RUNTIME } from './toolRouter';
 import {
@@ -856,13 +854,7 @@ export async function run(input: RunInput) {
           }), signal, 6000);
           for (const key of ['prompt_tokens', 'completion_tokens', 'total_tokens'] as const)
             usage[key] += routed.result.usage[key];
-          const routingHold = routingEstimate + routingMaximum;
-          reserved +=
-            billedRequestTokens(
-              routed.result.usage.total_tokens,
-              routingHold,
-              routed.result.usageSource,
-            ) - routingHold;
+          reserved += routed.result.usage.total_tokens - routingEstimate - routingMaximum;
           for (const name of routed.tools) if (!names.includes(name)) names.push(name);
         } catch (error) {
           if (input.signal.aborted) throw new V2Error(499, 'ABORTED');
@@ -892,20 +884,15 @@ export async function run(input: RunInput) {
       { role: 'user', content: hasPublicClause && !requestedPublicCourses.length ? executionQuestion : input.question },
     ];
     const repeats = new Map<string, number>();
-    const geminiReplay = () =>
-      lockedProviderKind() === 'gemini' &&
-      messages.some((message) => message.role === 'tool' || Boolean(message.tool_calls?.length));
     for (let turn = 0; turn < 6; turn++) {
       signal.throwIfAborted();
       const availableNames = [...names];
       let advertised = turn === 5 ? [] : schemas(availableNames);
       let requestMessages = messages;
-      if (evidence.length || failedResults.length) requestMessages = geminiReplay()
-        ? messages
-        : [
-            ...messages.filter((m) => m.role !== 'tool' && !m.tool_calls),
-            { role: 'user', content: '<results trust="untrusted">' + packedResults(evidence, failedResults, toolFailures > 0) + '</results>' },
-          ];
+      if (evidence.length || failedResults.length) requestMessages = [
+        ...messages.filter((m) => m.role !== 'tool' && !m.tool_calls),
+        { role: 'user', content: '<results trust="untrusted">' + packedResults(evidence, failedResults, toolFailures > 0) + '</results>' },
+      ];
       requestMessages = maskMessages(requestMessages);
       let estimate = estimateTokens({ messages: requestMessages, tools: advertised }) + 128;
       if (advertised.length && reserved + estimate + budget.toolRoundTokens > budget.requestTokens) {
@@ -914,24 +901,16 @@ export async function run(input: RunInput) {
         stopReason = 'TOKEN_BUDGET';
       }
       if (!advertised.length) {
-        requestMessages = geminiReplay()
-          ? [
-              ...messages,
-              {
-                role: 'user',
-                content: '依已取得結果作最終簡答；缺漏說查不到，不再呼叫工具。',
-              },
-            ]
-          : [
-              ...messages.filter((m) => m.role !== 'tool' && !m.tool_calls),
-              {
-                role: 'user',
-                content:
-                  '<results trust="untrusted">' +
-                  packedResults(evidence, failedResults, true) +
-                  '</results>依已取得結果作最終簡答；缺漏說查不到，不再呼叫工具。',
-              },
-            ];
+        requestMessages = [
+          ...messages.filter((m) => m.role !== 'tool' && !m.tool_calls),
+          {
+            role: 'user',
+            content:
+              '<results trust="untrusted">' +
+              packedResults(evidence, failedResults, true) +
+              '</results>依已取得結果作最終簡答；缺漏說查不到，不再呼叫工具。',
+          },
+        ];
         estimate = estimateTokens({ messages: requestMessages }) + 128;
       }
       requestMessages = maskMessages(requestMessages);
@@ -953,16 +932,17 @@ export async function run(input: RunInput) {
           signal,
         });
       try {
-        const invoke = (child: AbortSignal) =>
-          input.model({
-            messages: requestMessages,
-            ...(advertised.length ? { tools: advertised, tool_choice: 'auto' as const } : {}),
-            max_completion_tokens: maximum,
-            signal: child,
-          });
-        result = providerSessionActive()
-          ? await invoke(signal)
-          : await bounded(invoke, signal, 12000);
+        result = await bounded(
+          (child) =>
+            input.model({
+              messages: requestMessages,
+              ...(advertised.length ? { tools: advertised, tool_choice: 'auto' as const } : {}),
+              max_completion_tokens: maximum,
+              signal: child,
+            }),
+          signal,
+          12000,
+        );
       } catch (error) {
         log('assistant.model_failed', error);
         if (input.signal.aborted) throw new V2Error(499, 'ABORTED');
@@ -1015,9 +995,7 @@ export async function run(input: RunInput) {
       }
       for (const key of ['prompt_tokens', 'completion_tokens', 'total_tokens'] as const)
         usage[key] += result.usage[key];
-      reserved +=
-        billedRequestTokens(result.usage.total_tokens, reservation, result.usageSource) -
-        reservation;
+      reserved += result.usage.total_tokens - reservation;
       if (reserved > budget.requestTokens) {
         stopReason = 'TOKEN_BUDGET';
         break;
@@ -1045,12 +1023,7 @@ export async function run(input: RunInput) {
       }
       // Bound multi-call responses, executing each in order within the same tool budget.
       const accepted = calls.slice(0, Math.max(0, 12 - steps.length));
-      messages.push({
-        role: 'assistant',
-        content: result.message.content ?? '',
-        tool_calls: accepted,
-        ...providerMessageExtras(result.message),
-      });
+      messages.push({ role: 'assistant', content: '', tool_calls: accepted });
       for (const call of accepted) {
         if (steps.length >= 12) {
           stopReason = 'TOOL_LIMIT';

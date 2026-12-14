@@ -88,46 +88,10 @@ const envNumber = (name: string, fallback: number, min: number, max: number) => 
   const raw = Number(process.env[name]);
   return Number.isFinite(raw) && raw >= min && raw <= max ? Math.floor(raw) : fallback;
 };
-export type ProviderKind = 'groq' | 'gemini' | 'fallback';
-export type ProviderQuota = {
-  minuteTokens: number;
-  minuteRequests: number;
-  dailyRequests: number;
-  dailyTokens: number;
-};
-/** Per-provider local budgets. Groq keeps the process-wide limits (the minute budget holds several whole questions, so one cross-domain answer does not lock out the next question);
- * Gemini and Cloudflare Workers AI use conservative free-tier defaults. */
-export function assistantProviderQuota(kind: ProviderKind): ProviderQuota {
-  switch (kind) {
-    case 'groq':
-      return {
-        minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_TOKENS', 70000, 2000, 1000000),
-        minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', 60, 1, 1000),
-        dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_DAILY_REQUESTS', 800, 1, 1000000),
-        dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_DAILY_TOKENS', 1600000, 10000, 100000000),
-      };
-    case 'gemini':
-      return {
-        minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_TOKENS', 4000, 1000, 1000000),
-        minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_REQUESTS', 8, 1, 1000),
-        dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_GEMINI_DAILY_REQUESTS', 150, 1, 1000000),
-        dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_GEMINI_DAILY_TOKENS', 50000, 5000, 100000000),
-      };
-    case 'fallback':
-      return {
-        minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_FALLBACK_MINUTE_TOKENS', 2000, 500, 1000000),
-        minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_FALLBACK_MINUTE_REQUESTS', 6, 1, 1000),
-        dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_FALLBACK_DAILY_REQUESTS', 80, 1, 1000000),
-        dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_FALLBACK_DAILY_TOKENS', 10000, 1000, 100000000),
-      };
-    default: {
-      const _exhaustive: never = kind;
-      return _exhaustive;
-    }
-  }
-}
-/** Provider and budgets. An operator can tune every limit to the provider
- * plan without a code change. */
+/** Provider and budgets. The minute budget must hold several whole questions:
+ * when it equalled one request's budget, a single cross-domain answer spent
+ * the minute and the next question was refused. An operator can still tune
+ * every limit to the provider plan without a code change. */
 export function assistantModelConfig() {
   const effort = process.env.CAMPUS_ASSISTANT_V2_REASONING_EFFORT;
   const model = process.env.CAMPUS_ASSISTANT_V2_MODEL?.trim();
@@ -135,7 +99,10 @@ export function assistantModelConfig() {
     model: model && /^[\w./:-]{1,80}$/.test(model) ? model : 'openai/gpt-oss-120b',
     reasoningEffort: effort === 'medium' || effort === 'high' ? effort : ('low' as const),
     requestTokens: envNumber('CAMPUS_ASSISTANT_V2_REQUEST_TOKENS', 14000, 2000, 120000),
-    ...assistantProviderQuota('groq'),
+    minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_TOKENS', 70000, 2000, 1000000),
+    minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', 60, 1, 1000),
+    dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_DAILY_REQUESTS', 800, 1, 1000000),
+    dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_DAILY_TOKENS', 1600000, 10000, 100000000),
     toolRoundTokens: envNumber('CAMPUS_ASSISTANT_V2_TOOL_ROUND_TOKENS', 512, 256, 4096),
   };
 }
@@ -220,15 +187,11 @@ export type Message = {
   content?: string | null;
   tool_call_id?: string;
   tool_calls?: ToolCall[];
-  extra_content?: unknown;
-  thought_signature?: string;
 };
 export type ToolCall = {
   id: string;
   type: 'function';
   function: { name: string; arguments: string };
-  extra_content?: unknown;
-  thought_signature?: string;
 };
 export type ModelInput = {
   messages: Message[];
@@ -237,29 +200,9 @@ export type ModelInput = {
   max_completion_tokens: number;
   signal: AbortSignal;
 };
-export type UsageSource = 'provider' | 'reservation';
-/** Request-budget billing. Reservation usage keeps at least the hold; measured usage stays as reported. */
-export function billedRequestTokens(
-  reportedTotal: number,
-  reserved: number,
-  source: UsageSource | undefined = 'provider',
-): number {
-  const kind: UsageSource = source ?? 'provider';
-  switch (kind) {
-    case 'reservation':
-      return Math.max(reserved, reportedTotal);
-    case 'provider':
-      return reportedTotal;
-    default: {
-      const _exhaustive: never = kind;
-      return _exhaustive;
-    }
-  }
-}
 export type ModelResult = {
   message: Message;
   usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
-  usageSource?: UsageSource;
   finishReason?: string;
 };
 export type Model = (input: ModelInput) => Promise<ModelResult>;
