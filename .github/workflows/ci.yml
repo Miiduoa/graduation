@@ -435,7 +435,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Download shard blob reports
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: web-vitest-blob-*
           path: ${{ runner.temp }}/web-vitest-blobs
