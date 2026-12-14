@@ -60,7 +60,7 @@ export function BrandFluxImageHeader(props: {
   const tone = props.ambientTone ?? 'default';
   const overlayColors = (
     isDark
-      ? (['rgba(23,31,27,0.92)', 'rgba(23,31,27,0.55)', 'rgba(23,31,27,0.12)'] as const)
+      ? (['rgba(0,0,0,0.92)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.12)'] as const)
       : lightOverlayForAmbient(tone)
   );
   const source = sourceForVariant(props.variant);
