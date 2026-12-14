@@ -55,6 +55,15 @@ function samePermissions(a: PlatformAssistantPermissions, b: PlatformAssistantPe
 
 type PendingDraft = { revision: number; permissions: PlatformAssistantPermissions };
 
+type PermissionKey = keyof PlatformAssistantPermissions;
+
+// The server proves nothing was written when the database does not have a
+// grant's column yet (migrations 287 and 289). Those grants stay closed here.
+const NOT_READY: Record<string, PermissionKey[]> = {
+  ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY: ['submitAssignment', 'submitTronClassHomework'],
+  ASSISTANT_TRONCLASS_PERMISSION_NOT_READY: ['submitTronClassHomework'],
+};
+
 // Settings unmounts a section when another one opens. An unsaved draft
 // outlives the editor for this page, and comes back only while the server
 // still holds the revision it was made from.
@@ -167,6 +176,7 @@ function PlatformAssistantPermissionsEditor({
   const [saved, setSaved] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [needsReload, setNeedsReload] = useState(false);
+  const [notReady, setNotReady] = useState<PermissionKey[]>([]);
   const mounted = useRef(false);
   const lock = useRef(false);
   const generation = useRef(0);
@@ -272,6 +282,25 @@ function PlatformAssistantPermissionsEditor({
       }
     } catch (error) {
       if (!current() || run !== generation.current) return;
+      const closed = error instanceof NuniError ? NOT_READY[error.code] : undefined;
+      if (closed) {
+        // Nothing was saved. Keep the other changes so they can be saved again.
+        const next = { ...expected };
+        for (const key of closed) next[key] = snapshot.permissions[key];
+        const keys = [...new Set([...notReady, ...closed])];
+        setNotReady(keys);
+        setDraft(next);
+        const changed = !samePermissions(next, snapshot.permissions);
+        setPendingDraft(draftKey, changed ? { revision: snapshot.revision, permissions: next } : null);
+        const names = PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS.filter((row) => keys.includes(row.key))
+          .map((row) => `「${row.label}」`)
+          .join('和');
+        setMessage(
+          `${names}還沒開放，這次沒有儲存任何變更。` +
+            (changed ? '其他項目可以再按一次儲存。' : ''),
+        );
+        return;
+      }
       // The result is unknown: after re-reading, show what the server holds.
       setPendingDraft(draftKey, null);
       setNeedsReload(true);
@@ -300,6 +329,7 @@ function PlatformAssistantPermissionsEditor({
           <div className={styles.row} key={row.key}>
             <div className={styles.rowText}>
               <h3>{actionLabel(row)}</h3>
+              {notReady.includes(row.key) && <p>{t('尚未開放', 'Not available yet')}</p>}
               <p className={styles.srOnly} id={`platform-permission-${row.key}`}>{t(row.description, permissionCopy[row.key].description)}</p>
             </div>
             <button
@@ -309,7 +339,7 @@ function PlatformAssistantPermissionsEditor({
               aria-label={actionLabel(row)}
               aria-describedby={`platform-permission-${row.key}`}
               aria-checked={draft[row.key]}
-              disabled={disabled}
+              disabled={disabled || notReady.includes(row.key)}
               onClick={() => {
                 if (!snapshot) return;
                 const next = togglePlatformAssistantPermission(draft, row.key, !draft[row.key]);
