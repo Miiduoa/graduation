@@ -94,6 +94,14 @@ it.each([
   expect(searchCampusServices(query, 'all', false, true).some((entry) => entry.href === href)).toBe(true);
 });
 
+it.each(['constructor', '__proto__', 'ＣＯＮＳＴＲＵＣＴＯＲ', 'toString'])(
+  'searches %s as plain text instead of reading the object prototype',
+  (query) => {
+    expect(() => searchCampusServices(query, 'all', false, true)).not.toThrow();
+    expect(Array.isArray(searchCampusServices(query, 'all', false, true))).toBe(true);
+  },
+);
+
 it.each(['WOW Class', 'TronClass', 'LMS', '玩課雲'])(
   'finds the school course secondary through %s under 課程與作業',
   (query) => {

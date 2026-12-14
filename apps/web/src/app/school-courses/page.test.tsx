@@ -161,7 +161,7 @@ it('reads real course records for the selected account and searches locally', as
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
 });
 
-it('keeps only this semester in ongoing courses whatever the TronClass semester format', async () => {
+it('lists this semester first in ongoing courses and keeps older semesters under 其他學期, whatever the TronClass semester format', async () => {
   const current = currentSemesterCode();
   const dashed = `${current.slice(0, -1)}-${current.slice(-1)}`;
   vi.mocked(loadTronClassCourses).mockImplementation(async (_uid, status) => ({
@@ -175,8 +175,14 @@ it('keeps only this semester in ongoing courses whatever the TronClass semester 
   render(<SchoolCoursesPage />);
   expect(await screen.findByRole('heading', { name: '資料庫管理' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '學期未提供的課' })).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: '舊學期展示課' })).toBeNull();
   expect(screen.getByText('進行中 · 2 門課程')).toBeTruthy();
+  const otherTerms = screen.getByText('其他學期 · 1 門課程').closest('details')!;
+  expect(otherTerms.hasAttribute('open')).toBe(false);
+  expect(within(otherTerms).getByRole('heading', { name: '舊學期展示課', hidden: true })).toBeTruthy();
+  expect(within(otherTerms).queryByRole('heading', { name: '資料庫管理', hidden: true })).toBeNull();
+  fireEvent.change(screen.getByLabelText('搜尋課程、代碼或老師'), { target: { value: '展示' } });
+  expect(screen.getByText('找到 1 門課程')).toBeTruthy();
+  expect(screen.getByText('其他學期 · 1 門課程').closest('details')!.hasAttribute('open')).toBe(true);
 });
 
 it('opens active and upcoming PU courses in nuni, and preserves access to archived school courses', async () => {

@@ -708,7 +708,8 @@ export function searchCampusServices(
     公告: ['公告', '消息'],
     請假: ['請假', '假單'],
   };
-  const expanded = SYNONYMS[normalized];
+  // 只認表內自己的詞；constructor、__proto__ 這類輸入不能取到物件原型上的值。
+  const expanded = Object.hasOwn(SYNONYMS, normalized) ? SYNONYMS[normalized] : undefined;
   const terms = expanded ?? normalized.split(/\s+/).filter(Boolean);
   const all = flattenCampusServices(lmsMode, tronClassConnectEnabled);
   const pool = terms.length ? all : directoryCampusServices(lmsMode, tronClassConnectEnabled);

@@ -67,20 +67,36 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
 
   const visible = state?.scope === scope ? state : null;
   const snapshot = visible?.status === 'ready' ? visible.snapshot : undefined;
-  const rows = useMemo(() => {
+  const { rows, otherTermRows } = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     const currentTerm = currentSemesterCode();
-    return snapshot?.courses.filter((course) => {
-      // 進行中只留本學期我修的課；舊學期課程歸到已結束封存，
-      // 不讓 109／112 的舊課和展示課混進本學期清單。
-      // 學期未提供的課程保留，避免把真實課程藏起來。
+    const current: NonNullable<typeof snapshot>['courses'] = [];
+    const otherTerms: NonNullable<typeof snapshot>['courses'] = [];
+    for (const course of snapshot?.courses ?? []) {
+      if (query && ![course.name, course.code, ...course.teachers]
+        .some((value) => value.toLocaleLowerCase().includes(query))) continue;
+      // 進行中先列本學期的課；TronClass 仍標進行中的舊學期課（109、112 的舊課、展示課）
+      // 收進下方「其他學期」，不混進本學期清單，也不藏起來。學期未提供的課程留在本學期。
       const term = normalizeSemesterCode(course.semester);
-      if (status === 'ongoing' && term && term !== currentTerm) return false;
-      return !query || [course.name, course.code, ...course.teachers]
-        .some((value) => value.toLocaleLowerCase().includes(query));
-    }) ?? [];
+      (status === 'ongoing' && term && term !== currentTerm ? otherTerms : current).push(course);
+    }
+    return { rows: current, otherTermRows: otherTerms };
   }, [snapshot, search, status]);
   const error = visible?.error;
+  const courseCard = (course: (typeof rows)[number]) => <li key={course.id}>
+    <p className={courseStyles.code}>{course.code || '課程代碼未提供'}</p>
+    <h2>{course.name}</h2>
+    <dl>
+      <div><dt>授課教師</dt><dd>{course.teachers.length ? course.teachers.join('、') : '未提供'}</dd></div>
+      <div><dt>學期</dt><dd>{formatSemester(course.semester)}</dd></div>
+    </dl>
+    <div className={courseStyles.cardActions}>
+      <SchoolCourseLink id={course.id} name={course.name} status={status} />
+      {schoolLmsEnabled && (!integrated || status === 'completed') && (
+        <Link href={`/school-lms?course=${course.id}&campus=${schoolId}`}>本課作業與教材</Link>
+      )}
+    </div>
+  </li>;
   const reason = error instanceof AcademicConnectionError ? error.reason : 'unavailable';
   const connecting = reason === 'connecting';
   const needsLogin = reason === 'reconnect' || reason === 'permission';
@@ -199,28 +215,19 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
               canReconnect={Boolean(!options.loading && options.studentId)}
             /> : null}
             {search.trim() && <p className={styles.resultCount} role="status">
-              找到 {rows.length} 門課程
+              找到 {rows.length + otherTermRows.length} 門課程
               <button type="button" onClick={() => setSearch('')}>清除搜尋</button>
             </p>}
             {rows.length ? <ul className={courseStyles.courses}>
-              {rows.map((course) => <li key={course.id}>
-                <p className={courseStyles.code}>{course.code || '課程代碼未提供'}</p>
-                <h2>{course.name}</h2>
-                <dl>
-                  <div><dt>授課教師</dt><dd>{course.teachers.length ? course.teachers.join('、') : '未提供'}</dd></div>
-                  <div><dt>學期</dt><dd>{formatSemester(course.semester)}</dd></div>
-                </dl>
-                <div className={courseStyles.cardActions}>
-                  <SchoolCourseLink id={course.id} name={course.name} status={status} />
-                  {schoolLmsEnabled && (!integrated || status === 'completed') && (
-                    <Link href={`/school-lms?course=${course.id}&campus=${schoolId}`}>本課作業與教材</Link>
-                  )}
-                </div>
-              </li>)}
-            </ul> : <div className={styles.status} role="status">
+              {rows.map(courseCard)}
+            </ul> : otherTermRows.length ? null : <div className={styles.status} role="status">
               <h2>{snapshot.courses.length ? '沒有符合搜尋條件的課程' : `WOW Class 這次未回傳${STATUS_LABELS[status]}課程`}</h2>
               <p>{snapshot.courses.length ? '試試課程名稱、四碼代碼或老師姓名。' : '可以切換課程狀態，或至學校平臺核對；這不表示沒有正式選課紀錄。'}</p>
             </div>}
+            {otherTermRows.length ? <details className={courseStyles.otherTerms} open={!rows.length || undefined}>
+              <summary>其他學期 · {otherTermRows.length} 門課程</summary>
+              <ul className={courseStyles.courses}>{otherTermRows.map(courseCard)}</ul>
+            </details> : null}
           </>
         ) : null}
       </section>
