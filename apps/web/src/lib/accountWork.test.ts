@@ -12,6 +12,7 @@ import {
   withSchoolWorkAssistantContext,
   schoolWorkLinks,
   loadAccountWorkEvidence,
+  openMerchantApplications,
   resolveAccountWork,
   type AccountMerchantApplication,
   type AccountWorkEvidence,
@@ -116,6 +117,15 @@ describe('resolveAccountWork', () => {
     expect(accountWorkAccessGuideFor(overview).map((entry) => entry.id)).toContain('merchant');
   });
 
+  it('shares one open-application filter across web and app surfaces', () => {
+    const closed = app('舊店', 'rejected', '未通過');
+    const approvedListed = app('阿英餐廳', 'approved', '已核准', { locationId: 'loc-1' });
+    const pending = app('新店', 'submitted', '已送出');
+    expect(openMerchantApplications([closed, approvedListed, pending], [store])).toEqual([
+      pending,
+    ]);
+  });
+
   it('counts an approved application once its own location is listed, matched by tenant and location', () => {
     const overview = resolveAccountWork({
       isPlatformOperator: false,
@@ -190,6 +200,14 @@ describe('withSchoolWorkAssistantContext', () => {
     for (const role of ['member', 'teacher', null, undefined]) {
       expect(withSchoolWorkAssistantContext(base, role)).toBe(base);
     }
+  });
+
+  it('gives appeals-assigned teachers the staff context, matching the work entry', () => {
+    const base = { contexts: ['student', 'teacher'] as const, settled: true };
+    expect(
+      withSchoolWorkAssistantContext(base, 'member', { appealsAssigned: true }).contexts,
+    ).toEqual(['student', 'teacher', 'staff']);
+    expect(withSchoolWorkAssistantContext(base, 'member')).toBe(base);
   });
 
   it('keeps the lookup state and does not duplicate an existing school context', () => {
@@ -322,6 +340,7 @@ describe('loadAccountWorkEvidence', () => {
             course('1', 'owner-teacher'),
             course('2', 'student'),
             course('3', 'co-teacher', 'archived'),
+            course('4', 'co-teacher'),
           ],
         };
       if (path === 'merchant-applications') return { applications: [] };
@@ -331,7 +350,10 @@ describe('loadAccountWorkEvidence', () => {
     const evidence = await loadAccountWorkEvidence(transport, account);
     expect(evidence.teaching).toEqual({
       status: 'ok',
-      items: [{ courseId: course('1', '').id, title: '課程 1', role: 'owner-teacher' }],
+      items: [
+        { courseId: course('1', '').id, title: '課程 1', role: 'owner-teacher' },
+        { courseId: course('4', '').id, title: '課程 4', role: 'co-teacher' },
+      ],
     });
     expect(evidence.stores).toEqual({ status: 'ok', items: [] });
     expect(evidence.applications).toEqual({ status: 'ok', items: [] });
