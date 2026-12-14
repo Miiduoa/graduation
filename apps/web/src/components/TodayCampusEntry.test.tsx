@@ -601,7 +601,7 @@ it('keeps public help usable while visitor account and campus state are still se
   state.campusLoading = true;
   render(entry());
   const form = await screen.findByRole('form', { name: '傳送問題' });
-  expect(within(form).getByRole('textbox', { name: '問校園助理' })).toBeTruthy();
+  expect(within(form).getByRole('textbox', { name: '問 nuni' })).toBeTruthy();
   expect(screen.queryByText('正在確認登入狀態…')).toBeNull();
   expect(screen.queryByText('正在確認瀏覽校園…')).toBeNull();
 });
