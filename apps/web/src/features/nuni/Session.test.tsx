@@ -354,3 +354,28 @@ it('forgets private school snapshots when the platform auth provider is removed'
   view.unmount();
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
 });
+
+it('marks the first sign-in check as settled and keeps it settled through later re-checks', async () => {
+  function Settled() {
+    const { settled } = useNuniSession();
+    return <i>{settled ? 'first-check-done' : 'first-check-running'}</i>;
+  }
+  let finishFirst!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
+  render(
+    <NuniSessionProvider>
+      <View />
+      <Settled />
+    </NuniSessionProvider>,
+  );
+  expect(screen.getByText('first-check-running')).toBeTruthy();
+  await act(async () => {
+    finishFirst(response(signed()));
+  });
+  await screen.findByText(accountA);
+  expect(screen.getByText('first-check-done')).toBeTruthy();
+  fetcher.mockImplementationOnce(() => new Promise(() => undefined));
+  fireEvent.click(screen.getByText('refresh'));
+  expect(screen.getByText('checking')).toBeTruthy();
+  expect(screen.getByText('first-check-done')).toBeTruthy();
+});

@@ -6,6 +6,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { callClub, loadClubView, clubEnabled, type ClubView } from './clubService';
 import { CampusIcon } from '@/components/CampusIcon';
 import { buttonClassName } from '@/components/ui/Button';
@@ -564,7 +565,9 @@ export function ClubAdmin({
       ) : loading ? (
         <p>正在確認帳號…</p>
       ) : !user ? (
-        <Link href="/login">請先登入</Link>
+        <SignInPrompt>
+          <Link href="/login">請先登入</Link>
+        </SignInPrompt>
       ) : (
         <ClubBoard
           key={JSON.stringify([user.uid, school.id, groupId])}

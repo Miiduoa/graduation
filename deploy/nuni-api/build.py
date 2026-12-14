@@ -33,8 +33,8 @@ def parse_args(argv=None):
     extensions.add_argument('--tronclass-account-closure-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 284 SQL; never roll back data')
     extensions.add_argument('--platform-awareness-candidate', action='store_true', help='Add migration 285 and the notification delivery guard to the current production API tree; never deploy or migrate')
     extensions.add_argument('--platform-awareness-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 285 SQL; never roll back data')
-    extensions.add_argument('--campus-login-candidate', action='store_true', help='Add migration 288 and the TronClass/Google-link host overlay; never deploy or migrate')
-    extensions.add_argument('--campus-login-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 288 SQL; never roll back data')
+    extensions.add_argument('--campus-login-candidate', action='store_true', help='Add migrations 288 and 290 and the TronClass/Google-link host overlay; never deploy or migrate')
+    extensions.add_argument('--campus-login-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 288 and 290 SQL; never roll back data')
     parser.add_argument('--assistant-source', type=Path, help='Local archived source for the assistant candidate')
     parser.add_argument('--assistant-permissions-source', type=Path, help='Local authorized archived source for the assistant-permissions candidate')
     parser.add_argument('--lost-found-source', type=Path, help='Local authorized archived source for a lost-found candidate or compatible rollback')
@@ -91,20 +91,20 @@ def build(args):
                                 '-t', 'nuni-api:campus-login-candidate', '.'], cwd=checkout, check=True)
         return
     if args.campus_login_compatible_rollback:
+        spec = importlib.util.spec_from_file_location(
+            'campus_login_prepare_rollback', root / 'account-linking/prepare.py')
+        extension = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(extension)
         rollback = json.loads((root / 'account-linking/rollback-source.json').read_text())
         project = root.parents[1]
         dockerfile = root / 'account-linking/Dockerfile.rollback'
         text = dockerfile.read_text()
-        if 'be815455' in text or rollback['staleRollbackDockerfile'] in text:
+        if rollback['staleRollbackDockerfile'] in text:
             raise SystemExit('Rollback Dockerfile must not reuse the stale be815455 image')
-        if text.count('COPY ') != 1:
-            raise SystemExit('Rollback image must COPY only the 288 SQL')
-        sql_copy = (
-            'COPY deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql '
-            '/app/apps/api/dist/migrations/288_platform_tronclass_entry_and_google_link.sql'
-        )
-        if sql_copy not in text or 'ARG NUNI_API_PRODUCTION_DIGEST' not in text:
-            raise SystemExit('Rollback Dockerfile must FROM the live digest ARG and COPY only 288')
+        try:
+            extension.assert_rollback_dockerfile(text, rollback)
+        except ValueError as error:
+            raise SystemExit(str(error)) from error
         for name, checksum in rollback['migrations'].items():
             if hashlib.sha256((project / name).read_bytes()).hexdigest() != checksum:
                 raise SystemExit('Rollback migration checksum mismatch')

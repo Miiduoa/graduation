@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { getAuth, getCloudFunctionUrl } from '@/lib/firebase';
 import { loadPersonalTimetable } from '@/lib/timetable/store';
 import { loginHref } from '@/lib/navigation';
@@ -28,16 +29,16 @@ export function CareerHost({ schoolId, view }: { schoolId: string; view?: Career
       view={view}
     />
   ) : view === 'internship' ? (
-    <>
+    <SignInPrompt>
       <h2>我的實習</h2>
       <p>登入後可查看系所規則、登錄實習時數與追蹤應繳文件。</p>
       <a href={loginUrl}>登入查看實習</a>
-    </>
+    </SignInPrompt>
   ) : (
-    <>
+    <SignInPrompt headingLevel={3}>
       <p>登入後查看本校工讀、實習與校徵</p>
       <a href={loginUrl}>登入後可申請校內工讀與查看實習學分</a>
-    </>
+    </SignInPrompt>
   );
 }
 function Workspace({
