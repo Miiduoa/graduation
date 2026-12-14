@@ -21,6 +21,12 @@ import {
   TRONCLASS_SNAPSHOT_MAX_AGE_MS,
 } from '@/lib/tronClassSnapshotContinuity';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import {
+  buildRealWeekTimetable,
+  realCoursesToCalendarRecords,
+  REAL_WEEK_DAY_LABELS,
+} from '@campus/shared/src/timetable/realWeekTimetable';
+import { PersonalCalendarExport } from './PersonalCalendarExport';
 import styles from './TronClassTimetable.module.css';
 
 const LOGIN_HREF = '/auth/platform/campus?returnUrl=%2Ftimetable%3Fcampus%3Dpu';
@@ -180,6 +186,10 @@ function TimetableReader({
         ? ''
         : view.message;
   const invalidSource = view.phase === 'ready' && !!source && !sourceCurrent;
+  const week = visible?.length ? buildRealWeekTimetable(visible) : null;
+  const calendar = visible?.length
+    ? realCoursesToCalendarRecords(visible, { schoolId: 'pu', fetchedAt: source?.fetchedAt })
+    : null;
 
   return (
     <section className={styles.root} aria-label="校方課表" aria-busy={busy}>
@@ -193,6 +203,53 @@ function TimetableReader({
             ...terms.map((term) => ({ value: JSON.stringify(term), label: term || '未提供學期' })),
           ]}
         />
+      )}
+      {week && calendar && (
+        <section className={styles.card} aria-label="本週課表">
+          <h2>本週課表</h2>
+          <div className={styles.tableWrap}>
+            <table className={styles.weekTable}>
+              <thead>
+                <tr>
+                  <th scope="col">星期</th>
+                  <th scope="col">時間</th>
+                  <th scope="col">課程</th>
+                  <th scope="col">地點</th>
+                </tr>
+              </thead>
+              <tbody>
+                {week.rows.map((row) => (
+                  <tr key={`${row.courseId}-${row.dayOfWeek}-${row.startTime}`}>
+                    <th scope="row">{REAL_WEEK_DAY_LABELS[(row.dayOfWeek ?? 1) - 1]}</th>
+                    <td>
+                      {row.startTime}–{row.endTime}
+                    </td>
+                    <td>
+                      <Link href={schoolCourseHref(row.courseId)}>{row.courseName}</Link>
+                    </td>
+                    <td>{row.location || '地點未提供'}</td>
+                  </tr>
+                ))}
+                {week.unscheduled.map((row) => (
+                  <tr key={`unscheduled-${row.courseId}`}>
+                    <th scope="row">時間未確認</th>
+                    <td>{row.scheduleText || '校方未提供上課時間'}</td>
+                    <td>
+                      <Link href={schoolCourseHref(row.courseId)}>{row.courseName}</Link>
+                    </td>
+                    <td>地點未提供</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <PersonalCalendarExport
+            records={calendar.records}
+            schoolId="pu"
+            termKey={calendar.termKey}
+            disabled={busy || partial}
+          />
+        </section>
       )}
       {visible?.map((course) => (
         <article key={course.id} className={styles.card} aria-label={course.name}>
@@ -298,17 +355,26 @@ export function TronClassCourseList({ accountId, context, revision }: { accountI
   </section>;
 }
 
-export function LinkedSchoolTimetable({ connectWhenDisconnected = true }: { connectWhenDisconnected?: boolean } = {}) {
+export function LinkedSchoolTimetable({
+  connectWhenDisconnected = true,
+  coursework,
+}: {
+  connectWhenDisconnected?: boolean;
+  coursework?: ReturnType<typeof useTronClassCoursework>;
+} = {}) {
   const enabled = useTronClassConnectEnabled();
   const nuni = useOptionalNuniSession();
   const school = useOptionalSelectedSchool();
   const schoolId = school?.catalogStatus === 'ready' && !school.loading ? school.selectedSchoolId : null;
   const session = nuni?.session && !nuni.error && !nuni.loading && !nuni.pendingLogout
     ? { accountId: nuni.session.platformAccountId, context: nuni.session.context } : null;
-  const { view, load } = useTronClassCoursework({
-    session, schoolId: schoolId ?? null, paused: !enabled,
+  const own = useTronClassCoursework({
+    session: coursework ? null : session,
+    schoolId: coursework ? null : (schoolId ?? null),
+    paused: !enabled || !!coursework,
     onSessionInvalidated: () => { void nuni?.refresh(); },
   });
+  const { view, load } = coursework ?? own;
   if (view.phase === 'disabled') return null;
   if (session && view.connection?.revision) {
     return <TronClassCourseList key={JSON.stringify([session.accountId, session.context, view.connection.revision])}

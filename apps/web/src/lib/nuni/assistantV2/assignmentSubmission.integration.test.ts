@@ -128,7 +128,7 @@ describe('first assignment submission through the real attachment service', () =
   it('checks permission again at the actual writer after the file service has prepared its durable operation', async () => {
     const f = fixture(), card = (await f.preview()).cards[0];
     let reads = 0;
-    f.adapter.permissions = async () => ({ createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: ++reads < 3 });
+    f.adapter.permissions = async () => ({ createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: ++reads < 3, submitTronClassHomework: false });
     await expect(confirm(f.binding, card, secret, now, f.adapter, true)).rejects.toMatchObject({ code: 'ASSISTANT_PERMISSION_DENIED' });
     expect(reads).toBe(3);
     expect(f.writes()).toHaveLength(0);

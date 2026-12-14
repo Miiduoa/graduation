@@ -60,7 +60,7 @@ export const accountRows = {
   },
   timetableAssistant: {
     id: 'timetableAssistant',
-    title: '開啟課表助理',
+    title: '問 nuni',
     icon: 'ic_ai_sparkles',
     screen: 'NuniTimetableAssistant',
   },

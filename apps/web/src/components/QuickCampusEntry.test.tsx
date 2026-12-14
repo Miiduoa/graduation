@@ -119,8 +119,8 @@ it('lists semantic shortcuts by name only, without access captions or descriptio
   const described = (href: string) =>
     document.getElementById(action(href).getAttribute('aria-describedby')!);
   expect(action('/lost-found').querySelector('strong')?.textContent).not.toContain('nuni 帳號');
-  expect(described('/lost-found')?.textContent).toContain('nuni 帳號');
-  expect(described('/lost-found')?.className).toMatch(/srOnly/);
+  // 學校的失物招領不用登入就能看，所以沒有帳號條件。
+  expect(action('/lost-found').getAttribute('aria-describedby')).toBeNull();
   expect(action('/calendar').querySelector('strong')?.textContent).not.toContain('儲存在此裝置');
   expect(described('/calendar')?.textContent).toContain('儲存在此裝置');
   expect(action('/library').querySelector('strong')?.textContent).not.toContain('可直接瀏覽');
@@ -348,7 +348,7 @@ it('never exposes a previous AI answer after a transcript change or logout', asy
     screen.queryByText('目前顯示服務捷徑；登入 Google 或 TronClass 帳號後，可使用校園助理。'),
   ).toBeNull();
   expect(
-    screen.getByText('目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'),
+    screen.getByText('目前顯示服務捷徑；整句的問題可以直接問 nuni，不用登入。'),
   ).toBeTruthy();
 });
 
@@ -477,8 +477,8 @@ it('hands a Google account request to the inline assistant only after an explici
   expect(interpretCampusRequest).not.toHaveBeenCalled();
   expect(onAsk).not.toHaveBeenCalled();
   expect(screen.queryByText(/登入 TronClass 後，可使用 AI/)).toBeNull();
-  expect(screen.queryByRole('link', { name: /校園助理/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '交給校園助理' }));
+  expect(screen.queryByRole('link', { name: /交給 nuni|問 nuni/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '交給 nuni' }));
   expect(onAsk).toHaveBeenCalledExactlyOnceWith('明天沒課，我想讀書再吃飯');
   expect(interpretCampusRequest).not.toHaveBeenCalled();
 });
@@ -490,7 +490,7 @@ it('carries the platform request and selected campus to the full assistant witho
   render(<QuickCampusEntry />);
   const phrase = '明天讀書 & 午餐，要怎麼安排？';
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: phrase } });
-  const handoff = screen.getByRole('link', { name: '交給校園助理' });
+  const handoff = screen.getByRole('link', { name: '交給 nuni' });
   const url = new URL(handoff.getAttribute('href')!, 'https://campus.example');
   expect(url.pathname).toBe('/ai-assistant');
   expect(url.searchParams.get('q')).toBe(phrase);
@@ -507,8 +507,8 @@ it('respects an explicitly unavailable inline composer instead of offering a sec
   state.platform = true;
   render(<QuickCampusEntry onAsk={null} />);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '想安排明天' } });
-  expect(screen.queryByRole('button', { name: /校園助理/ })).toBeNull();
-  expect(screen.queryByRole('link', { name: /校園助理/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /交給 nuni|問 nuni/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /交給 nuni|問 nuni/ })).toBeNull();
   expect(interpretCampusRequest).not.toHaveBeenCalled();
 });
 
@@ -528,7 +528,7 @@ it.each(['school-loading', 'school-error', 'platform-loading', 'platform-error',
     render(<QuickCampusEntry onAsk={onAsk} />);
     fireEvent.click(screen.getByText('模擬語音輸入'));
     expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /校園助理/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /交給 nuni|問 nuni/ })).toBeNull();
     expect(interpretCampusRequest).not.toHaveBeenCalled();
     expect(onAsk).not.toHaveBeenCalled();
   },
@@ -805,7 +805,7 @@ it('does not close its container when navigation was cancelled', () => {
 describe.each(directoryStorageFailures)('quick navigation with storage %s', (failure) => {
   it.each([
     [/圖書館/, '/library'],
-    ['詢問校園助理', '/ai-assistant'],
+    ['問 nuni', '/ai-assistant'],
     ['搜尋更多服務', '/search'],
   ] as const)('follows %s and invokes the panel navigation callback', (name, path) => {
     const onNavigate = vi.fn();

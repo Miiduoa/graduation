@@ -95,7 +95,7 @@ function TodayConversation({
   }, [paused]);
 
   return (
-    <section className={styles.conversation} aria-label="校園助理對話入口" hidden={paused} inert={paused}>
+    <section className={styles.conversation} hidden={paused} inert={paused}>
       <div className={styles.tools}>
         {canAsk && account.kind === 'school' && <p className={styles.hint}>語音聽寫可能由瀏覽器的語音服務處理。</p>}
         <button
@@ -127,7 +127,7 @@ function TodayConversation({
         )}
       </div>
       <div ref={conversation}>
-        <Suspense fallback={<p role="status">正在開啟校園助理…</p>}>
+        <Suspense fallback={<p role="status">正在開啟 nuni…</p>}>
           {account.kind === 'nuni' ? (
             <NuniConversation
               preferredWorkContext={preferredWorkContext}
@@ -374,7 +374,7 @@ function CampusEntryContent({
         {campus.status === 'unselected' && (
           <SchoolQuickPicker
             label="先選擇你的學校"
-            hint="選好之後，就能在這裡詢問校園助理。"
+            hint="選好之後，就能在這裡問 nuni。"
           />
         )}
         <QuickCampusEntry
@@ -601,7 +601,7 @@ function LocalAssistantDisclosure({
       >
         <summary className={styles.trigger}>
           <CampusIcon name="social" size={20} />
-          <strong>校園助理</strong>
+          <strong>問 nuni</strong>
           <span className={styles.triggerHint}>打字或語音詢問</span>
         </summary>
         <div className={styles.body}>

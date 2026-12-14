@@ -1,5 +1,7 @@
 import 'server-only';
 import { parseAssistantCourseworkIdentity } from '@campus/shared/src/assistantCourseworkFollowup';
+import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
+import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
 import { createTronClassBindingService } from '../../server/tronClassBinding';
 import { createTronClassAgentGrantService } from '../../server/tronClassAgentGrants';
 import { createTronClassIntegrationReader } from '../../server/tronClassIntegrationSource';
@@ -24,6 +26,11 @@ type Input = {
   /** Refresh the platform session, not a caller-supplied account or school login. */
   revalidateAccount: () => Promise<void>;
 };
+
+/** Display courseRole is not a homework or planning grant. */
+function courseAuthorizesStudentHomework(course: TronClassCourseSummary | undefined): boolean {
+  return authorizedTronClassStudentCourse(course);
+}
 
 function selected(input: Input): { target: TronClassCourseworkSource; ownerKey: string } {
   input.signal.throwIfAborted();
@@ -54,6 +61,37 @@ export async function assertTronClassCourseworkSourceCurrent(
   if (grant.permissions.readCourseData !== true) return fail('TRONCLASS_AGENT_PERMISSION_REQUIRED', 403);
   if (grant.revision !== target.revision || grant.version !== input.grantVersion)
     return fail('TRONCLASS_AGENT_PERMISSION_CHANGED', 409);
+  const bound = await bindings.requireBinding(ownerKey, target.revision);
+  input.signal.throwIfAborted();
+  if (bound.schoolId !== 'pu' || bound.revision !== target.revision ||
+      !Number.isSafeInteger(bound.userId) || bound.userId <= 0)
+    return fail('TRONCLASS_BINDING_CHANGED', 409);
+  const read = dependencies.read ?? createTronClassIntegrationReader({ bindings, now: dependencies.now });
+  const snapshot = await read(ownerKey, {
+    courseId: target.courseId,
+    revision: target.revision,
+    requireCompleteCourses: true,
+    acceptCourseIndex: index => {
+      const matches = index.courses.filter(course => course.id === target.courseId);
+      return matches.length === 1 && courseAuthorizesStudentHomework(matches[0]);
+    },
+    include: { homework: false, announcements: false, materials: false },
+  }, input.signal, {
+    binding: bound,
+    assertGrant: async () => {
+      input.signal.throwIfAborted();
+      await bindings.assertCurrent(ownerKey, target.revision, bound.userId);
+      input.signal.throwIfAborted();
+      await grants.assertCurrent(ownerKey, grant, 'readCourseData');
+    },
+  });
+  if (snapshot.revision !== target.revision) return fail('TRONCLASS_BINDING_CHANGED', 409);
+  if (snapshot.partial !== false || !Array.isArray(snapshot.errors) || snapshot.errors.length ||
+      !Array.isArray(snapshot.courses))
+    return fail('COURSEWORK_UNAVAILABLE', 502);
+  const matches = snapshot.courses.filter(course => course.id === target.courseId);
+  if (matches.length !== 1 || !courseAuthorizesStudentHomework(matches[0]))
+    return fail('COURSEWORK_UNAVAILABLE', 403);
 }
 
 /**
@@ -130,7 +168,7 @@ export async function readTronClassCourseworkBatch(
     requireCompleteCourses: true,
     acceptCourseIndex: index => {
       const matches = index.courses.filter(course => course.id === target.courseId);
-      return matches.length === 1 && matches[0].courseRole === 'student';
+      return matches.length === 1 && courseAuthorizesStudentHomework(matches[0]);
     },
     include: { homework: true, announcements: false, materials: false },
   }, input.signal, {
@@ -147,7 +185,7 @@ export async function readTronClassCourseworkBatch(
       !Array.isArray(snapshot.courses) || !Array.isArray(snapshot.homework))
     return fail('COURSEWORK_UNAVAILABLE', 502);
   const courses = snapshot.courses.filter(course => course.id === target.courseId);
-  if (courses.length !== 1 || courses[0].courseRole !== 'student') return fail('COURSEWORK_UNAVAILABLE', 403);
+  if (courses.length !== 1 || !courseAuthorizesStudentHomework(courses[0])) return fail('COURSEWORK_UNAVAILABLE', 403);
   const tasks = targets.map((selected): Task => {
     const matching = snapshot.homework.filter(task => task.courseId === selected.courseId && task.id === selected.homeworkId);
     if (matching.length !== 1) return fail('COURSEWORK_UNAVAILABLE', 403);

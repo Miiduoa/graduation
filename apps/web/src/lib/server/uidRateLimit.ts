@@ -23,6 +23,7 @@ type UidLimitState = {
 
 export type UidRateLimiter = {
   check: (uid: string) => void;
+  remainingPerMinuteMs: (uid: string) => number;
   assertJoinCodeAttemptsAllowed: (uid: string) => void;
   recordInvalidJoinCode: (uid: string) => void;
   assertTimetableShareCreatesAllowed: (uid: string) => void;
@@ -97,6 +98,11 @@ export function createUidRateLimiter(
     }
   }
 
+  function remainingWindowMs(window: WindowCount, now: number, durationMs: number): number {
+    rotate(window, now, durationMs);
+    return Math.max(1, window.startedAt + durationMs - now);
+  }
+
   return {
     check(uid: string) {
       const now = nowFn();
@@ -106,6 +112,14 @@ export function createUidRateLimiter(
         throw new HttpsError('resource-exhausted', 'Too many requests');
       }
       state.perMinute.count += 1;
+    },
+    remainingPerMinuteMs(uid: string) {
+      const now = nowFn();
+      const state = store.get(uid);
+      if (!state) return 0;
+      rotate(state.perMinute, now, UID_RATE_LIMIT.minuteMs);
+      if (state.perMinute.count < requestsPerMinute) return 0;
+      return remainingWindowMs(state.perMinute, now, UID_RATE_LIMIT.minuteMs);
     },
     assertJoinCodeAttemptsAllowed(uid: string) {
       const now = nowFn();

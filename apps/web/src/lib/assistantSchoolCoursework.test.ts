@@ -25,7 +25,7 @@ const connection = (): TronClassConnection => ({ schoolId: 'pu', connected: true
 function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot {
   return { revision, fetchedAt: new Date(now).toISOString(),
     courses: [{ id: 12, name: '校方資料庫', code: 'DB', teachers: [], semester: null,
-      courseRole: 'student', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12' }],
+      courseRole: 'student', studentAuthorized: true, status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12' }],
     homework: [{ id: 51, courseId: 12, courseName: '原始課名', title: '校方期末報告', submitted: false,
       deadline: '2026-12-11T02:00:00Z', deadlineLabel: '', description: '私密全文', href: 'https://untrusted.example/' }],
     announcements: [], materials: [], errors: [], partial: false, ...overrides };
@@ -63,8 +63,8 @@ it('keeps unknown submission and role states unresolved without treating a teach
   const original = snapshot();
   clearTronClassSnapshotContinuity();
   publishTronClassSnapshot(cacheScope, revision, snapshot({
-    courses: [...original.courses, { ...original.courses[0], id: 13, courseRole: 'teacher' },
-      { ...original.courses[0], id: 14, courseRole: undefined }],
+    courses: [...original.courses, { ...original.courses[0], id: 13, courseRole: 'teacher', studentAuthorized: undefined },
+      { ...original.courses[0], id: 14, courseRole: undefined, studentAuthorized: undefined }],
     homework: [...original.homework, { ...original.homework[0], id: 52, submitted: true },
       { ...original.homework[0], id: 53, submitted: null }, { ...original.homework[0], id: 54, courseId: 13 },
       { ...original.homework[0], id: 55, courseId: 14 }], partial: true,

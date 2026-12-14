@@ -29,17 +29,16 @@ it('keeps announcements and bus, and shows ordering-off copy for /food as a note
   expect(food?.text).not.toContain('選餐點');
 });
 
-it('lists lost-found as a nuni account (platform) service', () => {
+it('lists lost-found as public: the school notice needs no sign-in, posting does', () => {
   const lostFound = CAMPUS_SERVICES.find((service) => service.href === '/lost-found');
-  expect(lostFound?.access).toBe('platform');
-  expect(lostFound?.text).toContain('nuni 帳號');
+  expect(lostFound?.access).toBe('public');
   // 搜尋仍可用「Google」找到這個服務。
   expect(lostFound?.keywords).toContain('Google');
   expect(directoryServiceStatus(lostFound!)).toEqual({
-    access: 'nuni 帳號',
-    notes: ['用 nuni 帳號查看、刊登與管理失物'],
+    access: '可直接瀏覽',
+    notes: ['查看學校失物招領，登入後刊登與管理'],
   });
-  expect(serviceAccessConditions(lostFound!)).toEqual(['nuni 帳號']);
+  expect(serviceAccessConditions(lostFound!)).toEqual([]);
 });
 
 it('keeps public career browsable and food ordering-off plus nuni account together', () => {
@@ -284,4 +283,11 @@ it('finds the student card by its everyday names', () => {
 
 it.each(['職涯', '實習', '工讀'])('finds the existing career workspace through %s', (query) => {
   expect(searchCampusServices(query).some((service) => service.href === '/career')).toBe(true);
+});
+
+it('finds the ordering entry by lunch synonyms', () => {
+  for (const query of ['午餐', '訂餐', '學餐', '吃飯']) {
+    const hrefs = searchCampusServices(query).map((service) => service.href);
+    expect(hrefs, query).toContain('/food');
+  }
 });

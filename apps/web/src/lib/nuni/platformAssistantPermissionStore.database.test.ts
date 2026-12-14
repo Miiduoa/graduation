@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { canAssistantSubmitTronClassHomework, createDefaultPlatformAssistantPermissions } from '@campus/shared/src/platformAssistantPermissions';
 import { createSqlPlatformAssistantPermissionStore, type PlatformAssistantPermissionStore } from './platformAssistantPermissionStore';
 
 // Explicitly opt into CI's disposable loopback PostgreSQL or an embedded runtime.
@@ -59,9 +60,12 @@ async function waitForLock(control: PgClient, applicationName: string, advisory 
 const a = 'pa_11111111-1111-4111-8111-111111111111';
 const b = 'pa_22222222-2222-4222-8222-222222222222';
 const closed = 'pa_33333333-3333-4333-8333-333333333333';
-const enabled = { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
-const disabled = { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false };
+const enabled = { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false, submitTronClassHomework: false };
+const disabled = { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false, submitTronClassHomework: false };
+// An account without a saved row reads the product defaults, not a saved choice.
+const defaults = createDefaultPlatformAssistantPermissions();
 const assignmentMigration = path.resolve(process.cwd(), '../../deploy/nuni-api/assistant-permissions/287_platform_assistant_assignment_permission.sql');
+const tronClassMigration = path.resolve(process.cwd(), '../../deploy/nuni-api/assistant-permissions/289_platform_assistant_tronclass_permission.sql');
 let db: Database;
 let store: PlatformAssistantPermissionStore;
 
@@ -82,6 +86,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     const migration = await readFile(path.resolve(process.cwd(), '../../deploy/nuni-api/assistant-permissions/283_platform_assistant_permissions.sql'), 'utf8');
     await db.exec(migration);
     await db.exec(await readFile(assignmentMigration, 'utf8'));
+    await db.exec(await readFile(tronClassMigration, 'utf8'));
     store = createSqlPlatformAssistantPermissionStore(async (sql, params) => (await db.query(sql, params)).rows);
   }, 20000);
   beforeEach(async () => {
@@ -97,11 +102,11 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     } finally { await db.close(); }
   });
 
-  it('persists one account and keeps another account at open defaults', async () => {
-    expect((await store.read(a)).permissions).toEqual(enabled);
+  it('persists one account and keeps another account at the defaults', async () => {
+    expect((await store.read(a)).permissions).toEqual(defaults);
     expect(await store.save(a, 0, enabled)).toEqual({ scope: 'platform-account', accountId: a, revision: 1, permissions: enabled });
     expect((await store.read(a)).permissions).toEqual(enabled);
-    expect((await store.read(b)).permissions).toEqual(enabled);
+    expect((await store.read(b)).permissions).toEqual(defaults);
     await expect(store.read(closed)).rejects.toMatchObject({ status: 401 });
     await expect(store.save(closed, 0, enabled)).rejects.toMatchObject({ status: 401 });
   });
@@ -148,9 +153,55 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
       revision: 3, permissions: { ...disabled, submitAssignment: true } });
   });
 
+  it('keeps settings writable before migration 289 without granting TronClass submission, then saves it once applied', async () => {
+    await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_tronclass_homework');
+    try {
+      expect((await store.read(a)).permissions.submitTronClassHomework).toBe(false);
+      expect(await store.save(a, 0, { ...disabled, submitAssignment: true })).toMatchObject({ revision: 1,
+        permissions: { ...disabled, submitAssignment: true } });
+      await expect(store.save(a, 1, { ...disabled, submitAssignment: true, submitTronClassHomework: true }))
+        .rejects.toMatchObject({ code: 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE' });
+      expect(await store.read(a)).toMatchObject({ revision: 1, permissions: { ...disabled, submitAssignment: true } });
+    } finally { await db.exec(await readFile(tronClassMigration, 'utf8')); }
+    expect(await store.save(a, 1, { ...disabled, submitAssignment: true, submitTronClassHomework: true })).toMatchObject({
+      revision: 2, permissions: { ...disabled, submitAssignment: true, submitTronClassHomework: true } });
+    expect(await store.save(a, 2, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: true }))
+      .toMatchObject({ revision: 3, permissions: { submitTronClassHomework: true } });
+  });
+
+  it('revokes the TronClass grant when an older client closes assignment submission and never revives it', async () => {
+    const v2 = (submitAssignment: boolean) => ({ createPersonalEvent: false, prepareFoodOrder: false, submitAssignment });
+    await store.save(a, 0, { ...disabled, submitAssignment: true, submitTronClassHomework: true });
+    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(true);
+    expect(await store.save(a, 1, v2(false))).toMatchObject({ revision: 2,
+      permissions: { submitAssignment: false, submitTronClassHomework: false } });
+    expect((await db.query('SELECT submit_assignment, submit_tronclass_homework FROM platform_assistant_permissions WHERE platform_account_id=$1', [a])).rows)
+      .toEqual([{ submit_assignment: false, submit_tronclass_homework: false }]);
+    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(false);
+    expect(await store.save(a, 2, v2(true))).toMatchObject({ revision: 3,
+      permissions: { submitAssignment: true, submitTronClassHomework: false } });
+    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(false);
+    await expect(store.save(a, 3, { ...disabled, submitAssignment: false, submitTronClassHomework: true }))
+      .rejects.toMatchObject({ status: 422 });
+    expect(await store.read(a)).toMatchObject({ revision: 3 });
+    // A row left inconsistent before this rule still never grants submission.
+    await db.query('UPDATE platform_assistant_permissions SET submit_assignment=false, submit_tronclass_homework=true WHERE platform_account_id=$1', [a]);
+    expect((await store.read(a)).permissions).toMatchObject({ submitAssignment: false, submitTronClassHomework: false });
+    expect(await store.save(a, 3, v2(true))).toMatchObject({ permissions: { submitAssignment: true, submitTronClassHomework: false } });
+  });
+
+  it('lets an older client close assignment submission before migration 289', async () => {
+    await store.save(a, 0, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: true });
+    await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_tronclass_homework');
+    try {
+      expect(await store.save(a, 1, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false }))
+        .toMatchObject({ revision: 2, permissions: { submitAssignment: false, submitTronClassHomework: false } });
+    } finally { await db.exec(await readFile(tronClassMigration, 'utf8')); }
+  });
+
   it('does not create a missing row using an invented nonzero revision', async () => {
     await expect(store.save(a, 3, enabled)).rejects.toMatchObject({ status: 409 });
-    expect(await store.read(a)).toMatchObject({ revision: 0, permissions: enabled });
+    expect(await store.read(a)).toMatchObject({ revision: 0, permissions: defaults });
   });
 
   it('denies a suspended account and removes settings when the account is closed', async () => {
@@ -162,7 +213,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     await db.query("UPDATE platform_accounts SET state='closed' WHERE id=$1", [a]);
     expect((await db.query('SELECT revision FROM platform_assistant_permissions WHERE platform_account_id=$1', [a])).rows).toHaveLength(0);
     await db.query("UPDATE platform_accounts SET state='active' WHERE id=$1", [a]);
-    expect(await store.read(a)).toMatchObject({ revision: 0, permissions: enabled });
+    expect(await store.read(a)).toMatchObject({ revision: 0, permissions: defaults });
   });
 
   it('cascades hard account deletion without affecting another account', async () => {

@@ -8,6 +8,7 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { TronClassCourseworkOptions, TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { useTodayCoursework } from '@/lib/useTodayCoursework';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
+import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { FirebaseError } from 'firebase/app';
@@ -30,6 +31,7 @@ const state = vi.hoisted(() => ({
     context: string;
     platformAccountId: string;
     isPlatformOperator?: boolean;
+    courseworkRevision?: string;
   },
   sessionLoading: false,
   sessionError: '',
@@ -80,6 +82,14 @@ vi.mock('@/lib/useTodayCoursework', () => ({
 }));
 vi.mock('@/components/today/TodaySchoolCoursework', () => ({
   TodaySchoolCoursework: vi.fn(() => <section aria-label="測試校方作業來源" />),
+}));
+vi.mock('@/components/timetable/TronClassTimetable', () => ({
+  LinkedSchoolTimetable: vi.fn(() => (
+    <section aria-label="玩課雲課表">
+      <h2>玩課雲課表</h2>
+    </section>
+  )),
+  TronClassCourseList: () => null,
 }));
 vi.mock('@/lib/usePersonalTodayRecords', () => ({
   usePersonalTodayRecords: () => state.timetable,
@@ -161,7 +171,7 @@ const readyCourseworkView = (): TronClassCourseworkView => ({ phase: 'ready', co
   revision: 'a'.repeat(32), account: 'school-alice', userName: '學生', expiresAt: null },
   snapshot: { revision: 'a'.repeat(32), fetchedAt: new Date().toISOString(),
     courses: [{ id: 12, name: '資料庫', code: '', teachers: [], semester: null, status: 'ongoing',
-      href: 'https://tronclass.pu.edu.tw/course/12/content', courseRole: 'student' }],
+      href: 'https://tronclass.pu.edu.tw/course/12/content', courseRole: 'student', studentAuthorized: true }],
     homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '校方期末報告',
       deadline: '2099-01-02T12:00:00Z', deadlineLabel: '', submitted: false, description: '', href: '' }],
     announcements: [], materials: [], errors: [], partial: false }, message: '', reconnect: false });
@@ -1355,7 +1365,7 @@ it('opens the Today text input from the header and starts recording only from it
     const shortcut = screen.getByRole('button', { name: '頁首助理' });
     fireEvent.click(shortcut);
     expect(panel.open).toBe(true);
-    const input = await screen.findByRole('textbox', { name: '問校園助理' });
+    const input = await screen.findByRole('textbox', { name: '問 nuni' });
     expect(document.activeElement).toBe(input);
     expect(start).not.toHaveBeenCalled();
     const mic = await screen.findByRole('button', { name: '使用語音輸入' });
@@ -1373,7 +1383,7 @@ it('focuses the Today input from the header when the browser lacks speech recogn
   state.uid = null;
   render(<HomePage />);
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const input = await screen.findByRole('textbox', { name: '問校園助理' });
+  const input = await screen.findByRole('textbox', { name: '問 nuni' });
   expect(document.activeElement).toBe(input);
 });
 
@@ -1538,7 +1548,7 @@ it.each([false, true])('keeps school student work in the unified home when platf
   state.coursework.view = { phase: 'ready', reconnect: false, message: '',
     connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: '同學', expiresAt: null },
     snapshot: { revision, fetchedAt: new Date().toISOString(), partial: false, errors: [],
-      courses: [{ id: 12, courseRole: 'student', name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
+      courses: [{ id: 12, courseRole: 'student', studentAuthorized: true, name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
       homework: [{ id: 51, courseId: 12, courseName: '校方資料庫', title: '校方期末報告',
         deadline: '2099-01-02T12:00:00+08:00', deadlineLabel: '', submitted: false, description: '', href: '' }],
       announcements: [], materials: [] } };
@@ -1551,10 +1561,35 @@ it.each([false, true])('keeps school student work in the unified home when platf
     studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' } });
   expect(task.href).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
   expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0].coursework).toBe(state.coursework);
+  expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0].integrated).toBe(true);
   expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toContain('/tronclass?');
   expect(state.coursework.load).not.toHaveBeenCalled();
   expect(screen.queryByTestId('teacher-today')).toBeNull();
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('renders 玩課雲課表 once from the shared school read', async () => {
+  const revision = 'c'.repeat(32);
+  state.uid = null;
+  state.campusCatalogStatus = 'ready';
+  state.session = {
+    context: 'a'.repeat(43),
+    platformAccountId: 'alice-platform',
+    courseworkRevision: revision,
+  };
+  state.coursework.view = readyCourseworkView();
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  render(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>);
+  await waitFor(() => expect(vi.mocked(TodaySchoolCoursework).mock.calls.length).toBeGreaterThan(0));
+  expect(screen.getAllByRole('heading', { name: '玩課雲課表' })).toHaveLength(1);
+  expect(vi.mocked(LinkedSchoolTimetable).mock.calls.at(-1)![0]).toMatchObject({
+    connectWhenDisconnected: false,
+    coursework: state.coursework,
+  });
+  expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0]).toMatchObject({
+    integrated: true,
+    coursework: state.coursework,
+  });
 });
 
 it('keeps the student card entry off Today; it lives in 我的', async () => {
@@ -1583,7 +1618,7 @@ it('uses the shared school read once for Today and exact planning targets, then 
   const connection = { schoolId: 'pu' as const, connected: true as const, revision, account: 'student', userName: '同學', expiresAt: null };
   state.coursework.view = { phase: 'ready', reconnect: false, message: '', connection, snapshot: {
     revision, fetchedAt: new Date().toISOString(), partial: false, errors: [],
-    courses: [{ id: 12, courseRole: 'student', name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
+    courses: [{ id: 12, courseRole: 'student', studentAuthorized: true, name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
     homework: [{ id: 51, courseId: 12, courseName: '校方資料庫', title: '校方期末實作',
       deadline: new Date(Date.now() + 86_400_000).toISOString(), submitted: false,
       deadlineLabel: '', description: '', href: 'https://untrusted.example' }], announcements: [], materials: [] } };

@@ -369,24 +369,19 @@ describe('AgentNudge.module.css follows the design rules', () => {
     expect(css).toMatch(/:focus-visible[\s\S]*?outline:[^;]*var\(--focus-ring/);
   });
 
-  it('sits above the resume pill on wide screens', () => {
+  it('keeps clear of the page edge on wide screens, now that no floating pill shares the corner', () => {
     const note = block(css, '.region');
-    const pill = block(resume, '.wsResume');
-    const pillTop = px(pill, 'inset-block-end') + px(pill, 'min-height');
-    expect(px(note, 'inset-block-end')).toBeGreaterThan(pillTop);
-    expect(Number(/z-index:\s*(\d+)/.exec(note)?.[1])).toBeGreaterThan(Number(/z-index:\s*(\d+)/.exec(pill)?.[1]));
+    expect(px(note, 'inset-block-end')).toBeGreaterThanOrEqual(16);
+    expect(Number(/z-index:\s*(\d+)/.exec(note)?.[1])).toBeGreaterThan(0);
+    expect(resume).not.toContain('.wsResume');
   });
 
-  it('sits above the mobile navigation and the resume pill on narrow screens', () => {
+  it('sits above the mobile navigation on narrow screens', () => {
     const narrow = css.slice(css.indexOf('@media (max-width: 700px)'));
     const note = block(narrow, '.region');
     const offset = /inset-block-end:\s*calc\(var\(--mobile-nav-offset[^)]*\)\s*\+\s*(\d+)px\)/.exec(note);
     expect(offset).not.toBeNull();
-    const pillRule = block(resume.slice(resume.indexOf('@media (max-width: 700px)')), '.wsResume');
-    const pillOffset = /inset-block-end:\s*calc\(var\(--mobile-nav-offset[^)]*\)\s*\+\s*(\d+)px\)/.exec(pillRule);
-    expect(pillOffset).not.toBeNull();
-    const pillHeight = px(block(resume, '.wsResume'), 'min-height');
-    expect(Number(offset![1])).toBeGreaterThan(Number(pillOffset![1]) + pillHeight);
+    expect(Number(offset![1])).toBeGreaterThanOrEqual(8);
   });
 });
 

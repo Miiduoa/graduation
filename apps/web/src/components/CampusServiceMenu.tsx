@@ -483,7 +483,7 @@ export function CampusServiceMenu() {
           <p id={`${id}-search-help`} className={styles.srOnly}>
             輸入服務名稱或想做的事，按 Enter 查看結果。
           </p>
-          <div className={styles.filters} role="group" aria-label="快速篩選服務">
+          <div className={styles.filters} role="group" aria-label="快速篩選服務" data-scroll-row="">
             <button
               type="button"
               aria-pressed={category === 'all'}

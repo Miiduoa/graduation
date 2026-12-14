@@ -21,7 +21,8 @@ export type PlatformAssistantPermissionStore = {
 // JSON projection tolerates the old two-column schema during an additive rollout.
 // It never turns a missing column into an enabled assignment permission.
 const COLUMNS = `p.revision, p.create_personal_event, p.prepare_food_order,
-        to_jsonb(p)->'submit_assignment' AS submit_assignment`;
+        to_jsonb(p)->'submit_assignment' AS submit_assignment,
+        to_jsonb(p)->'submit_tronclass_homework' AS submit_tronclass_homework`;
 const ACTIVE_ACCOUNT = `SELECT id FROM platform_accounts WHERE id = $1 AND state = 'active' FOR SHARE`;
 export const PLATFORM_ASSISTANT_PERMISSION_SQL = {
   read: `SELECT a.id AS account_id, ${COLUMNS}
@@ -53,7 +54,36 @@ export const PLATFORM_ASSISTANT_PERMISSION_SQL = {
       FROM actor WHERE p.platform_account_id = actor.id AND p.revision = $5
       RETURNING ${COLUMNS}
     ) SELECT actor.id AS account_id, changed.* FROM actor LEFT JOIN changed ON true`,
+  // A client that does not know the TronClass grant may still close assignment
+  // submission. Closing the parent revokes the child in the same statement, and
+  // reopening the parent never brings an earlier child grant back.
+  updateAssignmentRevokingTronClass: `WITH actor AS MATERIALIZED (${ACTIVE_ACCOUNT}), changed AS (
+      UPDATE platform_assistant_permissions p
+      SET revision = p.revision + 1, create_personal_event = $2, prepare_food_order = $3,
+        submit_assignment = $4,
+        submit_tronclass_homework = (p.submit_tronclass_homework AND p.submit_assignment AND $4),
+        updated_at = now()
+      FROM actor WHERE p.platform_account_id = actor.id AND p.revision = $5
+      RETURNING ${COLUMNS}
+    ) SELECT actor.id AS account_id, changed.* FROM actor LEFT JOIN changed ON true`,
+  insertTronClass: `WITH actor AS MATERIALIZED (${ACTIVE_ACCOUNT}), changed AS (
+      INSERT INTO platform_assistant_permissions AS p
+        (platform_account_id, revision, create_personal_event, prepare_food_order, submit_assignment,
+         submit_tronclass_homework)
+      SELECT id, 1, $2, $3, $4, $5 FROM actor
+      ON CONFLICT (platform_account_id) DO NOTHING
+      RETURNING ${COLUMNS}
+    ) SELECT actor.id AS account_id, changed.* FROM actor LEFT JOIN changed ON true`,
+  updateTronClass: `WITH actor AS MATERIALIZED (${ACTIVE_ACCOUNT}), changed AS (
+      UPDATE platform_assistant_permissions p
+      SET revision = p.revision + 1, create_personal_event = $2, prepare_food_order = $3,
+        submit_assignment = $4, submit_tronclass_homework = $5, updated_at = now()
+      FROM actor WHERE p.platform_account_id = actor.id AND p.revision = $6
+      RETURNING ${COLUMNS}
+    ) SELECT actor.id AS account_id, changed.* FROM actor LEFT JOIN changed ON true`,
 } as const;
+
+const undefinedColumn = (error: unknown) => (error as { code?: unknown } | null)?.code === '42703';
 
 function unavailable(): never {
   throw new NuniError(503, 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE');
@@ -71,7 +101,9 @@ function state(
   if (row.account_id !== accountId) return unavailable();
   if (missing) {
     if (row.create_personal_event !== null || row.prepare_food_order !== null ||
-        (row.submit_assignment !== null && row.submit_assignment !== undefined)) return unavailable();
+        (row.submit_assignment !== null && row.submit_assignment !== undefined) ||
+        (row.submit_tronclass_homework !== null && row.submit_tronclass_homework !== undefined))
+      return unavailable();
     return {
       scope: 'platform-account',
       accountId,
@@ -81,6 +113,9 @@ function state(
   }
   try {
     if (typeof row.revision !== 'number' || row.revision < 1) return unavailable();
+    const assignment = row.submit_assignment ?? false;
+    const tronClass = row.submit_tronclass_homework ?? false;
+    if (typeof assignment !== 'boolean' || typeof tronClass !== 'boolean') return unavailable();
     return parsePlatformAssistantPermissionState({
       scope: 'platform-account',
       accountId,
@@ -88,7 +123,10 @@ function state(
       permissions: {
         createPersonalEvent: row.create_personal_event,
         prepareFoodOrder: row.prepare_food_order,
-        submitAssignment: row.submit_assignment ?? false,
+        submitAssignment: assignment,
+        // A row written before the pair rule existed never reads as a child
+        // grant without its parent.
+        submitTronClassHomework: assignment && tronClass,
       },
     });
   } catch {
@@ -125,23 +163,50 @@ export function createSqlPlatformAssistantPermissionStore(
       const revision = expectedRevision === 0 ? [] : [expectedRevision];
       const legacyParams = [...values, ...revision];
       let rows: Record<string, unknown>[];
-      if (validated.permissions.submitAssignment === undefined) {
-        // This statement does not SET the third column. The preservation and
-        // revision comparison happen in the same database operation.
-        rows = await run(legacySql, legacyParams);
-      } else {
+      const assignmentWrite = async (assignment: boolean, tronClassColumn = true) => {
         try {
-          rows = await query(expectedRevision === 0
+          if (expectedRevision !== 0 && tronClassColumn) {
+            try {
+              return await query(PLATFORM_ASSISTANT_PERMISSION_SQL.updateAssignmentRevokingTronClass,
+                [...values, assignment, ...revision]);
+            } catch (error) {
+              // Before migration 289 there is no child grant to revoke.
+              if (!undefinedColumn(error)) return unavailable();
+            }
+          }
+          return await query(expectedRevision === 0
             ? PLATFORM_ASSISTANT_PERMISSION_SQL.insertAssignment
             : PLATFORM_ASSISTANT_PERMISSION_SQL.updateAssignment,
-          [...values, validated.permissions.submitAssignment, ...revision]);
+          [...values, assignment, ...revision]);
         } catch (error) {
           // PostgreSQL's undefined-column error proves the statement did not
           // commit. A legacy schema may still save the original preferences
           // when the new grant is explicitly false. Never retry unknown writes.
-          if (validated.permissions.submitAssignment !== false ||
-              (error as { code?: unknown } | null)?.code !== '42703') return unavailable();
-          rows = await run(legacySql, legacyParams);
+          if (assignment !== false || !undefinedColumn(error)) return unavailable();
+          return run(legacySql, legacyParams);
+        }
+      };
+      if (validated.permissions.submitAssignment === undefined) {
+        // This statement does not SET the third column. The preservation and
+        // revision comparison happen in the same database operation.
+        rows = await run(legacySql, legacyParams);
+      } else if (validated.permissions.submitTronClassHomework === undefined) {
+        // Older clients cannot see the TronClass grant; closing assignment
+        // submission revokes it, and reopening it leaves it off.
+        rows = await assignmentWrite(validated.permissions.submitAssignment);
+      } else {
+        try {
+          rows = await query(expectedRevision === 0
+            ? PLATFORM_ASSISTANT_PERMISSION_SQL.insertTronClass
+            : PLATFORM_ASSISTANT_PERMISSION_SQL.updateTronClass,
+          [...values, validated.permissions.submitAssignment,
+            validated.permissions.submitTronClassHomework, ...revision]);
+        } catch (error) {
+          // Before migration 289 an explicit "off" can still save the other
+          // choices; turning the TronClass grant on must wait for the column.
+          if (validated.permissions.submitTronClassHomework !== false || !undefinedColumn(error))
+            return unavailable();
+          rows = await assignmentWrite(validated.permissions.submitAssignment, false);
         }
       }
       if (!rows.length) throw new NuniError(401, 'SIGN_IN_REQUIRED');
@@ -154,7 +219,9 @@ export function createSqlPlatformAssistantPermissionStore(
         saved.permissions.createPersonalEvent !== validated.permissions.createPersonalEvent ||
         saved.permissions.prepareFoodOrder !== validated.permissions.prepareFoodOrder ||
         (validated.permissions.submitAssignment !== undefined &&
-          saved.permissions.submitAssignment !== validated.permissions.submitAssignment)
+          saved.permissions.submitAssignment !== validated.permissions.submitAssignment) ||
+        (validated.permissions.submitTronClassHomework !== undefined &&
+          saved.permissions.submitTronClassHomework !== validated.permissions.submitTronClassHomework)
       )
         return unavailable();
       return saved;

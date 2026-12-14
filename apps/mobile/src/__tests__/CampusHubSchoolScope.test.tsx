@@ -162,7 +162,7 @@ test('lost-found uses the Google platform entry while its screen retains the exp
   const view = render(<CampusHubScreen navigation={navigation} />);
   fireEvent.press(view.getByRole('button', { name: /^展開校園資源/ }));
   const lostFound = view.getByRole('button', { name: '失物招領' });
-  expect(lostFound.props.accessibilityHint).toBe('需登入 Google 帳號');
+  expect(lostFound.props.accessibilityHint).toBe('查看學校失物招領，登入後刊登與管理');
   expect(view.queryByText('需登入 Google 帳號')).toBeNull();
   fireEvent.press(lostFound);
   expect(safeNavigate).toHaveBeenCalledWith(
@@ -360,7 +360,7 @@ test('失物搜尋與自然語句捷徑使用同一平台入口，不重複顯�
   expect(view.queryByLabelText('依需求前往失物招領')).toBeNull();
   fireEvent.changeText(view.getByLabelText('搜尋校園服務'), '我找不到我的東西');
   const shortcut = view.getByLabelText('依需求前往失物招領');
-  expect(shortcut.props.accessibilityHint).toBe('需登入 Google 帳號');
+  expect(shortcut.props.accessibilityHint).toBeUndefined();
   fireEvent.press(shortcut);
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'PlatformLostFound', undefined, expect.any(Object));
 });
@@ -378,7 +378,7 @@ test('an Explore search opens matching directory entries and clears when the sch
 
 test('the directory is named for what it lists and offers a way back when opened from 探索', () => {
   const root = render(<CampusHubScreen navigation={{ navigate: jest.fn(), canGoBack: () => false }} />);
-  expect(root.getByRole('header', { name: '搜尋校園服務' })).toBeTruthy();
+  expect(root.getByRole('header', { name: '全部服務' })).toBeTruthy();
   expect(root.queryByRole('header', { name: '全部校園服務' })).toBeNull();
   expect(root.queryByRole('button', { name: '返回校園' })).toBeNull();
   // Categories no longer announce or show a standing item count.
@@ -390,4 +390,10 @@ test('the directory is named for what it lists and offers a way back when opened
   );
   fireEvent.press(pushed.getByRole('button', { name: '返回校園' }));
   expect(goBack).toHaveBeenCalledTimes(1);
+});
+
+test.each(['午餐', '訂餐', '學餐'])('搜尋 %s 找得到餐廳與點餐入口', (keyword) => {
+  const view = render(<CampusHubScreen />);
+  fireEvent.changeText(view.getByPlaceholderText('搜尋地點或服務'), keyword);
+  expect(view.getByText('餐廳')).toBeTruthy();
 });

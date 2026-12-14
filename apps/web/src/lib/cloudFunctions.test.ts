@@ -12,9 +12,6 @@ it('points hosted group invite callables at this Next.js app without a functions
   expect(getCloudFunctionUrl('revokeTimetableShare', { env })).toBe('/api/fn/revokeTimetableShare');
   expect(getCloudFunctionUrl('startLiveSession', { env })).toBe('/api/fn/startLiveSession');
   expect(getCloudFunctionUrl('endLiveSession', { env })).toBe('/api/fn/endLiveSession');
-  expect(getCloudFunctionUrl('listActiveAttendanceSessions', { env })).toBe(
-    '/api/fn/listActiveAttendanceSessions',
-  );
   expect(getCloudFunctionUrl('joinLiveSession', { env })).toBe('/api/fn/joinLiveSession');
   expect(getCloudFunctionUrl('submitLeaveRequest', { env })).toBe('/api/fn/submitLeaveRequest');
   expect(getCloudFunctionUrl('withdrawLeaveRequest', { env })).toBe('/api/fn/withdrawLeaveRequest');

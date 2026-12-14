@@ -1,0 +1,82 @@
+/* Figma M20 · 校園：區塊標題 20/30，白底清單卡片圓角 14，每列 60px、圖示 24、箭頭 20。 */
+.sections {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.title {
+  margin: 0;
+  color: var(--text);
+  font-size: 20px;
+  line-height: 30px;
+  font-weight: 700;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.list > li + li {
+  border-top: 1px solid var(--border);
+}
+.row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px;
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color 120ms ease;
+}
+.row:hover {
+  background: var(--accent-soft);
+}
+.row:active {
+  background: var(--panel2);
+}
+.row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.icon {
+  display: inline-flex;
+  color: var(--brand);
+}
+.name {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.arrow {
+  color: var(--muted);
+}
+/* 桌機沒有獨立的 Figma 稿：兩組並排，列樣式不變。 */
+@media (min-width: 900px) {
+  .sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .list {
+    border-color: CanvasText;
+  }
+}

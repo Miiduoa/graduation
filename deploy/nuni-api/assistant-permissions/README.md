@@ -2,7 +2,7 @@
 
 `/settings?section=assistant` 的 Google 平台帳號權限透過 BFF 的 `GET/POST /api/nuni/assistant-permissions/v2` 儲存到 nuni PostgreSQL；舊 `/assistant-permissions` 路徑仍保留。每個平台帳號一份，跨瀏覽器、分頁與重新登入共用。公開社群及雲端 AI 服務仍維持啟用；這份設定只控制可由助理提出與執行的動作。
 
-既有兩項權限為 `createPersonalEvent`（新增個人行程）及 `prepareFoodOrder`（整理訂餐草稿）。沒有設定紀錄時兩項均視為開啟，與既有可用行為相容。新版另有 `submitAssignment`（繳交 nuni 課程作業），新帳號與舊資料缺值一律關閉；必須明確儲存開啟後，才可經逐次確認送出。設定寫入失敗仍回 503，不以本機狀態、cookie 或記憶體冒充儲存成功。校內請假、圖書、點名等既有學校帳號權限不會與 Google 帳號合併。
+既有兩項權限為 `createPersonalEvent`（新增個人行程）及 `prepareFoodOrder`（整理訂餐草稿）。沒有設定紀錄時，`createPersonalEvent` 視為關閉，使用者在設定頁開啟後助理才會提出行程寫入；`prepareFoodOrder` 只整理草稿，仍視為開啟。已儲存的選擇不受影響。新版另有 `submitAssignment`（繳交 nuni 課程作業），新帳號與舊資料缺值一律關閉；必須明確儲存開啟後，才可經逐次確認送出。設定寫入失敗仍回 503，不以本機狀態、cookie 或記憶體冒充儲存成功。校內請假、圖書、點名等既有學校帳號權限不會與 Google 帳號合併。
 
 ## API 與儲存
 
@@ -25,6 +25,17 @@
 
 本機隔離資料庫回歸包含執行 283／287、舊表讀寫、新欄位預設關閉、舊 client 保留已開啟的新權限及跨版本 CAS 衝突；正式 migration 與實際帳號驗收仍須對發布映像完成。
 
+## TronClass 作業權限的增量 migration
+
+`289_platform_assistant_tronclass_permission.sql` 只新增 `submit_tronclass_homework boolean NOT NULL DEFAULT false`，不改 283、287 或其 checksum，也不改既有選擇與 revision。這項權限讓助理的 TronClass 作業卡在學生逐次確認後直接送出文字作業；預設關閉，缺欄或舊資料一律視為關閉。
+
+- 新增 `/assistant-permissions/v3`，回傳四項權限並可儲存 `submitTronClassHomework`；v1、v2 維持原本的精確欄位，v2 POST 帶第四項會被拒絕，已發布的 App 不受影響。
+- v3 POST 帶 `submitTronClassHomework` 時必須同時帶 `submitAssignment`，兩欄在同一個 CAS 更新寫入。尚未套用 289 時，明確關閉仍可改走 287 的更新；要開啟則回 503，不會假裝已儲存。
+- TronClass 權限是作業權限的子權限：只有兩項都開啟才允許代交（`canAssistantSubmitTronClassHomework`）。v3 明確送出「作業關、TronClass 開」回 422。v2 App 關閉作業權限時，同一個 CAS 更新會一併撤回 TronClass 權限（`submit_tronclass_homework = 舊值 AND 舊作業權限 AND 新作業權限`），之後再開啟作業權限也不會恢復舊的 TronClass 權限；v1 省略作業權限時兩欄都保留原值。289 之前的 schema 退回 287／283 的既有更新。讀取時若遇到修正前留下的矛盾資料列，一律視為 TronClass 權限關閉。
+- 送出時 TronClass 路由會以 `via: 'assistant'` 標記來自助理卡的請求，伺服器先要求全站助理寫入開關 `CAMPUS_ASSISTANT_V2_WRITES_ENABLED` 精確為 `true`（缺值或其他值一律 403 `ASSISTANT_WRITES_DISABLED`，不讀權限、不送出），再重查兩項權限、只接受純文字（不含附件），再交給既有的繳交服務；`TRONCLASS_HOMEWORK_WRITE_ENABLED` 與每門課的放行紀錄照舊把關。考試、測驗、問卷與點名不經過這條路徑。
+- 信任模型：`via` 由瀏覽器送出，不是代理授權邊界。每次繳交都是登入學生本人的請求，且必須帶本人按下確認的 `confirmed: true`；`via: 'assistant'` 只是替來自助理卡的請求再加上述檢查，不宣稱涵蓋所有代理寫入。學生自己在作業頁送出不受助理開關影響。助理卡只在 capability 回報 `writesEnabled: true` 時才顯示直接送出，否則維持準備草稿並註明「尚未開放」。
+- 289 尚未納入 `prepare.py`／`source.json` 的固定候選。發布時須依下方流程把 289 加入以正式來源組裝的 API 候選、由既有 migrator 記錄 checksum，再發布 Web。不得由 BFF 在 request 中建立欄位。
+
 ## 可重現的 API 候選
 
 既有 `build.py` 新增明確的 `--assistant-permissions-candidate` 選項。它依固定來源重建 composed API，再保留目前版本的完整失物招領程式與 282 migration，最後只新增 `283_platform_assistant_permissions.sql`。`source.json` 固定三份前置 manifest、adapter、SQL checksum、完整 input tree 與 candidate tree；一般建置遇到漂移就失敗，不自行刷新綁定。
@@ -46,7 +57,7 @@ python3 deploy/nuni-api/build.py --assistant-permissions-candidate \
 
 發布前先核對實際執行中的 API immutable image、來源 tree 與已套用的 migration 清單。上述 input 是程式庫內固定的 lost-found 候選，**不代表此刻正式站必定是同一來源**。若正式站含有此候選未納入的程式變更或不同的 migration checksum，先以該真實來源重新整合及核驗，不可用這份候選覆蓋。固定來源、完整 typecheck/build、既有 API 回歸與隔離 migration 驗收須對同一個將發布的映像完成。
 
-依既有安全發布環境，用已核驗映像中的 `node apps/api/dist/migrate.js` 套用完整 manifest，再核對 283 checksum 與下表 ACL；API 啟動驗證完成後再發布 Web 與 App。若 282 尚未套用，必須先把它及前置 migration 的範圍納入同一發布審查，不能假設只會跑 283。不能讓 BFF 在 request 中建立資料表，也不能直接裸跑 SQL 規避 migration 紀錄。尚未設定資料庫連線或已確認沒有權限設定紀錄時，store 回傳兩項預設開啟；已設定連線但缺表、ACL 失效或資料庫斷線等讀取故障時，提案與舊確認卡執行均回 `ASSISTANT_PERMISSION_STORE_UNAVAILABLE`（503），純查詢不受影響。設定寫入失敗也回此錯誤，不會顯示儲存成功。
+依既有安全發布環境，用已核驗映像中的 `node apps/api/dist/migrate.js` 套用完整 manifest，再核對 283 checksum 與下表 ACL；API 啟動驗證完成後再發布 Web 與 App。若 282 尚未套用，必須先把它及前置 migration 的範圍納入同一發布審查，不能假設只會跑 283。不能讓 BFF 在 request 中建立資料表，也不能直接裸跑 SQL 規避 migration 紀錄。尚未設定資料庫連線或已確認沒有權限設定紀錄時，store 回傳預設值（新增個人行程關閉、整理訂餐草稿開啟、繳交作業關閉）；已設定連線但缺表、ACL 失效或資料庫斷線等讀取故障時，提案與舊確認卡執行均回 `ASSISTANT_PERMISSION_STORE_UNAVAILABLE`（503），純查詢不受影響。設定寫入失敗也回此錯誤，不會顯示儲存成功。
 
 連線依序使用 `PLATFORM_ASSISTANT_DATABASE_URL`、既有 `ASSIGNMENT_FILE_DATABASE_URL`、`DATABASE_URL`，必須指向含 `platform_accounts` 的 nuni PostgreSQL。這是既有平台資料庫，不建立另一套 Storage 或 Firebase 權限。程式不讀取瀏覽器提供的連線設定、不輸出連線字串；測試也不使用正式環境連線。
 

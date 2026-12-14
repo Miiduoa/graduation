@@ -63,7 +63,7 @@ export function MapStack() {
       <Stack.Screen
         name="CampusHome"
         component={CampusHubScreen}
-        options={{ title: '搜尋校園服務', headerShown: false }}
+        options={{ title: '全部服務', headerShown: false }}
       />
       {/* Map 舊路由與 ARNavigation 已於 2026-12 第二階段下導覽，程式碼保留一個版本後再刪；
           唯一保留的地圖是 MapV2（GoogleMapsLikeScreen）。 */}

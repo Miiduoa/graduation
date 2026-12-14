@@ -49,7 +49,7 @@ const frequentServices: ServiceItem[] = [
     label: '餐廳',
     description: '看菜單、找餐廳',
     screen: '餐廳總覽',
-    keywords: ['吃', '食堂', '餐飲', '菜單', '點餐'],
+    keywords: ['吃', '食堂', '餐飲', '菜單', '點餐', '訂餐', '午餐', '晚餐', '早餐', '學餐', '吃飯'],
   },
   {
     icon: 'bus-outline',
@@ -92,7 +92,7 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
         params: { tab: 'food' },
         scopeNote: 'nuni 門市訂單',
         description: '查看 nuni 平台的門市與訂單紀錄',
-        keywords: ['站內訂單', '站內取餐', '平台點餐', '平台訂單'],
+        keywords: ['站內訂單', '站內取餐', '平台點餐', '平台訂單', '訂餐', '午餐', '點餐'],
       },
       {
         icon: 'wallet-outline',
@@ -125,8 +125,7 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
         icon: 'bag-handle-outline',
         label: '失物招領',
         screen: 'PlatformLostFound',
-        description: '需登入 Google 帳號',
-        scopeNote: '需登入 Google 帳號',
+        description: '查看學校失物招領，登入後刊登與管理',
         keywords: ['失物', '招領', '撿到', '遺失', '找回遺失物品'],
       },
       {
@@ -359,7 +358,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
         </View>
       </View>
       <View style={s.intro}>
-        <PageTitle title="搜尋校園服務" />
+        <PageTitle title="全部服務" />
       </View>
       <View style={[s.searchBox, searchFocused && s.searchFocused]}>
         <Ionicons name="search" size={18} color={theme.colors.muted} accessible={false} />

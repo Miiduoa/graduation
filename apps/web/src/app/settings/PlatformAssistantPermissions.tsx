@@ -16,6 +16,7 @@ import {
   PLATFORM_ASSISTANT_PERMISSION_KEYS,
   createDefaultPlatformAssistantPermissions,
   parsePlatformAssistantPermissionState,
+  togglePlatformAssistantPermission,
   type PlatformAssistantPermissionState,
   type PlatformAssistantPermissions,
 } from '@campus/shared/src/platformAssistantPermissions';
@@ -39,6 +40,10 @@ const permissionCopy = {
   submitAssignment: {
     label: 'Submit course assignments',
     description: 'Nuni can submit your text to a nuni course. Confirm the course, assignment and full text each time.',
+  },
+  submitTronClassHomework: {
+    label: 'Submit TronClass homework',
+    description: 'Nuni can submit the text homework you prepared in its TronClass card. Confirm the course, homework and full text each time. Exams, quizzes, surveys and roll-call are never done for you.',
   },
 } satisfies Record<keyof PlatformAssistantPermissions, { label: string; description: string }>;
 
@@ -184,7 +189,7 @@ function PlatformAssistantPermissionsEditor({
     lock.current = true;
     const run = ++generation.current;
     try {
-      const next = checked(await browserRequest('assistant-permissions/v2', context));
+      const next = checked(await browserRequest('assistant-permissions/v3', context));
       if (!current() || run !== generation.current) return;
       const pending = pendingDrafts.get(draftKey);
       const restore =
@@ -248,7 +253,7 @@ function PlatformAssistantPermissionsEditor({
     setSaved(false);
     try {
       const next = checked(
-        await browserRequest('assistant-permissions/v2', context, {
+        await browserRequest('assistant-permissions/v3', context, {
           expectedRevision: snapshot.revision,
           permissions: expected,
         }),
@@ -307,7 +312,7 @@ function PlatformAssistantPermissionsEditor({
               disabled={disabled}
               onClick={() => {
                 if (!snapshot) return;
-                const next = { ...draft, [row.key]: !draft[row.key] };
+                const next = togglePlatformAssistantPermission(draft, row.key, !draft[row.key]);
                 setDraft(next);
                 setSaved(false);
                 setPendingDraft(

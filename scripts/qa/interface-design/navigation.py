@@ -10,10 +10,10 @@ def link_name(label):
 
 
 async def check_campus_directory(page, capture):
-    # The 校園 tab (Figma M26) shows search plus name-only tiles and keeps main's
-    # entry into the full categorised directory at /life/services.
+    # The 校園 tab (Figma M20) shows one search plus the 生活 and 校務 lists; the
+    # 全部服務 row in 校務 opens the full categorised directory at /life/services.
     await expect(page.locator('main').get_by_role('navigation', name='校園服務', exact=True)).to_be_visible()
-    entry = page.get_by_role('link', name='搜尋校園服務', exact=True)
+    entry = page.get_by_role('link', name='全部服務', exact=True)
     await entry.click()
     content = page.locator('#campus-services-result')
     search = page.locator('main').get_by_role('searchbox', name='搜尋服務', exact=True)
@@ -251,9 +251,9 @@ async def check_service_navigation(page, config, report, capture):
     await library.click()
     await expect(trigger.locator('..')).not_to_have_attribute('open', '')
     if config['role'] == 'guest':
-        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
-        assistant = page.get_by_role('dialog', name='校園助理', exact=True)
-        composer = assistant.get_by_role('textbox', name='問校園助理', exact=True)
+        await page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True).click()
+        assistant = page.get_by_role('dialog', name='問 nuni', exact=True)
+        composer = assistant.get_by_role('textbox', name='問 nuni', exact=True)
         await expect(composer).to_be_focused()
         await composer.fill('圖書館')
         await composer.press('Enter')

@@ -77,26 +77,6 @@
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
-.activeSessionList {
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 8px;
-}
-.activeSessionList li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.activeSessionList li > span {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .history {
   margin-top: 36px;
   margin-bottom: 4px;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { signInWithCustomToken, signOut, type User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
-import { TronClassSchoolSessionController, TronClassSchoolSessionError, verifyTronClassSchoolSessionMirror, type SchoolSessionBridgeState, type SchoolSessionScope } from '@campus/shared/src/tronClassSchoolSession';
+import { TronClassSchoolSessionController, TronClassSchoolSessionError, retryAfterMsFromFailure, verifyTronClassSchoolSessionMirror, type SchoolSessionBridgeState, type SchoolSessionScope } from '@campus/shared/src/tronClassSchoolSession';
 import { useAuth } from './AuthGuard';
 import { useTronClassIntegrationEnabled } from './SchoolLmsReadonlyProvider';
 import { useSchoolSessionNoticePublisher } from './SchoolSessionNotice';
@@ -87,7 +87,12 @@ export function TronClassSchoolSessionBridge() {
         if (!response.ok) {
           const code = value && typeof value === 'object' && 'error' in value ? value.error : null;
           const verified = value && typeof value === 'object' && 'schoolVerified' in value ? value.schoolVerified : null;
-          throw new TronClassSchoolSessionError(response.status, typeof code === 'string' ? code : 'REQUEST_FAILED', verified);
+          throw new TronClassSchoolSessionError(
+            response.status,
+            typeof code === 'string' ? code : 'REQUEST_FAILED',
+            verified,
+            retryAfterMsFromFailure(value, response.headers.get('Retry-After')),
+          );
         }
         return value;
       },

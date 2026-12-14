@@ -55,16 +55,17 @@ it('keeps each unsent draft when creating and returning to a conversation withou
   expect(requests.filter((url) => !url.endsWith('/capability'))).toEqual([]);
 });
 
-it('restores the answer and consent without replaying the previous question', async () => {
+it('keeps this visit\'s cloud agreement in a new conversation and restores the answer without replaying it', async () => {
   render(<Workspace />); await ready();
-  fireEvent.click(screen.getByRole('checkbox', { name: '同意在本次對話使用 Groq 雲端回答' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '同意使用 Groq 雲端回答' }));
   fireEvent.change(field(), { target: { value: '解釋關聯式資料庫正規化' } });
   fireEvent.click(screen.getByRole('button', { name: '送出' }));
   await screen.findByText('這是已完成的閱讀回覆。');
   await ready();
   fireEvent.click(createButton());
   expect(screen.queryByText('這是已完成的閱讀回覆。')).toBeNull();
-  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  // Agreed once for this visit: a new conversation does not ask again.
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
   fireEvent.click(history().getByRole('button', { name: '解釋關聯式資料庫正規化' }));
   expect(screen.getByText('這是已完成的閱讀回覆。')).toBeTruthy();
   expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);

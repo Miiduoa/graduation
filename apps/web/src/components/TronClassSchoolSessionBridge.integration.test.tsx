@@ -125,6 +125,22 @@ it('keeps an empty Firebase session loading while an existing binding is exchang
   await screen.findByText('school-pa_a');
 });
 
+it('does not admit a stale exchange after another tab reports a connection change', async () => {
+  let finish!: (value: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce(Response.json(receipt()));
+  render(<View />);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  act(() => notifyTronClassConnectionSettled({
+    kind: 'platform', accountId: 'pa_a', context: 'context-pa_a', schoolId: 'pu',
+  }));
+  await waitFor(() => expect(fixture.status).toHaveBeenCalledTimes(2));
+  await act(async () => { finish(Response.json(receipt())); });
+  await screen.findByText('school-pa_a');
+  expect(fixture.signIn).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 it('opens the PU student card after the workspace reports a new binding in the same tab', async () => {
   fixture.status.mockResolvedValueOnce({ connected: false, revision: null, account: null, expiresAt: null });
   fixture.profile.mockResolvedValue({ exists: () => true, data: () => ({

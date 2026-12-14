@@ -41,7 +41,6 @@ import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDel
 import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPerceptionContext';
 import { agentChatDefersToConversation, agentChatForgetTargets, agentChatRoute } from '@/components/agentPerception/chatRoute';
 import { AssistantPerceptionReply } from './assistant/AssistantPerceptionReply';
-import { useAssistantReplyNotice } from './assistant/useAssistantReplyNotice';
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
@@ -174,7 +173,7 @@ import {
   isTronClassAuthorityError,
   type TronClassAgentQuestion,
 } from '@/lib/tronClassAgentClient';
-import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { AssistantTronClassResult } from './assistant/AssistantTronClassResult';
 import { parseAssistantFoodPickupIntent } from '@campus/shared/src/assistantFoodPickupIntent';
 import {
@@ -257,6 +256,8 @@ export function Conversation({
   const [providerReady, setProviderReady] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [fallback, setFallback] = useState(false);
+  // Site-wide assistant writes; the server checks the same switch on every submission.
+  const [assistantWrites, setAssistantWrites] = useState(false);
   const [capabilityUnavailable, setCapabilityUnavailable] = useState(!cloudEnabled);
   const [capabilityChecked, setCapabilityChecked] = useState(!cloudEnabled);
   const [step, setStep] = useState<Step | null>(null);
@@ -309,6 +310,7 @@ export function Conversation({
           setProviderReady(value.ready === true);
           setPlanning(value.enabled === true && value.version === 2 && value.planning === true);
           setFallback(value.fallback === true);
+          setAssistantWrites(value.writesEnabled === true);
           setCapabilityUnavailable(value.enabled !== true);
           setCapabilityChecked(true);
         }
@@ -367,6 +369,7 @@ export function Conversation({
           inlineDraft={inlineDraft}
           ready={ready && providerReady}
           fallback={fallback}
+          assistantWrites={assistantWrites}
           preferredWorkContext={preferredWorkContext}
           initialTaskProfile={initialTaskProfile}
           workContexts={workContexts}
@@ -375,7 +378,7 @@ export function Conversation({
       </>
     );
   return (
-    <section aria-label="公開校園助理">
+    <section aria-label="問 nuni">
       <V2Conversation
         context={context}
         schoolId={schoolId}
@@ -514,6 +517,7 @@ function V2Conversation({
   initialDraft,
   ready,
   fallback,
+  assistantWrites = false,
   inlineDraft,
   accountId,
   preferredWorkContext,
@@ -526,6 +530,8 @@ function V2Conversation({
   initialDraft: string;
   ready: boolean;
   fallback: boolean;
+  /** The server's site-wide assistant write switch, from the capability read. */
+  assistantWrites?: boolean;
   inlineDraft?: InlineDraft;
   accountId: string;
   preferredWorkContext?: AssistantWorkContext;
@@ -545,6 +551,8 @@ function V2Conversation({
   useEffect(() => {
     if (workContexts.settled && requestedTaskProfile !== taskProfile) setTaskProfile(taskProfile);
   }, [workContexts.settled, requestedTaskProfile, taskProfile]);
+  // One agreement for this visit: a new conversation does not ask again. A reload,
+  // another account or school, or cloud answers being switched off starts unticked.
   const [consent, setConsent] = useState(false);
   const [localQuestion, setLocalQuestion] = useState(initialDraft);
   const question = inlineDraft?.text ?? localQuestion;
@@ -590,10 +598,9 @@ function V2Conversation({
   };
   const [initialTurn, setInitialTurn] = useState<number>();
   const [conversationKey, setConversationKey] = useState<string>(() => crypto.randomUUID());
-  useAssistantReplyNotice({ accountId, conversationKey, turns });
   const [savedConversations, setSavedConversations] = useState<ConversationSnapshot[]>([]);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
-  const revisionConsent = useRef(false);
+  const revisionConsent = useRef(consent);
   const revisionTurns = useRef(new Set<V2Turn>());
   const preciseRevisionTurns = useRef(new Set<V2Turn>());
   const selectionRevisionTurns = useRef(new Set<V2Turn>());
@@ -621,6 +628,12 @@ function V2Conversation({
   const localScope = { owner: 'platform:' + accountId, schoolId };
   const tronClassAgent = useMemo(
     () => createTronClassAgentClient({ kind: 'platform', context }),
+    [context],
+  );
+  // The student's own submission client. The assistant card uses it only after
+  // the account opens "繳交 TronClass 作業"; the server rechecks that grant.
+  const tronClassSubmission = useMemo(
+    () => createTronClassClient({ kind: 'platform', context }),
     [context],
   );
   const journalScope = { ...localScope, context };
@@ -3262,8 +3275,7 @@ function V2Conversation({
     const nextProfile = next?.requestedTaskProfile ?? initialTaskProfile;
     setTaskProfile(nextProfile);
     appliedTaskProfile.current = assistantTaskProfileWithin(nextProfile, workContexts.contexts);
-    revisionConsent.current = next?.consent ?? false;
-    setConsent(next?.consent ?? false);
+    // Cloud consent belongs to this visit, not to one conversation.
     setError(next?.error ?? '');
     setRecoverableQuestion(next?.recoverableQuestion ?? '');
     setInitialTurn(turnIndex);
@@ -3420,6 +3432,7 @@ function V2Conversation({
               composer={composer}
               question={turn.question}
               client={tronClassAgent}
+              submissionClient={assistantWrites ? tronClassSubmission : undefined}
               owner={localScope.owner}
               context={context}
               pending={pending}
@@ -3665,7 +3678,7 @@ function AssistantRoute({ cloudEnabled, schoolUid }: { cloudEnabled: boolean; sc
   if (!auth.session) {
     const returnTo = '/ai-assistant' + (search.size ? `?${search.toString()}` : '');
     return (
-      <Link href={'/login?returnTo=' + encodeURIComponent(returnTo)}>請先登入以使用校園助理</Link>
+      <Link href={'/login?returnTo=' + encodeURIComponent(returnTo)}>登入後就能問 nuni</Link>
     );
   }
   if (campus.status !== 'ready' || !campus.schoolId) return <p role="status">請先選擇學校。</p>;

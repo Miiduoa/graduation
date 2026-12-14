@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.mocked(listLostFoundItems).mockReset().mockResolvedValue([]);
 });
 
-it('shows a login prompt instead of a 404 when the visitor is unsigned', async () => {
+it('shows the school notice and a login prompt instead of a 404 when the visitor is unsigned', async () => {
   state.user = null;
   await act(async () => {
     render(
@@ -45,6 +45,11 @@ it('shows a login prompt instead of a 404 when the visitor is unsigned', async (
       </Suspense>,
     );
   });
+  expect(await screen.findByRole('heading', { name: '靜宜大學學務處失物招領' })).toBeTruthy();
+  const official = screen.getByRole('link', { name: /^查看拾獲物品/ });
+  expect(official.getAttribute('href')).toBe('https://alcat.pu.edu.tw/lost/');
+  expect(official.getAttribute('target')).toBe('_blank');
+  expect(official.getAttribute('rel')).toBe('noopener noreferrer');
   expect(await screen.findByText('查看失物招領需要 TronClass 帳號。')).toBeTruthy();
   const login = screen.getByRole('link', { name: '連線 TronClass' });
   expect(login.getAttribute('href')).toBe(

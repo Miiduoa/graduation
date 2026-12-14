@@ -173,6 +173,7 @@ test('unsigned visitors do not read listings and see a login prompt with a login
   mockUser = null;
   const view = render(<LostFoundScreen navigation={navigation} />);
   expect(await view.findByText('登入後才能看失物招領和評論')).toBeTruthy();
+  expect(view.getByText('靜宜大學學務處失物招領')).toBeTruthy();
   expect(mockSource.listLostFoundItems).not.toHaveBeenCalled();
   expect(view.queryByText('目前沒有本校刊登資訊')).toBeNull();
   expect(view.queryByText('暫時無法讀取')).toBeNull();

@@ -83,7 +83,7 @@ export function TronClassSchoolSessionBridge() {
       const fingerprint = JSON.stringify([connection.connected, connection.account, connection.revision]);
       if (fingerprint === previous) return;
       previous = fingerprint;
-      controller.current?.connectionChanged();
+      controller.current?.connectionChanged(connection.revision);
     });
   }, [accountId, enabled]);
   useEffect(() => {

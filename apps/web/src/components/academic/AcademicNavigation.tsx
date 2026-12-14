@@ -122,13 +122,13 @@ function AcademicLinks({
       <ul
         ref={sectionsRef}
         className={styles.sections}
+        data-scroll-row=""
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLAnchorElement) {
             revealSection(event.currentTarget, event.target);
           }
         }}
       >
-        <li><Link className={styles.section} href={campusServiceHref('/ai-assistant?' + new URLSearchParams({ taskProfile: 'student', q: t('幫我整理接下來要準備的課程與作業', 'Help me plan my upcoming coursework and assignments') }), campusSearch)}>{t('課業助理', 'Study assistant')}</Link></li>
         {sections.map(({ path, label }) => (
           <li key={path}>
             <Link

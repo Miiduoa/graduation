@@ -10,6 +10,23 @@ import type { TronClassAcknowledgedReadbackResult } from '@campus/shared/src/tro
 afterEach(() => vi.unstubAllGlobals());
 
 describe('TronClass client response boundary', () => {
+  it('honours Retry-After on a uid-limiter 429 without immediately retrying', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: 'TRONCLASS_RATE_LIMITED', message: '連線嘗試過於頻繁，請稍後再試。' }),
+      { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '60' } },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    const failure = await createTronClassClient({ kind: 'platform', context: 'context-a' })
+      .sync().catch(value => value);
+    expect(failure).toBeInstanceOf(TronClassRequestError);
+    expect(failure).toMatchObject({
+      code: 'TRONCLASS_RATE_LIMITED',
+      status: 429,
+      retryAfterMs: 60_000,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('does not acquire a token or dispatch a login after connection cancellation', async () => {
     const getIdToken = vi.fn(async () => 'synthetic-token');
     const fetch = vi.fn();

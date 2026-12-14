@@ -78,6 +78,7 @@ it('免登入目錄保留公開子服務，不帶出需要帳號的父服務與�
   expect(life.some((service) => service.href === '/cafeteria')).toBe(true);
   expect(life.some((service) => service.href === '/food')).toBe(false);
   expect(life.some((service) => service.href === '/dormitory')).toBe(true);
+  expect(life.some((service) => service.href === '/lost-found')).toBe(true);
   expect(life.every((service) => ['public', 'device'].includes(service.access))).toBe(true);
   const connect = journeyServices('connect', { query: '', group: 'all', publicOnly: true });
   expect(connect.some((service) => ['/dms', '/friends', '/messages'].includes(service.href))).toBe(

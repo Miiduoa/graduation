@@ -30,11 +30,38 @@ export type SchoolSessionBridgeState = {
   status: 'idle' | 'syncing' | 'ready' | 'error' | 'unverified';
   message: string;
 };
+function retryAfterMsFromHeader(header: string | null | undefined): number | undefined {
+  if (typeof header !== 'string') return undefined;
+  const trimmed = header.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    const ms = seconds * 1000;
+    if (!Number.isSafeInteger(seconds) || !Number.isSafeInteger(ms)) return undefined;
+    return ms;
+  }
+  const date = Date.parse(trimmed);
+  if (!Number.isFinite(date) || new Date(date).toUTCString() !== trimmed) return undefined;
+  const remaining = date - Date.now();
+  if (!Number.isSafeInteger(remaining)) return undefined;
+  return Math.max(0, remaining);
+}
+
+/** Prefer JSON `retryAfterMs`; otherwise HTTP Retry-After (seconds or HTTP-date). */
+export function retryAfterMsFromFailure(value: unknown, retryAfterHeader?: string | null): number | undefined {
+  const row = record(value);
+  const body = row?.retryAfterMs;
+  if (typeof body === 'number' && Number.isFinite(body) && body > 0 && body <= 24 * 60 * 60 * 1000) {
+    return Math.ceil(body);
+  }
+  return retryAfterMsFromHeader(retryAfterHeader);
+}
+
 /** A transport may preserve this fact only from the school-session endpoint. */
 export class TronClassSchoolSessionError extends NuniError {
   readonly schoolVerified: boolean;
-  constructor(status: number, code: string, schoolVerified: unknown) {
-    super(status, code);
+  constructor(status: number, code: string, schoolVerified: unknown, retryAfterMs?: number) {
+    super(status, code, retryAfterMs);
     this.schoolVerified = status === 403 && code === 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' && schoolVerified === true;
   }
 }
@@ -59,6 +86,8 @@ type Port<U extends SchoolSessionUser> = {
 
 const REVISION = /^[a-f0-9]{32}$/;
 const AUTO_RECHECK_MS = 60_000;
+/** setTimeout's delay is a signed 32-bit int; longer waits must be chained. */
+const MAX_RETRY_TIMER_MS = 2_147_483_647;
 const GRANT_RECHECK_MS = 10 * 60_000;
 // A display receipt stays in memory for at most ten minutes and never outlives
 // its binding. Expiration clears the notice too; it does not trigger a retry.
@@ -123,6 +152,10 @@ export function schoolSessionErrorMessage(code: unknown): string {
     case 'READ_TIMEOUT':
     case 'TRONCLASS_READ_TIMEOUT':
       return '確認校園身分逾時，請確認網路後重新確認。';
+    case 'IDENTITY_EVIDENCE_UNAVAILABLE':
+    case 'CAMPUS_IDENTITY_UNVERIFIED':
+    case 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED':
+      return '暫時無法確認校園身分，請重新確認。';
     default:
       return '暫時無法確認校園身分，請重新確認。';
   }
@@ -138,6 +171,11 @@ function isRetryableFailure(failure: unknown, code: unknown): boolean {
   if (typeof status === 'number') return status >= 500 || status === 408 || status === 429;
   // No HTTP status: a network-level failure or an unavailable dependency.
   return true;
+}
+
+function isRateLimitedFailure(failure: unknown, code: unknown): boolean {
+  if (typeof code === 'string' && (code.endsWith('_RATE_LIMITED') || code === 'RATE_LIMITED')) return true;
+  return record(failure)?.status === 429;
 }
 
 let mutations = Promise.resolve();
@@ -261,18 +299,51 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   private published: SchoolSessionBridgeState = { status: 'idle', message: '' };
   private accountVerificationTimer: ReturnType<typeof setTimeout> | undefined;
   private accepted: { key: string; revision: string; at: number; expiresAt: number; user: U } | null = null;
+  // Platform loading briefly returns undefined for the same key. Keep the last
+  // defined scope so an in-flight exchange can finish instead of restarting.
+  private held = false;
+  private exchangingRevision: string | null = null;
+  private retryHeld = false;
+  private retryDueAt = 0;
+  private retryEpoch = 0;
+  private retryKey: string | null = null;
+  private retryOwnerKey: string | null = null;
+  private notBefore = 0;
   constructor(private readonly port: Port<U>) {}
 
   setScope(scope: SchoolSessionScope | null | undefined) {
+    if (this.held && scope != null && this.scope?.key === scope.key) {
+      this.held = false;
+      this.scope = scope;
+      if (this.pending) return;
+      if (this.flushHeldRetry()) return;
+      if (this.blockedByBackoff()) {
+        setBridgePending(this, false);
+        return;
+      }
+      if (Date.now() - this.lastCheck < AUTO_RECHECK_MS) {
+        setBridgePending(this, false);
+        return;
+      }
+      void this.runRefresh(false, true);
+      return;
+    }
+    if (scope === undefined && this.scope != null) {
+      this.clearAccountVerification();
+      this.held = true;
+      return;
+    }
     if (this.scope?.key === scope?.key && (this.scope === undefined) === (scope === undefined)) {
       return;
     }
+    this.held = false;
     this.clearAccountVerification();
     this.scope = scope;
     ++this.generation;
     this.request?.abort();
     this.request = null;
     this.pending = null;
+    this.exchangingRevision = null;
     this.lastCheck = 0;
     this.knownBound = false;
     this.cancelRetry(true);
@@ -283,16 +354,28 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     if (scope !== undefined) void this.runRefresh(false, true);
   }
 
-  connectionChanged() {
+  connectionChanged(revision?: string | null) {
+    if (this.pending) {
+      const known = this.exchangingRevision ?? this.accepted?.revision ?? null;
+      // Web and cross-tab events omit revision and cannot prove the same binding.
+      if (typeof revision === 'string' && known !== null && revision === known) {
+        return this.pending;
+      }
+    }
     this.clearAccountVerification();
     ++this.generation;
     this.request?.abort();
     this.pending = null;
+    this.exchangingRevision = null;
     this.lastCheck = 0;
     this.knownBound = false;
-    this.cancelRetry(true);
     if (this.accepted) hide(this.accepted.user.uid, true);
     this.accepted = null;
+    if (this.held) return;
+    if (this.blockedByBackoff()) {
+      setBridgePending(this, false);
+      return;
+    }
     setBridgePending(this, !!this.scope);
     void this.runRefresh(false, true);
   }
@@ -304,19 +387,90 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   }
 
   private cancelRetry(resetAttempt = false) {
+    this.retryEpoch += 1;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    this.retryHeld = false;
+    this.retryDueAt = 0;
+    this.retryKey = null;
+    this.retryOwnerKey = null;
+    this.notBefore = 0;
     if (resetAttempt) this.retryAttempt = 0;
   }
 
-  private scheduleRetry(scope: SchoolSessionScope) {
-    if (this.retryTimer !== undefined || this.retryAttempt >= RETRY_DELAYS_MS.length) return;
-    const delay = RETRY_DELAYS_MS[this.retryAttempt++];
+  private blockedByBackoff(): boolean {
+    return this.notBefore > Date.now();
+  }
+
+  private armRetry(wait: number) {
+    const epoch = this.retryEpoch;
+    const key = this.scope?.key ?? null;
+    const ownerKey = this.scope?.ownerKey ?? null;
+    clearTimeout(this.retryTimer);
+    this.retryKey = key;
+    this.retryOwnerKey = ownerKey;
+    this.retryDueAt = Date.now() + wait;
+    this.notBefore = Math.max(this.notBefore, this.retryDueAt);
+    this.queueRetryTimer(epoch, key, ownerKey);
+  }
+
+  private queueRetryTimer(epoch: number, key: string | null, ownerKey: string | null) {
+    const remaining = Math.max(0, this.retryDueAt - Date.now());
+    const delay = Math.min(remaining, MAX_RETRY_TIMER_MS);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;
-      if (this.scope !== scope || !scope.isCurrent() || this.pending) return;
+      if (epoch !== this.retryEpoch) return;
+      if (this.held) {
+        this.retryHeld = true;
+        return;
+      }
+      if (!key || !this.scope || this.scope.key !== key) return;
+      if (ownerKey !== null && this.scope.ownerKey !== ownerKey) return;
+      if (!this.scope.isCurrent()) {
+        this.retryHeld = true;
+        return;
+      }
+      if (Date.now() < this.retryDueAt) {
+        this.queueRetryTimer(epoch, key, ownerKey);
+        return;
+      }
+      if (this.pending) return;
       void this.runRefresh(false, true);
     }, delay);
+  }
+
+  /** True when this path already kept or started the paused retry. */
+  private flushHeldRetry(): boolean {
+    if (!this.retryHeld) return false;
+    this.retryHeld = false;
+    const remaining = Math.max(0, this.retryDueAt - Date.now());
+    if (remaining > 0) {
+      this.queueRetryTimer(this.retryEpoch, this.retryKey, this.retryOwnerKey);
+      setBridgePending(this, false);
+      return true;
+    }
+    void this.runRefresh(false, true);
+    return true;
+  }
+
+  private scheduleRetry(scope: SchoolSessionScope, failure: unknown, code: unknown) {
+    if (this.scope?.key !== scope.key) return;
+    const retryAfterMs = failure instanceof NuniError ? failure.retryAfterMs : undefined;
+    if (code === 'TRONCLASS_LOGIN_RATE_LIMITED') {
+      this.cancelRetry(true);
+      this.notBefore = Date.now() + (retryAfterMs && retryAfterMs > 0 ? retryAfterMs : 15 * 60_000);
+      return;
+    }
+    const rateLimited = isRateLimitedFailure(failure, code);
+    const serverWait = rateLimited
+      ? (retryAfterMs && retryAfterMs > 0 ? retryAfterMs : AUTO_RECHECK_MS)
+      : 0;
+    if (serverWait > 0) this.notBefore = Math.max(this.notBefore, Date.now() + serverWait);
+    if (this.retryTimer !== undefined || this.retryAttempt >= RETRY_DELAYS_MS.length) return;
+    this.retryHeld = false;
+    const delay = RETRY_DELAYS_MS[this.retryAttempt++];
+    const wait = rateLimited ? Math.max(delay, serverWait) : delay;
+    this.armRetry(wait);
   }
 
   /** undefined pauses for platform verification; null is a confirmed platform logout. */
@@ -326,12 +480,16 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
 
   private async runRefresh(manual: boolean, force: boolean): Promise<void> {
     const scope = this.scope;
-    if (scope === undefined) return;
+    if (this.held || scope === undefined) return;
     if (this.pending) {
       // A manual retry during an in-flight check must still show progress
       // instead of leaving the previous warning untouched.
       if (manual && scope) this.publish({ status: 'syncing', message: '正在同步校園身分…' });
       return this.pending;
+    }
+    if (!manual && this.blockedByBackoff()) {
+      setBridgePending(this, false);
+      return;
     }
     if (!manual && !force && Date.now() - this.lastCheck < AUTO_RECHECK_MS) return;
     if (manual) this.cancelRetry(true);
@@ -343,8 +501,11 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     const controller = new AbortController();
     this.request?.abort();
     this.request = controller;
-    const current = () => run === this.generation && !controller.signal.aborted && this.scope === scope &&
-      (!scope || scope.isCurrent());
+    const current = () => {
+      if (run !== this.generation || controller.signal.aborted) return false;
+      if (!scope) return this.scope == null;
+      return this.scope?.key === scope.key && (this.held || this.scope.isCurrent());
+    };
     const execute = async () => {
       let accountVerification: VerifiedTronClassSchoolAccount | null = null;
       try {
@@ -410,7 +571,9 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
             qualification: 'unconfirmed', expiresAt: Math.min(bindingExpiresAt, Date.now() + ACCOUNT_VERIFICATION_LIFETIME_MS),
           };
         }
+        this.exchangingRevision = revision;
         const receipt = parseTronClassSchoolSession(await scope.exchange(revision, controller.signal), revision);
+        this.exchangingRevision = null;
         if (!current()) return;
         await serialize(async () => {
           if (!current()) return;
@@ -471,7 +634,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
           try { await this.clearDerived(current); } catch {
             if (current()) {
               this.publish({ status: 'error', message: schoolSessionErrorMessage(code) });
-              if (scope) this.scheduleRetry(scope);
+              if (scope) this.scheduleRetry(scope, failure, code);
             }
             return;
           }
@@ -487,7 +650,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
             this.accountVerificationTimer = expiryTimer;
             setVerifiedAccount(this, accountVerification);
             // Subscribers may synchronously invalidate the owner or binding.
-            if (current()) this.publish({ status: 'unverified', message: 'TronClass 帳號已連結，目前尚未取得學生或教師身分。' });
+            if (current() && !this.held) this.publish({ status: 'unverified', message: 'TronClass 帳號已連結，目前尚未取得學生或教師身分。' });
           }
         } else {
           if (!current()) return;
@@ -499,12 +662,16 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
           } else {
             this.publish({ status: 'error', message: schoolSessionErrorMessage(code) });
           }
-          if (scope && isRetryableFailure(failure, code)) this.scheduleRetry(scope);
+          if (scope && isRetryableFailure(failure, code)) this.scheduleRetry(scope, failure, code);
         }
       }
     };
     const work = execute().finally(() => {
-      if (this.pending === work) { this.pending = null; setBridgePending(this, false); }
+      if (this.pending === work) {
+        this.pending = null;
+        this.exchangingRevision = null;
+        setBridgePending(this, false);
+      }
     });
     this.pending = work;
     return work;
@@ -559,6 +726,8 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
 
   dispose() {
     this.clearAccountVerification();
+    this.held = false;
+    this.exchangingRevision = null;
     ++this.generation;
     this.request?.abort();
     clearTimeout(this.expiryTimer);
