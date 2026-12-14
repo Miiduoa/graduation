@@ -23,6 +23,7 @@ import {
   AssistantWorkspacePageHostContext,
   useOptionalAssistantWorkspace,
   type AssistantWorkspace,
+  type AssistantConversationOpenResult,
 } from './AssistantWorkspaceContext';
 
 const state = vi.hoisted(() => ({
@@ -48,6 +49,8 @@ const state = vi.hoisted(() => ({
   resolveReplies: [] as ((reply: string) => void)[],
   draftSetters: [] as Dispatch<SetStateAction<string>>[],
   workspace: null as AssistantWorkspace | null,
+  conversationRequests: [] as string[],
+  conversationResult: { ok: true } as AssistantConversationOpenResult,
 }));
 
 vi.mock('./AuthGuard', () => ({
@@ -80,6 +83,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('./TodayCampusEntry', async () => {
   const React = await import('react');
+  const { useAssistantConversationHandoff } = await import('./AssistantWorkspaceContext');
   return {
     TodayCampusEntry: ({
       active,
@@ -100,6 +104,10 @@ vi.mock('./TodayCampusEntry', async () => {
       preferredWorkContext?: AssistantWorkContext;
       onNavigate: (href: string) => void;
     }) => {
+      useAssistantConversationHandoff((id) => {
+        state.conversationRequests.push(id);
+        return state.conversationResult;
+      });
       const [reply, setReply] = React.useState('');
       const [listening, setListening] = React.useState(false);
       const [speaking, setSpeaking] = React.useState(false);
@@ -286,6 +294,8 @@ beforeEach(() => {
     resolveReplies: [],
     draftSetters: [],
     workspace: null,
+    conversationRequests: [],
+    conversationResult: { ok: true },
   });
   window.history.replaceState({}, '', '/?campus=pu');
 });
@@ -298,6 +308,69 @@ it('can be read outside the app provider without creating a second conversation'
   render(<Page />);
   expect(screen.getByText('沒有工作區')).toBeTruthy();
   expect(state.mounts).toBe(0);
+});
+
+it('resumes the exact registered conversation and leaves the workspace closed when its operation blocks switching', async () => {
+  render(tree());
+  await openWorkspace();
+  fireEvent.click(screen.getByRole('button', { name: '收合' }));
+  let result: AssistantConversationOpenResult | undefined;
+  act(() => { result = state.workspace!.openConversation!('notified-conversation'); });
+  expect(result).toEqual({ ok: true });
+  expect(state.conversationRequests).toEqual(['notified-conversation']);
+  expect(state.workspace!.open).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: '收合' }));
+  state.conversationResult = { ok: false, message: '請先核對目前操作的結果，再切換對話。' };
+  act(() => { result = state.workspace!.openConversation!('another-conversation'); });
+  expect(result).toEqual(state.conversationResult);
+  expect(state.workspace!.open).toBe(false);
+});
+
+it('rejects a notification resume while identity is paused and rejects callbacks from a previous account or campus', async () => {
+  const view = render(tree());
+  await openWorkspace();
+  const previous = state.workspace!.openConversation!;
+  state.nuniLoading = true;
+  view.rerender(tree());
+  expect(previous('old-conversation').ok).toBe(false);
+  expect(state.workspace!.openConversation!('old-conversation').ok).toBe(false);
+  expect(state.conversationRequests).toEqual([]);
+
+  state.nuniLoading = false;
+  state.accountId = 'another-account';
+  state.context = 'another-context';
+  view.rerender(tree());
+  expect(previous('old-conversation').ok).toBe(false);
+  expect(state.workspace!.openConversation!('old-conversation').ok).toBe(false);
+  expect(state.conversationRequests).toEqual([]);
+  expect(state.workspace!.open).toBe(false);
+});
+
+it('reports a missing conversation after a new page mount without starting an unrelated engine', () => {
+  render(tree());
+  const result = state.workspace!.openConversation!('previous-page-conversation');
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.message).toContain('原對話已不在這個分頁');
+  expect(state.workspace!.open).toBe(false);
+  expect(state.mounts).toBe(0);
+});
+
+it('keeps a pending question handoff on its original conversation until the person resolves it', async () => {
+  render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '原本尚未送出的草稿' } });
+  const previous = state.workspace!.openConversation!;
+  act(() => { state.workspace!.requestEntry({ prompt: '其他服務帶進來的問題', schoolId: 'pu' }); });
+  expect(screen.getByRole('region', { name: '帶入新的問題' })).toBeTruthy();
+  const result = previous('notified-conversation');
+  expect(result).toEqual({ ok: false, message: '請先處理待帶入的問題，再開啟其他對話。' });
+  expect(state.conversationRequests).toEqual([]);
+  expect(field).toHaveProperty('value', '原本尚未送出的草稿');
+  expect(screen.getByText('其他服務帶進來的問題')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '保留目前任務' }));
+  act(() => { state.workspace!.openConversation!('notified-conversation'); });
+  expect(state.conversationRequests).toEqual(['notified-conversation']);
 });
 
 it('loads one nonmodal workspace on demand and shares the entry draft without submitting it', async () => {

@@ -50,7 +50,10 @@ import {
   sortNotificationRows,
   type NotificationCenterRow,
 } from '@campus/shared/src/notificationCenter';
-import { useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
+import {
+  ASSISTANT_CONVERSATION_UNAVAILABLE,
+  useOptionalAssistantWorkspace,
+} from '@/components/AssistantWorkspaceContext';
 import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
 import { SiteShell } from '@/components/SiteShell';
 import { getAuth } from '@/lib/firebase';
@@ -964,6 +967,9 @@ export function LocalNotificationCard({
   center: Pick<NotificationCenter, 'markRead' | 'open'>;
 }) {
   const workspace = useOptionalAssistantWorkspace();
+  const noticeScope = JSON.stringify([row.id, workspace?.scopeKey]);
+  const [openFailure, setOpenFailure] = useState<{ scope: string; message: string } | null>(null);
+  const openError = openFailure?.scope === noticeScope ? openFailure.message : '';
   const pill = notificationStatusPill({ type: row.type, data: {} }, !row.read);
   const label = notificationTypeLabel(row.type);
   const when = notificationTimeLabel(notificationCreatedMs(row.createdAt), now);
@@ -978,13 +984,20 @@ export function LocalNotificationCard({
       <p className={styles.muted}>{[label, when].filter(Boolean).join(' · ')}</p>
       {row.body ? <p>{row.body}</p> : null}
       <div className={styles.actions}>
-        {reply && workspace ? (
+        {reply ? (
           <button
             className={styles.button}
             type="button"
             onClick={() => {
+              const result = workspace?.openConversation?.(row.sourceId) ?? {
+                ok: false as const, message: ASSISTANT_CONVERSATION_UNAVAILABLE,
+              };
+              if (!result.ok) {
+                setOpenFailure({ scope: noticeScope, message: result.message });
+                return;
+              }
+              setOpenFailure(null);
               center.open(row);
-              workspace.openWorkspace();
             }}
           >
             打開對話
@@ -1000,6 +1013,7 @@ export function LocalNotificationCard({
           </button>
         )}
       </div>
+      {openError && <p role="alert">{openError}</p>}
     </article>
   );
 }
