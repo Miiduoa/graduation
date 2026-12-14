@@ -63,9 +63,7 @@ export function primaryNavigationSection(
   // 課務 hub and the cross-app 收藏 page (g03) are not catalogue services.
   if (pathname === '/study') return 'study';
   if (pathname === '/saved') return 'me';
-  // 設定 is opened from 我的 and its header icon; keep it in that section so the
-  // tab stays marked and the breadcrumb leads back (我的 / 設定).
-  if (pathname === '/settings') return 'me';
+  if (pathname === '/settings') return 'more';
   if (includesRoute(pathname, '/tronclass')) return 'study';
   if (pathname === '/search') return 'more';
   if (includesRoute(pathname, '/course') || includesRoute(pathname, '/classroom')) {

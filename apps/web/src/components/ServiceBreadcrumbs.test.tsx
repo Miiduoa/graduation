@@ -62,7 +62,6 @@ it('returns a personal document to the account center', () => {
 });
 
 it.each([
-  ['/settings', '設定'],
   ['/school/account', '校方帳號'],
 ])('returns %s to 我的 with a visible trail', (pathname, title) => {
   navigation.pathname = pathname;

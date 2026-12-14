@@ -53,7 +53,7 @@ it.each([
   ['/auth/account', 'me'],
   ['/school/account', 'me'],
   ['/auth/platform/class-workspace/cw_123', 'study'],
-  ['/settings', 'me'],
+  ['/settings', 'more'],
   ['/classroom/account', 'me'],
   ['/admin/students/student-1', 'more'],
   ['/search', 'more'],
