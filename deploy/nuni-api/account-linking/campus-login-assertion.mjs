@@ -1,9 +1,11 @@
 // A Web BFF assertion proves an authenticated source account, not enrollment.
 import { createPublicKey, verify as verifySignature } from "node:crypto";
+import { CAMPUS_LOGIN_SCHOOLS, PU_CAMPUS_LOGIN_SCHOOL, campusSchoolIssuer } from "./campus-login-schools.mjs";
 
 export const CAMPUS_ASSERTION_ISSUER = "https://nuni.tw";
 export const CAMPUS_ASSERTION_AUDIENCE = "nuni-platform-campus-login";
-export const CAMPUS_SOURCE_ISSUER = "https://tronclass.pu.edu.tw";
+/** PU's TronClass origin. Other listed schools use their own origin as issuer. */
+export const CAMPUS_SOURCE_ISSUER = CAMPUS_LOGIN_SCHOOLS[PU_CAMPUS_LOGIN_SCHOOL];
 export const CAMPUS_LOGIN_TRANSACTION = /^cl_[A-Za-z0-9_-]{43}$/u;
 export const CAMPUS_LOGIN_NONCE = /^[A-Za-z0-9_-]{43}$/u;
 
@@ -21,9 +23,14 @@ function exact(value, keys) {
   return plain(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
 
-export function createCampusAssertionVerifier({ publicKey, keyId, now = Date.now }) {
+export function createCampusAssertionVerifier({ publicKey, keyId, now = Date.now, schoolIds = [PU_CAMPUS_LOGIN_SCHOOL] }) {
   if (typeof keyId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/u.test(keyId) || typeof now !== "function")
     throw new Error("Campus assertion trust configuration is missing");
+  // Only listed schools can be opened, and PU stays open as before.
+  if (!Array.isArray(schoolIds) || !schoolIds.includes(PU_CAMPUS_LOGIN_SCHOOL) ||
+      schoolIds.some(schoolId => campusSchoolIssuer(schoolId) === null))
+    throw new Error("Campus assertion school configuration is invalid");
+  const openSchools = new Set(schoolIds);
   const key = publicKey?.type === "public" ? publicKey : createPublicKey(publicKey);
   if (key.asymmetricKeyType !== "ed25519") throw new Error("Campus assertion requires an Ed25519 public key");
   const invalid = () => { throw Object.assign(new Error("CAMPUS_LOGIN_PROOF_INVALID"), { code: "CAMPUS_LOGIN_PROOF_INVALID", statusCode: 401 }); };
@@ -50,14 +57,15 @@ export function createCampusAssertionVerifier({ publicKey, keyId, now = Date.now
       if (!verifySignature(null, Buffer.from(parts[0] + "." + parts[1]), key, signature)) invalid();
       if (!exact(claims, ["iss", "aud", "sub", "schoolId", "sourceIssuer", "source", "jti", "nonce", "iat", "exp"]) ||
           claims.iss !== CAMPUS_ASSERTION_ISSUER || claims.aud !== CAMPUS_ASSERTION_AUDIENCE ||
-          claims.schoolId !== "pu" || claims.sourceIssuer !== CAMPUS_SOURCE_ISSUER ||
+          !openSchools.has(claims.schoolId) || claims.sourceIssuer !== campusSchoolIssuer(claims.schoolId) ||
           claims.source !== "authenticated-profile" || !campusSourceSubject(claims.sub) ||
           claims.jti !== transactionId || claims.nonce !== nonce) invalid();
       const time = Math.floor(now() / 1000);
       if (!Number.isSafeInteger(time) || !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp) ||
           claims.iat <= 0 || claims.iat > time + 5 || claims.exp <= time ||
           claims.exp <= claims.iat || claims.exp - claims.iat > 60 || time - claims.iat > 60) invalid();
-      return Object.freeze({ issuer: CAMPUS_SOURCE_ISSUER, subject: claims.sub, schoolId: "pu", source: "authenticated-profile" });
+      return Object.freeze({ issuer: campusSchoolIssuer(claims.schoolId), subject: claims.sub, schoolId: claims.schoolId,
+        source: "authenticated-profile" });
     }
   };
 }

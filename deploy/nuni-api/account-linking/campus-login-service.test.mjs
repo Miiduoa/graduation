@@ -35,7 +35,8 @@ function fixture() {
         const x = state.sessions.find(x => x.hash === args[0] && x.account === args[1] && x.credential === args[2] && !x.future && x.ttl > 0);
         return one(x && !state.transactions.some(t => t.created_session_sha256 === x.hash && !t.delivered_at) && { token_sha256: x.hash });
       }
-      if (tag === "owner-source") return rows(state.credentials.filter(x => x.platform_account_id === args[0] && x.provider_issuer === args[1]).slice(0, 2));
+      if (tag === "owner-source") return rows(state.credentials.filter(x => x.platform_account_id === args[0] &&
+        (x.method === "tronclass" || x.provider_issuer === args[1])).slice(0, 2));
       if (tag === "replace") { state.transactions = state.transactions.filter(x => x.args[2] !== args[0]); return rows([]); }
       if (tag === "start") { state.transactions.push({ args, expired: false, consumed_at: null, created_session_sha256: null, delivered_at: null }); return rows([]); }
       if (tag === "pending" || tag === "consume") {
@@ -46,7 +47,8 @@ function fixture() {
       }
       if (tag === "source-lock") return rows([]);
       if (tag === "resolve") return one(state.credentials.find(x => x.provider_issuer === args[0] && x.provider_subject === args[1]));
-      if (tag === "owned") return rows(state.credentials.filter(x => x.platform_account_id === args[0] && x.provider_issuer === args[1]));
+      if (tag === "owned") return rows(state.credentials.filter(x => x.platform_account_id === args[0] &&
+        (x.method === "tronclass" || x.provider_issuer === args[1])));
       if (tag === "create-account") { state.accounts.push({ id: args[0], active: true, display_name: args[1], primary_email: null }); return rows([]); }
       if (tag === "create-credential") { state.credentials.push(credential(args[1], args[3], { id: args[0], provider_issuer: args[2], email_at_registration: null })); return rows([]); }
       if (tag === "touch") return rows([]);
@@ -299,4 +301,62 @@ test("school ownership rejects stale actors, staged sessions, operators and malf
   for (const body of [{ subject: "001" }, { subject: 12345 }, { subject: "12345", role: "student" }, { subject: "12345", platformAccountId: "other" }])
     await assert.rejects(() => f.service.verifyOwner(f.actor, body), { code: "CAMPUS_LOGIN_INVALID" });
   await assert.rejects(() => f.service.verifyOwner(null, { subject: "12345" }), { code: "CAMPUS_LOGIN_INVALID" });
+});
+
+const thu = "https://ilearn.thu.edu.tw";
+
+test("another listed school's sign-in creates a credential under that school's own issuer", async () => {
+  const f = fixture();
+  Object.assign(f.identity, { issuer: thu, schoolId: "thu" });
+  const result = await f.service.complete(null, await f.begin());
+  assert.equal(result.created, true);
+  assert.equal(f.state.credentials[1].provider_issuer, thu);
+  assert.equal(f.state.credentials[1].provider_subject, "12345");
+  // The same TronClass user ID at PU is a different person and a different account.
+  Object.assign(f.identity, { issuer, schoolId: "pu" });
+  const pu = await f.service.complete(null, await f.begin());
+  assert.equal(pu.created, true);
+  assert.notEqual(pu.platformAccountId, result.platformAccountId);
+});
+
+test("a school and issuer that do not belong together, or an unlisted school, are not proof", async () => {
+  for (const change of [{ schoolId: "thu" }, { issuer: thu }, { schoolId: "other", issuer: "https://other.example" },
+    { schoolId: "__proto__" }, { schoolId: "PU" }, { schoolId: undefined }]) {
+    const f = fixture();
+    Object.assign(f.identity, change);
+    const input = await f.begin();
+    await assert.rejects(() => f.service.complete(null, input), { code: "CAMPUS_LOGIN_PROOF_INVALID" });
+    assert.equal(f.state.accounts.length, 1); assert.equal(f.state.credentials.length, 1);
+  }
+});
+
+test("one TronClass link per account: a second school's link conflicts on sign-in and linking", async () => {
+  for (const mode of ["sign-in", "link-existing"]) {
+    const f = fixture();
+    f.state.credentials.push(credential(f.actor.platformAccountId, "12345"));
+    Object.assign(f.identity, { issuer: thu, schoolId: "thu", subject: mode === "sign-in" ? "12345" : "777" });
+    if (mode === "sign-in") {
+      // A returning THU sign-in that resolves to an account already holding a PU link.
+      f.state.credentials.push(credential(f.actor.platformAccountId, "12345", { provider_issuer: thu }));
+    }
+    const owner = mode === "link-existing" ? f.actor : null;
+    const before = structuredClone(f.state.credentials);
+    const input = await f.begin(owner);
+    await assert.rejects(() => f.service.complete(owner, input), { code: "CAMPUS_LOGIN_CONFLICT" });
+    assert.deepEqual(f.state.credentials, before);
+  }
+});
+
+test("school ownership checks the named school's issuer and treats a bare subject as PU", async () => {
+  const f = fixture();
+  f.state.credentials.push(credential(f.actor.platformAccountId, "12345", { provider_issuer: thu }));
+  const before = structuredClone(f.state);
+  assert.deepEqual(await f.service.verifyOwner(f.actor, { subject: "12345", schoolId: "thu" }),
+    { platformAccountId: f.actor.platformAccountId, matched: true });
+  await assert.rejects(() => f.service.verifyOwner(f.actor, { subject: "12345" }), { code: "CAMPUS_LOGIN_CONFLICT" });
+  await assert.rejects(() => f.service.verifyOwner(f.actor, { subject: "12345", schoolId: "pu" }), { code: "CAMPUS_LOGIN_CONFLICT" });
+  for (const schoolId of ["other", "THU", "__proto__", 1, null])
+    await assert.rejects(() => f.service.verifyOwner(f.actor, { subject: "12345", schoolId }), { code: "CAMPUS_LOGIN_INVALID" });
+  await assert.rejects(() => f.service.verifyOwner(f.actor, { subject: "12345", schoolId: "thu", role: "student" }), { code: "CAMPUS_LOGIN_INVALID" });
+  assert.deepEqual(f.state, before);
 });
