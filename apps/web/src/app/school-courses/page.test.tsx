@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import SchoolCoursesPage from './page';
 import { AcademicConnectionError } from '@/lib/academicClient';
+import { currentSemesterCode } from '@/lib/academicRecords';
 import { loadTronClassCourses, type SchoolLmsSnapshot, type TronClassCourseStatus } from '@/lib/tronClassCourses';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 
@@ -47,7 +48,7 @@ function snapshot(status: TronClassCourseStatus = 'ongoing', name = '資料庫�
   return {
     ownerUid: context.uid ?? 'one', schoolId: 'pu', source: 'pu-tronclass', status,
     fetchedAt: '2026-10-27T00:00:00.000Z',
-    courses: [{ id: 100, name, code: '1234', teachers: ['王老師'], semester: '1151', status, href: 'https://tronclass.pu.edu.tw/course/100/content' }],
+    courses: [{ id: 100, name, code: '1234', teachers: ['王老師'], semester: currentSemesterCode(), status, href: 'https://tronclass.pu.edu.tw/course/100/content' }],
   };
 }
 
@@ -158,6 +159,24 @@ it('reads real course records for the selected account and searches locally', as
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect(screen.getByRole('heading', { name: '資料庫管理' })).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
+});
+
+it('keeps only this semester in ongoing courses whatever the TronClass semester format', async () => {
+  const current = currentSemesterCode();
+  const dashed = `${current.slice(0, -1)}-${current.slice(-1)}`;
+  vi.mocked(loadTronClassCourses).mockImplementation(async (_uid, status) => ({
+    ...snapshot(status),
+    courses: [
+      { ...snapshot(status).courses[0], id: 100, name: '資料庫管理', semester: dashed },
+      { ...snapshot(status).courses[0], id: 101, name: '舊學期展示課', semester: '109-1' },
+      { ...snapshot(status).courses[0], id: 102, name: '學期未提供的課', semester: null },
+    ],
+  }));
+  render(<SchoolCoursesPage />);
+  expect(await screen.findByRole('heading', { name: '資料庫管理' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '學期未提供的課' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '舊學期展示課' })).toBeNull();
+  expect(screen.getByText('進行中 · 2 門課程')).toBeTruthy();
 });
 
 it('opens active and upcoming PU courses in nuni, and preserves access to archived school courses', async () => {

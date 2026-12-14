@@ -1,3 +1,5 @@
+import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
+
 export class AcademicRecordError extends Error {
   constructor(message: string) {
     super(message);
@@ -316,6 +318,18 @@ export function formatSemester(code: string | null | undefined): string {
   const value = code.trim();
   const match = /^(\d{2,3})([12])$/.exec(value);
   return match ? `${match[1]} 學年度第 ${match[2]} 學期` : value;
+}
+
+// 本學期代碼，例如 2026-12 為「1151」、2027-03 為「1152」，以台北時間的學年度計。
+export function currentSemesterCode(now = new Date()): string {
+  return `${rocSchoolYear(now)}${currentSemesterStartUtc(now).getUTCMonth() === 7 ? '1' : '2'}`;
+}
+
+// TronClass 的學期名稱可能是「115-1」「1151」或「115學年度第1學期」，
+// 比對學期前統一成「1151」；認不出的格式回傳 null，由呼叫端決定保留。
+export function semesterCode(value: string | null | undefined): string | null {
+  const match = /^(\d{2,3})\D*([12])\D*$/.exec(value?.trim() ?? '');
+  return match ? `${match[1]}${match[2]}` : null;
 }
 
 export function findScheduleConflicts(courses: readonly AcademicCourse[]): ScheduleConflict[] {

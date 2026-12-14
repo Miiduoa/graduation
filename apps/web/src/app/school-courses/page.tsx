@@ -15,8 +15,7 @@ import { PublicCourseSearch } from './PublicCourseSearch';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolCourseReconciliation } from '@/components/academic/SchoolCourseReconciliation';
 import { AcademicConnectionError } from '@/lib/academicClient';
-import { formatSemester } from '@/lib/academicRecords';
-import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
+import { currentSemesterCode, formatSemester, semesterCode } from '@/lib/academicRecords';
 import { isOfficialAcademicSchool } from '@/lib/academicOfficialSchool';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useSignInOptions } from '@/lib/signInOptions';
@@ -70,13 +69,13 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
   const snapshot = visible?.status === 'ready' ? visible.snapshot : undefined;
   const rows = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    const now = new Date();
-    const currentTerm = `${rocSchoolYear(now)}${currentSemesterStartUtc(now).getUTCMonth() === 7 ? '1' : '2'}`;
+    const currentTerm = currentSemesterCode();
     return snapshot?.courses.filter((course) => {
       // 進行中只留本學期我修的課；舊學期課程歸到已結束封存，
       // 不讓 109／112 的舊課和展示課混進本學期清單。
       // 學期未提供的課程保留，避免把真實課程藏起來。
-      if (status === 'ongoing' && course.semester && course.semester !== currentTerm) return false;
+      const term = semesterCode(course.semester);
+      if (status === 'ongoing' && term && term !== currentTerm) return false;
       return !query || [course.name, course.code, ...course.teachers]
         .some((value) => value.toLocaleLowerCase().includes(query));
     }) ?? [];
