@@ -1570,7 +1570,7 @@ it.each([false, true])('keeps school student work in the unified home when platf
   expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
 });
 
-it('renders 玩課雲課表 once from the shared school read', async () => {
+it('renders 玩課雲課表 once independently of the live school coursework read', async () => {
   const revision = 'c'.repeat(32);
   state.uid = null;
   state.campusCatalogStatus = 'ready';
@@ -1584,10 +1584,11 @@ it('renders 玩課雲課表 once from the shared school read', async () => {
   render(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>);
   await waitFor(() => expect(vi.mocked(TodaySchoolCoursework).mock.calls.length).toBeGreaterThan(0));
   expect(screen.getAllByRole('heading', { name: '玩課雲課表' })).toHaveLength(1);
-  expect(vi.mocked(LinkedSchoolTimetable).mock.calls.at(-1)![0]).toMatchObject({
+  const timetableProps = vi.mocked(LinkedSchoolTimetable).mock.calls.at(-1)![0];
+  expect(timetableProps).toMatchObject({
     connectWhenDisconnected: false,
   });
-  expect(vi.mocked(LinkedSchoolTimetable).mock.calls.at(-1)![0]).not.toHaveProperty('coursework');
+  expect(timetableProps).not.toHaveProperty('coursework');
   expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0]).toMatchObject({
     integrated: true,
     coursework: state.coursework,
