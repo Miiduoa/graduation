@@ -426,8 +426,8 @@ function CampusAccountForm({
             if (!current()) return;
             success = successfulOutcome(completed, 'complete');
           }
-          // E校園上課時間只在登入成功後存在這個分頁，回到課務時再歸到這個帳號。
-          stashEcampusCourseTimes(start.courseTimes);
+          // E校園上課時間只在登入成功後存在這個分頁；回到課務時，只有同一個平台帳號才收下。
+          stashEcampusCourseTimes(start.courseTimes, start.courseTimesAccount);
           // Keep the origin-wide lock through response-body consumption and the navigation call.
           flushSync(() => setOutcome(success));
           if (current()) window.location.replace(success.returnUrl);

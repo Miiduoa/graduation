@@ -274,6 +274,36 @@ describe('campus account entry boundaries', () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps e-campus class times in this tab only with the account the server confirmed', async () => {
+    const account = 'pa_11111111-1111-4111-8111-111111111111';
+    const courseTimes = { academicYear: 115, semester: 1, courses: [
+      { name: '資料庫系統', slots: [{ dayOfWeek: 5, startTime: '10:10', endTime: '12:00' }] },
+    ] };
+    mocks.fetch.mockResolvedValueOnce(response(started({ courseTimes, courseTimesAccount: account })))
+      .mockResolvedValueOnce(response(completed()));
+    render(entry());
+    fill();
+    await act(async () => { fireEvent.submit(screen.getByRole('form')); });
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
+    const stored = JSON.parse(sessionStorage.getItem('campus.ecampus-course-times.pending.v1') ?? 'null');
+    expect(stored).toMatchObject({ owner: `platform:${account}`, courseTimes });
+    // The typed account is never used to decide whose times these are.
+    expect(JSON.stringify(stored)).not.toContain('synthetic.user');
+  });
+
+  it('keeps no class times when the server names no account for them', async () => {
+    const courseTimes = { academicYear: 115, semester: 1, courses: [
+      { name: '資料庫系統', slots: [{ dayOfWeek: 5, startTime: '10:10', endTime: '12:00' }] },
+    ] };
+    mocks.fetch.mockResolvedValueOnce(response(started({ courseTimes })))
+      .mockResolvedValueOnce(response(completed()));
+    render(entry());
+    fill();
+    await act(async () => { fireEvent.submit(screen.getByRole('form')); });
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
+    expect(sessionStorage.length).toBe(0);
+  });
+
   it('links only to the current session after separate explicit consent, without completing a new sign-in', async () => {
     signedIn();
     mocks.fetch.mockResolvedValue(response({ ...completed(), linked: true }));

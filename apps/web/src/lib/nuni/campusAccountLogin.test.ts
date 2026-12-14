@@ -193,7 +193,9 @@ describe('campus account browser entry', () => {
       lms: { status: 'connected', revision: courseworkRevision }, courseTimes } as TronClassCampusSignInResult);
     const start = await f.start(request('start', body()));
     expect(f.deps.signIn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ readCourseTimes: true }));
-    expect(await start.json()).toEqual({ next: CAMPUS_ACCOUNT_PAGE + '/complete', state, mode: 'sign-in', courseTimes });
+    // The browser keeps them only for the platform account this sign-in delivers.
+    expect(await start.json()).toEqual({ next: CAMPUS_ACCOUNT_PAGE + '/complete', state, mode: 'sign-in',
+      courseTimes, courseTimesAccount: accountId });
     expect(start.headers.get('set-cookie')).not.toContain('1234');
     expect(JSON.stringify(openCookie(CAMPUS_LOGIN_COOKIE, start.cookies.get(CAMPUS_LOGIN_COOKIE)?.value)))
       .not.toMatch(/資料庫系統|courseTimes/);
@@ -202,7 +204,24 @@ describe('campus account browser entry', () => {
       lms: { status: 'connected', revision: courseworkRevision },
       courseTimes: { ...courseTimes, courses: [{ name: 'x', slots: [{ dayOfWeek: 9 }] }] } } as unknown as TronClassCampusSignInResult);
     const malformed = await f.start(request('start', body()));
-    expect(await malformed.json()).not.toHaveProperty('courseTimes');
+    const dropped = await malformed.json();
+    expect(dropped).not.toHaveProperty('courseTimes');
+    expect(dropped).not.toHaveProperty('courseTimesAccount');
+  });
+
+  it('ties e-campus class times read while linking to the signed-in account', async () => {
+    const f = fixture();
+    const existing = { ...session(), expiresAt: Date.now() + 30 * 86400_000 };
+    const courseTimes = { academicYear: 114, semester: 1, courses: [
+      { name: '資料庫系統', slots: [{ dayOfWeek: 5, startTime: '10:10', endTime: '12:00' }] },
+    ] };
+    f.deps.signIn.mockResolvedValueOnce({ session: existing, platformAccountId: accountId, created: false,
+      lms: { status: 'connected', revision: courseworkRevision }, courseTimes } as TronClassCampusSignInResult);
+    const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
+      cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
+    }));
+    expect(await result.json()).toEqual({ linked: true, returnUrl: '/tronclass', lms: { status: 'connected' },
+      courseTimes, courseTimesAccount: accountId });
   });
 
   it('never asks the native client login to read e-campus', async () => {

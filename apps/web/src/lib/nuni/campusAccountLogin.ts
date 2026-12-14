@@ -164,9 +164,15 @@ function responseError(error: unknown) {
   return errorResponse(error instanceof NuniError ? edgeSafeError(error) : error);
 }
 
-function courseTimesField(result: { courseTimes?: unknown }): { courseTimes?: EcampusCourseTimes } {
+/**
+ * 上課時間連同讀到它的平台帳號一起交給瀏覽器。瀏覽器只在目前登入的就是這個帳號時才保存，
+ * 避免登入後、進課務前換了帳號（另一分頁或同一分頁換登入方式），時間被歸到別人名下。
+ */
+function courseTimesField(result: { courseTimes?: unknown; platformAccountId: string }):
+  { courseTimes?: EcampusCourseTimes; courseTimesAccount?: string } {
   const courseTimes = parseEcampusCourseTimes(result.courseTimes);
-  return courseTimes ? { courseTimes } : {};
+  return courseTimes && ACCOUNT.test(result.platformAccountId)
+    ? { courseTimes, courseTimesAccount: result.platformAccountId } : {};
 }
 
 export function createCampusAccountLoginRoutes(overrides: Partial<typeof defaults> = {}) {
