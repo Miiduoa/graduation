@@ -1,0 +1,48 @@
+name: Bug 回報
+description: 回報 nuni 網站或 App 的錯誤、矛盾或死路
+title: '[Bug] '
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 發生什麼事
+      description: 實際看到的結果，附上畫面截圖更好。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 預期結果
+      description: 你原本預期看到什麼、完成什麼。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+      description: 從哪個入口進去、點了什麼、輸入了什麼。
+      placeholder: |
+        1. 開啟 nuni.tw，登入後進入「今天」
+        2. 點……
+        3. 看到……
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: 使用角色
+      options:
+        - 學生
+        - 老師
+        - 店家
+        - 平台管理
+        - 訪客（未登入）
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 環境
+      description: 裝置、瀏覽器或 App 版本；正式站請附發生時間。
+      placeholder: 例如 iPhone Safari，2026-12-14 11:00
