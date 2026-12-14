@@ -66,20 +66,33 @@ type LoadedSnapshot =
   | { kind: 'unavailable'; error: unknown };
 
 async function readAccessibilitySnapshot(): Promise<LoadedSnapshot> {
+  let stored: string | null;
   try {
-    const stored = await AsyncStorage.getItem(STORAGE_KEY);
-    if (stored == null || stored === '') return { kind: 'empty' };
-    const parsed: unknown = JSON.parse(stored);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { kind: 'unavailable', error: new Error('invalid accessibility snapshot') };
-    }
-    return {
-      kind: 'value',
-      loaded: { ...DEFAULT_SETTINGS, ...(parsed as Partial<AccessibilitySettings>) },
-    };
+    stored = await AsyncStorage.getItem(STORAGE_KEY);
   } catch (error) {
+    // Storage itself failed: the saved settings may still be fine, so retry
+    // instead of treating them as gone.
     return { kind: 'unavailable', error };
   }
+  if (stored == null || stored === '') return { kind: 'empty' };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stored);
+  } catch {
+    parsed = undefined;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    // A damaged saved value reads the same on every retry and every launch.
+    // Treating it as unreadable would keep the provider unhydrated forever, so
+    // no later change could ever be saved on this device. Start from the
+    // defaults instead; the next change replaces the damaged value.
+    console.warn('[accessibility] Ignoring damaged saved settings');
+    return { kind: 'empty' };
+  }
+  return {
+    kind: 'value',
+    loaded: { ...DEFAULT_SETTINGS, ...(parsed as Partial<AccessibilitySettings>) },
+  };
 }
 
 export function AccessibilityProvider(props: { children: React.ReactNode }) {

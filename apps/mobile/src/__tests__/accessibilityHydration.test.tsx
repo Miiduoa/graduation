@@ -399,3 +399,53 @@ test('unmount restores the process-wide text scale after choosing 特大', async
   view.unmount();
   expect(getUserTextScale()).toBe(1);
 });
+
+test('a damaged saved value does not block saving: 特大 chosen while loading is saved over it', async () => {
+  const held = holdAccessibilityLoad('{"textSize":');
+  const view = render(
+    <AccessibilityProvider>
+      <AppearanceSettingsScreen />
+      <SettingsProbe />
+    </AccessibilityProvider>,
+  );
+  fireEvent.press(view.getByRole('tab', { name: '特大' }));
+
+  await held.release();
+
+  expect(JSON.parse(String(view.getByTestId('settings').props.children))).toEqual({
+    textSize: 'xlarge',
+    reduceMotion: false,
+    boldText: false,
+    contrastMode: 'normal',
+  });
+  await waitFor(() => {
+    expect(held.readStore()).toMatchObject({ textSize: 'xlarge', reduceMotion: false });
+  });
+});
+
+test('a saved value that is not a settings object loads as the defaults and later changes are saved', async () => {
+  const held = holdAccessibilityLoad('[1,2]');
+  let latest: ReturnType<typeof useAccessibility> | null = null;
+  function Capture() {
+    latest = useAccessibility();
+    return <SettingsProbe />;
+  }
+  const view = render(
+    <AccessibilityProvider>
+      <Capture />
+    </AccessibilityProvider>,
+  );
+
+  await held.release();
+  expect(JSON.parse(String(view.getByTestId('settings').props.children))).toEqual({
+    textSize: 'medium',
+    reduceMotion: false,
+    boldText: false,
+    contrastMode: 'normal',
+  });
+
+  await act(async () => latest?.updateSetting('boldText', true));
+  await waitFor(() => {
+    expect(held.readStore()).toMatchObject({ textSize: 'medium', boldText: true });
+  });
+});
