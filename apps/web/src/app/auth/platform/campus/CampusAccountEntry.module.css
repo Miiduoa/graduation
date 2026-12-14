@@ -43,6 +43,27 @@
   font-weight: 500;
 }
 
+.school {
+  display: grid;
+  gap: 0.375rem;
+  margin-bottom: 1rem;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.school select {
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+
 .input {
   width: 100%;
   min-width: 0;

@@ -32,7 +32,7 @@ const response = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 const fetcher = vi.fn();
 const campusLoginCapability = vi.hoisted(() => vi.fn(async () => ({
-  available: false, schoolId: 'pu', provider: 'tronclass',
+  available: false, schoolIds: ['pu'], provider: 'tronclass',
 })));
 vi.mock('../server/tronClassCampusSignIn', () => ({ getTronClassCampusLoginCapability: campusLoginCapability }));
 
@@ -67,7 +67,7 @@ beforeEach(() => {
   vi.stubEnv('SCHOOL_STUDENT_ID_LOGIN_ENABLED', '');
   vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', '');
   vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', '');
-  campusLoginCapability.mockReset().mockResolvedValue({ available: false, schoolId: 'pu', provider: 'tronclass' });
+  campusLoginCapability.mockReset().mockResolvedValue({ available: false, schoolIds: ['pu'], provider: 'tronclass' });
   vi.stubGlobal('fetch', fetcher.mockReset());
 });
 afterEach(() => {
@@ -309,11 +309,16 @@ describe('independent school sign-in capability', () => {
     { schoolId: 'pu', flag: 'true', ready: false, offered: false },
     { schoolId: 'pu', flag: 'false', ready: true, offered: false },
     { schoolId: 'ntu', flag: 'true', ready: true, offered: false },
+    { schoolId: 'thu', flag: 'true', ready: true, offered: false },
+    { schoolId: 'thu', flag: 'true', ready: true, offered: true, schools: 'thu' },
     { schoolId: '', flag: 'true', ready: true, offered: false },
-  ])('offers campus login only for a ready provider and explicit school (%j)', async ({ schoolId, flag, ready, offered }) => {
+  ])('offers campus login only for a ready provider and explicit school (%j)', async ({ schoolId, flag, ready, offered, schools }) => {
     vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', flag);
     vi.stubEnv('PLATFORM_GOOGLE_LOGIN_ENABLED', '');
-    campusLoginCapability.mockResolvedValueOnce({ available: ready, schoolId: 'pu', provider: 'tronclass' });
+    vi.stubEnv('TRONCLASS_LOGIN_SCHOOLS', schools ?? '');
+    campusLoginCapability.mockResolvedValueOnce({
+      available: ready, schoolIds: schools ? ['pu', schools] : ['pu'], provider: 'tronclass',
+    });
     const query = 'scope=school' + (schoolId ? `&schoolId=${schoolId}` : '');
     const result = await handleNuni(request(`api/nuni/sign-in-options?${query}`), ['sign-in-options']);
     expect(await result.json()).toEqual({ studentId: false, ...(offered ? { campusAccountLogin: true } : {}) });

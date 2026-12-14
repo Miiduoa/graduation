@@ -9,9 +9,13 @@ import { getFirebaseAdmin, readServiceAccountSigner } from './firebaseAdmin';
 import { signFirebaseCustomToken } from './firebaseCustomToken';
 import { authenticateTronClassActor, type TronClassActor } from './tronClassIntegrationAuth';
 import { assertTronClassPlatformOwner } from './tronClassPlatformOwner';
-import { createTronClassBindingService, type TronClassBoundSession } from './tronClassBinding';
-import { verifyTronClassSchoolIdentity, type TronClassSchoolIdentity } from './tronClassSchoolIdentity';
-import { TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
+import {
+  createTronClassBindingService, type TronClassBoundSession, type TronClassSchoolBoundSession,
+} from './tronClassBinding';
+import {
+  tronClassBoundAccountLabel, verifyTronClassSchoolIdentity, type TronClassSchoolIdentity,
+} from './tronClassSchoolIdentity';
+import { enabledTronClassLoginSchool } from './tronClassLoginSchoolPolicy';
 import { writeSchoolLoginProfile, type SchoolLoginFirestore } from './schoolLoginProfile';
 import {
   buildPuStudentEmail, buildPuStudentUid, buildPuTeacherUid, buildPuTronClassUid,
@@ -24,7 +28,7 @@ import { matchTronClassCourses, recordTronClassCourseMatches, type CourseMatchFi
 export const TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const revisionPattern = /^[a-f0-9]{32}$/;
 const limiter = createUidRateLimiter({ requestsPerMinute: 6 });
-type Bindings = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent' | 'refreshCookies'>;
+type Bindings = Pick<ReturnType<typeof createTronClassBindingService>, 'requireSchoolBinding' | 'assertCurrent' | 'refreshCookies'>;
 type Mint = (uid: string, claims: Record<string, string>) => Promise<string>;
 export type CourseMatcher = (input: {
   bound: TronClassBoundSession;
@@ -95,6 +99,32 @@ function timestampMillis(value: unknown): number {
 }
 
 const uidPattern = /^[^\s/\x00-\x1f\x7f]{1,128}$/;
+/** 別校學生的學號與 TronClass 使用者編號；格式和 tronClassSchoolIdentity 一致。 */
+const OTHER_SCHOOL_STUDENT_NUMBER = /^[a-z0-9]{4,20}$/;
+const TRONCLASS_SUBJECT = /^[1-9][0-9]{0,15}$/;
+
+/**
+ * 別校的網站帳號：學生用 TronClass 回傳的學號（學校代號-學號），
+ * 沒有學號的人（例如老師）用學校代號加 TronClass 使用者編號（學校代號-tc-編號）。
+ * 和靜宜同一個規則，但別校沒有學號登入入口或舊手機版，所以沒有舊帳號要沿用。
+ */
+async function resolveOtherSchoolAccount(db: SchoolLoginFirestore, identity: TronClassSchoolIdentity, sourceKey: string) {
+  if (identity.role === 'unknown') throw new NuniError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED');
+  const studentId = identity.role === 'student' && typeof identity.studentId === 'string' &&
+    OTHER_SCHOOL_STUDENT_NUMBER.test(identity.studentId) ? identity.studentId : null;
+  if (identity.role === 'student' && !studentId) throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
+  if (!TRONCLASS_SUBJECT.test(identity.subject)) throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
+  const uid = await db.runTransaction(async tx => {
+    const mapped = await tx.get(db.doc(`_tronClassSchoolSubjects/${sourceKey}`));
+    if (mapped.exists) {
+      const value = mapped.data().uid;
+      if (typeof value !== 'string' || !uidPattern.test(value) || !value.startsWith(`${identity.schoolId}-`)) conflict();
+      return value;
+    }
+    return studentId ? `${identity.schoolId}-${studentId}` : `${identity.schoolId}-tc-${identity.subject}`;
+  });
+  return { uid, email: identity.email ?? '', studentId };
+}
 
 /**
  * 網站內部帳號只從 TronClass 回傳的資料決定，不解析使用者輸入的帳號：
@@ -106,6 +136,7 @@ const uidPattern = /^[^\s/\x00-\x1f\x7f]{1,128}$/;
  * 不搬移任何既有資料。交易內仍會再檢查一次，兩個分頁同時登入也不會分成兩個帳號。
  */
 async function resolveSchoolAccount(db: SchoolLoginFirestore, identity: TronClassSchoolIdentity, sourceKey: string) {
+  if (identity.schoolId !== 'pu') return resolveOtherSchoolAccount(db, identity, sourceKey);
   if (identity.role === 'unknown') throw new NuniError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED');
   const studentId = identity.role === 'student' ? canonicalizePuStudentId(identity.studentId) : null;
   // 學生證與校內規則都需要學號；學校沒給學號就不能當成學生登入。
@@ -140,12 +171,13 @@ function identityRecord(
   uid: string,
   sourceKey: string,
   actor: TronClassActor,
+  schoolId: string,
 ): Record<string, unknown> {
   let platformOwnerKey: string | undefined;
   let legacyPlatformOwner: string | undefined;
   for (const record of records) {
     if (!record) continue;
-    if (record.uid !== uid || record.schoolId !== 'pu' || record.sourceKey !== sourceKey) conflict();
+    if (record.uid !== uid || record.schoolId !== schoolId || record.sourceKey !== sourceKey) conflict();
     if (Object.hasOwn(record, 'platformOwnerKey')) {
       const owner = record.platformOwnerKey;
       if (typeof owner !== 'string' || !platformOwnerPattern.test(owner) ||
@@ -169,7 +201,7 @@ function identityRecord(
     legacyPlatformOwner = undefined;
   }
   return {
-    uid, schoolId: 'pu', sourceKey,
+    uid, schoolId, sourceKey,
     ...(platformOwnerKey ? { platformOwnerKey } : {}),
     ...(legacyPlatformOwner ? { ownerKey: legacyPlatformOwner } : {}),
   };
@@ -179,7 +211,7 @@ function identityRecord(
 async function writeSchoolIdentity(
   db: SchoolLoginFirestore,
   actor: TronClassActor,
-  bound: TronClassBoundSession,
+  bound: TronClassSchoolBoundSession,
   identity: TronClassSchoolIdentity,
   verifiedAt: number,
   signal: AbortSignal,
@@ -219,16 +251,16 @@ async function writeSchoolIdentity(
         tx.get(bindingRef), tx.get(grantRef), tx.get(identityRef), tx.get(sourceRef),
       ]);
       const current = binding.exists ? binding.data() : null;
-      if (!current || current.ownerKey !== actor.ownerKey || current.schoolId !== 'pu' ||
+      if (!current || current.ownerKey !== actor.ownerKey || current.schoolId !== identity.schoolId ||
           current.state !== 'connected' || current.revision !== bound.revision ||
           current.userId !== bound.userId || typeof current.expiresAt !== 'number' ||
-          canonicalizePuCampusAccount(current.account) !== identity.account) changed();
+          tronClassBoundAccountLabel(identity.schoolId, current.account) !== identity.account) changed();
       if (lapsed(current.expiresAt)) reconnect();
       const connectionExpiresAt: number = current.expiresAt;
       const canonicalIdentity = identityRecord([
         previousIdentity.exists ? previousIdentity.data() : null,
         previousSource.exists ? previousSource.data() : null,
-      ], account.uid, sourceKey, actor);
+      ], account.uid, sourceKey, actor, identity.schoolId);
       // Reconnects may refresh this same person. Replacing the school account on
       // an existing platform owner requires an explicit unlink/migration flow.
       if (previousGrant.exists && (previousGrant.data().uid !== account.uid ||
@@ -261,9 +293,10 @@ async function writeSchoolIdentity(
         studentId: account.studentId, ownerKey: actor.ownerKey,
       };
       tx.set(db.doc(`users/${account.uid}`), { tronClassSchoolGrants: { [grantId]: mirror } }, { merge: true });
-      tx.set(db.doc(`schools/pu/members/${account.uid}`), { tronClassSchoolGrants: { [grantId]: mirror } }, { merge: true });
+      tx.set(db.doc(`schools/${identity.schoolId}/members/${account.uid}`),
+        { tronClassSchoolGrants: { [grantId]: mirror } }, { merge: true });
       tx.set(grantRef, {
-        uid: account.uid, ownerKey: actor.ownerKey, schoolId: 'pu',
+        uid: account.uid, ownerKey: actor.ownerKey, schoolId: identity.schoolId,
         authorityVersion: TRONCLASS_SCHOOL_AUTHORITY_VERSION,
         issuanceId,
         sourceUserId: bound.userId, role, studentId: account.studentId,
@@ -278,7 +311,8 @@ async function writeSchoolIdentity(
   await writeSchoolLoginProfile({
     db: guardedDb,
     uid: account.uid,
-    schoolId: 'pu',
+    schoolId: identity.schoolId,
+    source: 'tronclass',
     profile: {
       email: account.email,
       displayName: identity.displayName || identity.account,
@@ -295,7 +329,7 @@ async function writeSchoolIdentity(
       ...(identity.affiliation?.department ? { department: identity.affiliation.department } : {}),
     },
   });
-  return { ...account, role: identity.role, grantId, issuanceId, ...committedWindow };
+  return { ...account, schoolId: identity.schoolId, role: identity.role, grantId, issuanceId, ...committedWindow };
 }
 
 /** A definitive rejection after signing also invalidates already issued tokens.
@@ -305,7 +339,7 @@ async function writeSchoolIdentity(
 async function revokeRejectedIssuance(
   db: SchoolLoginFirestore,
   actor: TronClassActor,
-  school: { uid: string; grantId: string; issuanceId: string },
+  school: { uid: string; grantId: string; issuanceId: string; schoolId: string },
   revokedAt: number,
 ): Promise<void> {
   await db.runTransaction(async tx => {
@@ -313,8 +347,9 @@ async function revokeRejectedIssuance(
     const snapshot = await tx.get(grantRef);
     const grant = snapshot.exists ? snapshot.data() : null;
     if (!grant || grant.uid !== school.uid || grant.ownerKey !== actor.ownerKey ||
-        grant.issuanceId !== school.issuanceId || grant.authorityVersion !== TRONCLASS_SCHOOL_AUTHORITY_VERSION) return;
-    const refs = [db.doc(`users/${school.uid}`), db.doc(`schools/pu/members/${school.uid}`)];
+        grant.issuanceId !== school.issuanceId || grant.schoolId !== school.schoolId ||
+        grant.authorityVersion !== TRONCLASS_SCHOOL_AUTHORITY_VERSION) return;
+    const refs = [db.doc(`users/${school.uid}`), db.doc(`schools/${school.schoolId}/members/${school.uid}`)];
     const profiles = await Promise.all(refs.map(ref => tx.get(ref)));
     const previousExpiry = timestampMillis(grant.expiresAt);
     tx.set(grantRef, { ...grant, state: 'revoked', revokedAt: new Date(revokedAt),
@@ -337,18 +372,18 @@ async function revokeRejectedIssuance(
 async function previousOwnedIssuance(
   db: SchoolLoginFirestore,
   actor: TronClassActor,
-  bound: TronClassBoundSession,
-): Promise<{ uid: string; grantId: string; issuanceId: string } | null> {
+  bound: TronClassSchoolBoundSession,
+): Promise<{ uid: string; grantId: string; issuanceId: string; schoolId: string } | null> {
   const grantId = hash(actor.ownerKey);
   return db.runTransaction(async tx => {
     const snapshot = await tx.get(db.doc(`_tronClassSchoolGrants/${grantId}`));
     const grant = snapshot.exists ? snapshot.data() : null;
     if (!grant || grant.ownerKey !== actor.ownerKey || grant.sourceUserId !== bound.userId ||
-        grant.bindingRevision !== bound.revision || grant.schoolId !== 'pu' ||
+        grant.bindingRevision !== bound.revision || grant.schoolId !== bound.schoolId ||
         grant.authorityVersion !== TRONCLASS_SCHOOL_AUTHORITY_VERSION ||
         typeof grant.uid !== 'string' || !/^[^\s/\x00-\x1f\x7f]{1,128}$/.test(grant.uid) ||
         typeof grant.issuanceId !== 'string' || !/^[0-9a-f-]{36}$/.test(grant.issuanceId)) return null;
-    return { uid: grant.uid, grantId, issuanceId: grant.issuanceId };
+    return { uid: grant.uid, grantId, issuanceId: grant.issuanceId, schoolId: bound.schoolId };
   });
 }
 
@@ -426,12 +461,16 @@ export async function handleTronClassSchoolSession(
     if (!db || (!dependencies.mint && !signer)) throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE');
     const mint = dependencies.mint ?? (async (uid, claims) => signFirebaseCustomToken(signer!, uid, claims));
     const bindings = dependencies.bindings ?? createTronClassBindingService();
-    const bound = await bindings.requireBinding(actor.ownerKey, input.expectedRevision);
+    const bound = await bindings.requireSchoolBinding(actor.ownerKey, input.expectedRevision);
     cancelled(request.signal);
+    // 只發給伺服器有開放的學校；關閉某校後，那間學校的連線不能再換到網站身分。
+    const loginSchool = enabledTronClassLoginSchool(bound.schoolId);
+    if (!loginSchool || loginSchool.schoolId !== bound.schoolId) throw new NuniError(409, 'TRONCLASS_SCHOOL_NOT_SUPPORTED');
     const identity = await (dependencies.verifyIdentity ?? verifyTronClassSchoolIdentity)(bound, { signal: request.signal });
     cancelled(request.signal);
-    if (identity.schoolId !== 'pu' || identity.issuer !== TRONCLASS_IDENTITY_ORIGIN || identity.subject !== String(bound.userId) ||
-        identity.account !== canonicalizePuCampusAccount(bound.account)) {
+    if (identity.schoolId !== loginSchool.schoolId || identity.issuer !== loginSchool.lmsOrigin ||
+        identity.subject !== String(bound.userId) ||
+        identity.account !== tronClassBoundAccountLabel(loginSchool.schoolId, bound.account)) {
       throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
     }
     const freshActor = await authenticate(request);
@@ -464,7 +503,7 @@ export async function handleTronClassSchoolSession(
       await bindings.assertCurrent(actor.ownerKey, bound.revision, bound.userId);
       cancelled(request.signal);
       const customToken = await mint(school.uid, {
-        schoolId: 'pu', role: school.role,
+        schoolId: identity.schoolId, role: school.role,
         schoolIdentitySource: 'tronclass', tronClassOwnerKey: actor.ownerKey,
         schoolIdentityAuthorityVersion: TRONCLASS_SCHOOL_AUTHORITY_VERSION,
         tronClassGrantId: school.grantId, bindingRevision: bound.revision,
@@ -481,9 +520,11 @@ export async function handleTronClassSchoolSession(
       cancelled(request.signal);
       const matchCourses = dependencies.matchCourses !== undefined ? dependencies.matchCourses
         : dependencies.db ? null : matchCoursesFromTronClass;
-      if (matchCourses) {
+      // 課程對照目前只會讀靜宜的 TronClass；別校之後改成各校網址再開。
+      if (matchCourses && bound.schoolId === 'pu') {
         // Course matching runs after the response and is best effort: it never delays or blocks sign-in.
-        const matchedBound = identity.updatedCookies ? { ...bound, cookies: { ...identity.updatedCookies } } : bound;
+        const puBound: TronClassBoundSession = { ...bound, schoolId: 'pu' };
+        const matchedBound = identity.updatedCookies ? { ...puBound, cookies: { ...identity.updatedCookies } } : puBound;
         (dependencies.afterResponse ?? scheduleAfterResponse)(async () => {
           try {
             await matchCourses({
@@ -496,7 +537,7 @@ export async function handleTronClassSchoolSession(
         });
       }
       return response(200, {
-        schoolId: 'pu', uid: school.uid, role: school.role, customToken,
+        schoolId: identity.schoolId, uid: school.uid, role: school.role, customToken,
         bindingRevision: bound.revision, verifiedAt: school.verifiedAt, expiresAt: school.expiresAt,
       });
     } catch (error) {

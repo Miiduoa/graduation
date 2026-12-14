@@ -6,7 +6,7 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { createMemoryGroupStore } from './memoryGroupStore';
 import { cardIdentity } from './studentCard';
 import { handleTronClassSchoolSession, TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS, type CourseMatcher } from './tronClassSchoolSession';
-import type { TronClassBoundSession } from './tronClassBinding';
+import type { TronClassBoundSession, TronClassSchoolBoundSession } from './tronClassBinding';
 import type { TronClassSchoolIdentity } from './tronClassSchoolIdentity';
 import type { TronClassActor } from './tronClassIntegrationAuth';
 import { verifyTronClassSchoolIdentity } from './tronClassSchoolIdentity';
@@ -59,12 +59,12 @@ function setup(options: {
     if (row?.state !== 'connected' || row.revision !== REVISION) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
     if (!(Number(row?.expiresAt) > clock.now)) throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
   });
-  const refreshCookies = vi.fn<(_ownerKey: string, _bound: TronClassBoundSession, _cookies: Readonly<Record<string, string>>) => Promise<void>>(async () => {});
+  const refreshCookies = vi.fn<(_ownerKey: string, _bound: TronClassSchoolBoundSession, _cookies: Readonly<Record<string, string>>) => Promise<void>>(async () => {});
   const verifyIdentity = vi.fn<typeof verifyTronClassSchoolIdentity>(async () => identity);
   const verifyOwner = vi.fn<typeof assertTronClassPlatformOwner>(async () => {});
   const mint = vi.fn<(_uid: string, _claims: Record<string, string>) => Promise<string>>(async () => 'fixture-custom-token');
   const dependencies = {
-    db: store.db, authenticate, bindings: { requireBinding, assertCurrent, refreshCookies }, verifyIdentity, verifyOwner, mint,
+    db: store.db, authenticate, bindings: { requireSchoolBinding: requireBinding, assertCurrent, refreshCookies }, verifyIdentity, verifyOwner, mint,
     now: () => clock.now, rateLimit: vi.fn(),
   };
   const request = (input: unknown = { expectedRevision: REVISION }, signal?: AbortSignal, url = 'https://nuni.tw/api/tronclass/school-session') =>

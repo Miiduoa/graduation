@@ -12,16 +12,16 @@ const state = 's'.repeat(43);
 const destination = '/tronclass?campus=pu#assignments';
 const capability: CampusLoginCapability = {
   available: true,
-  schoolId: 'pu',
+  schools: [{ schoolId: 'pu', name: '靜宜大學' }],
   provider: 'tronclass',
 };
 const syntheticPassword = 'synthetic-password-not-a-real-account';
-const signInConsent = '我確認這是自己的校園帳號，並同意用它登入或建立 nuni 帳號，連接我的 TronClass 課務資料。';
-const linkConsent = '我確認這是自己的校園帳號，並同意將 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。';
+const signInConsent = '我確認這是自己的 TronClass 帳號，並同意用它登入或建立 nuni 帳號，連接我的 TronClass 課務資料。';
+const linkConsent = '我確認這是自己的 TronClass 帳號，並同意將 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。';
 const unknownMessage = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
 const unknownWith = (reference: string) => `${unknownMessage}參考代碼：${reference}`;
-const browserRequired = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
-const anotherWindow = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
+const browserRequired = '目前瀏覽器無法安全處理 TronClass 登入，請改用支援的瀏覽器，或使用其他登入方式。';
+const anotherWindow = '另一個視窗正在處理 TronClass 登入，請等候該操作完成後再試。';
 const browserFlowKey = 'campus-one.nuni.campus-login.browser-flow';
 const loginLock = 'nuni-campus-account-login';
 const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks');
@@ -74,11 +74,11 @@ function entry(props: Partial<Parameters<typeof CampusAccountEntry>[0]> = {}) {
   return <CampusAccountEntry capability={capability} returnUrl={destination} {...props} />;
 }
 function fill(confirm = true) {
-  fireEvent.change(screen.getByLabelText('校園帳號'), { target: { value: 'synthetic.user' } });
+  fireEvent.change(screen.getByLabelText('TronClass 帳號'), { target: { value: 'synthetic.user' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: syntheticPassword } });
   fireEvent.click(screen.getByRole('checkbox', { name: /我已閱讀/ }));
   fireEvent.click(screen.getByRole('checkbox', { name: '我已滿 18 歲。' }));
-  if (confirm) fireEvent.click(screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }));
+  if (confirm) fireEvent.click(screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }));
 }
 function submit() {
   fireEvent.submit(screen.getByRole('form'));
@@ -89,11 +89,11 @@ function signedIn(account = accountA, context = contextA) {
 
 function fillForm(form: HTMLElement) {
   const fields = within(form);
-  fireEvent.change(fields.getByLabelText('校園帳號'), { target: { value: 'synthetic.user' } });
+  fireEvent.change(fields.getByLabelText('TronClass 帳號'), { target: { value: 'synthetic.user' } });
   fireEvent.change(fields.getByLabelText('密碼'), { target: { value: syntheticPassword } });
   fireEvent.click(fields.getByRole('checkbox', { name: /我已閱讀/ }));
   fireEvent.click(fields.getByRole('checkbox', { name: '我已滿 18 歲。' }));
-  fireEvent.click(fields.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }));
+  fireEvent.click(fields.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }));
 }
 
 beforeEach(() => {
@@ -145,11 +145,11 @@ describe('campus account entry boundaries', () => {
       if (authenticated) signedIn();
       render(entry({ capability: { ...capability, available: false } }));
       expect(
-        screen.getByText('靜宜校園帳號登入尚未開放，請使用其他已開放的登入方式。'),
+        screen.getByText('TronClass 登入尚未開放，請使用其他已開放的登入方式。'),
       ).toBeTruthy();
-      expect(screen.queryByLabelText('校園帳號')).toBeNull();
+      expect(screen.queryByLabelText('TronClass 帳號')).toBeNull();
       expect(screen.queryByLabelText('密碼')).toBeNull();
-      expect(screen.queryByRole('checkbox', { name: /我確認這是自己的校園帳號/ })).toBeNull();
+      expect(screen.queryByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ })).toBeNull();
       expect(mocks.fetch).not.toHaveBeenCalled();
     },
   );
@@ -168,22 +168,54 @@ describe('campus account entry boundaries', () => {
 
   it('requires distinct sign-in consent and clears it if the campus account changes', () => {
     render(entry());
-    expect(screen.getByRole('heading', { name: '使用校園帳號登入' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '使用 TronClass 帳號登入' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: signInConsent })).toBeTruthy();
     fill(false);
-    expect(screen.getByRole('button', { name: '使用校園帳號登入' }).hasAttribute('disabled')).toBe(
+    expect(screen.getByRole('button', { name: '使用 TronClass 帳號登入' }).hasAttribute('disabled')).toBe(
       true,
     );
     submit();
     expect(mocks.fetch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }));
-    expect(screen.getByRole('button', { name: '使用校園帳號登入' }).hasAttribute('disabled')).toBe(
+    fireEvent.click(screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }));
+    expect(screen.getByRole('button', { name: '使用 TronClass 帳號登入' }).hasAttribute('disabled')).toBe(
       false,
     );
-    fireEvent.change(screen.getByLabelText('校園帳號'), { target: { value: 'synthetic.second' } });
-    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByLabelText('校園帳號') as HTMLInputElement).maxLength).toBe(100);
+    fireEvent.change(screen.getByLabelText('TronClass 帳號'), { target: { value: 'synthetic.second' } });
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText('TronClass 帳號') as HTMLInputElement).maxLength).toBe(100);
     expect((screen.getByLabelText('密碼') as HTMLInputElement).maxLength).toBe(1024);
+  });
+
+  it('lets the person pick an open school and sends that school with its own return page', async () => {
+    const start = pending<Response>();
+    mocks.fetch.mockReturnValueOnce(start.promise);
+    render(entry({
+      capability: {
+        available: true,
+        provider: 'tronclass',
+        schools: [
+          { schoolId: 'pu', name: '靜宜大學', returnUrl: '/tronclass?campus=pu' },
+          { schoolId: 'thu', name: '東海大學', returnUrl: '/tronclass?campus=thu' },
+        ],
+      },
+      initialSchoolId: 'thu',
+    }));
+    const school = screen.getByLabelText('學校') as HTMLSelectElement;
+    expect(school.value).toBe('thu');
+    expect([...school.options].map(option => option.textContent)).toEqual(['靜宜大學', '東海大學']);
+    expect(screen.getByText(/nuni 會將這次帳密送至東海大學的 TronClass 驗證/)).toBeTruthy();
+    fill();
+    fireEvent.change(school, { target: { value: 'pu' } });
+    // 換學校要重新確認，避免把帳密送到沒看過說明的學校。
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.change(school, { target: { value: 'thu' } });
+    fill(false);
+    fireEvent.click(screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }));
+    submit();
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body)).toMatchObject({
+      schoolId: 'thu', account: 'synthetic.user', returnUrl: '/tronclass?campus=thu',
+    });
   });
 
   it('signs in through one start and one one-time completion, immediately clearing the password', async () => {
@@ -199,7 +231,7 @@ describe('campus account entry boundaries', () => {
       fireEvent.submit(form);
     });
     expect(input.value).toBe('');
-    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     const [url, options] = mocks.fetch.mock.calls[0];
     expect(url).toBe('/auth/platform/campus/start');
@@ -234,7 +266,7 @@ describe('campus account entry boundaries', () => {
     expect(mocks.fetch.mock.calls[1][1].signal).toBe(options.signal);
     await resolve(complete, completed());
     expect(screen.getByRole('status').textContent).toContain(
-      '已使用校園帳號登入 nuni。課務資料仍需另外連線 TronClass。',
+      '已使用 TronClass 帳號登入 nuni。課務資料仍需另外連線 TronClass。',
     );
     expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(destination);
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
@@ -244,7 +276,7 @@ describe('campus account entry boundaries', () => {
     signedIn();
     mocks.fetch.mockResolvedValue(response({ ...completed(), linked: true }));
     render(entry());
-    expect(screen.getByRole('heading', { name: '將校園帳號連到目前 nuni 帳號' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '將 TronClass 帳號連到目前 nuni 帳號' })).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: signInConsent })).toBeNull();
     expect(screen.getByRole('checkbox', { name: linkConsent })).toBeTruthy();
     fill();
@@ -393,12 +425,12 @@ describe('campus account entry boundaries', () => {
     submit();
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
-      '無法確認校園帳號，請檢查帳號和密碼後再試。',
+      '無法確認 TronClass 帳號，請檢查帳號和密碼後再試。',
     );
     expect(screen.queryByText('private-provider-details')).toBeNull();
     expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
-    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
-    expect(screen.getByRole('button', { name: '使用校園帳號登入' }).hasAttribute('disabled')).toBe(
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole('button', { name: '使用 TronClass 帳號登入' }).hasAttribute('disabled')).toBe(
       true,
     );
     expect(mocks.fetch).toHaveBeenCalledOnce();
@@ -412,7 +444,7 @@ describe('campus account entry boundaries', () => {
     submit();
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
-      '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
+      '這個 TronClass 帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
     );
     expect(mocks.fetch).toHaveBeenCalledOnce();
     expect(mocks.replace).not.toHaveBeenCalled();
@@ -455,50 +487,50 @@ describe('campus account entry boundaries', () => {
     render(entry());
     fill();
     fireEvent.click(screen.getByRole('checkbox', { name: label }));
-    expect(screen.getByRole('button', { name: '使用校園帳號登入' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '使用 TronClass 帳號登入' }).hasAttribute('disabled')).toBe(true);
     submit();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['CAMPUS_LOGIN_DISABLED', 503, '靜宜校園帳號登入尚未開放，請使用其他已開放的登入方式。', true],
+    ['CAMPUS_LOGIN_DISABLED', 503, '這間學校的 TronClass 登入尚未開放，請使用其他已開放的登入方式。', true],
     [
       'CAMPUS_LOGIN_UNAVAILABLE',
       503,
-      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。',
       true,
     ],
     [
       'CAMPUS_SCHOOL_UNAVAILABLE',
       503,
-      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。',
       false,
     ],
     [
       'SERVICE_UNAVAILABLE',
       503,
-      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。',
       true,
     ],
-    ['CAMPUS_LOGIN_INPUT_INVALID', 422, '請確認校園帳號與密碼已正確填寫，並重新勾選同意。', false],
-    ['CAMPUS_LOGIN_CONSENT_REQUIRED', 403, '請確認這是自己的校園帳號，並勾選同意後再繼續。', false],
-    ['CAMPUS_LOGIN_REAUTH_REQUIRED', 401, '校園帳號需要重新驗證，請重新確認帳號後再試。', true],
-    ['CAMPUS_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
-    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', false],
-    ['CAMPUS_LOGIN_INVALID_RESPONSE', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
-    ['INVALID_RESPONSE', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
-    ['REQUEST_FAILED', 502, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['CAMPUS_LOGIN_INPUT_INVALID', 422, '請確認 TronClass 帳號與密碼已正確填寫，並重新勾選同意。', false],
+    ['CAMPUS_LOGIN_CONSENT_REQUIRED', 403, '請確認這是自己的 TronClass 帳號，並勾選同意後再繼續。', false],
+    ['CAMPUS_LOGIN_REAUTH_REQUIRED', 401, 'TronClass 帳號需要重新驗證，請重新確認帳號後再試。', true],
+    ['CAMPUS_IDENTITY_UNVERIFIED', 502, '目前無法確認 TronClass 的回應，請稍後再試。', true],
+    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', 502, '目前無法確認 TronClass 的回應，請稍後再試。', false],
+    ['CAMPUS_LOGIN_INVALID_RESPONSE', 502, '目前無法確認 TronClass 的回應，請稍後再試。', true],
+    ['INVALID_RESPONSE', 502, '目前無法確認 TronClass 的回應，請稍後再試。', true],
+    ['REQUEST_FAILED', 502, '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。', true],
     ['CAMPUS_LOGIN_CANCELLED', 499, '已停止等待這次操作，請先重新確認帳號狀態。', true],
     [
       'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
       403,
-      '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
+      '目前帳號無法使用 TronClass 登入，請使用原本的登入方式。',
       true,
     ],
     [
       'ACCOUNT_UNAVAILABLE',
       403,
-      '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
+      '目前帳號無法使用 TronClass 登入，請使用原本的登入方式。',
       true,
     ],
     ['CAMPUS_LOGIN_EXPIRED', 400, '這次登入流程已過期，請重新確認帳號後再開始。', true],
@@ -506,10 +538,10 @@ describe('campus account entry boundaries', () => {
     ['INVALID_REQUEST', 400, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
     ['METHOD_NOT_ALLOWED', 405, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
     ['RATE_LIMITED', 429, '嘗試次數過多，請稍後再試。', false],
-    ['CONFIGURATION_REQUIRED', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
-    ['READ_TIMEOUT', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['CONFIGURATION_REQUIRED', 503, '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['READ_TIMEOUT', 503, '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。', true],
     ['BODY_TOO_LARGE', 413, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
-    ['COOKIE_TOO_LARGE', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['COOKIE_TOO_LARGE', 503, '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。', true],
     ['UNRECOGNIZED_PROVIDER_ERROR', 400, unknownWith('S-UNRECOGNIZED_PROVIDER_ERROR'), true],
   ] as const)(
     'maps %s to fixed public guidance without retrying',
@@ -535,9 +567,9 @@ describe('campus account entry boundaries', () => {
     submit();
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
-      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。',
     );
-    expect(screen.getByRole('heading', { name: '使用校園帳號登入' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '使用 TronClass 帳號登入' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '暫時無法確認帳號' })).toBeNull();
     expect(screen.getByRole('form')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '重新確認帳號' })).toBeNull();
@@ -551,7 +583,7 @@ describe('campus account entry boundaries', () => {
     submit();
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
-      '目前無法確認校園帳號的回應，請稍後再試。',
+      '目前無法確認 TronClass 的回應，請稍後再試。',
     );
     expect(screen.getByRole('form')).toBeTruthy();
     expect(mocks.fetch).toHaveBeenCalledOnce();
@@ -581,12 +613,12 @@ describe('campus account entry boundaries', () => {
       submit();
       expect(await screen.findByRole('alert')).toHaveProperty(
         'textContent',
-        '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+        '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。',
       );
       expect(screen.getByRole('heading', { name: '暫時無法確認帳號' })).toBeTruthy();
       expect(screen.queryByRole('form')).toBeNull();
       expect(screen.queryByLabelText('密碼')).toBeNull();
-      expect(screen.queryByRole('checkbox', { name: /我確認這是自己的校園帳號/ })).toBeNull();
+      expect(screen.queryByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '重新確認帳號' }));
       expect(mocks.refresh).toHaveBeenCalledOnce();
       expect(mocks.fetch).toHaveBeenCalledTimes(2);
@@ -603,7 +635,7 @@ describe('campus account entry boundaries', () => {
     submit();
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
-      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。',
     );
     expect(screen.getByRole('heading', { name: '暫時無法確認帳號' })).toBeTruthy();
     expect(screen.queryByRole('form')).toBeNull();
@@ -665,7 +697,7 @@ describe('campus account entry boundaries', () => {
     fill();
     submit();
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。');
+    expect(alert.textContent).toBe('目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。');
     expect(screen.queryByText(/參考代碼/)).toBeNull();
   });
 
@@ -731,9 +763,9 @@ describe('campus credential and request lifetime', () => {
       if (change === 'error') mocks.auth.error = 'private-error';
       view.rerender(entry());
       expect(signal.aborted).toBe(true);
-      if (screen.queryByRole('checkbox', { name: /我確認這是自己的校園帳號/ })) {
-        expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
-        expect((screen.getByLabelText('校園帳號') as HTMLInputElement).value).toBe('');
+      if (screen.queryByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ })) {
+        expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
+        expect((screen.getByLabelText('TronClass 帳號') as HTMLInputElement).value).toBe('');
         expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
       }
       await resolve(request, { ...completed(), linked: true });
@@ -754,7 +786,7 @@ describe('campus credential and request lifetime', () => {
     expect(mocks.fetch).toHaveBeenCalledOnce();
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(screen.getByRole('checkbox', { name: linkConsent })).toBeTruthy();
-    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
   });
 
   it('does not revive the old request after leaving and returning to the same account', async () => {
@@ -770,7 +802,7 @@ describe('campus credential and request lifetime', () => {
     view.rerender(entry());
     await resolve(request, { ...completed(), linked: true });
     expect(mocks.replace).not.toHaveBeenCalled();
-    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(mocks.fetch).toHaveBeenCalledOnce();
   });
 
@@ -782,7 +814,7 @@ describe('campus credential and request lifetime', () => {
     view.rerender(entry());
     expect(previousPassword.value).toBe('');
     expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
-    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
@@ -794,8 +826,8 @@ describe('campus credential and request lifetime', () => {
       fireEvent(document, new Event('visibilitychange'));
     } else fireEvent(window, new PageTransitionEvent('pagehide', { persisted: true }));
     expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
-    expect((screen.getByLabelText('校園帳號') as HTMLInputElement).value).toBe('');
-    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText('TronClass 帳號') as HTMLInputElement).value).toBe('');
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
@@ -928,7 +960,7 @@ describe('origin-wide campus login coordination', () => {
       expect(mocks.requestLock).toHaveBeenCalledTimes(2);
       expect(lockState.held).toBe(true);
       expect((within(second).getByLabelText('密碼') as HTMLInputElement).value).toBe('');
-      expect((within(second).getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
+      expect((within(second).getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }) as HTMLInputElement).checked).toBe(false);
       mocks.replace.mockImplementation(() => {
         expect(lockState.held).toBe(true);
       });
