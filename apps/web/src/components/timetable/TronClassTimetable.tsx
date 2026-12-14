@@ -317,9 +317,6 @@ function TimetableReader({
   );
 }
 
-  );
-}
-
 /** A directory uses the same saved timetable as the home and weekly views. */
 export function TronClassCourseList({ accountId, context, revision, view: suppliedView }: {
   accountId: string; context: string; revision: string; view?: TronClassTimetableView;

@@ -1226,9 +1226,6 @@ export function createPuCampusGateway(
     return null;
   }
 
-    return null;
-  }
-
   async function loginStudentPage(
     studentId: string, password: string,
     options: StudentLoginOptions & { signal?: AbortSignal } = {},
