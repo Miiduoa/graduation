@@ -1044,6 +1044,21 @@ export async function fetchNotificationPreferences(
   }
 }
 
+/** The stored preferences, the defaults when none were saved, or null when they could not be read. */
+export async function readNotificationPreferencesQuietly(
+  userId: string,
+): Promise<NotificationPreferences | null> {
+  if (!isFirebaseConfigured()) return null;
+  try {
+    const snap = await getDoc(doc(getDb(), 'users', userId, 'settings', 'notifications'));
+    return normalizeNotificationPreferences(
+      snap.exists() ? (snap.data() as Partial<NotificationPreferences>) : null,
+    );
+  } catch {
+    return null;
+  }
+}
+
 export async function saveNotificationPreferences(
   userId: string,
   prefs: NotificationPreferencePatch,

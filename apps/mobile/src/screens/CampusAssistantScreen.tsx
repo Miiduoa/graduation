@@ -148,6 +148,8 @@ import { createNativeAssistantV2, nativeAssistantError, updateNativeAssistantTas
 import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
 import { assistantPublicCampusRequest } from '../services/assistantPublicCampusRead';
 import { canNavigateToMobileService } from '../services/assistantServiceNavigation';
+import { assistantReplyOwner } from '../services/assistantReplyNotices';
+import { useAssistantReplyNotice, type AssistantReplyNavigation } from '../hooks/useAssistantReplyNotice';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
 import type { CampusEvidencePlan, CampusPlanRoute } from '../services/offlineCampusPlanner';
 import { compareCampusPlans, type CampusPlanComparison } from '../services/campusPlanComparison';
@@ -946,6 +948,17 @@ function AssistantConversation({
     if (current() && latestNativeClient.current === client && client.isCurrent()) setNativeBusy(value);
   };
   const openWithContinuation = useAssistantContinuation(navigation, current);
+  // A reply that lands while the person is elsewhere waits on the notification page.
+  const replyOwner = assistantReplyOwner({ platformAccountId, uid });
+  useAssistantReplyNotice({
+    owner: replyOwner,
+    uid: replyOwner.startsWith('firebase:') ? uid : '',
+    schoolId,
+    messages,
+    isScopeCurrent: current,
+    // The stack navigation also has isFocused and addListener; the narrower prop type leaves them out.
+    navigation: navigation as AssistantReplyNavigation | undefined,
+  });
   const openServiceRoute = (route: string, params?: Record<string, unknown>) =>
     openWithContinuation(() => safeNavigate(navigation, route, params));
   // "nuni 注意到" on this phone, only when its mind belongs to the person and campus of this conversation.

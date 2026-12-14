@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 const mockRootNavigateNested = jest.fn(() => true);
+const mockRootNavigateAssistant = jest.fn(() => true);
 const mockApply = jest.fn(() => true);
 const mockResolve = jest.fn();
 const mockReady = jest.fn(() => true);
@@ -9,6 +10,7 @@ const listeners: Array<(response: unknown) => void> = [];
 
 jest.mock('../app/rootNavigation', () => ({
   rootNavigateNested: (...args: unknown[]) => mockRootNavigateNested(...args),
+  rootNavigateAssistant: (...args: unknown[]) => mockRootNavigateAssistant(...args),
   rootNavigationRef: { isReady: () => mockReady() },
   isSchoolNavigationReady: () => mockReady(),
   subscribeSchoolNavigationReady: (listener: () => void) => {
@@ -419,4 +421,32 @@ test('cold private assignment reminder push restores only the signed-in inbox wi
   expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications', undefined);
   expect(notices.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
   view.unmount();
+});
+
+test('"nuni 回覆了" opens the conversation for whoever is signed in, school account or not', async () => {
+  const tap = {
+    notification: {
+      request: { identifier: 'reply-1', content: { data: { kind: 'campus-one-assistant-reply' } } },
+    },
+    actionIdentifier: 'default',
+  };
+  expect(navigateFromNotificationData(tap.notification.request.content.data, 'student', 'pu')).toBe(true);
+  expect(mockRootNavigateAssistant).toHaveBeenCalledTimes(1);
+  expect(mockResolve).not.toHaveBeenCalled();
+
+  // A nuni account has no school uid; its tap still lands on the conversation, other taps do not route.
+  const nav = { current: null };
+  renderHook(() => usePushNotifications(nav, undefined, null, 'pu', jest.fn()));
+  await waitFor(() => expect(listeners.length).toBeGreaterThan(0));
+  await act(async () => {
+    listeners[listeners.length - 1]!(tap);
+  });
+  expect(mockRootNavigateAssistant).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    listeners[listeners.length - 1]!({
+      notification: { request: { identifier: 'g', content: { data: { type: 'grade', gradeId: 'g1' } } } },
+    });
+  });
+  expect(mockResolve).not.toHaveBeenCalled();
+  expect(mockRootNavigateNested).not.toHaveBeenCalled();
 });

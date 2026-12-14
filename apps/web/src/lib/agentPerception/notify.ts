@@ -37,8 +37,16 @@ export async function requestAgentNotificationPermission(): Promise<AgentNotific
 export type AgentNotice = { id: string; title: string; body: string; href: string | null };
 
 /** False when the browser would not show it. Notices with the same id replace each other. */
-export async function showAgentNotification(notice: AgentNotice): Promise<boolean> {
-  if (agentNotificationPermission() !== 'granted') return false;
+/**
+ * `stillWanted` is asked again after the service worker lookup, right before the notice is shown:
+ * a caller whose reason to interrupt can lapse meanwhile (the user came back, signed out, turned
+ * the switch off) passes it so a stale notice is dropped.
+ */
+export async function showAgentNotification(
+  notice: AgentNotice,
+  stillWanted: () => boolean = () => true,
+): Promise<boolean> {
+  if (agentNotificationPermission() !== 'granted' || !stillWanted()) return false;
   const options: NotificationOptions = {
     body: notice.body,
     tag: `nuni-agent:${notice.id}`.slice(0, 120),
@@ -48,6 +56,7 @@ export async function showAgentNotification(notice: AgentNotice): Promise<boolea
   };
   try {
     const registration = await navigator.serviceWorker?.getRegistration();
+    if (!stillWanted()) return false;
     if (registration?.active) {
       await registration.showNotification(notice.title, options);
       return true;
@@ -57,7 +66,7 @@ export async function showAgentNotification(notice: AgentNotice): Promise<boolea
   }
   // The user may have revoked the permission while the worker was looked up (that is often why the
   // worker refused); a page notification would then be dropped by the browser, not shown.
-  if (agentNotificationPermission() !== 'granted') return false;
+  if (agentNotificationPermission() !== 'granted' || !stillWanted()) return false;
   try {
     const shown = new Notification(notice.title, options);
     shown.onclick = () => {
