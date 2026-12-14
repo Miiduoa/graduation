@@ -245,6 +245,63 @@ describe('reconciling the reminders on the device', () => {
     expect([...inventory.entries()]).toEqual([['unrelated', unrelated]]);
   });
 
+  function deferNextNativeWrite() {
+    const nativeSchedule = schedule.getMockImplementation()!;
+    let started!: () => void;
+    let finish!: () => void;
+    const writing = new Promise<void>((resolve) => { started = resolve; });
+    const release = new Promise<void>((resolve) => { finish = resolve; });
+    schedule.mockImplementationOnce(async (request) => {
+      started();
+      await release;
+      return nativeSchedule(request);
+    });
+    return { writing, finish };
+  }
+
+  test('a new alarm whose run was overtaken by a refresh for the same account is taken back before that refresh looks', async () => {
+    const listed: string[][] = [];
+    const list = jest.mocked(Notifications.getAllScheduledNotificationsAsync);
+    const listInventory = list.getMockImplementation()!;
+    list.mockImplementation(async () => {
+      listed.push([...inventory.keys()].filter((key) => key !== 'unrelated'));
+      return listInventory();
+    });
+    const { writing, finish } = deferNextNativeWrite();
+    const stale = refreshClassReminders('synthetic', read, now);
+    await writing;
+
+    const quiet = refreshClassReminders('synthetic', read, now, () => false);
+    finish();
+    await Promise.all([stale, quiet]);
+
+    const id = await schedule.mock.results[0].value;
+    expect(listed).toEqual([[], []]);
+    expect(cancel.mock.calls).toEqual([[id]]);
+    expect([...inventory.entries()]).toEqual([['unrelated', unrelated]]);
+  });
+
+  test('a replacement overtaken by a refresh for the same account stays for that refresh to judge', async () => {
+    await refreshClassReminders('synthetic', read, now);
+    const [id] = [...inventory.keys()].filter((key) => key !== 'unrelated');
+    schedule.mockClear();
+    cancel.mockClear();
+    const { writing, finish } = deferNextNativeWrite();
+    const moved = refreshClassReminders('synthetic', async () => ({
+      records: [{ ...row, location: '新教室' }], schoolId: 'pu',
+    }), now);
+    await writing;
+
+    const offline = refreshClassReminders('synthetic', async () => { throw new Error('offline'); }, now);
+    finish();
+    await moved;
+    await expect(offline).rejects.toThrow('offline');
+
+    expect(cancel).not.toHaveBeenCalled();
+    expect([...inventory.keys()]).toEqual(['unrelated', id]);
+    expect(inventory.get(id)?.body).toBe('10 分鐘後上課 · 新教室');
+  });
+
   test('logout and the next account finish while an earlier timetable read is still pending', async () => {
     await refreshClassReminders('synthetic', read, now);
     let finish!: (data: Awaited<ReturnType<typeof read>>) => void;

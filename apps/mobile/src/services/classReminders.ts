@@ -129,7 +129,11 @@ export async function refreshClassReminders(
           date: new Date(entry.remindAt),
         },
       });
-      if (activeScope !== scope) await Notifications.cancelScheduledNotificationAsync(identifier);
+      // Logout takes back any write. A newer refresh for the same account takes back only a new
+      // alarm: a replaced one existed before this run, so that refresh still judges it.
+      if (activeScope !== scope || (!alarm && !current())) {
+        await Notifications.cancelScheduledNotificationAsync(identifier);
+      }
     }
   });
   if (unread) throw unread.error;
