@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NuniSignIn } from '@/components/NuniSignIn';
 import AccountPage from './page';
@@ -61,6 +61,8 @@ it('shows the unsigned entry without the old preview card or long copy', async (
   expect(screen.queryByText(/有校園帳號可以向學校驗證身分/)).toBeNull();
   expect(screen.getByRole('link', { name: '校方人員登入' }).getAttribute('href')).toBe('/auth/account?method=school');
   expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe('/');
+  const leave = screen.getByRole('navigation', { name: '離開登入' });
+  expect(within(leave).getByRole('link', { name: /返回首頁/ }).getAttribute('href')).toBe('/');
   const roles = screen.getByLabelText('其他身分與工作入口') as HTMLDetailsElement;
   expect(roles.open).toBe(false);
   expect(screen.getByRole('link', { name: '第一次申請店家進駐' }).closest('details')).toBe(roles);
@@ -87,6 +89,14 @@ it('shows the unsigned entry without the old preview card or long copy', async (
   ).toBeNull();
   expect(screen.queryByText(/學校還沒開通時，仍可用課班上課/)).toBeNull();
   expect(screen.queryByLabelText('示意')).toBeNull();
+});
+
+it.each(['school', 'google'])('keeps a way out of the %s-only sign-in entry', async (method) => {
+  search.current = new URLSearchParams({ method });
+  render(<AccountPage />);
+  await screen.findByRole('heading', { name: method === 'school' ? '校方人員登入' : '使用 Google 登入' });
+  const leave = await screen.findByRole('navigation', { name: '離開登入' });
+  expect(within(leave).getByRole('link', { name: /返回首頁/ }).getAttribute('href')).toBe('/');
 });
 
 it('keeps Google continue on the existing platform token start', async () => {

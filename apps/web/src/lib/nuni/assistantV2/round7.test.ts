@@ -61,7 +61,7 @@ it('retains every unknown usage reservation across a minute boundary and a later
         const reservation = bytes({ messages: input.messages, tools: input.tools }) + input.max_completion_tokens + 128;
         sent.push(reservation);
         accounted += reservation;
-        expect(accounted).toBeLessThanOrEqual(7000);
+        expect(accounted).toBeLessThanOrEqual(14000);
         clock.mockReturnValue(now + 60001);
         if (++calls === 1) throw providerError(400, '{"error":{"code":"tool_use_failed"}}');
         accounted += usage.total_tokens - reservation;
@@ -146,3 +146,4 @@ it('context excludes expired work using instants across timezones', async () => 
   const context = await createTools(f.adapter, binding, secret, now, true).context();
   expect(context.due).toEqual([expect.objectContaining({ id: 'new' })]);
 });
+

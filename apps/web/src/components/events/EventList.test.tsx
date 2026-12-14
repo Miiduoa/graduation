@@ -76,6 +76,32 @@ it('restores search and time filters from a detail return URL and keeps the camp
   expect(new URLSearchParams(window.location.search).has('view')).toBe(false);
 });
 
+it('inside the calendar keeps filters on the calendar URL and links details back to it', async () => {
+  loadCampusEventPage.mockResolvedValue(page({ items: [
+    event({ id: 'talk', title: '未來講座', source: 'school-events', startsAt: '2099-10-25T08:00:00Z' }),
+    event({ id: 'old', title: '往年講座', source: 'school-events', startsAt: '2020-01-01T08:00:00Z', endsAt: '2020-01-01T09:00:00Z' }),
+  ] }));
+  window.history.replaceState(null, '', '/calendar?schoolId=nthu&scope=campus&q=講座&view=upcoming');
+  render(
+    <EventList
+      host="calendar"
+      schoolId="nthu"
+      schoolSearch="?schoolId=nthu&campus=nthu"
+      initialFilters={{ q: '講座', view: 'upcoming' }}
+    />,
+  );
+  const link = await screen.findByRole('link', { name: '未來講座' });
+  const href = new URL(link.getAttribute('href')!, 'https://campus.example');
+  expect(href.pathname).toBe('/events/talk');
+  expect(href.searchParams.get('from')).toBe('calendar');
+  fireEvent.click(screen.getByRole('button', { name: '全部活動' }));
+  expect(window.location.pathname).toBe('/calendar');
+  const query = new URLSearchParams(window.location.search);
+  expect(query.get('scope')).toBe('campus');
+  expect(query.get('q')).toBe('講座');
+  expect(query.has('view')).toBe(false);
+});
+
 it('responds to browser history without applying another campus query', async () => {
   loadCampusEventPage.mockResolvedValue(page({ items: [event({ id: 'talk', title: '講座', source: 'school-events' })] }));
   render(<EventList schoolId="nthu" schoolSearch="?schoolId=nthu" />);

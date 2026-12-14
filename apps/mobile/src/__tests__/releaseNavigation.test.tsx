@@ -8,6 +8,7 @@ import {
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { primaryTabRouter, schoolNotificationAction } from '../app/primaryNavigation';
+import { CampusTabBarView, type CampusTabItem } from '../app/CampusTabBar';
 import { schoolLinking } from '../app/schoolLinking';
 import {
   rootNavigateNested2,
@@ -1837,6 +1838,57 @@ test.each(courseTaskCases)(
     expect(onUnhandledAction).not.toHaveBeenCalled();
   },
 );
+
+test('跨分頁開啟而單獨落在課務堆疊的畫面有返回；再點課務分頁回到課務首頁', async () => {
+  const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
+  const navigation = createNavigationContainerRef<RootTabParamList>();
+  const tabs: CampusTabItem[] = [
+    { key: 'Today', label: '今天', icon: 'ic_tab_today' },
+    { key: '學習', label: '課務', icon: 'ic_tab_study' },
+  ];
+  const view = render(
+    <mockAuthContext.Provider value={mockAuth}>
+      <NavigationContainer ref={navigation}>
+        <Tabs.Navigator
+          id={undefined}
+          UNSTABLE_router={primaryTabRouter}
+          backBehavior="history"
+          screenOptions={{ headerShown: false }}
+          tabBar={(props) => <CampusTabBarView {...props} tabs={tabs} unreadMessages={0} />}
+        >
+          <Tabs.Screen name="Today" component={HomeStack} />
+          <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="助理" component={AssistantStack} />
+        </Tabs.Navigator>
+      </NavigationContainer>
+    </mockAuthContext.Provider>,
+  );
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('TodayHome'));
+  // The home of a tab keeps the wordmark: no back on 今天.
+  expect(view.queryAllByTestId('top-bar-back')).toHaveLength(0);
+  act(() =>
+    navigation.navigate('學習', {
+      screen: 'CourseHub',
+      params: { groupId: 'course-1' },
+      initial: true,
+    }),
+  );
+  const learnRoutes = () =>
+    navigation
+      .getRootState()
+      .routes.find((route) => route.name === '學習')
+      ?.state?.routes.map((route) => route.name);
+  expect(learnRoutes()).toEqual(['CourseHub']);
+  // Not 課務's home and the tab has history: the top bar offers 返回 (it used to show the wordmark).
+  fireEvent.press(view.getAllByTestId('top-bar-back').at(-1)!);
+  expect(navigation.getCurrentRoute()?.name).toBe('TodayHome');
+
+  act(() => navigation.navigate('學習'));
+  expect(navigation.getCurrentRoute()?.name).toBe('CourseHub');
+  fireEvent.press(view.getByRole('tab', { name: '課務' }));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('LearnHome'));
+  expect(learnRoutes()).toEqual(['LearnHome']);
+});
 
 test('首次從通知開啟指定課程，保留來源參數與課務首頁回程', async () => {
   const { navigation, onUnhandledAction } = await mountRootTabs();

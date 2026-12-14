@@ -29,6 +29,17 @@ import {
 } from './legacyLogin';
 import styles from './accountEntry.module.css';
 
+/** 跟 /login 的「離開登入」同一個做法：不登入也能回到首頁。 */
+function LeaveSignIn() {
+  return (
+    <nav className={styles.leave} aria-label="離開登入">
+      <Link href="/" transitionTypes={['nav-back']}>
+        <span aria-hidden="true">←</span> 返回首頁
+      </Link>
+    </nav>
+  );
+}
+
 type Busy =
   | 'discover'
   | 'google-consumer'
@@ -267,6 +278,7 @@ export function AccountEntry() {
           <a className={`btn ${styles.find}`} href="/login">
             改用 TronClass
           </a>
+          <LeaveSignIn />
         </main>
       </div>
     );
@@ -401,6 +413,7 @@ export function AccountEntry() {
           ) : null}
         </section>
         {!schoolOnly && <AccountRoleLinks />}
+        <LeaveSignIn />
       </main>
       <footer className={styles.footer}>
         <nav aria-label="公開資訊">

@@ -53,6 +53,11 @@ it('marks the school account as primary and masks the account', () => {
   expect(screen.getByRole('link', { name: '重新確認 TronClass 帳號' }).getAttribute('href')).toBe(
     '/login?reconnect=school',
   );
+  // 登出在帳號設定裡；舊的校方帳號頁不認得 TronClass 登入，會顯示尚未登入。
+  expect(screen.getByRole('link', { name: /登出或切換帳號/ }).getAttribute('href')).toBe(
+    '/settings?section=account',
+  );
+  expect(screen.queryByRole('link', { name: /校方帳號/ })).toBeNull();
 });
 
 it('does not claim a platform state while the session is unresolved', () => {

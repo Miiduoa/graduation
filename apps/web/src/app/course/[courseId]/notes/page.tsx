@@ -45,7 +45,7 @@ function MemberNotes({ scope, back }: { scope: Scope; back: string }) {
           courseId: scope.courseId,
         }}
         courseName={access.name}
-        onBack={() => router.push(back)}
+        onBack={() => router.replace(back)}
       />
     );
   if (access.status === 'loading') return <p role="status">正在確認課程權限…</p>;
