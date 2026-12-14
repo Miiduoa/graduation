@@ -14,7 +14,7 @@ import { verifyTronClassSchoolIdentity, type TronClassSchoolIdentity } from './t
 import { TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
 import { writeSchoolLoginProfile, type SchoolLoginFirestore } from './schoolLoginProfile';
 import {
-  buildPuStudentEmail, buildPuStudentUid, buildPuTeacherEmail, buildPuTeacherUid,
+  buildPuStudentEmail, buildPuStudentUid, buildPuTeacherUid, buildPuTronClassUid,
   canonicalizePuCampusAccount, canonicalizePuStudentId,
 } from './puIdentity';
 import { createUidRateLimiter } from './uidRateLimit';
@@ -82,16 +82,35 @@ function timestampMillis(value: unknown): number {
   return NaN;
 }
 
-function schoolAccount(identity: TronClassSchoolIdentity) {
+const uidPattern = /^[^\s/\x00-\x1f\x7f]{1,128}$/;
+
+/**
+ * 網站內部帳號只從 TronClass 回傳的資料決定，不解析使用者輸入的帳號：
+ * 1. 這個 TronClass 使用者以前登入過：沿用當時的帳號。
+ * 2. TronClass 之前就用學號登入過的舊帳號：用 TronClass 個人資料的學號找回。
+ * 3. 第一次登入：學校代號加 TronClass 使用者編號。
+ * 不搬移任何既有資料。交易內仍會再檢查一次，兩個分頁同時登入也不會分成兩個帳號。
+ */
+async function resolveSchoolAccount(db: SchoolLoginFirestore, identity: TronClassSchoolIdentity, sourceKey: string) {
   if (identity.role === 'unknown') throw new NuniError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED');
-  const account = canonicalizePuCampusAccount(identity.account);
-  const studentId = canonicalizePuStudentId(identity.studentId);
-  if (!account || (identity.role === 'student' && (!studentId || studentId !== account))) {
-    throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
-  }
-  return identity.role === 'student'
-    ? { uid: buildPuStudentUid(studentId!), email: buildPuStudentEmail(studentId!), studentId: studentId! }
-    : { uid: buildPuTeacherUid(account), email: buildPuTeacherEmail(account), studentId: null };
+  const studentId = identity.role === 'student' ? canonicalizePuStudentId(identity.studentId) : null;
+  // 學生證與校內規則都需要學號；學校沒給學號就不能當成學生登入。
+  if (identity.role === 'student' && !studentId) throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
+  const schoolNumber = canonicalizePuCampusAccount(identity.schoolNumber);
+  const legacyUid = studentId ? buildPuStudentUid(studentId)
+    : schoolNumber && !canonicalizePuStudentId(schoolNumber) ? buildPuTeacherUid(schoolNumber) : null;
+  const uid = await db.runTransaction(async tx => {
+    const mapped = await tx.get(db.doc(`_tronClassSchoolSubjects/${sourceKey}`));
+    if (mapped.exists) {
+      const value = mapped.data().uid;
+      if (typeof value !== 'string' || !uidPattern.test(value)) conflict();
+      return value;
+    }
+    if (legacyUid && (await tx.get(db.doc(`users/${legacyUid}`))).exists) return legacyUid;
+    return buildPuTronClassUid(identity.subject);
+  });
+  if (!uid) throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
+  return { uid, email: identity.email ?? (studentId ? buildPuStudentEmail(studentId) : ''), studentId };
 }
 
 const platformOwnerPattern = /^platform:pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -151,12 +170,13 @@ async function writeSchoolIdentity(
   signal: AbortSignal,
   clock: () => number,
 ) {
-  const account = schoolAccount(identity);
+  const sourceKey = hash(`${identity.issuer}\0${identity.subject}`);
+  const account = await resolveSchoolAccount(db, identity, sourceKey);
+  cancelled(signal);
   // A Firebase account with another UID must use the explicit account-link flow.
   // Never silently move its files, conversations, memberships or credentials.
   if (actor.provider === 'firebase' && actor.ownerKey !== `firebase:${account.uid}`) conflict();
   const grantId = hash(actor.ownerKey);
-  const sourceKey = hash(`${identity.issuer}\0${identity.subject}`);
   const bindingRef = db.doc(`_tronClassBindings/${grantId}`);
   const grantRef = db.doc(`_tronClassSchoolGrants/${grantId}`);
   const identityRef = db.doc(`_tronClassSchoolIdentities/${account.uid}`);

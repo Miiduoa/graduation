@@ -26,8 +26,14 @@ const BINDING_PATH = `_tronClassBindings/${GRANT}`;
 const GRANT_PATH = `_tronClassSchoolGrants/${GRANT}`;
 const IDENTITY_PATH = `_tronClassSchoolIdentities/${UID}`;
 const SOURCE_PATH = `_tronClassSchoolSubjects/${SOURCE}`;
+/** The older account under the student number TronClass names, as the fixture seeds it. */
+const LEGACY_ACCOUNT = { schoolId: 'pu' };
 
-function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase'; store?: ReturnType<typeof createMemoryGroupStore> } = {}) {
+function setup(options: {
+  ownerKey?: string; provider?: 'platform' | 'firebase'; store?: ReturnType<typeof createMemoryGroupStore>;
+  /** No account of this person exists yet (first TronClass login, no older student-number account). */
+  firstLogin?: boolean;
+} = {}) {
   const ownerKey = options.ownerKey ?? OWNER;
   const provider = options.provider ?? 'platform';
   const bound: TronClassBoundSession = {
@@ -36,9 +42,11 @@ function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase';
   };
   const identity: TronClassSchoolIdentity = {
     schoolId: 'pu', issuer: 'https://tronclass.pu.edu.tw', subject: '44', account: '410000001',
-    role: 'student', studentId: '410000001', displayName: '同學甲',
+    role: 'student', studentId: '410000001', schoolNumber: '410000001', email: null, displayName: '同學甲',
   };
   const store = options.store ?? createMemoryGroupStore([]);
+  // Most cases are a person whose account already exists under the student number TronClass names.
+  if (!options.firstLogin && !store.docs.has(`users/${UID}`)) store.docs.set(`users/${UID}`, { schoolId: 'pu' });
   const clock = { now: NOW };
   store.docs.set(`_tronClassBindings/${hash(ownerKey)}`, {
       ownerKey, schoolId: 'pu', state: 'connected', revision: REVISION,
@@ -115,7 +123,7 @@ describe('TronClass verified school session', () => {
   it('connects the real strict profile verifier to the actual membership writer and card identity validator', async () => {
     const test = setup();
     const fetch = vi.fn(async () => new Response(JSON.stringify({
-      id: 44, login_name: 's410000001', role: 'student', name: '校方姓名', student_id: '410000001',
+      id: 44, login_name: 's410000001', user_no: '410000001', role: 'student', name: '校方姓名', student_id: '410000001',
     }), { headers: { 'Content-Type': 'application/json' } }));
     test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
     const response = await test.request();
@@ -393,14 +401,17 @@ describe('TronClass verified school session', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ error: 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT' });
     expect(test.mint).not.toHaveBeenCalled();
-    expect(test.store.docs.has(`users/${UID}`)).toBe(false);
+    expect(test.store.docs.get(`users/${UID}`)).toEqual(LEGACY_ACCOUNT);
   });
 
   it('keeps a verified teacher as teacher and never issues a student-card claim', async () => {
     const test = setup();
     test.bound.account = 'Professor.Wang@pu.edu.tw';
     test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
-    test.verifyIdentity.mockResolvedValue({ ...test.identity, account: 'professor.wang', role: 'teacher', studentId: null });
+    // An older teacher account found by the number TronClass names for this user.
+    test.store.docs.set('users/pu-t-professor.wang', { schoolId: 'pu' });
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, account: 'professor.wang', role: 'teacher', studentId: null,
+      schoolNumber: 'professor.wang' });
     const response = await test.request();
     expect(response.status).toBe(200);
     expect(test.mint.mock.calls[0][0]).toBe('pu-t-professor.wang');
@@ -416,7 +427,7 @@ describe('TronClass verified school session', () => {
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true });
     expect(test.mint).not.toHaveBeenCalled();
-    expect(test.store.docs.size).toBe(1);
+    expect(test.store.docs.size).toBe(2);
   });
 
   it('preserves the school editor permission while keeping the verified student identity', async () => {
@@ -453,7 +464,8 @@ describe('TronClass verified school session', () => {
 
   it.each([
     [IDENTITY_PATH, { uid: UID, schoolId: 'pu', sourceKey: 'different-source' }],
-    [SOURCE_PATH, { uid: 'pu-another-person', schoolId: 'pu', sourceKey: SOURCE }],
+    [SOURCE_PATH, { uid: UID, schoolId: 'pu', sourceKey: 'different-source' }],
+    [SOURCE_PATH, { uid: 42, schoolId: 'pu', sourceKey: SOURCE }],
     [GRANT_PATH, { uid: 'pu-another-person', ownerKey: OWNER, sourceUserId: 44 }],
     [GRANT_PATH, { uid: UID, ownerKey: 'platform:pa_other', sourceUserId: 44 }],
     [GRANT_PATH, { uid: UID, ownerKey: OWNER, sourceUserId: 99 }],
@@ -463,7 +475,7 @@ describe('TronClass verified school session', () => {
     const response = await test.request();
     expect(response.status).toBe(409);
     expect(test.store.docs.get(path)).toEqual(row);
-    expect(test.store.docs.has(`users/${UID}`)).toBe(false);
+    expect(test.store.docs.get(`users/${UID}`)).toEqual(LEGACY_ACCOUNT);
     expect(test.mint).not.toHaveBeenCalled();
   });
 
@@ -483,7 +495,7 @@ describe('TronClass verified school session', () => {
     const test = setup();
     test.verifyIdentity.mockResolvedValue({ ...test.identity, subject: '55' });
     expect((await test.request()).status).toBe(502);
-    expect(test.store.docs.size).toBe(1);
+    expect(test.store.docs.size).toBe(2);
     expect(test.mint).not.toHaveBeenCalled();
   });
 
@@ -492,7 +504,7 @@ describe('TronClass verified school session', () => {
     test.authenticate.mockResolvedValueOnce({ ownerKey: OWNER, provider: 'platform' })
       .mockResolvedValue({ ownerKey: 'platform:pa_other', provider: 'platform' });
     expect((await test.request()).status).toBe(409);
-    expect(test.store.docs.size).toBe(1);
+    expect(test.store.docs.size).toBe(2);
     expect(test.mint).not.toHaveBeenCalled();
   });
 
@@ -503,7 +515,7 @@ describe('TronClass verified school session', () => {
     });
     expect((await test.request()).status).toBe(409);
     expect(test.store.docs.has(GRANT_PATH)).toBe(false);
-    expect(test.store.docs.has(`users/${UID}`)).toBe(false);
+    expect(test.store.docs.get(`users/${UID}`)).toEqual(LEGACY_ACCOUNT);
     expect(test.mint).not.toHaveBeenCalled();
   });
 
@@ -532,7 +544,7 @@ describe('TronClass verified school session', () => {
     const test = setup();
     test.store.failNextCommit();
     expect((await test.request()).status).toBe(503);
-    expect(test.store.docs.size).toBe(1);
+    expect(test.store.docs.size).toBe(2);
     expect(test.mint).not.toHaveBeenCalled();
   });
 
@@ -608,7 +620,7 @@ describe('TronClass verified school session', () => {
     const response = await test.request();
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: 'TRONCLASS_AUTH_UNAVAILABLE' });
-    expect(test.store.docs.size).toBe(1);
+    expect(test.store.docs.size).toBe(2);
   });
 
   it('matches TronClass courses after the response with the verified session, and never blocks sign-in on it', async () => {
@@ -718,8 +730,9 @@ describe('TronClass school session when the connection expires during the write'
   async function expectNothingCommitted(test: ReturnType<typeof setup>, response: Response) {
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({ error: 'TRONCLASS_RECONNECT_REQUIRED' });
-    // Only the connection row from the fixture: no profile, membership, identity, source or grant.
-    expect([...test.store.docs.keys()]).toEqual([BINDING_PATH]);
+    // Only the fixture's connection row and older account: no profile, membership, identity, source or grant.
+    expect([...test.store.docs.keys()].sort()).toEqual([BINDING_PATH, `users/${UID}`].sort());
+    expect(test.store.docs.get(`users/${UID}`)).toEqual(LEGACY_ACCOUNT);
     expect(test.mint).not.toHaveBeenCalled();
   }
 
@@ -795,6 +808,79 @@ describe('TronClass school session when the connection expires during the write'
     const response = await test.request();
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: 'TRONCLASS_AUTH_UNAVAILABLE' });
+    expect([...test.store.docs.keys()].sort()).toEqual([BINDING_PATH, `users/${UID}`].sort());
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+});
+
+describe('which site account a TronClass login uses', () => {
+  it('gives a first-time user the school code plus the TronClass user id, then keeps it on later logins', async () => {
+    const test = setup({ firstLogin: true });
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, email: 's1098765@pu.edu.tw' });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ uid: 'pu-tc-44', role: 'student' });
+    expect(test.store.docs.get(SOURCE_PATH)).toEqual({ uid: 'pu-tc-44', schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER });
+    expect(test.store.docs.get('users/pu-tc-44')).toMatchObject({
+      email: 's1098765@pu.edu.tw', studentId: '410000001', role: 'student', schoolId: 'pu',
+    });
+    expect(test.store.docs.get('schools/pu/members/pu-tc-44')).toMatchObject({ status: 'active', studentId: '410000001' });
+    expect(test.mint).toHaveBeenLastCalledWith('pu-tc-44', expect.objectContaining({ campusCardStudentId: '410000001' }));
+    expect(test.store.docs.has(`users/${UID}`)).toBe(false);
+
+    // An older student-number account appearing later does not move this person.
+    test.store.docs.set(`users/${UID}`, { schoolId: 'pu' });
+    expect((await test.request()).status).toBe(200);
+    expect(test.mint).toHaveBeenLastCalledWith('pu-tc-44', expect.anything());
+    expect(test.store.docs.get(`users/${UID}`)).toEqual({ schoolId: 'pu' });
+  });
+
+  it('keeps the account of someone who logged in with TronClass before, even under another spelling', async () => {
+    const test = setup();
+    const earlier = { uid: 'pu-1234567', schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER };
+    test.store.docs.set(SOURCE_PATH, earlier);
+    test.store.docs.set('_tronClassSchoolIdentities/pu-1234567', earlier);
+    test.store.docs.set('users/pu-1234567', { schoolId: 'pu', studentId: '1234567' });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ uid: 'pu-1234567' });
+    // The student number now comes from TronClass, not from how the account was typed back then.
+    expect(test.mint).toHaveBeenCalledWith('pu-1234567', expect.objectContaining({ campusCardStudentId: '410000001' }));
+    expect(test.store.docs.get(GRANT_PATH)).toMatchObject({ uid: 'pu-1234567', studentId: '410000001' });
+    expect(test.store.docs.get(`users/${UID}`)).toEqual(LEGACY_ACCOUNT);
+    expect(test.store.docs.has('users/pu-tc-44')).toBe(false);
+  });
+
+  it('decides the account without the typed account: another spelling reaches the same account', async () => {
+    const test = setup();
+    test.bound.account = '1098765';
+    test.store.docs.get(BINDING_PATH)!.account = '1098765';
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, account: '1098765' });
+    expect((await test.request()).status).toBe(200);
+    expect(test.mint).toHaveBeenCalledWith(UID, expect.objectContaining({ campusCardStudentId: '410000001' }));
+    expect(test.store.docs.has('users/pu-1098765')).toBe(false);
+  });
+
+  it('gives a first-time teacher the TronClass user id and keeps any earlier e-mail when TronClass gives none', async () => {
+    const test = setup({ firstLogin: true });
+    test.bound.account = 'Professor.Wang@pu.edu.tw';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, account: 'professor.wang', role: 'teacher', studentId: null,
+      schoolNumber: null, email: null });
+    expect((await test.request()).status).toBe(200);
+    expect(test.mint.mock.calls[0][0]).toBe('pu-tc-44');
+    expect(test.mint.mock.calls[0][1]).not.toHaveProperty('campusCardStudentId');
+    expect(test.store.docs.get('users/pu-tc-44')).toMatchObject({ role: 'teacher' });
+    expect(test.store.docs.get('users/pu-tc-44')).not.toHaveProperty('email');
+    expect(test.store.docs.has('users/pu-t-professor.wang')).toBe(false);
+  });
+
+  it('does not sign in a student whose TronClass profile names no student number', async () => {
+    const test = setup({ firstLogin: true });
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, studentId: null, schoolNumber: null });
+    const response = await test.request();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: 'CAMPUS_IDENTITY_UNVERIFIED' });
     expect([...test.store.docs.keys()]).toEqual([BINDING_PATH]);
     expect(test.mint).not.toHaveBeenCalled();
   });
