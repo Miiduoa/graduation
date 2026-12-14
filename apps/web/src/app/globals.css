@@ -250,9 +250,9 @@ html {
   }
 
   body:has([data-campus-navigation='true']) {
-    /* Clear the fixed tab bar plus breathing room, so the last control on a
-       page never sits half under the translucent bar. */
-    padding-bottom: calc(var(--mobile-nav-offset) + 16px);
+    /* Must match the measured tab bar. Extra room for the last row lives
+       on main; another 16px here also eats the short service panel. */
+    padding-bottom: var(--mobile-nav-offset);
   }
   html:has([data-campus-navigation='true']) {
     scroll-padding-top: 80px;
