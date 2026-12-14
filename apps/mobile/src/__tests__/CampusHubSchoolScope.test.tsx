@@ -378,7 +378,7 @@ test('an Explore search opens matching directory entries and clears when the sch
 
 test('the directory is named for what it lists and offers a way back when opened from 探索', () => {
   const root = render(<CampusHubScreen navigation={{ navigate: jest.fn(), canGoBack: () => false }} />);
-  expect(root.getByRole('header', { name: '搜尋校園服務' })).toBeTruthy();
+  expect(root.getByRole('header', { name: '全部服務' })).toBeTruthy();
   expect(root.queryByRole('header', { name: '全部校園服務' })).toBeNull();
   expect(root.queryByRole('button', { name: '返回校園' })).toBeNull();
   // Categories no longer announce or show a standing item count.

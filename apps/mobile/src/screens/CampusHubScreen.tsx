@@ -358,7 +358,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
         </View>
       </View>
       <View style={s.intro}>
-        <PageTitle title="搜尋校園服務" />
+        <PageTitle title="全部服務" />
       </View>
       <View style={[s.searchBox, searchFocused && s.searchFocused]}>
         <Ionicons name="search" size={18} color={theme.colors.muted} accessible={false} />

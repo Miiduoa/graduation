@@ -125,7 +125,7 @@ async def check_directory_submit(page, config, report, capture):
         assert await form.get_by_role('button', name='查看結果', exact=True).count() == 0
         assert await page.get_by_role('checkbox', name='只看免登入服務', exact=True).count() == 0
         helpers = results.get_by_text('可直接瀏覽', exact=True)
-        # The idle 校園 tab shows name-only tiles (no access text at all); 交流 rows keep it for screen readers.
+        # The idle 校園 tab shows name-only rows (no access text at all); 交流 rows keep it for screen readers.
         if destination != '生活':
             assert await helpers.count() > 0
         assert await helpers.evaluate_all('''nodes => nodes.every(node => {
