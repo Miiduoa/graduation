@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
-import type { TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { tronClassCourseScheduleText, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { invalidateTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
@@ -177,7 +177,7 @@ function TimetableReader({
   );
   const partial =
     sourceCurrent && !!source && source.errors.some((issue) => issue.area === 'courses');
-  const uncertainTime = !!courses?.some((course) => !course.schedule?.trim());
+  const uncertainTime = !!courses?.some((course) => !tronClassCourseScheduleText(course));
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const message =
     view.phase === 'disconnected'
@@ -256,7 +256,7 @@ function TimetableReader({
           <h2>{course.semester || '校方課程'}</h2>
           <dl className={styles.values}>
             <div>
-              <dt>{course.schedule?.trim() || '校方未提供上課時間'}</dt>
+              <dt>{tronClassCourseScheduleText(course) || '校方未提供上課時間'}</dt>
               <dd>{course.name}</dd>
             </div>
             <div>
@@ -346,7 +346,7 @@ export function TronClassCourseList({ accountId, context, revision }: { accountI
         {state.index.courses.map(course => <li key={course.id}>
           <Link className={listStyles.row} href={schoolCourseHref(course.id)}>
             <span className={listStyles.title}>{course.name}</span>{' '}
-            <span>{course.scheduleText || '玩課雲未提供上課時間'}</span>{' '}
+            <span>{tronClassCourseScheduleText(course) || '玩課雲未提供上課時間'}</span>{' '}
             {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
           </Link>
         </li>)}

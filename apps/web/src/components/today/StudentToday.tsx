@@ -282,6 +282,11 @@ export function StudentToday(props: Props) {
     props.timetableStatus === 'ready' &&
     !props.todosError &&
     !props.lmsUnconnected;
+  const showWorkList = !props.unsigned && !(showSignedInSetup && props.lmsUnconnected);
+  // The desktop side column needs actual content beside it. After a guest's
+  // last class there is no next action or work list, so the timetable leads.
+  const splitBoard =
+    (!!hero || showWorkList) && (!showSignedInSetup || !!props.inProgress);
 
   return (
     <div className={styles.screen} data-testid="student-today">
@@ -355,7 +360,10 @@ export function StudentToday(props: Props) {
       {props.skeleton ? (
         <TodaySkeleton />
       ) : showPlanner ? (
-        <div className={styles.board} data-testid="today-unified-flow">
+        <div
+          className={styles.board + (splitBoard ? ' ' + styles.boardColumns : '')}
+          data-testid="today-unified-flow"
+        >
           {hero || reminderReady ? (
             <div className={styles.slotHero}>
               {hero}
@@ -375,11 +383,7 @@ export function StudentToday(props: Props) {
             </div>
           ) : null}
           {showSignedInSetup ? null : <div className={styles.slotTime}>{schedule}</div>}
-          {!props.unsigned ? (
-            <div className={styles.slotWork}>
-              {showSignedInSetup && props.lmsUnconnected ? null : work}
-            </div>
-          ) : null}
+          {showWorkList ? <div className={styles.slotWork}>{work}</div> : null}
           {props.inProgress ? <div className={styles.slotProgress}>{props.inProgress}</div> : null}
         </div>
       ) : null}

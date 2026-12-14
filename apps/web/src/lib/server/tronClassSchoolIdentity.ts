@@ -232,7 +232,12 @@ async function defaultFetch(url: string, init?: RequestInit): Promise<Response> 
   // 只有靜宜（*.pu.edu.tw）走轉送；別校直接連該校 TronClass。
   const relayed = new URL(profileUrl).hostname.endsWith('.pu.edu.tw');
   const config = relayed ? readPuEdgeRelayConfig() : null;
-  const relayUrl = config ? selectPuEdgeRelayRoute(profileUrl, config, readPuEdgeRelayAltConfig()).route.url : null;
+  // Fetch normalizes its response URL (root slash, hostname case, default port).
+  // Compare with the same serialization of the pinned endpoint; its full path
+  // and query still have to match, and followed redirects are still rejected.
+  const relayUrl = config
+    ? new URL(selectPuEdgeRelayRoute(profileUrl, config, readPuEdgeRelayAltConfig()).route.url).href
+    : null;
   const response = await createPuRelayFetch({ directFetch: boundedDirectFetch(profileUrl) })(url, init);
   if (response.redirected || (response.url && response.url !== profileUrl && response.url !== relayUrl)) {
     void response.body?.cancel().catch(() => {});

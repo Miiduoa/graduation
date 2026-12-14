@@ -17,6 +17,13 @@ export type TronClassCourseSummary = {
   studentAuthorized?: boolean;
 };
 
+/** The normalized schedule also preserves school responses supplied as arrays. */
+export function tronClassCourseScheduleText(
+  course: Pick<TronClassCourseSummary, 'schedule' | 'scheduleText'>,
+): string {
+  return course.schedule?.trim() || course.scheduleText?.trim() || '';
+}
+
 export type TronClassCourseIndexError = {
   courseId: null;
   area: 'courses';

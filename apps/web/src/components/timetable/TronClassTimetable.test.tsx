@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
+import { TronClassCourseList, TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassCourseIndex } from '@/lib/tronClassIntegrationTypes';
 import {
@@ -114,6 +114,28 @@ afterEach(() => {
   vi.useRealTimers();
   clearTronClassSnapshotContinuity();
   vi.restoreAllMocks();
+});
+
+it.each([
+  [{ schedule: '星期二 10:10–12:00（主顧203）、星期四 13:10–15:00（靜安201）' },
+    '星期二 10:10–12:00（主顧203）、星期四 13:10–15:00（靜安201）'],
+  [{ schedule: '  星期二 10:10–12:00（主顧203）  ', scheduleText: '星期二' },
+    '星期二 10:10–12:00（主顧203）'],
+  [{ scheduleText: '星期五 09:10–12:00（主顧312）' }, '星期五 09:10–12:00（主顧312）'],
+  [{ schedule: ' ', scheduleText: '星期五 09:10–12:00（主顧312）' }, '星期五 09:10–12:00（主顧312）'],
+  [{}, '玩課雲未提供上課時間'],
+  [{ schedule: ' ', scheduleText: ' ' }, '玩課雲未提供上課時間'],
+])('shows the validated school time in the home course list: %j', async (schedule, expected) => {
+  const value = index();
+  value.courses = [{ ...value.courses[0], schedule: undefined, scheduleText: undefined, ...schedule }];
+  state.api.courses.mockResolvedValue(value);
+  render(<TronClassCourseList accountId={session.platformAccountId} context={session.context} revision={revision} />);
+  const row = (await screen.findByText(expected)).closest('a')!;
+  expect(row.textContent).toContain(expected);
+  expect(row.getAttribute('href')).toBe('/classroom/school/12?campus=pu');
+  if (expected !== '玩課雲未提供上課時間') {
+    expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
+  }
 });
 
 it('reads only the course index for the exact campus login revision and keeps raw school time and links', async () => {

@@ -1254,10 +1254,17 @@
   min-width: 0;
 }
 
+.slotHero:empty,
+.slotTime:empty,
+.slotWork:empty,
+.slotProgress:empty {
+  display: none;
+}
+
 /* Reading order stays next action, time, work, progress; from 1024px the
-   time and progress cards move to a 400px column beside the main one. */
+   time and progress cards move beside the main column when both have content. */
 @media (min-width: 1024px) {
-  .board {
+  .boardColumns {
     grid-template-columns: minmax(0, 732fr) minmax(0, 400fr);
     grid-template-rows: auto auto auto 1fr;
     grid-template-areas:
@@ -1268,24 +1275,24 @@
     align-items: start;
   }
 
-  .slotHero {
+  .boardColumns > .slotHero {
     grid-area: hero;
   }
 
-  .slotTime {
+  .boardColumns > .slotTime {
     grid-area: time;
   }
 
-  .slotWork {
+  .boardColumns > .slotWork {
     grid-area: work;
   }
 
-  .slotProgress {
+  .boardColumns > .slotProgress {
     grid-area: progress;
   }
 
   /* Without a next action the work list starts at the top of its column. */
-  .board:not(:has(.slotHero)) .slotWork {
+  .boardColumns:not(:has(.slotHero > *)) > .slotWork {
     grid-row: 1 / span 4;
   }
 }

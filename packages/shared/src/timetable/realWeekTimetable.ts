@@ -1,4 +1,4 @@
-import type { TronClassCourseSummary } from '../tronClassCourseIndex';
+import { tronClassCourseScheduleText, type TronClassCourseSummary } from '../tronClassCourseIndex';
 import {
   currentAcademicTerm,
   parseTronClassSchedule,
@@ -29,10 +29,6 @@ export type RealWeekRow = {
 
 export const REAL_WEEK_DAY_LABELS = ['週一', '週二', '週三', '週四', '週五'] as const;
 
-function scheduleTextOf(course: TronClassCourseSummary): string {
-  return (course.scheduleText || course.schedule || '').trim();
-}
-
 /** One row per weekly meeting, sorted by weekday then start time. */
 export function buildRealWeekTimetable(
   courses: readonly TronClassCourseSummary[],
@@ -42,7 +38,7 @@ export function buildRealWeekTimetable(
   const rows: RealWeekRow[] = [];
   const unscheduled: RealWeekRow[] = [];
   for (const course of courses) {
-    const scheduleText = scheduleTextOf(course);
+    const scheduleText = tronClassCourseScheduleText(course);
     const meetings = parseTronClassSchedule(scheduleText, profile).filter(
       (meeting) => meeting.dayOfWeek >= 1 && meeting.dayOfWeek <= 5,
     );
@@ -102,7 +98,7 @@ export function realCoursesToCalendarRecords(
     const term = parseTronClassSemester(course.semester) ?? fallback;
     const termKey = `${term.academicYear}|${term.semester}`;
     termCounts.set(termKey, (termCounts.get(termKey) ?? 0) + 1);
-    const scheduleText = scheduleTextOf(course);
+    const scheduleText = tronClassCourseScheduleText(course);
     const meetings = parseTronClassSchedule(scheduleText, profile).filter(
       (meeting) => meeting.dayOfWeek >= 1 && meeting.dayOfWeek <= 7,
     );
