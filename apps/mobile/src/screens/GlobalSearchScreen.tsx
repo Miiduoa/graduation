@@ -32,6 +32,7 @@ import { getDb } from '../firebase';
 import { getMobileQuickActions, getMobileActionsForDestinations } from '../services/quickCampusActions';
 import { interpretMobileCampusRequest } from '../services/campusIntentClient';
 import type { InboxTask } from '../data/types';
+import { useEffectiveFontScale } from '../ui/useEffectiveFontScale';
 
 type Category =
   | 'all'
@@ -242,7 +243,8 @@ function SearchWorkspace({
   activeScope: React.MutableRefObject<string>;
 }) {
   const theme = useTheme();
-  const { fontScale, height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const compact = fontScale > 1.25 || windowHeight < 640;
   const bottomPadding = useTabBarContentBottomPadding();
   const { school } = useSchool();

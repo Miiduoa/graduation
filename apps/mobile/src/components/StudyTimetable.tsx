@@ -13,6 +13,7 @@ import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { ClassroomMapButton } from './ClassroomMapButton';
 import { NextTimetableDayPreview } from './NextTimetableDayPreview';
 import { ServiceSection } from './ServiceSection';
+import { useEffectiveFontScale } from '../ui/useEffectiveFontScale';
 
 const DAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const DAY_MS = 86_400_000;
@@ -39,7 +40,8 @@ export function studyWeek(now: Date) {
 export function StudyTimetable({ now }: { now: Date }) {
   const navigation = useNavigation();
   const s = useThemeStyleSheet(createStyles);
-  const { fontScale, width } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const days = studyWeek(now);
   const [selected, setSelected] = useState<string>();
   const choice = days.find((day) => day.key === selected) ?? days.find((day) => day.today)!;

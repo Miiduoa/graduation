@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Animated, Keyboard, Text, useWindowDimensions } from 'react-native';
+import { Animated, Keyboard, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   dismissAssistantContinuation,
@@ -11,6 +11,7 @@ import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { usePresence } from '../ui/motion';
+import { useEffectiveFontScale } from '../ui/useEffectiveFontScale';
 
 /**
  * The tab bar now sits in normal layout below the screens; this host floats above the
@@ -38,7 +39,7 @@ export function AssistantContinuationHost({
 }) {
   useThemeVersion();
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const [, updateNavigation] = useState(0);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const ticket = useSyncExternalStore(

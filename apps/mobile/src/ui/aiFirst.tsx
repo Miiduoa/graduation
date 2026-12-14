@@ -19,6 +19,7 @@ import { pageTitleFont } from './styles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionPressable } from './interactive/ActionPressable';
 import { motionPressScale } from './motion/tokens';
+import { useEffectiveFontScale } from './useEffectiveFontScale';
 
 export const aiTokens = {
   get bg() {
@@ -395,7 +396,8 @@ export function AIRow({
   testID?: string;
 }) {
   const styles = useVisualStyles();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const stackMetadata = Boolean(tag || right) && width / fontScale < 360;
   const tagMap = {
     ai: { bg: aiTokens.aiSoft, color: aiTokens.ai, isStatus: true },
@@ -855,7 +857,8 @@ export function AIDetailHeader({
   const version = useVisualTheme();
   const detailStyles = useMemo(createDetailStyles, [version]);
   const insets = useSafeAreaInsets();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const stackAction = !hideHeading && Boolean(rightAction) && width / fontScale < 360;
   return (
     <View style={[detailStyles.header, { paddingTop: insets.top + 12 }]}>
@@ -945,7 +948,8 @@ export function AIDetailScreen({
   const version = useVisualTheme();
   const detailStyles = useMemo(createDetailStyles, [version]);
   const defaultPadding = useTabBarContentBottomPadding();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   // Keep the navigation controls reachable while complete, larger headings scroll
   // with their content. Dynamic course/shop names must not consume the viewport.
   const headingInContent =

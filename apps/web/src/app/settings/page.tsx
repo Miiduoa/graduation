@@ -1317,13 +1317,14 @@ function SettingsContent({
               ))}
             </div>
           </SettingRow>
-          <SettingRow title={t('字級', 'Text size')}>
-            <div className={styles.segmented} role="group" aria-label="字級">
+          <SettingRow title={t('字體大小', 'Text size')}>
+            <div className={styles.segmented} role="group" aria-label="字體大小">
               {(
                 [
                   { value: 'small', label: t('小', 'Small') },
                   { value: 'medium', label: t('中', 'Medium') },
                   { value: 'large', label: t('大', 'Large') },
+                  { value: 'xlarge', label: t('特大', 'Extra large') },
                 ] as Array<{ value: FontSizePreference; label: string }>
               ).map((option) => (
                 <button

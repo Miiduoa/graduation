@@ -1,5 +1,5 @@
 export type ThemePreference = 'system' | 'light' | 'dark';
-export type FontSizePreference = 'small' | 'medium' | 'large';
+export type FontSizePreference = 'small' | 'medium' | 'large' | 'xlarge';
 export type LanguagePreference = 'zh-TW' | 'en-US';
 
 export type WebGeneralPreferences = {
@@ -92,6 +92,15 @@ export const fontScaleMap: Record<
     label: '0.9375rem', // 15px
     labelSm: '0.75rem', // 12px
   },
+  xlarge: {
+    body: '1.25rem', // 20px
+    bodySm: '1.125rem', // 18px
+    h1: '1.75rem', // 28px
+    h2: '1.5rem', // 24px
+    h3: '1.3125rem', // 21px
+    label: '1.0625rem', // 17px
+    labelSm: '0.8125rem', // 13px
+  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -105,7 +114,7 @@ function normalizeTheme(value: unknown): ThemePreference {
 }
 
 function normalizeFontSize(value: unknown): FontSizePreference {
-  return value === 'small' || value === 'medium' || value === 'large'
+  return value === 'small' || value === 'medium' || value === 'large' || value === 'xlarge'
     ? value
     : defaultWebPreferences.appearance.fontSize;
 }
@@ -412,6 +421,7 @@ export function applyWebAppearancePreferences(
   }
 
   root.setAttribute('data-density', appearance.compactMode ? 'compact' : 'comfortable');
+  root.setAttribute('data-font-size', appearance.fontSize);
   root.setAttribute('data-reduced-motion', appearance.animations ? 'false' : 'true');
   if (themeColor === defaultThemeColor) {
     // Let the shared light/dark stylesheet own the nuni palette.
