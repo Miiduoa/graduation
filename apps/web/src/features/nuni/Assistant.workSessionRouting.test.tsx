@@ -60,7 +60,7 @@ it('routes a standalone work-slot request through the selected role and authenti
   fireEvent.click(submit);
   expect(requests).toEqual([]);
 
-  fireEvent.click(screen.getByRole('checkbox', { name: /同意在本次對話/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }));
   expect(submit.disabled).toBe(false);
   fireEvent.click(submit);
   await screen.findByText('已核對可用的個人備課時段，尚未建立行程。');
@@ -86,7 +86,7 @@ it.each(['student', 'teacher', 'merchant', 'club', 'school', 'platform'])(
     await act(async () => { render(<Assistant />); });
     fireEvent.change(await screen.findByLabelText('目前要處理'), { target: { value: taskProfile } });
     fireEvent.change(await screen.findByLabelText('問題'), { target: { value: question } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /同意在本次對話/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }));
     fireEvent.click(screen.getByRole('button', { name: '送出' }));
     await screen.findByText('已核對蓋夏圖書館館藏入口與校園地圖。');
     expect(requests).toEqual([expect.objectContaining({ question, taskProfile, schoolId: 'pu', consent: true })]);

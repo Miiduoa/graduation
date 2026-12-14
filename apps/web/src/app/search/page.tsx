@@ -581,7 +581,7 @@ function ServiceDirectory() {
           )}
           {campusReady && account.status === 'guest' && term && (
             <p className={styles.voiceHelp}>
-              輸入或語音轉寫後會搜尋服務；找不到時可以把整句問題交給校園助理，不用登入。
+              輸入或語音轉寫後會搜尋服務；找不到時可以把整句問題交給 nuni，不用登入。
             </p>
           )}
           {term && (canInterpret || (campusReady && account.canUseAssistant)) && (
@@ -603,7 +603,7 @@ function ServiceDirectory() {
                   data-search-return-kind="assistant"
                   onNavigate={() => rememberLeaving(assistantHref, 'assistant')}
                 >
-                  交給校園助理
+                  交給 nuni
                 </Link>
               )}
             </div>
@@ -742,7 +742,7 @@ function ServiceDirectory() {
                 {suggested.length
                   ? '你可以先使用上方推薦的入口，或調整關鍵字繼續找。'
                   : '試試「課表」或「公車」等關鍵字，也可以清除篩選，查看所有服務。'}
-                {term && visitorCanAsk && '這裡找的是服務入口；整句的問題可以直接問校園助理。'}
+                {term && visitorCanAsk && '這裡找的是服務入口；整句的問題可以直接問 nuni。'}
               </p>
               <div className={styles.assistantActions}>
                 <button type="button" className="btn primary" onClick={resetFilters}>
@@ -755,7 +755,7 @@ function ServiceDirectory() {
                     data-search-return-kind="assistant"
                     onNavigate={() => rememberLeaving(assistantHref, 'assistant')}
                   >
-                    問校園助理
+                    問 nuni
                   </Link>
                 )}
               </div>

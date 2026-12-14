@@ -65,7 +65,7 @@ vi.mock('./TodayCampusEntry', () => ({
 beforeEach(async () => {
   // Resolve React.lazy before the synchronous popover interactions.
   const warmup = render(<AppHeader />);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   await screen.findByLabelText('想做什麼？');
   warmup.unmount();
   vi.clearAllMocks();
@@ -84,9 +84,9 @@ beforeEach(async () => {
 });
 
 function openVoice() {
-  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  const trigger = screen.getByRole('button', { name: '問 nuni' });
   fireEvent.click(trigger);
-  return { trigger, panel: screen.getByRole('dialog', { name: '校園助理' }) };
+  return { trigger, panel: screen.getByRole('dialog', { name: '問 nuni' }) };
 }
 
 it('keeps account actions in one disclosure and removes privileged links while revalidating', () => {
@@ -311,7 +311,7 @@ it('keeps the Today shortcut in the existing assistant and closes other navigati
   render(<AppHeader onOpenAssistant={onOpenVoice} />);
   const services = screen.getByText('所有服務').closest('details')!;
   services.open = true;
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   expect(onOpenVoice).toHaveBeenCalledOnce();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(services.open).toBe(false);

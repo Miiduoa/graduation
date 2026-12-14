@@ -24,10 +24,10 @@ const questions = [
     action: '前往通知設定',
   },
   {
-    question: '校園助理可以做什麼？',
+    question: '問 nuni 可以做什麼？',
     answer: '可以查詢課程、公告與校園服務。若有可執行的動作，請依畫面確認對象與內容。',
     href: '/ai-assistant',
-    action: '開啟校園助理',
+    action: '問 nuni',
   },
   {
     question: '如何切換深色模式？',

@@ -2094,7 +2094,7 @@ export const firebaseSource: DataSource = {
 
     const { prepareAssignmentReminderSubmission } = require('../services/campusAssignmentReminders') as typeof import('../services/campusAssignmentReminders');
     let reminderWarning = await prepareAssignmentReminderSubmission(userId, () => resolveUserSchoolId(userId))
-      .catch(() => '提醒核對暫時失敗，提醒仍可能響鈴。請稍後到校園助理的舊版作業提醒管理重試。');
+      .catch(() => '提醒核對暫時失敗，提醒仍可能響鈴。請稍後到問 nuni 裡的舊版作業提醒管理重試。');
     if (getAuthInstance().currentUser?.uid !== userId)
       throw new Error('登入身分已變更，請重新開啟課程。');
 
@@ -2172,7 +2172,7 @@ export const firebaseSource: DataSource = {
     }
     const { reconcileSubmittedAssignmentReceipt } = require('../services/submittedAssignmentReminders') as typeof import('../services/submittedAssignmentReminders');
     await reconcileSubmittedAssignmentReceipt(receipt).catch(() => {
-      reminderWarning = '提醒取消尚未確認，仍可能響鈴。請稍後到校園助理的舊版作業提醒管理重試。';
+      reminderWarning = '提醒取消尚未確認，仍可能響鈴。請稍後到問 nuni 裡的舊版作業提醒管理重試。';
     });
     return { ...receipt, reminderWarning };
   },
