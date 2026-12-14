@@ -1,9 +1,9 @@
 {
   "schema": "campus.platform-lost-found-source/v1",
-  "inputTree": "4a157f31adafa910d2dda2260b1b307958cd83cf",
+  "inputTree": "1401eea951d9dc0fa19ce9211751190b6aadf889",
   "inputAppSha256": "ebab4626e20f64204db95528e2cd2819c6270c0d2f0efa6f440aaac9f71a5636",
   "baseManifestSha256": "8e0877e879c00830611cd2bfd7eb86986f02448c384b799dba7c6c1996471004",
-  "composedManifestSha256": "abfc0a4f033f24cea87e95454a9ed6f588911caaa5ba36ef884c72da9df87381",
+  "composedManifestSha256": "db269fa0241b5b689735ec7f74965142b8811ad3734427868fd3d0677e8ed832",
   "adapterSha256": "b61078916cd57d0161493060376103a2277fcaf79b12d760e2f579ba2fb20ab6",
   "sourceFiles": {
     "apps/api/src/lost-found/contracts.ts": {

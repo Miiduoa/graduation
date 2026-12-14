@@ -119,18 +119,24 @@ export function validatePersonalImportRow(
     const mapped = mapPersonalImportPeriods(row, options);
     const profile = profileOf(options);
     const slots = profile ? periodCount(profile) : undefined;
-    if (!Number.isInteger(row.dayOfWeek) || row.dayOfWeek! < 1 || row.dayOfWeek! > 7)
+    // 學校節次課表維持星期一至五；只有帶明確日期的單次課程可以落在週末。
+    // 舊匯入檔的「日期」欄可能是民國年或任意註記，維持原行為不驗證；ISO 格式才視為單次課程日期。
+    const dated = row.date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(row.date);
+    const weekdays = profile && !dated ? 5 : 7;
+    if (!Number.isInteger(row.dayOfWeek) || row.dayOfWeek! < 1 || row.dayOfWeek! > weekdays)
       error(
         'invalid-weekday',
         'dayOfWeek',
-        '請確認上課日（星期一至日）。',
+        profile && !dated
+          ? PERIOD_PROFILE_TITLES[profile] + '課表目前支援星期一至五，請確認上課日。'
+          : '請確認上課日（星期一至日）。',
       );
-    if (row.date !== undefined) {
-      if (!isPersonalImportDate(row.date)) error('invalid-class-date', 'date', '請確認這堂課的上課日期。');
+    if (dated) {
+      if (!isPersonalImportDate(row.date!)) error('invalid-class-date', 'date', '請確認這堂課的上課日期。');
       else if ((new Date(`${row.date}T00:00:00.000Z`).getUTCDay() || 7) !== row.dayOfWeek)
         error('class-date-weekday-conflict', 'dayOfWeek', '上課日期與星期不一致，請確認。');
     }
-    if (row.endDate !== undefined && row.endDate !== row.date)
+    if (dated && row.endDate !== undefined && row.endDate !== row.date)
       error('invalid-class-end-date', 'endDate', '單次課程的開始與結束日期須一致。');
     const hasPeriods = mapped.startPeriod !== undefined || mapped.endPeriod !== undefined;
     if (profile || hasPeriods || (!row.startTime && !row.endTime && !row.periodLabel?.trim())) {
