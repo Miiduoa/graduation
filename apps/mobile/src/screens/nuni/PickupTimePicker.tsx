@@ -3,6 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import type { NuniFoodLocationSummary } from '@campus/shared/src/nuniFoodTypes';
 import { FoodButton, FoodField, FoodText } from './NuniFoodUi';
 import { formatPickupTime, pickupTimeFromMinutes, pickupTimeGuidance } from './foodPickupTime';
+import { useEffectiveFontScale } from '../../ui/useEffectiveFontScale';
 
 export function PickupTimePicker({
   value,
@@ -19,7 +20,8 @@ export function PickupTimePicker({
   disabled?: boolean;
   pendingPickupAt?: string;
 }) {
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const stacked = width < 360 || fontScale >= 1.5;
   const requestedPickupAt = pendingPickupAt ?? pickupTimeFromMinutes(value, now);
   const preview = requestedPickupAt ? formatPickupTime(requestedPickupAt) : null;
