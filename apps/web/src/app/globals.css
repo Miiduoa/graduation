@@ -831,6 +831,13 @@ button,
     animation-duration: 0s !important;
     animation-delay: 0s !important;
   }
+
+  /* `*` does not match ::details-content, so the disclosure unfold above
+     would keep animating for reduced-motion visitors without this. */
+  details::details-content {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
 }
 
 :root[data-reduced-motion='true'] .btn:active:not(:disabled) {
@@ -842,4 +849,9 @@ button,
 :root[data-reduced-motion='true']::view-transition-new(*) {
   animation-duration: 0s !important;
   animation-delay: 0s !important;
+}
+
+:root[data-reduced-motion='true'] details::details-content {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
 }
