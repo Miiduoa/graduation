@@ -17,6 +17,7 @@ import {
 import { type User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import {
   defaultNotificationPreferences,
   libraryDueWatchLabel,
@@ -1011,13 +1012,15 @@ function SettingsContent({
             </section>
           )}
           {schoolLoginReady ? (
-            <section className={styles.notice}>
-              <h3>學校通知</h3>
-              <p>連線 TronClass 後，可以調整學校公告、成績與校園訊息的通知偏好。</p>
-              <Link href={schoolLoginHref(settingsReturn)} className="btn">
-                連線 TronClass
-              </Link>
-            </section>
+            <SignInPrompt headingLevel={3}>
+              <section className={styles.notice}>
+                <h3>學校通知</h3>
+                <p>連線 TronClass 後，可以調整學校公告、成績與校園訊息的通知偏好。</p>
+                <Link href={schoolLoginHref(settingsReturn)} className="btn">
+                  連線 TronClass
+                </Link>
+              </section>
+            </SignInPrompt>
           ) : null}
         </div>
       );
@@ -1043,13 +1046,15 @@ function SettingsContent({
           description="選擇要接收的內容，儲存到目前的 TronClass 帳號。這些設定不會變更課程空間的通知。"
         />
         {!user && (
-          <div className={styles.notice}>
-            <h3>登入後設定通知</h3>
-            <p>通知偏好會跟著帳號保留。</p>
-            <Link href={`/login${schoolSearch}`} className="btn primary">
-              前往登入
-            </Link>
-          </div>
+          <SignInPrompt headingLevel={3}>
+            <div className={styles.notice}>
+              <h3>登入後設定通知</h3>
+              <p>通知偏好會跟著帳號保留。</p>
+              <Link href={`/login${schoolSearch}`} className="btn primary">
+                前往登入
+              </Link>
+            </div>
+          </SignInPrompt>
         )}
         {user && !isFirebaseConfigured() && (
           <div className={styles.notice} role="status">
@@ -1484,17 +1489,19 @@ function SettingsContent({
             </section>
           )}
           {schoolLoginReady ? (
-            <section className={styles.notice}>
-              <h3>校園個人資料</h3>
-              <p>
-                {nuni.session?.courseworkRevision
-                  ? 'TronClass 已登入，校園身分同步中。同步完成後可查看與編輯校園個人資料。'
-                  : 'TronClass 帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。'}
-              </p>
-              <Link href={schoolLoginHref(settingsReturn)} className="btn">
-                連線 TronClass
-              </Link>
-            </section>
+            <SignInPrompt headingLevel={3}>
+              <section className={styles.notice}>
+                <h3>校園個人資料</h3>
+                <p>
+                  {nuni.session?.courseworkRevision
+                    ? 'TronClass 已登入，校園身分同步中。同步完成後可查看與編輯校園個人資料。'
+                    : 'TronClass 帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。'}
+                </p>
+                <Link href={schoolLoginHref(settingsReturn)} className="btn">
+                  連線 TronClass
+                </Link>
+              </section>
+            </SignInPrompt>
           ) : null}
           {logoutControl}
         </div>
@@ -1520,20 +1527,22 @@ function SettingsContent({
           </span>
           <div>
             <h3>{currentDisplayName}</h3>
-            <p>{user?.email ?? '登入後可管理個人資料'}</p>
+            <p>{user?.email || loginMethod}</p>
           </div>
           <span className={styles.accountStatus}>
             {signingOut ? '正在登出' : cloudEnabled ? '資料已讀取' : user ? '等待讀取資料' : '訪客'}
           </span>
         </div>
         {!user && (
-          <div className={styles.notice}>
-            <h3>登入後可編輯個人資料</h3>
-            <p>你可以先調整外觀；登入後再編輯個人資料與通知設定。</p>
-            <Link href={`/login${schoolSearch}`} className="btn primary">
-              前往登入
-            </Link>
-          </div>
+          <SignInPrompt headingLevel={3}>
+            <div className={styles.notice}>
+              <h3>登入後可編輯個人資料</h3>
+              <p>你可以先調整外觀；登入後再編輯個人資料與通知設定。</p>
+              <Link href={`/login${schoolSearch}`} className="btn primary">
+                前往登入
+              </Link>
+            </div>
+          </SignInPrompt>
         )}
         <div className={styles.group}>
           <SettingRow title="登入方式">

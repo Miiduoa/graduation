@@ -7,6 +7,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { isFunctionsUnconfiguredError } from '@/lib/functionsUrl';
 import { joinByCode, leaveMemberGroup, loadMyGroups, type MemberGroup } from './groupService';
 import { clubEnabled } from './clubService';
@@ -406,15 +407,17 @@ export function GroupDirectory({
           正在確認帳號…
         </p>
       ) : !user ? (
-        <section className={styles.status}>
-          <h2>{mode === 'clubs' ? '登入後查看學校社團' : '登入後查看已加入的群組'}</h2>
-          <Link
-            className="btn primary"
-            href={`/login?returnUrl=${encodeURIComponent(`/${mode}?schoolId=${school.id}${mode === 'clubs' ? '&tab=mine' : ''}`)}`}
-          >
-            {mode === 'clubs' ? '登入與確認學校' : '登入 TronClass'}
-          </Link>
-        </section>
+        <SignInPrompt>
+          <section className={styles.status}>
+            <h2>{mode === 'clubs' ? '登入後查看學校社團' : '登入後查看已加入的群組'}</h2>
+            <Link
+              className="btn primary"
+              href={`/login?returnUrl=${encodeURIComponent(`/${mode}?schoolId=${school.id}${mode === 'clubs' ? '&tab=mine' : ''}`)}`}
+            >
+              {mode === 'clubs' ? '登入與確認學校' : '登入 TronClass'}
+            </Link>
+          </section>
+        </SignInPrompt>
       ) : mode === 'clubs' ? (
         <ClubDirectory
           key={JSON.stringify([user.uid, school.id, params?.tab === 'discover' ? 'discover' : 'mine'])}

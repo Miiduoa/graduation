@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
 import { CampusIcon } from '@/components/CampusIcon';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { SectionHeading } from '@/components/ui/Headings';
 import { SegmentedTabs, tabId, tabPanelId } from '@/components/ui/SegmentedTabs';
@@ -109,12 +110,14 @@ export default function SavedPage() {
     if (state.status === 'loading') return <StatusView kind="loading" size="compact" title="正在讀取收藏的貼文" />;
     if (state.status === 'signed-out')
       return standalone ? (
-        <StatusView
-          kind="unavailable"
-          size="compact"
-          title="登入後查看收藏的貼文"
-          action={{ label: '登入', href: '/login?returnUrl=%2Fsaved' }}
-        />
+        <SignInPrompt>
+          <StatusView
+            kind="unavailable"
+            size="compact"
+            title="登入後查看收藏的貼文"
+            action={{ label: '登入', href: '/login?returnUrl=%2Fsaved' }}
+          />
+        </SignInPrompt>
       ) : null;
     if (state.status === 'error')
       return (
