@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assistantModelConfig, estimateTokens } from './contracts';
+import { assistantModelConfig, assistantProviderQuota, estimateTokens } from './contracts';
 
 describe('assistant model config', () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -37,5 +37,37 @@ describe('assistant model config', () => {
     });
     vi.stubEnv('CAMPUS_ASSISTANT_V2_MODEL', 'bad model; rm');
     expect(assistantModelConfig().model).toBe('openai/gpt-oss-120b');
+  });
+
+  it('keeps Groq quotas as the process-wide limits', () => {
+    expect(assistantProviderQuota('groq')).toEqual({
+      minuteTokens: 70000,
+      minuteRequests: 60,
+      dailyRequests: 800,
+      dailyTokens: 1600000,
+    });
+  });
+
+  it('uses conservative Gemini and Cloudflare free-tier defaults', () => {
+    expect(assistantProviderQuota('gemini')).toEqual({
+      minuteTokens: 4000,
+      minuteRequests: 8,
+      dailyRequests: 150,
+      dailyTokens: 50000,
+    });
+    expect(assistantProviderQuota('fallback')).toEqual({
+      minuteTokens: 2000,
+      minuteRequests: 6,
+      dailyRequests: 80,
+      dailyTokens: 10000,
+    });
+  });
+
+  it('lets an operator raise Gemini and fallback budgets independently', () => {
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_GEMINI_MINUTE_REQUESTS', '20');
+    vi.stubEnv('CAMPUS_ASSISTANT_V2_FALLBACK_DAILY_TOKENS', '8000');
+    expect(assistantProviderQuota('gemini').minuteRequests).toBe(20);
+    expect(assistantProviderQuota('fallback').dailyTokens).toBe(8000);
+    expect(assistantProviderQuota('groq').minuteRequests).toBe(60);
   });
 });
