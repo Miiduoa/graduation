@@ -1362,6 +1362,12 @@
   .todayPage .main {
     padding-top: 24px;
   }
+  /* Body already reserves the tab bar's exact height. Extra room here is so
+     the last row can scroll fully clear of the translucent edge, without
+     reserving the bar's height twice. */
+  .main {
+    padding-bottom: 44px;
+  }
 }
 
 @media (max-width: 360px) {

@@ -4,7 +4,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { AcademicGradeResponse } from '@/lib/academicRecords';
 const navigation = vi.hoisted(() => ({ search: '' }));
 const academic = vi.hoisted(() => ({ records: null as AcademicGradeResponse | null, schoolId: 'pu' }));
+const clock = vi.hoisted(() => ({ now: Date.parse('2026-12-14T04:00:00Z') as number | null }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(navigation.search) }));
+vi.mock('@/lib/useMaterialClientState', () => ({ useClientNow: () => clock.now }));
 vi.mock('@/components/academic/AcademicPage', () => ({
   AcademicPage: ({ children }: { children: (snapshot: { records: AcademicGradeResponse; schoolId: string }) => ReactNode }) => (
     <>
@@ -22,6 +24,7 @@ beforeEach(() => {
   navigation.search = '';
   academic.records = null;
   academic.schoolId = 'pu';
+  clock.now = Date.parse('2026-12-14T04:00:00Z');
 });
 
 it('offers the pu-only transcript review and school record links only to pu', () => {
@@ -62,32 +65,59 @@ function gradeRecords(): AcademicGradeResponse {
   };
 }
 
-it('opens nuni grades by default', () => {
+it('opens the current-semester grades by default, feedback only on its tab', () => {
+  academic.records = gradeRecords();
+  render(<GradesPage />);
+  expect(screen.getByRole('heading', { name: '學期成績頁' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'nuni 課程成績' })).toBeNull();
+  navigation.search = 'tab=feedback';
   render(<GradesPage />);
   expect(screen.getByRole('heading', { name: 'nuni 課程成績' })).toBeTruthy();
 });
 
+it('does not paint older-semester grades before the current term is known', () => {
+  clock.now = null;
+  navigation.search = 'tab=semester';
+  academic.records = gradeRecords();
+  const view = render(<GradesPage />);
+  expect(screen.queryByRole('list', { name: '學期成績明細' })).toBeNull();
+  expect(screen.queryByText('體育')).toBeNull();
+  expect(screen.queryByText('程式設計')).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain('正在讀取本學期成績');
+  clock.now = Date.parse('2026-12-14T04:00:00Z');
+  view.rerender(<GradesPage />);
+  expect(screen.getByText('程式設計')).toBeTruthy();
+  expect(screen.queryByText('體育')).toBeNull();
+});
+
+it('keeps older terms in the menu and findable after choosing all semesters', () => {
+  navigation.search = 'tab=semester';
+  academic.records = gradeRecords();
+  render(<GradesPage />);
+  expect((screen.getByLabelText('學期') as HTMLSelectElement).value).toBe('1151');
+  expect(screen.getByRole('option', { name: '114 學年度第 2 學期' })).toBeTruthy();
+  expect(screen.queryByText('體育')).toBeNull();
+  fireEvent.change(screen.getByLabelText('學期'), { target: { value: '' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋科目' }), { target: { value: '體育' } });
+  expect(screen.getByText('體育')).toBeTruthy();
+});
+
 it('uses the Taiwan term boundary for the shortcut and links directly to the verified review', () => {
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-31T16:00:00Z'));
-  try {
-    navigation.search = 'tab=semester&school=pu&token=private';
-    academic.records = gradeRecords();
-    const view = render(<GradesPage />);
-    fireEvent.click(screen.getByRole('button', { name: '本學期' }));
-    expect((screen.getByLabelText('學期') as HTMLSelectElement).value).toBe('1151');
-    expect(screen.getByText('程式設計')).toBeTruthy();
-    expect(screen.queryByText('體育')).toBeNull();
-    expect(screen.getByRole('link', { name: '學分規劃' }).getAttribute('href')).toBe('/credit-planner?school=pu');
-    expect(screen.getByRole('link', { name: '學分採計核對' }).getAttribute('href')).toBe('/credit-planner/review?school=pu');
-    academic.records = { ...academic.records, semesters: ['1142'], grades: academic.records.grades.filter((row) => row.semester === '1142') };
-    view.rerender(<GradesPage />);
-    expect(screen.getByText('校方這次沒有提供本學期的成績紀錄。')).toBeTruthy();
-    expect(screen.queryByText('體育')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '本學期' }));
-    expect(screen.getByText('體育')).toBeTruthy();
-  } finally {
-    clock.mockRestore();
-  }
+  clock.now = Date.parse('2026-07-31T16:00:00Z');
+  navigation.search = 'tab=semester&school=pu&token=private';
+  academic.records = gradeRecords();
+  const view = render(<GradesPage />);
+  expect((screen.getByLabelText('學期') as HTMLSelectElement).value).toBe('1151');
+  expect(screen.getByText('程式設計')).toBeTruthy();
+  expect(screen.queryByText('體育')).toBeNull();
+  expect(screen.getByRole('link', { name: '學分規劃' }).getAttribute('href')).toBe('/credit-planner?school=pu');
+  expect(screen.getByRole('link', { name: '學分採計核對' }).getAttribute('href')).toBe('/credit-planner/review?school=pu');
+  academic.records = { ...academic.records, semesters: ['1142'], grades: academic.records.grades.filter((row) => row.semester === '1142') };
+  view.rerender(<GradesPage />);
+  expect(screen.getByText('校方這次沒有提供本學期的成績紀錄。')).toBeTruthy();
+  expect(screen.queryByText('體育')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '本學期' }));
+  expect(screen.getByText('體育')).toBeTruthy();
 });
 
 it('opens the requested semester tab', () => {
@@ -127,20 +157,20 @@ it('keeps the paper and filter focus stable except when the semester changes', (
   expect(document.activeElement).toBe(sort);
 
   semester.focus();
-  fireEvent.change(semester, { target: { value: '1151' } });
+  fireEvent.change(semester, { target: { value: '1142' } });
   const selectedPaper = screen.getByTestId('semester-grade-paper');
   expect(selectedPaper).not.toBe(paper);
   expect(document.activeElement).toBe(semester);
   expect(screen.getByRole('searchbox', { name: '搜尋科目' })).toBe(search);
   expect(screen.getByRole('combobox', { name: '排序' })).toBe(sort);
-  fireEvent.change(semester, { target: { value: '1151' } });
+  fireEvent.change(semester, { target: { value: '1142' } });
   expect(screen.getByTestId('semester-grade-paper')).toBe(selectedPaper);
 
   search.focus();
   fireEvent.change(search, { target: { value: '找不到的科目' } });
   expect(screen.getByText('沒有符合條件的成績。')).toBeTruthy();
   expect(screen.getByTestId('semester-grade-paper')).toBe(selectedPaper);
-  fireEvent.change(search, { target: { value: '程式' } });
+  fireEvent.change(search, { target: { value: '體育' } });
   expect(screen.getByTestId('semester-grade-paper')).toBe(selectedPaper);
   expect(document.activeElement).toBe(search);
 });
@@ -149,6 +179,7 @@ it('preserves zero, text and missing scores with separate school and calculated 
   navigation.search = 'tab=semester';
   academic.records = gradeRecords();
   render(<GradesPage />);
+  fireEvent.change(screen.getByLabelText('學期'), { target: { value: '' } });
   const list = within(screen.getByRole('list', { name: '學期成績明細' }));
   expect(list.getByText('0')).toBeTruthy();
   expect(list.getByText('Pass')).toBeTruthy();
