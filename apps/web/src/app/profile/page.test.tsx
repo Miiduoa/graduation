@@ -1,6 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SelectedSchoolProvider, schoolPreferenceKey } from '@/components/SelectedSchoolProvider';
+import {
+  SchoolSessionNoticeProvider,
+  useSchoolSessionNoticePublisher,
+  type SchoolSessionBridgeStatus,
+} from '@/components/SchoolSessionNotice';
 import ProfilePage from './page';
 
 const state = vi.hoisted(() => ({
@@ -23,6 +29,7 @@ const state = vi.hoisted(() => ({
       platformAccountId: string;
       context: string;
       isPlatformOperator: boolean;
+      courseworkRevision?: string;
     } | null,
     loading: false,
     pendingLogout: false,
@@ -116,6 +123,127 @@ function renderScopedProfile() {
 function linkUrl(name: string | RegExp) {
   return new URL(screen.getByRole('link', { name }).getAttribute('href')!, 'https://campus.local');
 }
+
+type ProfileBridgeNotice = {
+  scopeKey: string;
+  status: SchoolSessionBridgeStatus;
+  message: string;
+  retry: () => void;
+  busy?: boolean;
+};
+
+function PublishSchoolNotice({ notice }: { notice: ProfileBridgeNotice | null }) {
+  const publish = useSchoolSessionNoticePublisher();
+  useLayoutEffect(() => publish(notice), [publish, notice]);
+  return null;
+}
+
+function profileWithBridge(notice: ProfileBridgeNotice | null) {
+  return (
+    <SchoolSessionNoticeProvider>
+      <PublishSchoolNotice notice={notice} />
+      <ProfilePage />
+    </SchoolSessionNoticeProvider>
+  );
+}
+
+it.each<SchoolSessionBridgeStatus>(['error', 'unverified'])(
+  'shows the current school-session %s and retry instead of claiming it is still syncing',
+  status => {
+    state.user = null;
+    state.optionsError = true;
+    state.nuni.session = {
+      platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false, courseworkRevision: 'revision-a',
+    };
+    const retry = vi.fn();
+    const message = '暫時無法確認校園身分，請重新確認。';
+    render(profileWithBridge({ scopeKey: JSON.stringify(['pa_a', 'a']), status, message, retry }));
+    expect(screen.getByRole('status').textContent).toBe(message);
+    expect(screen.queryByText('TronClass 已登入，校園身分同步中')).toBeNull();
+    expect(screen.queryByText('正在確認校園身分…')).toBeNull();
+    expect(screen.queryByText('校園身分已確認')).toBeNull();
+    expect(screen.queryByText('無法確認登入方式')).toBeNull();
+    expect(screen.queryByRole('link', { name: /登入帳號|確認校園身分/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '重新確認校園身分' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(state.read).not.toHaveBeenCalled();
+  },
+);
+
+it('keeps a linked Google account in the school-check flow through retry and terminal failure', () => {
+  state.user = null;
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  const notice: ProfileBridgeNotice = {
+    scopeKey: JSON.stringify(['pa_a', 'a']), status: 'error', message: '確認校園身分逾時。', retry: vi.fn(),
+  };
+  const view = render(profileWithBridge(notice));
+  fireEvent.click(screen.getByRole('button', { name: '重新確認校園身分' }));
+  expect(notice.retry).toHaveBeenCalledTimes(1);
+  view.rerender(profileWithBridge({ ...notice, status: 'syncing', busy: true }));
+  expect(screen.getByRole('status').textContent).toBe('正在確認校園身分…');
+  expect(screen.queryByText(notice.message)).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新確認校園身分' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /登入帳號|確認校園身分/ })).toBeNull();
+  view.rerender(profileWithBridge({ ...notice, status: 'unverified', message: '校方尚未提供學生或教師身分。' }));
+  expect(screen.getByRole('status').textContent).toBe('校方尚未提供學生或教師身分。');
+  expect(screen.getByRole('button', { name: '重新確認校園身分' })).toBeTruthy();
+  expect(screen.queryByText('正在確認校園身分…')).toBeNull();
+});
+
+it.each([
+  { status: 'syncing' as const },
+  { status: 'ready' as const },
+  { status: 'error' as const, busy: true },
+])('waits for the admitted school user while the current bridge is $status with busy=$busy', bridge => {
+  state.user = null;
+  state.nuni.session = {
+    platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false, courseworkRevision: 'revision-a',
+  };
+  render(profileWithBridge({
+    scopeKey: JSON.stringify(['pa_a', 'a']), message: 'earlier-failure', retry: vi.fn(), ...bridge,
+  }));
+  expect(screen.getByRole('status').textContent).toBe('正在確認校園身分…');
+  expect(screen.queryByText('earlier-failure')).toBeNull();
+  expect(screen.queryByText('校園身分已確認')).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新確認校園身分' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /登入帳號|確認校園身分/ })).toBeNull();
+});
+
+it.each([
+  { label: 'account', platformAccountId: 'pa_b', context: 'a' },
+  { label: 'context', platformAccountId: 'pa_a', context: 'b' },
+])('drops another $label school-session message and retry immediately', ({ platformAccountId, context }) => {
+  state.user = null;
+  state.nuni.session = {
+    platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false, courseworkRevision: 'revision-a',
+  };
+  const notice: ProfileBridgeNotice = {
+    scopeKey: JSON.stringify(['pa_a', 'a']), status: 'error', message: 'previous-account-failure', retry: vi.fn(),
+  };
+  const view = render(profileWithBridge(notice));
+  expect(screen.getByText(notice.message)).toBeTruthy();
+  state.nuni.session = { platformAccountId, context, isPlatformOperator: false, courseworkRevision: 'revision-b' };
+  view.rerender(profileWithBridge(notice));
+  expect(screen.queryByText(notice.message)).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新確認校園身分' })).toBeNull();
+  expect(screen.getByRole('status').textContent).toBe('正在確認校園身分…');
+  expect(notice.retry).not.toHaveBeenCalled();
+  state.nuni.session = { platformAccountId, context, isPlatformOperator: false };
+  view.rerender(profileWithBridge(notice));
+  expect(screen.getByText('尚未確認校園身分')).toBeTruthy();
+  expect(screen.queryByText(notice.message)).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新確認校園身分' })).toBeNull();
+});
+
+it('keeps a signed-in TronClass account checking until its current bridge publishes a result', () => {
+  state.user = null;
+  state.nuni.session = {
+    platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false, courseworkRevision: 'revision-a',
+  };
+  render(profileWithBridge(null));
+  expect(screen.getByRole('status').textContent).toBe('正在確認校園身分…');
+  expect(screen.queryByRole('link', { name: /登入帳號|確認校園身分/ })).toBeNull();
+});
 
 it('keeps the explicit URL school in the sign-in return instead of the saved campus', async () => {
   state.user = null;

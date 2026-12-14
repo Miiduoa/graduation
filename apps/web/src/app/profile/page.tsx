@@ -11,7 +11,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { useAuth } from '@/components/AuthGuard';
-import { SignInPrompt } from '@/components/TronClassSignedIn';
+import { useTronClassLinked } from '@/components/SchoolSessionNotice';
 import { SiteShell } from '@/components/SiteShell';
 import { CampusIcon } from '@/components/CampusIcon';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -188,6 +188,12 @@ export default function ProfilePage() {
     'school',
   );
   const platformReady = !nuni.loading && !nuni.pendingLogout && !nuni.error && !!nuni.session;
+  // A bridge notice belongs to one platform account and context. A retained
+  // notice from another account must never supply this card's message or retry.
+  const schoolSession = useTronClassLinked(platformReady ? nuni.session : null);
+  const checkingSchoolSession = schoolSession.linked || schoolSession.status === 'syncing';
+  const schoolSessionFailed = !schoolSession.busy &&
+    (schoolSession.status === 'error' || schoolSession.status === 'unverified');
   const signedIn = (!loading && !error && !!user) || platformReady;
   const needsSignIn =
     !loading && !user && !nuni.loading && !nuni.session && !nuni.error && !nuni.pendingLogout;
@@ -254,8 +260,19 @@ export default function ProfilePage() {
     card = (
       <div className={styles.card}>
         <Identity name="nuni 帳號" />
-        {optionsFailure ?? <SignInPrompt compact><div className={styles.statusBlock}>
-          <p className={styles.status}>{nuni.session?.courseworkRevision ? 'TronClass 已登入，校園身分同步中' : '尚未確認校園身分'}</p>
+        {checkingSchoolSession ? <div className={styles.statusBlock}>
+          <p role="status" className={styles.status}>
+            {schoolSessionFailed
+              ? schoolSession.message || '還沒取得校園身分，請重新確認。'
+              : '正在確認校園身分…'}
+          </p>
+          {schoolSessionFailed && schoolSession.retry ? (
+            <Button variant="default" size="action" onClick={schoolSession.retry}>
+              重新確認校園身分
+            </Button>
+          ) : null}
+        </div> : optionsFailure ?? <div className={styles.statusBlock}>
+          <p className={styles.status}>尚未確認校園身分</p>
           <Link
             className={buttonClassName({ variant: 'default', size: 'action' })}
             href={
@@ -266,7 +283,7 @@ export default function ProfilePage() {
           >
             確認校園身分
           </Link>
-        </div></SignInPrompt>}
+        </div>}
       </div>
     );
   else if (needsSignIn)
