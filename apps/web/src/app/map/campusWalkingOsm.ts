@@ -114,6 +114,10 @@ const restrictsWalking = (tags: Tags) =>
   tags.highway === 'ford' ||
   ['ford', 'flood_prone'].some(key =>
     tags[key] !== undefined && !['no', 'false', '0'].includes(tags[key])) ||
+  // Seasonal features may be impassable even when an older audit was open.
+  // No season-aware route approval exists yet; retain explicit negatives only.
+  // https://wiki.openstreetmap.org/wiki/Key:seasonal
+  (tags.seasonal !== undefined && !['no', 'false', '0'].includes(tags.seasonal)) ||
   hasNonPublicAccess(tags.foot) ||
   hasNonPublicAccess(tags.access) ||
   // Motorroad commonly implies motor-vehicle-only access; conflicting or

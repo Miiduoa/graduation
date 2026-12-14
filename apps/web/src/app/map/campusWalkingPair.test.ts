@@ -168,6 +168,24 @@ describe('reviewed walking network with competing paths', () => {
   it('does not widen a mapped one-way restriction with a bidirectional audit', () => {
     expect(run(parse(payload({}, { 'oneway:foot': 'yes' }))).status).toBe('route-unavailable');
   });
+  it('does not promote a seasonal shortcut even with an open audit', () => {
+    for (const seasonal of ['yes', 'summer', 'winter', 'wet_season', '']) {
+      const graph = parse(payload({ seasonal }));
+      expect(graph.graph.edges.find(edge => edge.osmWayId === 102)?.access).toBe('restricted');
+      const r = ready(run(graph, [...pathAudits, shortcut]));
+      expect(r.route.nodes.map(n => n.id)).toEqual([1, 2, 3]);
+    }
+  });
+  it('does not use a seasonally available endpoint', () => {
+    expect(run(parse(payload({}, {}, { seasonal: 'yes' }))).status).not.toBe('ready');
+    expect(run(parse(payload({}, {}, {}, { seasonal: 'wet_season' }))).status).not.toBe('ready');
+  });
+  it('does not treat explicit non-seasonal tags as a restriction', () => {
+    for (const seasonal of ['no', 'false', '0']) {
+      const r = ready(run(parse(payload({ seasonal })), [...pathAudits, shortcut]));
+      expect(r.route.nodes.map(n => n.id)).toEqual([1, 3]);
+    }
+  });
   it('does not use a locked origin doorway', () => {
     expect(run(parse(payload({}, {}, { locked: 'yes' }))).status === 'ready').toBe(false);
   });
