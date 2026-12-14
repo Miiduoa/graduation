@@ -7,6 +7,7 @@ import { lostFoundFormFields } from '@campus/shared/src/lostFoundFields';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { LoginRequiredLostFoundComments } from '@/components/LoginRequiredLostFoundComments';
 import { Button } from '@/components/ui/Button';
 import {
@@ -732,9 +733,11 @@ function LostFoundPostContent({
         {authLoading ? (
           <p role="status">正在確認登入狀態…</p>
         ) : !uid ? (
-          <section className={styles.panel}>
-            <LoginRequiredLostFoundComments returnUrl={loginReturnUrl} />
-          </section>
+          <SignInPrompt>
+            <section className={styles.panel}>
+              <LoginRequiredLostFoundComments returnUrl={loginReturnUrl} />
+            </section>
+          </SignInPrompt>
         ) : !ready ? (
           <p role="status">正在準備刊登表單…</p>
         ) : (

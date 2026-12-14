@@ -5,6 +5,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SiteShell } from '@/components/SiteShell';
 import { Button } from '@/components/ui/Button';
@@ -344,12 +345,14 @@ function WalletContent() {
     return <h2>校園支付尚未開通</h2>;
   if (!user || user.isAnonymous)
     return (
-      <section className={styles.card}>
-        <h2>登入後查看錢包</h2>
-        <Link href={schoolLoginHref('/wallet?campus=' + encodeURIComponent(schoolId))}>
-          登入 TronClass
-        </Link>
-      </section>
+      <SignInPrompt>
+        <section className={styles.card}>
+          <h2>登入後查看錢包</h2>
+          <Link href={schoolLoginHref('/wallet?campus=' + encodeURIComponent(schoolId))}>
+            登入 TronClass
+          </Link>
+        </section>
+      </SignInPrompt>
     );
   return (
     <>

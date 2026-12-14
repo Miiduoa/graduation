@@ -11,6 +11,7 @@ import { useOptionalSelectedSchool } from './SelectedSchoolProvider';
 import { SchoolScopePlaceholder } from './SchoolScopePlaceholder';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { useTronClassLinked } from './SchoolSessionNotice';
+import { useTronClassSignIn } from './TronClassSignedIn';
 import styles from '@/components/academic/academic.module.css';
 
 export const SCHOOL_FEATURE_CLOSED_COPY = '這個功能還沒接通';
@@ -46,20 +47,26 @@ export function SchoolAccountRequired({
   const tronClass = useTronClassLinked(
     nuni?.session && !nuni.loading && !nuni.error && !nuni.pendingLogout ? nuni.session : null,
   );
+  // The bridge also knows the TronClass sign-in when this subtree has no session context.
+  const tronClassSignIn = useTronClassSignIn();
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
   if (selection && !schoolReady) return <SchoolScopePlaceholder />;
   // TronClass is already linked; the school session is still syncing or failed
   // to sync. Never tell this user to sign in or connect TronClass again.
-  if (tronClass.linked) {
-    const failed = tronClass.status === 'error' || tronClass.status === 'unverified';
+  if (tronClass.linked || tronClassSignIn.linked) {
+    // Either source may be the one that holds the bridge state for this session.
+    const status = tronClass.status ?? tronClassSignIn.status;
+    const message = tronClass.message || tronClassSignIn.message;
+    const retry = tronClass.retry ?? tronClassSignIn.retry;
+    const failed = status === 'error' || status === 'unverified' || (status === 'idle' && Boolean(retry));
     return (
       <section className={styles.panel} aria-label="校園身分同步">
         <Heading>TronClass 已登入</Heading>
         <p className={styles.notice} role="status">
-          {failed && tronClass.message ? tronClass.message : '校園身分同步中，完成後就能使用這個功能。'}
+          {failed && message ? message : '校園身分同步中，完成後就能使用這個功能。'}
         </p>
-        {failed && tronClass.retry ? (
-          <button type="button" className="btn primary" onClick={tronClass.retry}>重新確認校園身分</button>
+        {failed && retry ? (
+          <button type="button" className="btn primary" onClick={retry}>重新確認校園身分</button>
         ) : null}
       </section>
     );
