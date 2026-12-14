@@ -1,12 +1,8 @@
 'use client';
 
-import { useEffect } from 'react';
-import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
-import { tronClassCourseScheduleText, type TronClassCourseIndex, type TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
+import { tronClassCourseScheduleText, type TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import { splitCurrentTermCourses } from '@campus/shared/src/tronClassCourseTerm';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
-import { invalidateTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
-import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import listStyles from '@/components/today/TodaySchoolCoursework.module.css';
 import Link from 'next/link';
 import { useState, useSyncExternalStore } from 'react';
@@ -17,11 +13,11 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
-import {
-  TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
-  TRONCLASS_SNAPSHOT_MAX_AGE_MS,
-} from '@/lib/tronClassSnapshotContinuity';
-import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS } from '@/lib/tronClassSnapshotContinuity';
+import { useTronClassTimetable } from '@/lib/useTronClassTimetable';
+import { useSchoolTimetable } from '@/lib/useSchoolTimetable';
+import { savedSchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
+import type { TronClassTimetableView } from '@/lib/tronClassTimetableSnapshot';
 import {
   buildRealWeekTimetable,
   realCoursesToCalendarRecords,
@@ -31,6 +27,15 @@ import { PersonalCalendarExport } from './PersonalCalendarExport';
 import styles from './TronClassTimetable.module.css';
 
 const LOGIN_HREF = '/auth/platform/campus?returnUrl=%2Ftimetable%3Fcampus%3Dpu';
+
+function schoolScheduleLabel(course: TronClassCourseSummary): string {
+  if (course.datedMeetings !== undefined) {
+    return course.datedMeetings.length
+      ? course.datedMeetings.map(meeting => `${meeting.date} ${meeting.startTime}–${meeting.endTime}${meeting.location ? `（${meeting.location}）` : ''}`).join('；')
+      : '查詢期間沒有排課';
+  }
+  return course.scheduleText?.trim() || course.schedule?.trim() || '校方未提供上課時間';
+}
 
 // Render reads a stable clock snapshot. Wall-clock changes are published by the
 // subscription, so a mounted timetable also retires stale rows without a click.
@@ -148,28 +153,28 @@ function TimetableReader({
   context: string;
   revision: string;
 }) {
-  const { view, load } = useTronClassCoursework({
+  const { view, load } = useTronClassTimetable({
     session: { accountId, context },
     schoolId: 'pu',
     loginRevision: revision,
-    timetableOnly: true,
   });
   const [semester, setSemester] = useState('all');
   const [clock] = useState(createTimetableClock);
   const now = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getServerSnapshot);
-  const source = view.courseIndex ?? view.snapshot;
+  const source = view.snapshot;
+  const saved = savedSchoolTimetableRecords(view, 'pu', now);
+  // Response freshness is checked on receipt. Saved display data follows the
+  // verified binding lifetime instead of the coursework response cache limit.
   const age = source ? now - Date.parse(source.fetchedAt) : NaN;
   const connectionCurrent =
     view.connection?.connected &&
-    view.connection.revision === revision &&
     (view.connection.expiresAt === null || Date.parse(view.connection.expiresAt) > now);
   const sourceCurrent =
-    view.phase === 'ready' &&
+    view.phase !== 'disabled' && view.phase !== 'disconnected' &&
     connectionCurrent &&
-    source?.revision === revision &&
+    source?.revision === view.connection?.revision &&
     Number.isFinite(age) &&
-    age >= -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS &&
-    age < TRONCLASS_SNAPSHOT_MAX_AGE_MS;
+    age >= -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS;
   const courses = sourceCurrent && source ? source.courses : null;
   const terms = [...new Set(courses?.map((course) => course.semester) ?? [])];
   const activeSemester = terms.some((term) => JSON.stringify(term) === semester) ? semester : 'all';
@@ -177,23 +182,29 @@ function TimetableReader({
     (course) => activeSemester === 'all' || JSON.stringify(course.semester) === activeSemester,
   );
   const partial =
-    sourceCurrent && !!source && source.errors.some((issue) => issue.area === 'courses');
-  const uncertainTime = !!courses?.some((course) => !tronClassCourseScheduleText(course));
+    sourceCurrent && !!source && (source.partial || !!saved.error);
+  const uncertainTime = !!courses?.some((course) =>
+    course.datedMeetings === undefined && !tronClassCourseScheduleText(course));
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const message =
     view.phase === 'disconnected'
       ? '校方課表的登入已失效，請重新用 TronClass 登入。'
       : view.message === '顯示上次讀取的課務，可重新讀取以更新。'
         ? ''
-        : view.message;
+        : saved.error || view.message;
   const invalidSource = view.phase === 'ready' && !!source && !sourceCurrent;
-  const week = visible?.length ? buildRealWeekTimetable(visible) : null;
+  const week = visible?.length ? buildRealWeekTimetable(visible, 'pu', { now: new Date(now) }) : null;
   const calendar = visible?.length
-    ? realCoursesToCalendarRecords(visible, { schoolId: 'pu', fetchedAt: source?.fetchedAt })
+    ? realCoursesToCalendarRecords(visible, { schoolId: 'pu', fetchedAt: source?.fetchedAt,
+      now: source ? new Date(source.fetchedAt) : new Date(now) })
     : null;
 
   return (
     <section className={styles.root} aria-label="校方課表" aria-busy={busy}>
+      {saved.window && <p aria-label="校方課表查詢期間">
+        <time dateTime={saved.window.startDate}>{saved.window.startDate}</time>{' ～ '}
+        <time dateTime={saved.window.endDate}>{saved.window.endDate}</time>
+      </p>}
       {terms.length > 1 && (
         <Select
           label="校方課表學期"
@@ -220,8 +231,9 @@ function TimetableReader({
               </thead>
               <tbody>
                 {week.rows.map((row) => (
-                  <tr key={`${row.courseId}-${row.dayOfWeek}-${row.startTime}`}>
-                    <th scope="row">{REAL_WEEK_DAY_LABELS[(row.dayOfWeek ?? 1) - 1]}</th>
+                  <tr key={`${row.courseId}-${row.date ?? row.dayOfWeek}-${row.startTime}-${row.endTime}-${row.location}`}>
+                    <th scope="row">{row.date ? <><time dateTime={row.date}>{row.date}</time>{' '}</> : null}
+                      {REAL_WEEK_DAY_LABELS[(row.dayOfWeek ?? 1) - 1]}</th>
                     <td>
                       {row.startTime}–{row.endTime}
                     </td>
@@ -257,7 +269,7 @@ function TimetableReader({
           <h2>{course.semester || '校方課程'}</h2>
           <dl className={styles.values}>
             <div>
-              <dt>{tronClassCourseScheduleText(course) || '校方未提供上課時間'}</dt>
+              <dt>{schoolScheduleLabel(course)}</dt>
               <dd>{course.name}</dd>
             </div>
             <div>
@@ -295,7 +307,7 @@ function TimetableReader({
           </time>
         )}
         {(view.phase === 'ready' || view.phase === 'error') && (
-          <Button variant="outline" fullWidth onClick={() => void load(view.phase === 'ready')}>
+          <Button variant="outline" fullWidth onClick={() => void load(true)}>
             重新讀取課表
           </Button>
         )}
@@ -305,95 +317,99 @@ function TimetableReader({
   );
 }
 
-type DirectoryState =
-  | { phase: 'loading' }
-  | { phase: 'error'; message: string }
-  | { phase: 'ready'; index: TronClassCourseIndex };
+  );
+}
 
-/** The caller keys this list to a platform session and freshly checked binding revision. */
-export function TronClassCourseList({ accountId, context, revision }: { accountId: string; context: string; revision: string }) {
-  const [state, setState] = useState<DirectoryState>({ phase: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    const client = createTronClassClient({ kind: 'platform', context });
-    void client.courses(controller.signal, revision, true).then(
-      index => { if (!controller.signal.aborted) setState({ phase: 'ready', index }); },
-      error => {
-        if (controller.signal.aborted) return;
-        if (error instanceof TronClassRequestError && isTronClassActorRevoked(error.code)) {
-          invalidateTronClassSnapshot({ kind: 'platform', accountId, context, schoolId: 'pu' });
-        }
-        setState({ phase: 'error', message: tronClassErrorMessage(error) });
-      },
-    );
-    return () => controller.abort();
-  }, [accountId, attempt, context, revision]);
-
+/** A directory uses the same saved timetable as the home and weekly views. */
+export function TronClassCourseList({ accountId, context, revision, view: suppliedView }: {
+  accountId: string; context: string; revision: string; view?: TronClassTimetableView;
+}) {
+  const nuni = useOptionalNuniSession();
+  const own = useTronClassTimetable({
+    session: suppliedView ? null : { accountId, context }, schoolId: 'pu',
+    loginRevision: nuni?.session?.courseworkRevision,
+    paused: !!suppliedView,
+  });
+  const view = suppliedView ?? own.view;
+  const source = view.snapshot?.revision === revision ? view.snapshot : null;
+  const current = savedSchoolTimetableRecords(view, 'pu');
+  const range = current.window;
+  const busy = view.phase === 'checking' || view.phase === 'reading';
   // TronClass keeps old courses "ongoing"; this term's courses lead and the rest fold away.
-  const terms = state.phase === 'ready' ? splitCurrentTermCourses(state.index.courses) : null;
-  const courseRow = (course: TronClassCourseSummary) => <li key={course.id}>
-    <Link className={listStyles.row} href={schoolCourseHref(course.id)}>
-      <span className={listStyles.title}>{course.name}</span>{' '}
-      <span>{tronClassCourseScheduleText(course) || '玩課雲未提供上課時間'}</span>{' '}
-      {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
-    </Link>
-  </li>;
+  const terms = source ? splitCurrentTermCourses(source.courses) : null;
+  const courseRow = (course: TronClassCourseSummary) => {
+    const scheduleLabel = schoolScheduleLabel(course);
+    return <li key={course.id}>
+      <Link className={listStyles.row} href={schoolCourseHref(course.id)} aria-label={course.name}>
+        <span className={listStyles.title}>{course.name}</span>{' '}
+        {scheduleLabel !== '校方未提供上課時間' && <><span>{scheduleLabel}</span>{' '}</>}
+        {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
+      </Link>
+    </li>;
+  };
 
-  return <section className={listStyles.section} aria-label="玩課雲課表" aria-busy={state.phase === 'loading'}>
+  return <section className={listStyles.section} aria-label="玩課雲課表" aria-busy={busy}>
     <div className={listStyles.heading}>
       <h2>玩課雲課表</h2>
       <Link className={listStyles.link} href="/tronclass?campus=pu">查看課程內容</Link>
     </div>
-    {state.phase === 'loading' && <p role="status">正在載入課表…</p>}
-    {state.phase === 'error' && <>
-      <p role="alert">{state.message}</p>
-      <button className={listStyles.button} onClick={() => { setState({ phase: 'loading' }); setAttempt(value => value + 1); }}>重試載入課表</button>
-    </>}
-    {state.phase === 'ready' && <>
-      {(state.index.partial || state.index.errors.length > 0) &&
-        <p className={listStyles.notice} role="status">部分課程尚未載入，可前往玩課雲核對。</p>}
+    {busy && <p role="status">正在載入課表…</p>}
+    {current.error && <p role="alert">{current.error}</p>}
+    {source && current.connected && <>
+      {range && <p aria-label="校方課表查詢期間">
+        <time dateTime={range.startDate}>{range.startDate}</time>{' ～ '}<time dateTime={range.endDate}>{range.endDate}</time>
+      </p>}
+      {source.partial && <p className={listStyles.notice} role="status">部分課程尚未載入，可手動更新課表。</p>}
       {terms && terms.current.length > 0 && <ul className={listStyles.list}>{terms.current.map(courseRow)}</ul>}
       {terms && terms.other.length > 0 && <details className={listStyles.otherTerms} open={!terms.current.length}>
         <summary>其他學期的課程</summary>
         <ul className={listStyles.list}>{terms.other.map(courseRow)}</ul>
       </details>}
-      {!state.index.courses.length && !state.index.partial && !state.index.errors.length && <p>玩課雲目前沒有進行中或即將開始的課程。</p>}
+      {!source.courses.length && !source.partial && !current.error && <p>玩課雲目前沒有進行中或即將開始的課程。</p>}
+      <time dateTime={source.fetchedAt}>最後更新：{formatTaipeiDateTime(source.fetchedAt)}</time>
     </>}
+    {!suppliedView && (source || view.phase === 'error') && <button className={listStyles.button}
+      disabled={busy} onClick={() => void own.load(true)}>更新課表</button>}
   </section>;
 }
 
-export function LinkedSchoolTimetable({
-  connectWhenDisconnected = true,
-  coursework,
-}: {
+export function LinkedSchoolTimetable({ connectWhenDisconnected = true }: {
   connectWhenDisconnected?: boolean;
-  coursework?: ReturnType<typeof useTronClassCoursework>;
 } = {}) {
   const enabled = useTronClassConnectEnabled();
   const nuni = useOptionalNuniSession();
   const school = useOptionalSelectedSchool();
   const schoolId = school?.catalogStatus === 'ready' && !school.loading ? school.selectedSchoolId : null;
+  const timetable = useSchoolTimetable(schoolId ?? '', !enabled);
+  const { view } = timetable;
   const session = nuni?.session && !nuni.error && !nuni.loading && !nuni.pendingLogout
     ? { accountId: nuni.session.platformAccountId, context: nuni.session.context } : null;
-  const own = useTronClassCoursework({
-    session: coursework ? null : session,
-    schoolId: coursework ? null : (schoolId ?? null),
-    paused: !enabled || !!coursework,
-    onSessionInvalidated: () => { void nuni?.refresh(); },
-  });
-  const { view, load } = coursework ?? own;
+  if (timetable.source === 'pu-ecampus') {
+    return <section className={styles.card} aria-label="校方課表" aria-busy={timetable.updating}>
+      <h2>校方課表</h2>
+      <Link className="btn" href="/timetable?campus=pu">查看完整課表</Link>
+      {timetable.fetchedAt && <time dateTime={timetable.fetchedAt}>
+        最後更新：{formatTaipeiDateTime(timetable.fetchedAt)}
+      </time>}
+      {timetable.error && <p role="alert">{timetable.error}</p>}
+      <button className="btn" disabled={timetable.updating} onClick={() => void timetable.reload()}>更新課表</button>
+    </section>;
+  }
   if (view.phase === 'disabled') return null;
   if (session && view.connection?.revision) {
-    return <TronClassCourseList key={JSON.stringify([session.accountId, session.context, view.connection.revision])}
-      accountId={session.accountId} context={session.context} revision={view.connection.revision} />;
+    return <>
+      <TronClassCourseList accountId={session.accountId} context={session.context}
+        revision={view.connection.revision} view={view} />
+      <button className="btn" disabled={timetable.loading || timetable.updating}
+        onClick={() => void timetable.reload()}>更新課表</button>
+    </>;
   }
   if (view.phase === 'disconnected') {
     if (!connectWhenDisconnected) return null;
     return <Link className="btn" href="/tronclass?campus=pu">{view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}</Link>;
   }
   if (view.phase === 'error') {
-    return <div><p role="alert">{view.message}</p><button className="btn" onClick={() => void load(false)}>重試載入課表</button></div>;
+    return <div><p role="alert">{view.message}</p><button className="btn" onClick={() => void timetable.reload()}>重試載入課表</button></div>;
   }
   return <p role="status">正在確認玩課雲課表…</p>;
 }
