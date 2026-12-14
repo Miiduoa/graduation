@@ -16,8 +16,10 @@ import {
 
 /**
  * The parts of the notification page that live in this browser: what the device noticed (read from
- * the attention layer) and replies nuni finished while nobody was looking. Replies are kept in
- * session storage for this signed-in account only, like the conversations they point to.
+ * the attention layer), the open coursework it read, and nuni's finished replies. Replies are kept in
+ * session storage for this signed-in account only, like the conversations they point to. Which
+ * coursework notices were read is kept in local storage for the account, so a reload or a new tab
+ * does not bring them back unread; the list holds notice ids only, never what the work says.
  */
 
 /** `platform:<account id>`, `school:<uid>` or `guest`, as the device stores name their owner. */
@@ -31,6 +33,9 @@ export function notificationOwner(platformAccountId: string | null | undefined, 
 const REPLY_PREFIX = 'campus-one:assistant-replies:v1:';
 const POPUP_PREFIX = 'campus-one:notification-popups:v1:';
 const INBOX_KEY = 'campus-one:inbox-unread:v1';
+const WORK_READ_PREFIX = 'campus-one:coursework-notices-read:v1:';
+/** Read coursework notice ids kept per account; the oldest fall off first. */
+export const COURSEWORK_READ_MAX = 300;
 export const EMPTY_ASSISTANT_REPLY_NOTICES: readonly AssistantReplyNotice[] = [];
 const EMPTY = EMPTY_ASSISTANT_REPLY_NOTICES;
 
@@ -48,7 +53,14 @@ function emit() {
 export function subscribeNotificationCenter(onChange: () => void): () => void {
   listeners.add(onChange);
   const onStorage = (event: StorageEvent) => {
-    if (!event.key || event.key.startsWith(REPLY_PREFIX) || event.key.startsWith(POPUP_PREFIX)) onChange();
+    if (
+      !event.key ||
+      event.key.startsWith(REPLY_PREFIX) ||
+      event.key.startsWith(POPUP_PREFIX) ||
+      event.key.startsWith(WORK_READ_PREFIX)
+    ) {
+      onChange();
+    }
   };
   window.addEventListener('storage', onStorage);
   return () => {
@@ -95,9 +107,10 @@ function writeAssistantReplyNotices(scope: NotificationCenterScope, list: readon
   emit();
 }
 
+/** Record a finished reply; `read` when the user was looking at the conversation as it finished. */
 export function recordAssistantReply(
   scope: NotificationCenterScope,
-  notice: Omit<AssistantReplyNotice, 'read'>,
+  notice: Omit<AssistantReplyNotice, 'read'> & { read?: boolean },
 ): void {
   writeAssistantReplyNotices(scope, recordAssistantReplyNotice(readAssistantReplyNotices(scope), notice));
 }
@@ -106,6 +119,54 @@ export function markAssistantRepliesRead(scope: NotificationCenterScope, convers
   const current = readAssistantReplyNotices(scope);
   const next = markAssistantReplyNoticesRead(current, conversationIds);
   if (next !== current) writeAssistantReplyNotices(scope, next);
+}
+
+export const EMPTY_COURSEWORK_READ: ReadonlySet<string> = new Set();
+const workReadCache = new Map<string, { raw: string; ids: ReadonlySet<string> }>();
+
+function workReadKey(scope: NotificationCenterScope): string {
+  return `${WORK_READ_PREFIX}${encodeURIComponent(scope.owner)}`;
+}
+
+function readWorkReadList(key: string): string[] {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]');
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Coursework notice ids this account has read on this device. */
+export function readCourseworkNoticesRead(scope: NotificationCenterScope): ReadonlySet<string> {
+  const key = workReadKey(scope);
+  let raw = '';
+  try {
+    raw = window.localStorage.getItem(key) ?? '';
+  } catch {
+    return EMPTY_COURSEWORK_READ;
+  }
+  if (!raw) return EMPTY_COURSEWORK_READ;
+  const cached = workReadCache.get(key);
+  if (cached?.raw === raw) return cached.ids;
+  const ids: ReadonlySet<string> = new Set(readWorkReadList(key));
+  workReadCache.set(key, { raw, ids });
+  return ids;
+}
+
+export function markCourseworkNoticesRead(scope: NotificationCenterScope, ids: readonly string[]): void {
+  const key = workReadKey(scope);
+  const current = readWorkReadList(key);
+  const known = new Set(current);
+  const added = ids.filter((id) => id && !known.has(id));
+  if (!added.length) return;
+  const next = [...current, ...new Set(added)].slice(-COURSEWORK_READ_MAX);
+  try {
+    window.localStorage.setItem(key, JSON.stringify(next));
+  } catch {
+    // Without storage the notice stays unread; nothing else depends on it.
+  }
+  emit();
 }
 
 /**

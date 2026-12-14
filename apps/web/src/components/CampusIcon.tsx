@@ -165,6 +165,7 @@ const paths: Record<CampusIconName, React.ReactNode> = {
 export function CampusIcon({
   name,
   size = 22,
+  style,
   ...props
 }: Omit<SVGProps<SVGSVGElement>, 'name'> & { name: CampusIconName; size?: number }) {
   return (
@@ -180,6 +181,9 @@ export function CampusIcon({
       aria-hidden="true"
       focusable="false"
       {...props}
+      // Inline, not only the presentation attribute: a stylesheet `fill` rule
+      // outranks fill="none" and turns these line icons into solid blocks.
+      style={{ fill: 'none', ...style }}
     >
       {paths[name]}
     </svg>
