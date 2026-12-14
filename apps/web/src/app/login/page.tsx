@@ -43,6 +43,7 @@ import {
 } from '@/lib/campusNavigation';
 import { isLoginTronClassWorkspaceAvailable } from '@/lib/tronClassConnectEntry';
 import { ExternalMark } from '@/components/ExternalMark';
+import { TronClassSignedInNotice, useTronClassSignIn } from '@/components/TronClassSignedIn';
 
 function loginDestination(value: string | null): string {
   const safe = collapseInternalPathHash(
@@ -116,9 +117,16 @@ function LoginForm({
   const puStudentPaused = schoolAvailable && (!selectedSchoolId || selectedSchoolId === 'pu') &&
     !isPuEcampusDataFetchEnabled();
   const acceptsAccount = !puStudentPaused || isPuTeacherAccount(studentId.trim());
-  const hasSchoolIdentity = Boolean(
+  // TronClass 登入就是登入：校園身分由 TronClass 回傳的身分換來，不看網站帳號長什麼樣子。
+  const tronClass = useTronClassSignIn();
+  const tronClassReady = Boolean(user && !user.isAnonymous && tronClass.linked && tronClass.status === 'ready');
+  const hasSchoolIdentity = tronClassReady || Boolean(
     user?.uid.startsWith('pu-') && (!selectedSchoolId || selectedSchoolId === 'pu'),
   );
+  // Someone sent here by a page's sign-in prompt goes straight back once the
+  // TronClass sign-in has its campus identity; opening /login itself still
+  // shows the account so it can be switched.
+  const tronClassReturn = tronClassReady && destination !== '/';
   // School destinations stay school-only; Google must not appear to fulfill them.
   const hideGoogle = schoolTask;
   const taskPath = new URL(destination, 'https://campus.local').pathname;
@@ -203,13 +211,12 @@ function LoginForm({
       !busyRef.current &&
       !returning.current &&
       hasSchoolIdentity &&
-      continueSchoolSession &&
-      !reconnect
+      ((continueSchoolSession && !reconnect) || tronClassReturn)
     ) {
       returning.current = true;
       goAfterLogin(destination);
     }
-  }, [hasSchoolIdentity, schoolLoading, destination, reconnect, continueSchoolSession]);
+  }, [hasSchoolIdentity, schoolLoading, destination, reconnect, continueSchoolSession, tronClassReturn]);
   async function login(event: FormEvent) {
     event.preventDefault();
     if (!acceptsAccount || !consented) return;
@@ -263,6 +270,45 @@ function LoginForm({
           <nav className={loginStyles.footerLinks} aria-label="其他登入方式">
             <Link href={href('/login')} transitionTypes={['nav-back']}>
               查看其他身分入口
+            </Link>
+          </nav>
+        </div>
+      </SiteShell>
+    );
+  }
+  if (tronClassReturn) {
+    return (
+      <SiteShell title="TronClass 已登入">
+        <div className={loginStyles.flow}>
+          <StatusView kind="loading" size="inline" title="正在回到原頁面…" />
+        </div>
+      </SiteShell>
+    );
+  }
+  if (tronClass.linked && !user) {
+    // Already signed in with TronClass; only the campus identity is missing.
+    // Never offer to sign in or connect TronClass again here.
+    return (
+      <SiteShell title="TronClass 已登入">
+        <div className={loginStyles.flow}>
+          <TronClassSignedInNotice title={false} />
+          <Link
+            href={guestDestination}
+            className={buttonClassName({ variant: 'ghost', size: 'action', fullWidth: true })}
+          >
+            {t('先逛逛', 'Browse first')}
+          </Link>
+          <nav className={loginStyles.footerLinks} aria-label="離開登入">
+            <button
+              type="button"
+              className="btn"
+              disabled={platformAuth.loading}
+              onClick={() => void platformAuth.logout()}
+            >
+              登出並切換帳號
+            </button>
+            <Link href={href('/')} transitionTypes={['nav-back']}>
+              <span aria-hidden="true">←</span> 返回首頁
             </Link>
           </nav>
         </div>

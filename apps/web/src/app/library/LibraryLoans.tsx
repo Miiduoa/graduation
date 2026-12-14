@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
 import { Button } from '@/components/ui/Button';
 import { getCurrentUser, getDb, isFirebaseConfigured, renewLibraryLoan } from '@/lib/firebase';
@@ -28,9 +29,11 @@ export function LibraryLoans(props: Scope) {
   if (!user) {
     const returnUrl = campusServiceHref('/library?view=loans', props.schoolSearch);
     return (
-      <Link className="btn" href={schoolLoginHref(returnUrl)}>
-        登入 TronClass 查看站內借閱
-      </Link>
+      <SignInPrompt compact>
+        <Link className="btn" href={schoolLoginHref(returnUrl)}>
+          登入 TronClass 查看站內借閱
+        </Link>
+      </SignInPrompt>
     );
   }
   return (

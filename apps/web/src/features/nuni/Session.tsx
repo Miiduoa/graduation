@@ -45,11 +45,16 @@ const initialSessionState: SessionState = {
 
 function createSessionStore(initialState: SessionState) {
   let state = initialState;
+  // True once the first sign-in check finished. Later refreshes (tab focus,
+  // pageshow) keep the previous answer and must not look like a fresh check.
+  let settled = !initialState.loading;
   const listeners = new Set<() => void>();
   return {
     getSnapshot: () => state,
     // Delayed Suspense under CampusProviders must hydrate against this loading snapshot.
     getServerSnapshot: () => initialState,
+    getSettledSnapshot: () => settled,
+    getServerSettledSnapshot: () => !initialState.loading,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -58,6 +63,7 @@ function createSessionStore(initialState: SessionState) {
     },
     setState: (next: SessionState | ((previous: SessionState) => SessionState)) => {
       state = typeof next === 'function' ? next(state) : next;
+      settled ||= !state.loading;
       listeners.forEach((listener) => listener());
     },
   };
@@ -323,7 +329,14 @@ const absentStore = createSessionStore({
 });
 
 function useSessionState(store: SessionStore) {
-  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
+  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
+  const settled = useSyncExternalStore(
+    store.subscribe,
+    store.getSettledSnapshot,
+    store.getServerSettledSnapshot,
+  );
+  // Keep one object per snapshot: readers put the session value in effect deps.
+  return useMemo(() => ({ ...state, settled }), [state, settled]);
 }
 
 /** 沒有 NuniSessionProvider 時回傳 null（例如單獨測試頁面）。 */
