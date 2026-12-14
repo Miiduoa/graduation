@@ -609,7 +609,7 @@ test('a restored platform account has a return entry rather than another registr
   mockPlatformAuth.session = { platformAccountId: 'pa-restored' };
   const view = render(<LoginLandingScreen />);
   expect(view.getByRole('button', { name: '回到我的課程' })).toBeTruthy();
-  fireEvent.press(view.getByRole('button', { name: '開啟課表助理' }));
+  fireEvent.press(view.getByRole('button', { name: '問 nuni' }));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'NuniTimetableAssistant');
   expect(view.queryByText('登入或建立帳號')).toBeNull();
   fireEvent.press(view.getByTestId('login-start'));
@@ -623,7 +623,7 @@ test('an unknown platform account state remains an explicit recovery entry', () 
   fireEvent.press(view.getByRole('button', { name: '查看登入問題' }));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'NuniWorkspace');
   expect(view.queryByText('回到我的課程')).toBeNull();
-  expect(view.queryByRole('button', { name: '開啟課表助理' })).toBeNull();
+  expect(view.queryByRole('button', { name: '問 nuni' })).toBeNull();
 });
 
 test('pending logout explains the next step without presenting a restored account', () => {
@@ -634,7 +634,7 @@ test('pending logout explains the next step without presenting a restored accoun
   fireEvent.press(view.getByRole('button', { name: '處理未完成的登出' }));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'NuniWorkspace');
   expect(view.queryByText('回到我的課程')).toBeNull();
-  expect(view.queryByRole('button', { name: '開啟課表助理' })).toBeNull();
+  expect(view.queryByRole('button', { name: '問 nuni' })).toBeNull();
 });
 
 test('hides the school login button when no usable school provider is listed', () => {
@@ -1047,7 +1047,7 @@ test('school-account me page no longer lists the timetable assistant (reached vi
   mockAuthProfile = { uid: 'firebase-a', displayName: '同學', department: '資訊系' };
   mockPlatformAuth.session = { platformAccountId: 'pa-restored' };
   const view = render(<MeAiFirstScreen />);
-  expect(view.queryByText('開啟課表助理')).toBeNull();
+  expect(view.queryByText('問 nuni')).toBeNull();
 });
 
 test('school-account me page shows one identity status and never an unverified nuni chip', () => {

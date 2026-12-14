@@ -582,7 +582,7 @@ export default function LoginLandingScreen() {
               onPress={() => safeNavigate(navigation, 'NuniTimetableAssistant')}
               style={({ pressed }) => [s.secondaryButton, s.assistantButton, pressed && s.secondaryPressed]}
             >
-              <Text style={s.secondaryButtonText}>開啟課表助理</Text>
+              <Text style={s.secondaryButtonText}>問 nuni</Text>
               <Ionicons name="chevron-forward" size={16} color={theme.colors.accent} />
             </ActionPressable>
           ) : null}

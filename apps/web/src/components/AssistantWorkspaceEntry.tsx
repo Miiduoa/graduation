@@ -178,7 +178,11 @@ export function AssistantWorkspaceEntry({
           );
 
   return (
-    <section className={styles.entry} aria-labelledby={`${id}-title`}>
+    <section
+      className={styles.entry}
+      aria-labelledby={`${id}-title`}
+      data-answering={answering || undefined}
+    >
       <h2 id={`${id}-title`} className={styles.entryTitle}>
         {t('問 nuni', 'Ask Nuni')}
       </h2>

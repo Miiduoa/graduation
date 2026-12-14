@@ -499,11 +499,11 @@ export async function prepareAssignmentReminderSubmission(
     const { refreshCampusSenseSnapshot } = require('./campusSenseSnapshot') as typeof import('./campusSenseSnapshot');
     const snapshot = await refreshCampusSenseSnapshot({ scope, isCurrent });
     if (snapshot.assignments.coverage?.complete === false)
-      return '校園作業資料尚未完整同步，舊版提醒仍可能響鈴。可稍後到校園助理的舊版作業提醒管理重試核對，無須取消其他作業提醒。';
+      return '校園作業資料尚未完整同步，舊版提醒仍可能響鈴。可稍後到問 nuni 裡的舊版作業提醒管理重試核對，無須取消其他作業提醒。';
     await adoptCampusReminderSnapshot({ scope, snapshot, isCurrent });
     if ((await unlinkedLegacyReminders()).length)
-      return '有尚未辨識的舊版作業提醒，仍可能響鈴。可到校園助理的舊版作業提醒管理核對，無須取消其他作業提醒。';
+      return '有尚未辨識的舊版作業提醒，仍可能響鈴。可到問 nuni 裡的舊版作業提醒管理核對，無須取消其他作業提醒。';
   } catch {
-    return '提醒核對暫時失敗，提醒仍可能響鈴。可稍後到校園助理的舊版作業提醒管理重試。';
+    return '提醒核對暫時失敗，提醒仍可能響鈴。可稍後到問 nuni 裡的舊版作業提醒管理重試。';
   }
 }

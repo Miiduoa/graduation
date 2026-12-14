@@ -99,8 +99,8 @@ const features: Record<string, { title: string; description: string; actions?: A
   },
   AITrustCard: {
     title: '助理使用紀錄',
-    description: '使用紀錄彙整尚未開放。你仍可使用校園助理查詢資料。',
-    actions: [{ label: '開啟校園助理', route: 'AIChat' }],
+    description: '使用紀錄彙整尚未開放。你仍可以問 nuni 查資料。',
+    actions: [{ label: '問 nuni', route: 'AIChat' }],
   },
   AIStudyBuddy: {
     title: '學習夥伴',
