@@ -10,6 +10,7 @@ import { schoolLoginHref } from '@/lib/navigation';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '../community.module.css';
 import { useTronClassLinked } from '@/components/SchoolSessionNotice';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 
 export function CommunityAccess({ children }: { children: ReactNode }) {
   const { user, loading, error } = useAuth();
@@ -53,7 +54,9 @@ export function CommunityAccess({ children }: { children: ReactNode }) {
           {tronClass.linked && tronClass.retry ? (
             <button type="button" className="btn" onClick={tronClass.retry}>重新確認校園身分</button>
           ) : (
-            <Link className="btn" href={schoolLoginHref(returnUrl)}>連線 TronClass</Link>
+            <SignInPrompt compact>
+              <Link className="btn" href={schoolLoginHref(returnUrl)}>連線 TronClass</Link>
+            </SignInPrompt>
           )}
         </div>
       </section>

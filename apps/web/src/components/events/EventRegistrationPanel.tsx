@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { CampusIcon } from '@/components/CampusIcon';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { EventRegistrationDialog } from './EventRegistrationDialog';
 import {
   campusEventIntentsStorageKey,
@@ -159,7 +160,11 @@ function MembershipNotice({
     );
   }
   if (membership.status === 'guest') {
-    return <GuestRegistrationNotice returnPath={returnPath} selectedSchoolId={selectedSchoolId} />;
+    return (
+      <SignInPrompt headingLevel={3}>
+        <GuestRegistrationNotice returnPath={returnPath} selectedSchoolId={selectedSchoolId} />
+      </SignInPrompt>
+    );
   }
   if (membership.status === 'stale') {
     return (

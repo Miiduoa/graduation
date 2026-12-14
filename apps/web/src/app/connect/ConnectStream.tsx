@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { CampusIcon } from '@/components/CampusIcon';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { schoolLoginHref } from '@/lib/navigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
@@ -71,9 +72,11 @@ function Stream({
       ) : !schoolId ? (
         <p>請先選擇校園，即可查看校內動態。</p>
       ) : !signedIn ? (
-        <Link className="btn" href={schoolLoginHref(href('/connect'))}>
-          登入查看{view === 'following' ? '追蹤' : '校園'}動態
-        </Link>
+        <SignInPrompt compact>
+          <Link className="btn" href={schoolLoginHref(href('/connect'))}>
+            登入查看{view === 'following' ? '追蹤' : '校園'}動態
+          </Link>
+        </SignInPrompt>
       ) : (
         <FeedTab
           schoolId={schoolId}

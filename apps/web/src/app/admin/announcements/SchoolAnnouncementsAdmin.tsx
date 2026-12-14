@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { Button } from '@/components/ui/Button';
 import { adminAnnouncementsSection, canSeeSchoolAnnouncementAdmin } from '@/lib/adminNav';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
@@ -94,15 +95,17 @@ export function SchoolAnnouncementsAdmin() {
             正在確認登入狀態…
           </p>
         ) : !user ? (
-          <section className={styles.gate}>
-            <h2>請先登入</h2>
-            <p>登入具校管或內容編輯身分的帳號後，即可在網頁發布與編輯校園公告。</p>
-            <Link
-              href={`/login?returnUrl=${encodeURIComponent(`/admin/announcements${campus.schoolSearch}`)}`}
-            >
-              前往登入
-            </Link>
-          </section>
+          <SignInPrompt>
+            <section className={styles.gate}>
+              <h2>請先登入</h2>
+              <p>登入具校管或內容編輯身分的帳號後，即可在網頁發布與編輯校園公告。</p>
+              <Link
+                href={`/login?returnUrl=${encodeURIComponent(`/admin/announcements${campus.schoolSearch}`)}`}
+              >
+                前往登入
+              </Link>
+            </section>
+          </SignInPrompt>
         ) : campus.status === 'loading' ? (
           <p className={styles.status} role="status">
             正在確認所選校園…

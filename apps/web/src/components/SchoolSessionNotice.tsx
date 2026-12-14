@@ -2,6 +2,12 @@
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { Button } from './ui/Button';
+import {
+  NO_SCHOOL_SESSION_SIGN_IN,
+  SchoolSessionSignInContext,
+  SchoolSessionSignInPublisherContext,
+  type SchoolSessionSignIn,
+} from './SchoolSessionSettling';
 import styles from './SystemNotice.module.css';
 
 export type SchoolSessionBridgeStatus = 'idle' | 'syncing' | 'ready' | 'error' | 'unverified';
@@ -20,6 +26,11 @@ const PublishContext = createContext<Publish>(() => () => undefined);
 /** The controller stays global while each page presents the current notice. */
 export function SchoolSessionNoticeProvider({ children }: { children: ReactNode }) {
   const [publication, setPublication] = useState<{ key: symbol; notice: Notice } | null>(null);
+  const [signIn, setSignIn] = useState<SchoolSessionSignIn>(NO_SCHOOL_SESSION_SIGN_IN);
+  const publishSignIn = useCallback((next: SchoolSessionSignIn) => {
+    setSignIn((current) =>
+      current.settling === next.settling && current.tronClass === next.tronClass ? current : next);
+  }, []);
   const publish = useCallback<Publish>((notice) => {
     const key = Symbol();
     setPublication({ key, notice });
@@ -27,7 +38,11 @@ export function SchoolSessionNoticeProvider({ children }: { children: ReactNode 
   }, []);
   return (
     <PublishContext.Provider value={publish}>
-      <NoticeContext.Provider value={publication?.notice ?? null}>{children}</NoticeContext.Provider>
+      <SchoolSessionSignInPublisherContext.Provider value={publishSignIn}>
+        <SchoolSessionSignInContext.Provider value={signIn}>
+          <NoticeContext.Provider value={publication?.notice ?? null}>{children}</NoticeContext.Provider>
+        </SchoolSessionSignInContext.Provider>
+      </SchoolSessionSignInPublisherContext.Provider>
     </PublishContext.Provider>
   );
 }
