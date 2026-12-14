@@ -73,6 +73,14 @@ it('disables anonymous Firebase users even when they have a UID and login timest
   expect(state.api.read).not.toHaveBeenCalled();
   expect(state.api.connect).not.toHaveBeenCalled();
 });
+it('does not treat an expired school session as connected', async () => {
+  state.api.status.mockResolvedValue({ ...status, expiresAt: new Date(now - 1_000).toISOString() });
+  const hook = renderHook(() => usePuEcampusTimetable('pu'));
+  await act(async () => {});
+  expect(hook.result.current.connected).toBe(false);
+  expect(hook.result.current.records).toEqual([]);
+  expect(state.api.read).not.toHaveBeenCalled();
+});
 it('retires an existing snapshot if the current identity becomes anonymous', async () => {
   const hook = renderHook(() => usePuEcampusTimetable('pu'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(1));
