@@ -5580,7 +5580,7 @@
 "尚未選擇課程": "No course selected yet",
 "尚未選用學校節次表。請保留原始上課時間；其他學校與週末課程會顯示在下方個人紀錄。": "No school period schedule is selected yet. Keep the original class times; other schools and weekend courses appear below in personal records.",
 "尚未開啟": "Not opened yet",
-"尚未開啟助理讀取學校課程的權限，這次未能核對校方作業。": "The assistant isn't allowed to read school courses, so school assignments couldn't be checked.",
+"尚未開啟助理讀取 TronClass 課程的權限，這次未能核對作業。可到設定 → 助理權限的「TronClass 助理權限」開啟。": "The assistant isn't allowed to read TronClass courses, so assignments couldn't be checked. Turn it on under Settings → Assistant permissions → TronClass assistant permissions.",
 "尚未開啟背景追蹤": "Background tracking is off",
 "尚未開始": "Not started",
 "尚未開始報名": "Registration not open yet",
