@@ -151,6 +151,28 @@ it('filters by selected school without granting membership or retaining the old 
   expect(await screen.findByRole('heading', { name: '還沒有公開貼文' })).toBeTruthy();
 });
 
+it('keeps 校內交流 out of the board switch and links straight to the 交流 校園 feed', async () => {
+  mocks.school = 'school-a';
+  render(<SocialWorkspace />);
+  const sections = await screen.findByRole('navigation', { name: '公開交流分類' });
+  expect(within(sections).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    '公開動態',
+    '封鎖與檢舉',
+  ]);
+  expect(within(sections).queryByRole('link')).toBeNull();
+  expect(screen.getByRole('link', { name: '校內交流' }).getAttribute('href')).toBe(
+    '/connect?campus=school-a&tab=campus',
+  );
+});
+
+it('sends a guest to the 交流 校園 feed directly', () => {
+  mocks.authenticated = false;
+  render(<SocialWorkspace />);
+  expect(screen.getByRole('link', { name: '前往校內交流' }).getAttribute('href')).toBe(
+    '/connect?tab=campus',
+  );
+});
+
 it('locks synchronous submit and reuses the idempotency key after an uncertain response without losing the draft', async () => {
   const view = render(<SocialWorkspace />);
   await screen.findByLabelText('發表看板');

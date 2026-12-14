@@ -291,7 +291,7 @@ export default function ProfilePage() {
           <div className={styles.pair}>
             <Link
               className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
-              href={href(user ? '/community/me?tab=saved' : '/saved')}
+              href={href('/saved')}
               transitionTypes={['nav-forward']}
             >
               我的收藏

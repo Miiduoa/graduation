@@ -370,10 +370,10 @@ export default function HomePage() {
                       {row.requiresConnection ? (
                         <Link
                           className={styles.sourceRetry}
-                          href="/classroom?campus=pu"
+                          href="/auth/platform/campus?returnUrl=%2F%3Fcampus%3Dpu"
                           aria-describedby={`source-error-${source}`}
                         >
-                          連接 TronClass
+                          登入 TronClass
                         </Link>
                       ) : (
                         <button
