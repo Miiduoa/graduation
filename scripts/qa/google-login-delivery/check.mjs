@@ -38,11 +38,11 @@ async function record(tab, name) {
   results.push({ name, layout, requests: await calls(tab) });
 }
 async function fillCampus(tab) {
-  await tab.getByLabel('校園帳號', { exact: true }).fill('synthetic.student');
+  await tab.getByLabel('TronClass 帳號', { exact: true }).fill('synthetic.student');
   await tab.getByLabel('密碼', { exact: true }).fill('synthetic-fixture-only');
   const boxes = tab.getByRole('checkbox');
   for (let i = 0; i < await boxes.count(); i++) await boxes.nth(i).check();
-  await tab.getByRole('button', { name: '使用校園帳號登入', exact: true }).click();
+  await tab.getByRole('button', { name: '使用 TronClass 帳號登入', exact: true }).click();
 }
 try {
   for (const variant of [{ name: '1440-light', width: 1440, query: '' }, { name: '320-dark', width: 320, query: '&theme=dark' },
