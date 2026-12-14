@@ -79,7 +79,7 @@ it('counts a TronClass sign-in as the school account when the student ID form is
   expect(screen.getByRole('heading', { name: '這個功能要用 TronClass 登入才能用' })).toBeTruthy();
   expect(screen.queryByText(SCHOOL_FEATURE_CLOSED_COPY)).toBeNull();
   const link = new URL(
-    screen.getByRole('link', { name: '使用靜宜 TronClass 登入' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '使用 TronClass 登入' }).getAttribute('href')!,
     'https://campus.local',
   );
   expect(link.pathname).toBe('/auth/platform/campus');

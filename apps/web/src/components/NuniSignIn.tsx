@@ -5,10 +5,10 @@ import { useWebLanguage } from '@/lib/useWebLanguage';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
+import { getTronClassLoginSchool } from '@campus/shared/src/tronClassLoginSchools';
 import { campusLoginDestination, isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { resolveBrowseQuerySchoolId, useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useSignInOptions } from '@/lib/signInOptions';
-import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { getLoginIssueCopy, type LoginIssue } from '@/lib/loginIssue';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { AccountConsent } from '@/components/legal/AccountConsent';
@@ -22,7 +22,7 @@ function signInPurpose(path: string): string {
     return '登入後確認管理權限，再回到管理台。';
   if (path === '/school/admin')
     return '登入後回到學校管理頁。請使用平台營運人員替你加入學校時填的那個 Google 帳號。';
-  if (path === '/tronclass') return '登入後回到靜宜玩課雲，查看自己的課程。';
+  if (path === '/tronclass') return '登入後回到 TronClass，查看自己的課程。';
   if (path.startsWith('/classroom/course/'))
     return '登入後回到這門課，繼續查看或繳交作業。';
   if (path === '/classroom/grades' || path === '/grades')
@@ -127,8 +127,8 @@ export function StudentSignIn({ returnUrl, issue }: { returnUrl?: string; issue?
   }, selection?.selectedSchoolId ?? null);
   const guest = !session && !loading && !error && !pendingLogout;
   const eligible = guest && isStudentLoginDestination(pathname) && !selection?.requestedUnavailable &&
-    schoolId !== null && isProvidenceSchoolId(schoolId);
-  // An explicitly cleared or unspecified campus must not inherit Providence login.
+    getTronClassLoginSchool(schoolId) !== null;
+  // 沒選學校、清掉學校或學校不在 TronClass 登入清單上時不顯示；清單上的學校有沒有開放由伺服器回報。
   const options = useSignInOptions(schoolId, eligible && !selection?.loading, 'school');
   if (eligible && (selection?.loading || options.loading)) {
     return <StatusView kind="loading" size="inline" title="正在確認登入方式…" />;
@@ -142,11 +142,16 @@ export function StudentSignIn({ returnUrl, issue }: { returnUrl?: string; issue?
     return google;
   }
   if (!eligible || !options.campusAccountLogin) return google;
-  const campusReturn = returnUrl ? campusLoginDestination(returnUrl) : '/tronclass?campus=pu';
+  const campusSchoolId = getTronClassLoginSchool(schoolId)?.schoolId ?? 'pu';
+  const campusReturn = returnUrl
+    ? campusLoginDestination(returnUrl) : `/tronclass?${new URLSearchParams({ campus: campusSchoolId })}`;
   return (
     <section className={styles.method} aria-label="登入方式">
-      <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusReturn })}`}>
-        使用靜宜 TronClass 登入
+      <Link
+        className="btn primary"
+        href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusReturn, school: campusSchoolId })}`}
+      >
+        使用 TronClass 登入
       </Link>
       <details className={styles.more} open={loginIssue ? true : undefined}>
         <summary>使用既有 nuni 帳號</summary>
@@ -220,9 +225,12 @@ export function NuniSignIn({
 
   const canStartCampusLogin = !disabled && !auth.session && !auth.pendingLogout && !auth.loading && !auth.error &&
     (!selection || (!selection.loading && !selection.requestedUnavailable && selection.catalogStatus === 'ready')) &&
-    (!schoolId || schoolId === 'all' || isProvidenceSchoolId(schoolId)) &&
+    (!schoolId || schoolId === 'all' || getTronClassLoginSchool(schoolId) !== null) &&
     taskPath !== '/school/admin' && !taskPath.startsWith('/admin') && !taskPath.startsWith('/merchant');
-  const campusOptions = useSignInOptions('pu', canStartCampusLogin && campusLoginAvailable === undefined, 'school');
+  // 選了 TronClass 登入清單上的學校就看那間學校有沒有開放；沒選學校時沿用靜宜。
+  const campusSchoolId = schoolId && schoolId !== 'all' ? getTronClassLoginSchool(schoolId)?.schoolId ?? null : null;
+  const campusOptions = useSignInOptions(
+    campusSchoolId ?? 'pu', canStartCampusLogin && campusLoginAvailable === undefined, 'school');
   const campusAvailable = canStartCampusLogin && (campusLoginAvailable ?? campusOptions.campusAccountLogin);
 
   // Account recovery must not race a credential check owned by the page. The
@@ -349,8 +357,14 @@ export function NuniSignIn({
       )}
       <fieldset className={styles.slot} disabled={disabled}>
         {campusAvailable && !starting && (
-          <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusLoginDestination(returnUrl) })}`}>
-            使用靜宜 TronClass 登入 nuni
+          <Link
+            className="btn primary"
+            href={`/auth/platform/campus?${new URLSearchParams({
+              returnUrl: campusLoginDestination(returnUrl),
+              ...(campusSchoolId ? { school: campusSchoolId } : {}),
+            })}`}
+          >
+            使用 TronClass 登入 nuni
           </Link>
         )}
         {(availability === 'available' || !campusAvailable) && state}

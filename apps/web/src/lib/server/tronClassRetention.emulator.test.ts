@@ -109,7 +109,8 @@ describe.skipIf(!localEmulator)('bounded TronClass retention with real Firestore
 
   it('deletes only expired connected bindings, quotas and v1 draft/submitted records; keeps barriers and locks', async () => {
     const removable: Array<[string, Record<string, unknown>]> = [
-      [`${BINDINGS}/expired`, binding()], [`${QUOTAS}/owner`, { ...quota(), scope: 'owner', ownerKey: OWNER }],
+      [`${BINDINGS}/expired`, binding()], [`${BINDINGS}/expired-thu`, { ...binding(), schoolId: 'thu' }],
+      [`${QUOTAS}/owner`, { ...quota(), scope: 'owner', ownerKey: OWNER }],
       [`${QUOTAS}/account`, quota()],
       [`${QUOTAS}/target-account`, { ...quota(), scope: 'target-account',
         timestamps: Array<number>(20).fill(NOW - 3600_000) }],
@@ -123,6 +124,7 @@ describe.skipIf(!localEmulator)('bounded TronClass retention with real Firestore
       [`${BINDINGS}/closed`, { ...binding(), state: 'closed' }],
       [`${BINDINGS}/disconnected`, { ...binding(), state: 'disconnected' }],
       [`${BINDINGS}/renewed`, { ...binding(), expiresAt: NOW + 3600_000 }],
+      [`${BINDINGS}/unlisted-school`, { ...binding(), schoolId: 'tw-pu' }],
       [`${QUOTAS}/recent`, { ...quota(), timestamps: [NOW] }],
       [`${QUOTAS}/recent-target`, { ...quota(), scope: 'target-account', timestamps: [NOW] }],
       [`${QUOTAS}/recent-reservation`, { ...quota(), scope: 'owner-account', ownerKey: OWNER,

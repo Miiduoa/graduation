@@ -15,14 +15,14 @@ let locks = { held: false };
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const entry = () => <GoogleLoginComplete state={state} returnUrl={destination} />;
-const campus = () => <CampusAccountEntry capability={{ available: true, schoolId: 'pu', provider: 'tronclass' }} returnUrl={destination} />;
+const campus = () => <CampusAccountEntry capability={{ available: true, schools: [{ schoolId: 'pu', name: '靜宜大學' }], provider: 'tronclass' }} returnUrl={destination} />;
 function fillCampus(form: HTMLElement) {
   const fields = within(form);
-  fireEvent.change(fields.getByLabelText('校園帳號'), { target: { value: 'synthetic.user' } });
+  fireEvent.change(fields.getByLabelText('TronClass 帳號'), { target: { value: 'synthetic.user' } });
   fireEvent.change(fields.getByLabelText('密碼'), { target: { value: 'synthetic-password' } });
   fireEvent.click(fields.getByRole('checkbox', { name: /我已閱讀/ }));
   fireEvent.click(fields.getByRole('checkbox', { name: '我已滿 18 歲。' }));
-  fireEvent.click(fields.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }));
+  fireEvent.click(fields.getByRole('checkbox', { name: /我確認這是自己的 TronClass 帳號/ }));
 }
 beforeEach(() => {
   mocks.auth = { loading: false, pendingLogout: false, error: '', session: null };
@@ -103,7 +103,7 @@ it('holds the shared lock through a slow response body, preventing a simultaneou
   render(entry()); await waitFor(() => expect(mocks.fetch).toHaveBeenCalledOnce());
   expect(locks.held).toBe(true);
   const other = render(campus()); const form = within(other.container).getByRole('form'); fillCampus(form); fireEvent.submit(form);
-  expect(await within(other.container).findByRole('alert')).toHaveProperty('textContent', '另一個視窗正在處理校園登入，請等候該操作完成後再試。');
+  expect(await within(other.container).findByRole('alert')).toHaveProperty('textContent', '另一個視窗正在處理 TronClass 登入，請等候該操作完成後再試。');
   expect(mocks.fetch).toHaveBeenCalledOnce();
   await act(async () => body.resolve({ returnUrl: destination }));
   expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(destination); expect(locks.held).toBe(false);

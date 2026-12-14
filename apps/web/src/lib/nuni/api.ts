@@ -89,11 +89,16 @@ function studentIdSignInOption(schoolId: string | null): boolean {
   return isSchoolLoginOffered(schoolId ?? 'pu');
 }
 
+// TronClass 登入依學校開放：要明確帶學校；靜宜一律開放，其他學校要在 TRONCLASS_LOGIN_SCHOOLS 開放才算。
 async function campusAccountSignInOption(schoolId: string | null): Promise<boolean> {
-  if (!isProvidenceSchoolId(schoolId) || process.env.NUNI_CAMPUS_LOGIN_ENABLED !== 'true') return false;
+  if (!schoolId || process.env.NUNI_CAMPUS_LOGIN_ENABLED !== 'true') return false;
   try {
+    const { enabledTronClassLoginSchool } = await import('../server/tronClassLoginSchoolPolicy');
+    const school = enabledTronClassLoginSchool(schoolId);
+    if (!school) return false;
     const { getTronClassCampusLoginCapability } = await import('../server/tronClassCampusSignIn');
-    return (await getTronClassCampusLoginCapability()).available;
+    const capability = await getTronClassCampusLoginCapability();
+    return capability.available && capability.schoolIds.includes(school.schoolId);
   } catch {
     return false;
   }

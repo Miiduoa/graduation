@@ -3,7 +3,9 @@ import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassBindingStatus, TronClassConnectInput } from '@campus/shared/src/tronClassIntegration';
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
-import { canonicalizePuStudentId, isPuTeacherAccount } from './puIdentity';
+import { canonicalizePuStudentId } from './puIdentity';
+import { getTronClassLoginSchool, normalizeTronClassLoginAccount } from '@campus/shared/src/tronClassLoginSchools';
+import { enabledTronClassLoginSchool } from './tronClassLoginSchoolPolicy';
 import { planTronClassSchoolGrantRevocation } from '../../../../../backend/functions/tronClassSchoolGrantLifecycle.js';
 
 export type { TronClassBindingStatus, TronClassConnectInput };
@@ -19,7 +21,11 @@ export type TronClassBindingStore = {
   }) => Promise<T>): Promise<T>;
 };
 
-/** Server-only. Never serialize the return value of requireBinding into an HTTP response. */
+/**
+ * Server-only. Never serialize the return value of requireBinding into an HTTP response.
+ * 課程、作業等讀取目前只會連靜宜的 TronClass，所以 requireBinding 只交出靜宜的連線；
+ * 別校的連線只給不連校方網址的身分檢查使用（requireSchoolBinding）。
+ */
 export type TronClassBoundSession = {
   schoolId: 'pu';
   revision: string;
@@ -30,9 +36,13 @@ export type TronClassBoundSession = {
   expiresAt: string;
 };
 
+/** 任何已開放學校的連線；schoolId 是學校清單上的代號。 */
+export type TronClassSchoolBoundSession = Omit<TronClassBoundSession, 'schoolId'> & { schoolId: string };
+
 type StoredBinding = {
   ownerKey: string;
-  schoolId: 'pu';
+  /** 學校清單上的代號；舊資料一律是 'pu'。 */
+  schoolId: string;
   revision: string;
   state: 'connected' | 'disconnected';
   updatedAt: number;
@@ -90,6 +100,8 @@ const REVISION = /^[a-f0-9]{32}$/;
 const MAX_COOKIES_BYTES = 32 * 1024;
 
 function unavailable(): never { throw new NuniError(503, 'TRONCLASS_UNAVAILABLE'); }
+/** 這個功能還沒有支援這間學校的 TronClass；不送出別校的登入資料到靜宜網址。 */
+function schoolNotSupported(): never { throw new NuniError(409, 'TRONCLASS_SCHOOL_NOT_SUPPORTED'); }
 function changed(): never { throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED'); }
 function reconnect(): never { throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'); }
 
@@ -122,14 +134,22 @@ function checkedRevision(value: unknown): asserts value is string | null {
   }
 }
 
+/** 每間學校的帳號格式都不同：只去掉前後空白，原樣交給 TronClass 判斷。 */
 function checkedAccount(value: unknown): string {
-  if (typeof value !== 'string' || value.length > 100) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-  const account = value.trim().toLowerCase();
-  const local = account.replace(/@pu\.edu\.tw$/, '');
-  if (local.includes('@') || (!canonicalizePuStudentId(account) && !isPuTeacherAccount(local))) {
-    throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-  }
+  const account = typeof value === 'string' && value.length <= 100 ? normalizeTronClassLoginAccount(value) : null;
+  if (!account) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
   return account;
+}
+
+/** 限制登入次數用的帳號鍵。靜宜沿用舊的鍵，別校加上學校代號，避免不同學校同名帳號互相影響。 */
+function loginAccountKey(schoolId: string, account: string): string {
+  const lowered = account.toLowerCase();
+  if (schoolId === 'pu') return canonicalizePuStudentId(lowered) ?? lowered.replace(/@pu\.edu\.tw$/, '');
+  return `${schoolId}:${lowered}`;
+}
+
+function registeredSchoolId(value: unknown): value is string {
+  return typeof value === 'string' && getTronClassLoginSchool(value)?.schoolId === value;
 }
 
 function cookies(value: unknown): Record<string, string> | null {
@@ -150,7 +170,7 @@ function stored(snapshot: Snapshot, ownerKey: string): StoredBinding | null {
   if (row?.state === 'closed' && row.ownerHash === hash(ownerKey)) {
     throw new NuniError(401, 'SIGN_IN_REQUIRED');
   }
-  if (!row || row.ownerKey !== ownerKey || row.schoolId !== 'pu' ||
+  if (!row || row.ownerKey !== ownerKey || !registeredSchoolId(row.schoolId) ||
     typeof row.revision !== 'string' || !REVISION.test(row.revision) ||
     !['connected', 'disconnected'].includes(String(row.state)) ||
     typeof row.updatedAt !== 'number' || !Number.isSafeInteger(row.updatedAt) || row.updatedAt < 0 ||
@@ -173,7 +193,7 @@ function stored(snapshot: Snapshot, ownerKey: string): StoredBinding | null {
 function publicStatus(row: StoredBinding | null, now: number): TronClassBindingStatus {
   const linked = row?.state === 'connected';
   return {
-    schoolId: 'pu', connected: !!linked && row!.expiresAt! > now,
+    schoolId: linked ? row!.schoolId : 'pu', connected: !!linked && row!.expiresAt! > now,
     revision: row?.revision ?? null,
     account: linked ? row!.account! : null,
     userName: linked ? row!.userName ?? null : null,
@@ -297,7 +317,8 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     };
     check();
     checkedOwner(ownerKey);
-    if (!input || input.schoolId !== 'pu' || Object.keys(input).some((field) =>
+    const school = input ? enabledTronClassLoginSchool(input.schoolId) : null;
+    if (!input || !school || Object.keys(input).some((field) =>
       !['schoolId', 'account', 'password', 'expectedRevision'].includes(field)) ||
       typeof input.password !== 'string' || !input.password || input.password.length > 1024) {
       throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
@@ -340,7 +361,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     const ref = bindingRef(db, ownerKey);
     const rateId = (kind: string, ...values: string[]) => createHmac('sha256', encryptionKey)
       .update(JSON.stringify(['tronclass-login:v1', kind, ...values])).digest('hex');
-    const accountKey = canonicalizePuStudentId(account) ?? account.replace(/@pu\.edu\.tw$/, '');
+    const accountKey = loginAccountKey(school.schoolId, account);
     const budgets = [
       { ref: db.doc(`_tronClassLoginAttempts/${rateId('owner', ownerKey)}`), scope: 'owner', limit: TRONCLASS_OWNER_LOGIN_LIMIT },
       { ref: db.doc(`_tronClassLoginAttempts/${rateId('owner-account', ownerKey, accountKey)}`), scope: 'owner-account', limit: TRONCLASS_ACCOUNT_LOGIN_LIMIT },
@@ -387,9 +408,9 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     check();
     let session: TronClassSession;
     try {
-      const login = dependencies.login ?? createPuCampusGateway().loginTronClass;
+      const login = dependencies.login ?? createPuCampusGateway({ school }).loginTronClass;
+      // 不從輸入的帳號猜學生或老師；這個連線也不保存角色。
       session = await wait(() => login(account, input.password, {
-        route: canonicalizePuStudentId(account) ? 'student' : 'teacher',
         timeoutMs: 25_000, hopTimeoutMs: 10_000, signal,
       }));
     } catch (error) {
@@ -413,7 +434,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     const timestamp = now();
     const revision = randomBytes(16).toString('hex');
     const row: StoredBinding = {
-      ownerKey, schoolId: 'pu', revision, state: 'connected', account,
+      ownerKey, schoolId: school.schoolId, revision, state: 'connected', account,
       userId: session.userId!,
       userName: typeof session.userName === 'string' ? [...session.userName].filter(character => !isControlCharacter(character)).join('').trim().slice(0, 200) || null : null,
       updatedAt: timestamp, connectedAt: timestamp, expiresAt: timestamp + lifetime().idleMs,
@@ -462,6 +483,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     checkedRevision(expectedRevision);
     const db = await getStore();
     const ref = bindingRef(db, ownerKey);
+    // 中斷後不屬於任何學校的連線；沿用舊資料的 'pu'。
     const tombstone: StoredBinding = {
       ownerKey, schoolId: 'pu', revision: randomBytes(16).toString('hex'), state: 'disconnected', updatedAt: now(),
     };
@@ -484,8 +506,8 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     return publicStatus(current, now());
   };
 
-  const requireBinding = async (ownerKey: string, sourceRevision?: string,
-    options: { preferReconnect?: boolean } = {}): Promise<TronClassBoundSession> => {
+  const requireSchoolBinding = async (ownerKey: string, sourceRevision?: string,
+    options: { preferReconnect?: boolean } = {}): Promise<TronClassSchoolBoundSession> => {
     if (sourceRevision !== undefined) checkedRevision(sourceRevision);
     const row = await read(ownerKey);
     // Device snapshots refresh on known revision changes; Agent authorization
@@ -495,8 +517,16 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     if (!options.preferReconnect && revisionChanged) changed();
     if (row?.state !== 'connected' || !(row.expiresAt! > now())) reconnect();
     if (revisionChanged) changed();
-    return { schoolId: 'pu', revision: row.revision, account: row.account!, userId: row.userId!,
+    return { schoolId: row.schoolId, revision: row.revision, account: row.account!, userId: row.userId!,
       userName: row.userName ?? null, cookies: unseal(row), expiresAt: new Date(row.expiresAt!).toISOString() };
+  };
+
+  /** 課程、作業等讀取用：只交出靜宜的連線，別校的連線在支援前一律拒絕。 */
+  const requireBinding = async (ownerKey: string, sourceRevision?: string,
+    options: { preferReconnect?: boolean } = {}): Promise<TronClassBoundSession> => {
+    const bound = await requireSchoolBinding(ownerKey, sourceRevision, options);
+    if (bound.schoolId !== 'pu') schoolNotSupported();
+    return { ...bound, schoolId: 'pu' };
   };
 
   const readCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<StoredBinding> => {
@@ -518,13 +548,13 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
 
   /** Persist an authenticated profile's rotation without changing identity or extending its lifetime. */
   const refreshCookies = async (
-    ownerKey: string, bound: TronClassBoundSession, updatedCookies: Readonly<Record<string, string>>,
+    ownerKey: string, bound: TronClassSchoolBoundSession, updatedCookies: Readonly<Record<string, string>>,
   ): Promise<void> => {
     checkedOwner(ownerKey);
     checkedRevision(bound.revision);
     const expected = cookies(bound.cookies);
     const next = cookies(updatedCookies);
-    if (bound.schoolId !== 'pu' || !Number.isSafeInteger(bound.userId) || bound.userId <= 0 || !expected || !next ||
+    if (!registeredSchoolId(bound.schoolId) || !Number.isSafeInteger(bound.userId) || bound.userId <= 0 || !expected || !next ||
         Object.keys(next).filter(name => name.toLowerCase() === 'session').length !== 1 || !next.session ||
         Object.entries(next).some(([name, value]) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,200}$/.test(name) ||
           !/^[\x21-\x3a\x3c-\x7e]+$/u.test(value))) {
@@ -539,7 +569,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     await db.runTransaction(async transaction => {
       const current = stored(await transaction.get(ref), ownerKey);
       if (!current || current.state !== 'connected' || current.revision !== revision ||
-          current.userId !== userId || current.account !== account) changed();
+          current.schoolId !== bound.schoolId || current.userId !== userId || current.account !== account) changed();
       if (!(current.expiresAt! > now())) reconnect();
       const live = unseal(current);
       // Another authenticated read may have rotated cookies on this same
@@ -597,7 +627,9 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     });
   };
 
-  return { getStatus, connect, disconnect, requireBinding, assertCurrent, refreshCookies, renew, expire };
+  return {
+    getStatus, connect, disconnect, requireBinding, requireSchoolBinding, assertCurrent, refreshCookies, renew, expire,
+  };
 }
 
 export type TronClassBindingService = ReturnType<typeof createTronClassBindingService>;

@@ -1,3 +1,5 @@
+import { listTronClassLoginSchools } from './tronClassLoginSchools';
+
 /** Server-side admission for school sessions derived from a verified TronClass account. */
 export const TRONCLASS_SCHOOL_GRANTS = '_tronClassSchoolGrants';
 // Older grants did not prove the canonical platform owner. Never let a renewed
@@ -7,6 +9,13 @@ export const TRONCLASS_SCHOOL_IDENTITY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const TRONCLASS_SCHOOL_SESSION_REAUTH_REQUIRED = 'SCHOOL_SESSION_REAUTH_REQUIRED';
 
 type Data = Record<string, unknown>;
+// 只有學校清單上的學校能拿到 TronClass 身分；Firestore／Storage 規則也列同一份清單。
+const LOGIN_SCHOOL_IDS = new Set(listTronClassLoginSchools().map(school => school.schoolId));
+
+/** 學生證號：靜宜沿用 7 到 10 位數字，其他學校是 TronClass 回傳的學號（小寫英數 4 到 20 字）。 */
+export function isTronClassCampusCardStudentId(schoolId: string, value: unknown): value is string {
+  return typeof value === 'string' && (schoolId === 'pu' ? /^[0-9]{7,10}$/ : /^[a-z0-9]{4,20}$/).test(value);
+}
 const OWNED_CLAIMS = ['schoolIdentitySource', 'schoolIdentityAuthorityVersion', 'tronClassOwnerKey', 'tronClassGrantId', 'bindingRevision', 'schoolIdentityExpiresAt'];
 
 function record(value: unknown): Data | null {
@@ -31,7 +40,8 @@ export type TronClassSchoolSessionClaims = {
   tronClassOwnerKey: string;
   tronClassGrantId: string;
   bindingRevision: string;
-  schoolId: 'pu';
+  /** 學校清單上的學校代號，例如 `pu`。 */
+  schoolId: string;
   schoolIdentityExpiresAt: string;
   role: string;
   campusCardStudentId?: string;
@@ -50,7 +60,7 @@ function readScope(value: unknown): TronClassSchoolSessionScope | null {
       typeof data.bindingRevision !== 'string' || !/^[0-9a-f]{32}$/.test(data.bindingRevision) ||
       typeof data.schoolIdentityExpiresAt !== 'string' || !/^[1-9][0-9]{0,15}$/.test(data.schoolIdentityExpiresAt) ||
       !Number.isSafeInteger(Number(data.schoolIdentityExpiresAt)) ||
-      data.schoolId !== 'pu' || typeof data.role !== 'string' || !/^[a-z][a-z_-]{0,63}$/.test(data.role)) return null;
+      typeof data.schoolId !== 'string' || !LOGIN_SCHOOL_IDS.has(data.schoolId) || typeof data.role !== 'string' || !/^[a-z][a-z_-]{0,63}$/.test(data.role)) return null;
   return data as TronClassSchoolSessionScope;
 }
 
@@ -59,7 +69,7 @@ export function readTronClassSchoolSessionClaims(value: unknown): TronClassSchoo
   const firebase = record(data?.firebase);
   if (!data || !readScope(data) || firebase?.sign_in_provider !== 'custom' ||
       (data.role === 'student'
-        ? typeof data.campusCardStudentId !== 'string' || !/^[0-9]{7,10}$/.test(data.campusCardStudentId)
+        ? !isTronClassCampusCardStudentId(data.schoolId as string, data.campusCardStudentId)
         : data.campusCardStudentId !== undefined)) return null;
   return data as TronClassSchoolSessionClaims;
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getSchoolLoginConfig } from './schoolLoginConfig';
+import { enabledTronClassLoginSchool } from './tronClassLoginSchoolPolicy';
 
 const DISPLAY_ROLES = new Set([
   'student',
@@ -86,6 +87,7 @@ export async function writeSchoolLoginProfile({
   membershipFields = {},
   courseOfferingIds = [],
   schoolId,
+  source,
 }: {
   db: SchoolLoginFirestore;
   uid: string;
@@ -93,12 +95,16 @@ export async function writeSchoolLoginProfile({
   membershipFields?: Record<string, unknown>;
   courseOfferingIds?: string[];
   schoolId?: string;
+  /** 'tronclass'：TronClass 登入已驗證身分，學校清單上、伺服器有開放的學校都能加入。 */
+  source?: 'tronclass';
 }): Promise<{ role: string; memberRole: string; isNewUser: boolean }> {
   const school = getSchoolLoginConfig(schoolId);
-  if (!school || school.status !== 'open' || !school.membershipSchoolId) {
+  const tronClassSchool = source === 'tronclass' ? enabledTronClassLoginSchool(schoolId) : null;
+  const membershipSchoolId = school?.status === 'open' && school.membershipSchoolId
+    ? school.membershipSchoolId : tronClassSchool?.schoolId;
+  if (!membershipSchoolId) {
     throw new Error('school-login-unavailable');
   }
-  const membershipSchoolId = school.membershipSchoolId;
   const userRef = db.doc('users/' + uid);
   const memberRef = db.doc('schools/' + membershipSchoolId + '/members/' + uid);
   const offeringRefs = courseOfferingIds

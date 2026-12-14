@@ -352,7 +352,7 @@ it.each(['', 'campus=all&schoolId=pu', 'campus=personal&schoolId=pu', 'schoolId=
     mocks.request.mockResolvedValue({ google: true, studentId: false, campusAccountLogin: true });
     render(<ClassroomAccountPage />);
     await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
-    expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '使用 TronClass 登入' })).toBeNull();
     expect(mocks.request.mock.calls).toEqual([['sign-in-options']]);
     expect(screen.queryByRole('region', { name: '學校資格' })).toBeNull();
   },
@@ -365,7 +365,7 @@ it('retains the selected Providence campus and task for the embedded TronClass l
   window.history.replaceState({}, '', destination);
   mocks.request.mockResolvedValue({ google: true, studentId: false, campusAccountLogin: true });
   render(<ClassroomAccountPage />);
-  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const link = await screen.findByRole('link', { name: '使用 TronClass 登入' });
   const target = new URL(link.getAttribute('href')!, 'https://campus.local');
   expect(target.pathname).toBe('/auth/platform/campus');
   expect(target.searchParams.get('returnUrl')).toBe(destination);

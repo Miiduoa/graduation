@@ -122,6 +122,43 @@ describe('TronClass school session bridge', () => {
     expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
   });
 
+  it('admits another open TronClass school only when the issued token names the same school', async () => {
+    const f = fixture();
+    const thuUser = (claimSchool: string) => {
+      const issued = user();
+      const base = issued.getIdTokenResult;
+      issued.getIdTokenResult = async () => {
+        const result = await base();
+        return { claims: { ...result.claims, schoolId: claimSchool } };
+      };
+      return issued;
+    };
+    const scope = f.scope('a');
+    vi.mocked(scope.exchange).mockImplementation(async () => ({ ...receipt(), schoolId: 'thu' }));
+    f.signIn.mockImplementationOnce(async () => { const issued = thuUser('thu'); f.setCurrent(issued); return issued; });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(f.current()?.uid).toBe('school-a');
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'ready', message: '' });
+
+    const other = fixture();
+    const mismatched = other.scope('a');
+    vi.mocked(mismatched.exchange).mockImplementation(async () => ({ ...receipt(), schoolId: 'thu' }));
+    other.signIn.mockImplementationOnce(async () => { const issued = thuUser('pu'); other.setCurrent(issued); return issued; });
+    other.controller.setScope(mismatched);
+    await other.controller.refresh(true);
+    expect(other.current()).toBeNull();
+    expect(other.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['thu', 'ncut'])('accepts a server receipt from the open TronClass login school %s', schoolId => {
+    expect(parseTronClassSchoolSession({ ...receipt(), schoolId }, revision).schoolId).toBe(schoolId);
+  });
+
+  it.each(['ntu', 'tw-pu', 'PU', '', null])('rejects a server receipt for a school outside the TronClass login list (%j)', schoolId => {
+    expect(() => parseTronClassSchoolSession({ ...receipt(), schoolId }, revision)).toThrow();
+  });
+
   it('restores the real school session and refreshes the existing profile once', async () => {
     const f = fixture();
     f.controller.setScope(f.scope('a'));
