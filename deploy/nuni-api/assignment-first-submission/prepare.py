@@ -1,7 +1,8 @@
 """Build the atomic first-submission extension on the current security candidate.
 
 This writes a new local build context only: no migration, deployment, flag change,
-or registry push. Migration 283 and all existing runtime files are preserved.
+or registry push. Migration 283 and all existing runtime files are preserved; the
+candidate adds migrations 287 and 289 for the API migrator to apply.
 """
 import argparse
 import hashlib
@@ -19,6 +20,11 @@ SERVICE = 'apps/api/src/accounts/class-workspace-service.ts'
 APP = 'apps/api/src/app.ts'
 MIGRATION = 'apps/api/src/migrations/287_platform_assistant_assignment_permission.sql'
 MIGRATION_SOURCE = API / 'assistant-permissions/287_platform_assistant_assignment_permission.sql'
+# 289 adds the separate TronClass homework grant (default off) to the same table.
+TRONCLASS_MIGRATION = 'apps/api/src/migrations/289_platform_assistant_tronclass_permission.sql'
+TRONCLASS_MIGRATION_SOURCE = API / 'assistant-permissions/289_platform_assistant_tronclass_permission.sql'
+COPIED = [(HELPER, HERE / 'assignment-first-submission.ts'), (MIGRATION, MIGRATION_SOURCE),
+          (TRONCLASS_MIGRATION, TRONCLASS_MIGRATION_SOURCE)]
 
 
 def digest(data):
@@ -35,7 +41,9 @@ def metadata():
         'sourceFiles': {HELPER: {'source': str((HERE / 'assignment-first-submission.ts').relative_to(ROOT)),
                               'sha256': digest((HERE / 'assignment-first-submission.ts').read_bytes())},
                         MIGRATION: {'source': str(MIGRATION_SOURCE.relative_to(ROOT)),
-                                    'sha256': digest(MIGRATION_SOURCE.read_bytes())}},
+                                    'sha256': digest(MIGRATION_SOURCE.read_bytes())},
+                        TRONCLASS_MIGRATION: {'source': str(TRONCLASS_MIGRATION_SOURCE.relative_to(ROOT)),
+                                              'sha256': digest(TRONCLASS_MIGRATION_SOURCE.read_bytes())}},
         'routesSha256': digest((HERE / 'routes.fragment.ts').read_bytes()),
         'capability': 'GET /v1/auth/platform/class-workspaces/:workspaceId/assignments/:assignmentId/submit-first',
         'mutation': 'POST /v1/auth/platform/class-workspaces/:workspaceId/assignments/:assignmentId/submit-first',
@@ -118,17 +126,18 @@ def apply_extension(checkout):
     # Validate every insertion before changing the checked source.
     service = patch_service((checkout / SERVICE).read_text())
     app = patch_app((checkout / APP).read_text())
-    for destination in [HELPER, MIGRATION]:
+    for destination, _ in COPIED:
         if (checkout / destination).exists():
             raise ValueError('First-submission target collision: ' + destination)
     (checkout / SERVICE).write_text(service)
     (checkout / APP).write_text(app)
-    for destination, source in [(HELPER, HERE / 'assignment-first-submission.ts'), (MIGRATION, MIGRATION_SOURCE)]:
+    for destination, source in COPIED:
         (checkout / destination).parent.mkdir(parents=True, exist_ok=True)
         (checkout / destination).write_bytes(source.read_bytes())
-    subprocess.run(['git', 'add', SERVICE, APP, HELPER, MIGRATION], cwd=checkout, check=True)
+    subprocess.run(['git', 'add', SERVICE, APP, *[destination for destination, _ in COPIED]], cwd=checkout, check=True)
     candidate = subprocess.check_output(['git', 'write-tree'], cwd=checkout, text=True).strip()
     return {'inputTree': actual, 'candidateTree': candidate, 'migration': MIGRATION,
+            'migrations': [MIGRATION, TRONCLASS_MIGRATION],
             'capabilityRequired': True, 'deploys': False, 'runsMigrations': False, 'enablesService': False}
 
 

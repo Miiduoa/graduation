@@ -34,7 +34,7 @@
 - TronClass 權限是作業權限的子權限：只有兩項都開啟才允許代交（`canAssistantSubmitTronClassHomework`）。v3 明確送出「作業關、TronClass 開」回 422。v2 App 關閉作業權限時，同一個 CAS 更新會一併撤回 TronClass 權限（`submit_tronclass_homework = 舊值 AND 舊作業權限 AND 新作業權限`），之後再開啟作業權限也不會恢復舊的 TronClass 權限；v1 省略作業權限時兩欄都保留原值。289 之前的 schema 退回 287／283 的既有更新。讀取時若遇到修正前留下的矛盾資料列，一律視為 TronClass 權限關閉。
 - 送出時 TronClass 路由會以 `via: 'assistant'` 標記來自助理卡的請求，伺服器先要求全站助理寫入開關 `CAMPUS_ASSISTANT_V2_WRITES_ENABLED` 精確為 `true`（缺值或其他值一律 403 `ASSISTANT_WRITES_DISABLED`，不讀權限、不送出），再重查兩項權限、只接受純文字（不含附件），再交給既有的繳交服務；`TRONCLASS_HOMEWORK_WRITE_ENABLED` 與每門課的放行紀錄照舊把關。考試、測驗、問卷與點名不經過這條路徑。
 - 信任模型：`via` 由瀏覽器送出，不是代理授權邊界。每次繳交都是登入學生本人的請求，且必須帶本人按下確認的 `confirmed: true`；`via: 'assistant'` 只是替來自助理卡的請求再加上述檢查，不宣稱涵蓋所有代理寫入。學生自己在作業頁送出不受助理開關影響。助理卡只在 capability 回報 `writesEnabled: true` 時才顯示直接送出，否則維持準備草稿並註明「尚未開放」。
-- 289 尚未納入 `prepare.py`／`source.json` 的固定候選。發布時須依下方流程把 289 加入以正式來源組裝的 API 候選、由既有 migrator 記錄 checksum，再發布 Web。不得由 BFF 在 request 中建立欄位。
+- 289 已與 287 一起納入 `../assignment-first-submission/prepare.py`／`source.json` 的候選（283 的固定候選不變）。發布時以正式來源組裝該候選、由既有 migrator 套用並記錄 checksum。Web 端可在 289 之前開啟全站寫入：缺欄時 TronClass 權限一律視為關閉、要開啟回 503，不會送出。不得由 BFF 在 request 中建立欄位。
 
 ## 可重現的 API 候選
 
