@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
+import type { PersonalImportRecord } from '@campus/shared';
 import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { WorkspaceList } from './WorkspaceList';
 import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
@@ -8,9 +9,13 @@ import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 const state = vi.hoisted(() => ({
   list: vi.fn(), refresh: vi.fn(), load: vi.fn(), hook: vi.fn(),
   school: 'pu', owner: 'platform:pa_one', view: null as unknown as TronClassCourseworkView,
+  records: [] as PersonalImportRecord[],
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
-vi.mock('@/lib/usePersonalImports', () => ({ usePersonalImportScope: () => ({ scope: { owner: state.owner, schoolId: state.school }, loading: false }) }));
+vi.mock('@/lib/usePersonalImports', () => ({
+  usePersonalImportScope: () => ({ scope: { owner: state.owner, schoolId: state.school }, loading: false }),
+  usePersonalImports: () => ({ records: state.records }),
+}));
 vi.mock('@/components/SelectedSchoolProvider', () => ({ useOptionalSelectedSchool: () => ({ selectedSchoolId: state.school, loading: false, catalogStatus: 'ready' }) }));
 vi.mock('./Session', () => ({ useNuniSession: () => ({ refresh: state.refresh }) }));
 vi.mock('./CourseUI', () => ({
@@ -33,6 +38,7 @@ beforeEach(() => {
   window.history.replaceState({}, '', '/classroom');
   state.school = 'pu';
   state.owner = 'platform:pa_one';
+  state.records = [];
   state.list.mockReset().mockResolvedValue([{ id: 'cw_11111111-1111-4111-8111-111111111111', title: '平台程式設計', state: 'active', memberRole: 'student' }]);
   state.load.mockReset().mockResolvedValue(undefined);
   state.hook.mockReset();
@@ -92,6 +98,40 @@ it('opens the other-term fold when no course belongs to this term', async () => 
   const course = await screen.findByRole('link', { name: /學校資料庫/ });
   expect(course.closest('details')?.open).toBe(true);
   expect(screen.queryByText('這個分類目前沒有課程')).toBeNull();
+});
+
+const classRow = (title: string, dayOfWeek: number, startTime: string, endTime: string, location?: string, academicYear = String(term.academicYear)): PersonalImportRecord => ({
+  id: `import:${title}`, kind: 'timetable', title, schoolId: 'pu', academicYear, semester: String(term.semester),
+  dayOfWeek, startTime, endTime, ...(location ? { location } : {}),
+  source: { type: 'paste', line: 1, rawText: title }, batchId: 'b1', importedAt: '2026-09-01T00:00:00.000Z',
+});
+
+it('shows class times from the timetable the user imported, only on this term\'s courses', async () => {
+  const courses = state.view.snapshot!.courses;
+  courses.push(
+    { id: 45, name: `${term.academicYear}-${term.semester} 旅遊英語`, code: '_uuid45', teachers: [], semester: null, status: 'ongoing', href: '', courseRole: 'student' },
+    { id: 46, name: `${term.academicYear - 1}-${term.semester} 體育`, code: '_uuid46', teachers: [], semester: null, status: 'ongoing', href: '', courseRole: 'student' },
+  );
+  state.records = [
+    classRow('學校資料庫', 5, '10:10', '12:00', '主顧樓 306'),
+    classRow('旅遊英語', 2, '08:10', '10:00'),
+    classRow('體育', 3, '13:10', '15:00'),
+    classRow('角色待確認課程', 1, '08:10', '09:00', undefined, String(term.academicYear - 1)),
+  ];
+  render(<UnifiedWorkspaceList session={boundSession} paused={false} refreshSession={state.refresh} />);
+  expect(await screen.findByRole('link', { name: '學校資料庫 五 10:10–12:00・主顧樓 306' })).toBeTruthy();
+  expect(screen.getByText('五 10:10–12:00・主顧樓 306')).toBeTruthy();
+  expect(screen.getByRole('link', { name: `${term.academicYear}-${term.semester} 旅遊英語 二 08:10–10:00` })).toBeTruthy();
+  expect(screen.getByRole('link', { name: `${term.academicYear - 1}-${term.semester} 體育` }).closest('details')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '角色待確認課程' })).toBeTruthy();
+});
+
+it('shows no imported times to another platform account', async () => {
+  state.owner = 'platform:pa_other';
+  state.records = [classRow('學校資料庫', 5, '10:10', '12:00')];
+  render(<UnifiedWorkspaceList session={boundSession} paused={false} refreshSession={state.refresh} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  expect(screen.queryByText(/10:10–12:00/)).toBeNull();
 });
 
 it('keeps school courses available when the nuni directory fails', async () => {

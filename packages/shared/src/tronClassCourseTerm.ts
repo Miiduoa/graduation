@@ -42,6 +42,26 @@ export function courseNameTerm(name: string): AcademicTerm | null {
   return readTerm(name, true);
 }
 
+/**
+ * The course name without the term it starts with: 「115-1 旅遊英語」→「旅遊英語」,
+ * 「115(1) 學生學習社群」→「學生學習社群」. A name without a term comes back unchanged.
+ */
+export function courseNameWithoutTerm(name: string): string {
+  const text = String(name ?? '').normalize('NFKC').trim();
+  if (!readTerm(text, true)) return text;
+  const term = TERM.exec(text);
+  const prefix = term ?? YEAR.exec(text);
+  if (!prefix) return text;
+  const rest = text
+    .slice(prefix[0].length)
+    .replace(term ? /^\s*學期/ : /^度/, '')
+    .replace(/^\s*[)\]】]/, '')
+    .replace(/^\s*學期/, '')
+    .replace(/^[\s\-_:：・.、]+/, '')
+    .trim();
+  return rest || text;
+}
+
 type TermCourse = { name: string; semester: string | null };
 
 /**

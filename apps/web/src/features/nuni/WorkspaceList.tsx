@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { TimetableCourse } from '@campus/shared/src/courseScheduleMatch';
+import { importedCourseSchedule } from '@campus/shared/src/importedCourseSchedule';
 import { NuniError, nuniErrorMessage, type NuniWorkspace } from '@campus/shared/src/nuni';
 import { CampusIcon } from '@/components/CampusIcon';
 import { AcademicMoreEntries, AcademicWorkspaceTabs } from '@/components/academic/AcademicWorkspace';
@@ -49,10 +51,13 @@ const directoryFilters: [CourseDirectoryFilter, string][] = [
 export function WorkspaceList({
   sidebarFooter,
   schoolCoursework,
+  importedTimetable,
 }: {
   /** Optional entries that may arrive late; rendered last so nothing above moves. */
   sidebarFooter?: ReactNode;
   schoolCoursework?: Pick<ReturnType<typeof useTronClassCoursework>, 'view' | 'load'>;
+  /** This term's timetable the user imported; fills class times TronClass does not give. */
+  importedTimetable?: readonly TimetableCourse[];
 } = {}) {
   const classes = useClasses();
   const { refresh: refreshSession } = useNuniSession();
@@ -184,12 +189,16 @@ export function WorkspaceList({
   }) : manualClassroomSearch(inScope, query);
   const matchKind = classroomQueryMatchKind(shown.length, Boolean(courseSearchKey(query)));
   // A search looks across every term; otherwise other-term school courses wait behind a fold.
-  const otherTermKeys = filter === 'archived' || courseSearchKey(query) ? null : otherTermClassroomKeys(directory);
+  const otherTerms = otherTermClassroomKeys(directory);
+  const otherTermKeys = filter === 'archived' || courseSearchKey(query) ? null : otherTerms;
   const currentShown = otherTermKeys ? shown.filter(item => !otherTermKeys.has(item.key)) : shown;
   const otherTermShown = otherTermKeys ? shown.filter(item => otherTermKeys.has(item.key)) : [];
   const courseRow = (item: ClassroomCourse) => {
     const highlighted = fromTimetable && matchKind === 'unique';
-    const schedule = item.source === 'school' ? item.course.schedule : '';
+    // Imported times go only on this term's open courses, so 「112-2 體育」 never takes this term's slot.
+    const imported = item.source === 'school' && importedTimetable?.length && !otherTerms.has(item.key) &&
+      classroomCourseInDirectory(item, 'all') ? importedCourseSchedule({ name: item.title, code: item.code }, importedTimetable) : '';
+    const schedule = item.source === 'school' ? imported || item.course.schedule : '';
     return (
       <li key={item.key}>
         <Link
