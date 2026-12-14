@@ -18,6 +18,7 @@ import { PostImagePreview } from '../../_components/PostImagePreview';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import {
   createCampusPost,
@@ -319,12 +320,14 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
   }
   if (!user) {
     return (
-      <div className="card" style={{ padding: 32, textAlign: 'center' }}>
-        <p style={{ color: 'var(--muted)' }}>請先登入後再發文</p>
-        <Link href="/login" className="btn primary">
-          前往登入
-        </Link>
-      </div>
+      <SignInPrompt>
+        <div className="card" style={{ padding: 32, textAlign: 'center' }}>
+          <p style={{ color: 'var(--muted)' }}>請先登入後再發文</p>
+          <Link href="/login" className="btn primary">
+            前往登入
+          </Link>
+        </div>
+      </SignInPrompt>
     );
   }
 

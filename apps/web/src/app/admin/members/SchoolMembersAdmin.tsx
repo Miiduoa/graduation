@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { PageTitle } from '@/components/ui/Headings';
@@ -40,14 +41,16 @@ export function SchoolMembersAdmin() {
         {authLoading || (readySchool && membership.status === 'loading') ? (
           <StatusView kind="loading" title="正在確認管理權限…" />
         ) : !user ? (
-          <StatusView
-            kind="unavailable"
-            title="請先登入"
-            action={{
-              label: '前往登入',
-              href: `/login?returnUrl=${encodeURIComponent(`/admin/members${campus.schoolSearch}`)}`,
-            }}
-          />
+          <SignInPrompt>
+            <StatusView
+              kind="unavailable"
+              title="請先登入"
+              action={{
+                label: '前往登入',
+                href: `/login?returnUrl=${encodeURIComponent(`/admin/members${campus.schoolSearch}`)}`,
+              }}
+            />
+          </SignInPrompt>
         ) : campus.status === 'loading' ? (
           <StatusView kind="loading" title="正在確認所選校園…" />
         ) : !readySchool ? (

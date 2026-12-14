@@ -15,6 +15,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/AuthGuard';
 import { CampusIcon } from '@/components/CampusIcon';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import {
   EntryGroup,
   EntryRow,
@@ -125,15 +126,17 @@ export function ConnectHome() {
     panel = <StatusView kind="loading" title="正在確認 TronClass 帳號" size="compact" />;
   } else if (!user) {
     panel = (
-      <StatusView
-        kind="unavailable"
-        title="登入 TronClass 查看校園貼文"
-        action={{
-          label: '登入 TronClass',
-          href: `/login?returnUrl=${encodeURIComponent(tab === 'campus' ? '/connect' : `/connect?tab=${tab}`)}`,
-        }}
-        size="compact"
-      />
+      <SignInPrompt headingLevel={tab === 'campus' ? 2 : 3}>
+        <StatusView
+          kind="unavailable"
+          title="登入 TronClass 查看校園貼文"
+          action={{
+            label: '登入 TronClass',
+            href: `/login?returnUrl=${encodeURIComponent(tab === 'campus' ? '/connect' : `/connect?tab=${tab}`)}`,
+          }}
+          size="compact"
+        />
+      </SignInPrompt>
     );
   } else {
     panel = (

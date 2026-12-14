@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { LoginRequiredLostFoundComments } from '@/components/LoginRequiredLostFoundComments';
 import { Button } from '@/components/ui/Button';
 import {
@@ -401,7 +402,13 @@ function LostFoundDetailPageContent({
       <div className={styles.stack}>
         {authLoading ? (
           <p role="status">正在確認登入狀態…</p>
-        ) : loginRequired || !signedIn ? (
+        ) : !signedIn ? (
+          <SignInPrompt>
+            <section className={styles.panel}>
+              <LoginRequiredLostFoundComments returnUrl={loginReturnUrl} />
+            </section>
+          </SignInPrompt>
+        ) : loginRequired ? (
           <section className={styles.panel}>
             <LoginRequiredLostFoundComments returnUrl={loginReturnUrl} />
           </section>
