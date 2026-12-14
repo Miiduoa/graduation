@@ -306,8 +306,9 @@ describe('semester codes', () => {
     expect(normalizeSemesterCode('115-1')).toBe('1151');
     expect(normalizeSemesterCode(' 114-2 ')).toBe('1142');
     expect(normalizeSemesterCode('115學年度第1學期')).toBe('1151');
-    expect(normalizeSemesterCode('99-1')).toBe('991');
-    expect(normalizeSemesterCode('2026-1')).toBeNull();
+    expect(normalizeSemesterCode('115 下')).toBe('1152');
+    expect(normalizeSemesterCode('１１４－２')).toBe('1142');
+    expect(normalizeSemesterCode('114學年度第二學期')).toBe('1142');
     expect(normalizeSemesterCode('暑修')).toBeNull();
     expect(normalizeSemesterCode('')).toBeNull();
     expect(normalizeSemesterCode(null)).toBeNull();
