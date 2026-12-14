@@ -32,6 +32,11 @@ const navigation = vi.hoisted(() => ({
 const schoolTimetable = vi.hoisted(() => ({ records: [] as PersonalImportRecord[], error: '' }));
 
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => account, useOptionalAuth: () => null }));
+vi.mock('@/lib/useMaterialClientState', async original => ({
+  ...(await original<typeof import('@/lib/useMaterialClientState')>()),
+  // Keep the current-semester view aligned with the fixed 1151 grade fixtures.
+  useClientNow: () => Date.parse('2026-12-14T04:00:00Z'),
+}));
 vi.mock('@/lib/useSchoolTimetable', () => ({
   useSchoolTimetable: () => ({
     records: browse.schoolId === 'pu' ? schoolTimetable.records : [],

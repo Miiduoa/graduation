@@ -106,6 +106,92 @@ it('keeps the known semester when a later unknown-term or older-semester reply a
   expect(store.getSnapshot().snapshot?.semester).toBe('1152');
   expect(store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['NOW']);
 });
+it.each([
+  { label: 'complete previous semester', semester: '1151', partial: false },
+  { label: 'partial previous semester', semester: '1151', partial: true },
+  { label: 'unconfirmed semester', semester: null, partial: true },
+])('accepts a confirmed new semester even when partial after a $label', async ({ semester, partial }) => {
+  const { store, client } = create();
+  client.read.mockResolvedValueOnce({ ...snapshot(A, partial, 'PREVIOUS'), semester });
+  await store.load();
+  vi.setSystemTime(NOW + 60_000);
+  client.read.mockResolvedValueOnce({ ...snapshot(A, true, 'CURRENT'), semester: '1152' });
+  await store.load(true);
+  const current = store.getSnapshot().snapshot;
+  expect(current).toMatchObject({ revision: A, semester: '1152', partial: true,
+    fetchedAt: new Date(NOW + 60_000).toISOString() });
+  expect(current?.records.map(row => [row.courseCode, row.academicYear, row.semester])).toEqual([
+    ['CURRENT', '115', '2'],
+  ]);
+  expect(store.getSnapshot().message).toContain('部分');
+  await store.load();
+  expect(store.getSnapshot().snapshot).toEqual(current);
+  expect(client.read).toHaveBeenCalledTimes(2);
+});
+it.each([false, true])('keeps a confirmed semester when the response has no semester (previous partial=%s)', async partial => {
+  const { store, client } = create();
+  client.read.mockResolvedValueOnce({ ...snapshot(A, partial), semester: '1152' });
+  await store.load();
+  const original = store.getSnapshot().snapshot;
+  vi.setSystemTime(NOW + 60_000);
+  client.read.mockResolvedValueOnce({ ...snapshot(A, true, 'UNCONFIRMED'), semester: null });
+  await store.load(true);
+  expect(store.getSnapshot().snapshot).toEqual(original);
+  expect(store.getSnapshot().message).toMatch(/學期.*保留/);
+  expect(client.read).toHaveBeenCalledTimes(2);
+});
+it.each([false, true])('does not replace a newer semester with an older response carrying a newer timestamp (incoming partial=%s)', async partial => {
+  const { store, client } = create();
+  client.read.mockResolvedValueOnce({ ...snapshot(A, true, 'CURRENT'), semester: '1152' });
+  await store.load();
+  const original = store.getSnapshot().snapshot;
+  vi.setSystemTime(NOW + 60_000);
+  client.read.mockResolvedValueOnce({ ...snapshot(A, partial, 'PREVIOUS'), semester: '1151' });
+  await store.load(true);
+  expect(store.getSnapshot().snapshot).toEqual(original);
+  expect(store.getSnapshot().message).toContain('較早學期');
+  expect(client.read).toHaveBeenCalledTimes(2);
+});
+it('does not let a late older-semester response overwrite a newer partial semester saved by another tab', async () => {
+  const first = create(); await first.store.load();
+  let finish!: (value: PuTimetableSnapshot) => void;
+  first.client.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = first.store.load(true); await Promise.resolve(); await Promise.resolve();
+  vi.setSystemTime(NOW + 60_000);
+  const second = create();
+  second.client.read.mockResolvedValueOnce({ ...snapshot(A, true, 'CURRENT'), semester: '1152' });
+  await second.store.load(true);
+  const current = second.store.getSnapshot().snapshot;
+  expect(current?.semester).toBe('1152');
+  vi.setSystemTime(NOW + 120_000);
+  finish(snapshot(A, false, 'PREVIOUS'));
+  await pending;
+  expect(first.store.getSnapshot().snapshot).toEqual(current);
+  expect(first.store.getSnapshot().message).toContain('較早學期');
+  await second.store.load();
+  expect(second.store.getSnapshot().snapshot).toEqual(current);
+  expect(first.client.read).toHaveBeenCalledTimes(2);
+  expect(second.client.read).toHaveBeenCalledTimes(1);
+});
+it('accepts a confirmed later semester over a newer-timestamp old semester saved by another tab', async () => {
+  const first = create(); first.client.read.mockResolvedValueOnce(snapshot(A, true)); await first.store.load();
+  let finish!: (value: PuTimetableSnapshot) => void;
+  first.client.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = first.store.load(true); await Promise.resolve(); await Promise.resolve();
+  vi.setSystemTime(NOW + 60_000);
+  const current = { ...snapshot(A, true, 'CURRENT'), semester: '1152' };
+  vi.setSystemTime(NOW + 120_000);
+  const second = create(); await second.store.load(true);
+  expect(second.store.getSnapshot().snapshot?.semester).toBe('1151');
+  finish(current); await pending;
+  const saved = first.store.getSnapshot().snapshot;
+  expect(saved).toMatchObject({ semester: '1152', partial: true, fetchedAt: current.fetchedAt });
+  expect(saved?.records.map(row => row.courseCode)).toEqual(['CURRENT']);
+  await second.store.load();
+  expect(second.store.getSnapshot().snapshot).toEqual(saved);
+  expect(first.client.read).toHaveBeenCalledTimes(2);
+  expect(second.client.read).toHaveBeenCalledTimes(1);
+});
 it.each(['PU_TIMETABLE_SESSION_EXPIRED', 'PU_TIMETABLE_IDENTITY_MISMATCH'])('persists %s denial and cannot resurrect the same revision', async code => {
   const first = create(); await first.store.load(); first.client.read.mockRejectedValueOnce(new PuTimetableRequestError(code, true));
   await first.store.load(true); expect(first.store.getSnapshot().snapshot).toBeNull(); first.store.retire();
