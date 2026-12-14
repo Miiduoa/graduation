@@ -2707,6 +2707,25 @@ describe('TronClass material downloads', () => {
     expect(request[1]?.headers).toMatchObject({ 'X-Campus-Session': 'context-a' });
   });
 
+  it('opens another school\'s material on its own TronClass page instead of the nuni download', async () => {
+    const otherSchoolFile = 'https://ilearn.thu.edu.tw/api/uploads/material-key/blob';
+    fetchMock.mockImplementation((url, init) => {
+      const input = body(init);
+      if (input.action === 'sync' && input.courseId === 12) return Promise.resolve(json({
+        ...snapshot, materials: [{ ...material, files: [{ ...material.files[0], downloadHref: otherSchoolFile }] }],
+      }));
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    await screen.findByLabelText('課程');
+    fireEvent.change(screen.getByLabelText('課程'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /^教材$/ }));
+    const link = await screen.findByRole('link', { name: /在 TronClass 下載 講義\.pdf/ });
+    expect(link.getAttribute('href')).toBe(otherSchoolFile);
+    expect(screen.queryByRole('button', { name: '下載 講義.pdf' })).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/tronclass/material-download')).toBe(false);
+  });
+
   it('shows a download denial without creating a file and keeps the original material link', async () => {
     const create = vi.spyOn(URL, 'createObjectURL');
     serveMaterial(async () =>

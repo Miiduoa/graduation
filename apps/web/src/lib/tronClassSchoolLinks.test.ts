@@ -4,7 +4,7 @@ import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseEx
 import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
 import { tcBuildExamViewUrl, tcBuildScoreUrl } from '@campus/shared/src/tronClassCourseLinks';
 import { isTronClassLoginSchoolOrigin, tronClassListedOriginOf } from '@campus/shared/src/tronClassLoginSchools';
-import { safeTronClassHref } from './tronClassIntegrationClient';
+import { safeTronClassHref, tronClassUploadKey } from './tronClassIntegrationClient';
 
 const PU = 'https://tronclass.pu.edu.tw';
 const THU = 'https://ilearn.thu.edu.tw';
@@ -29,6 +29,18 @@ describe('各校 TronClass 連結', () => {
     expect(safeTronClassHref(`${PU}/course/7/content`)).toBe(`${PU}/course/7/content`);
     expect(safeTronClassHref('https://example.edu.tw/course/7/content')).toBeNull();
     expect(safeTronClassHref('https://user:pw@ilearn.thu.edu.tw/course/7/content')).toBeNull();
+  });
+
+  it('只有靜宜的附件交給網站下載，別校附件留在原校頁面', () => {
+    expect(tronClassUploadKey(`${PU}/api/uploads/material-key/blob`)).toBe('material-key');
+    expect(tronClassUploadKey(`${THU}/api/uploads/material-key/blob`)).toBeNull();
+    expect(safeTronClassHref(`${THU}/api/uploads/material-key/blob`)).toBe(`${THU}/api/uploads/material-key/blob`);
+    for (const href of [
+      `${PU}/api/uploads/material-key/blob?x=1`, `${PU}/api/uploads/material-key/blob#a`,
+      `${PU}/api/uploads/a%2Fb/blob`, `${PU}/api/uploads/material-key`, `${PU}/course/1/content`,
+      'https://evil.example/api/uploads/material-key/blob', `${PU}.evil.example/api/uploads/material-key/blob`,
+      '', null, undefined,
+    ]) expect(tronClassUploadKey(href)).toBeNull();
   });
 
   it('成績、測驗連結用連線學校的網址，舊呼叫維持靜宜', () => {

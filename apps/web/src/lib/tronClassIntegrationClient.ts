@@ -12,7 +12,7 @@ import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOthe
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
-import { isTronClassLoginSchoolId, isTronClassLoginSchoolOrigin } from '@campus/shared/src/tronClassLoginSchools';
+import { isTronClassLoginSchoolId, isTronClassLoginSchoolOrigin, PU_TRONCLASS_LOGIN_SCHOOL } from '@campus/shared/src/tronClassLoginSchools';
 import { retryAfterMsFromFailure } from '@campus/shared/src/tronClassSchoolSession';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
@@ -68,7 +68,8 @@ export function tronClassUploadKey(value: string | null | undefined): string | n
   if (!safe) return null;
   try {
     const url = new URL(safe);
-    if (url.search || url.hash) return null;
+    // Links may point at any listed school, but nuni's download proxy only serves PU files.
+    if (url.origin !== PU_TRONCLASS_LOGIN_SCHOOL.lmsOrigin || url.search || url.hash) return null;
     const match = /^\/api\/uploads\/([^/]+)\/blob$/.exec(url.pathname);
     const key = match ? decodeURIComponent(match[1]) : '';
     return /^[A-Za-z0-9._-]{1,200}$/.test(key) && key !== '.' && key !== '..' ? key : null;
