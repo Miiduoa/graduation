@@ -19,7 +19,7 @@ describe('course movement', () => {
   it('never clips a course at the final period', () => {
     expect(moveCourseToSlot(course, 2, periods - 1, periods, days)).toMatchObject({ ok: false, message: expect.stringContaining('放不下') });
   });
-  it.each([[0, 1], [6, 1], [1.5, 1], [NaN, 1], [1, 0], [1, -1], [1, 1.5], [1, Infinity]])('rejects invalid destination %s / %s', (day, start) => {
+  it.each([[0, 1], [days + 1, 1], [1.5, 1], [NaN, 1], [1, 0], [1, -1], [1, 1.5], [1, Infinity]])('rejects invalid destination %s / %s', (day, start) => {
     expect(moveCourseToSlot(course, day, start, periods, days).ok).toBe(false);
   });
   it('marks a drop on the original start as unchanged', () => {
@@ -34,7 +34,7 @@ describe('planning readiness', () => {
   it('does not interpret an empty timetable as availability', () => {
     expect(planningReadiness([], periods, days)).toMatchObject({ ready: false, message: expect.stringContaining('空白課表') });
   });
-  it.each([{ day: 0 }, { day: 6 }, { start: 0 }, { end: periods + 1 }, { start: 6, end: 3 }, { day: 1.5 }])('blocks incomplete course data %j', (invalid) => {
+  it.each([{ day: 0 }, { day: days + 1 }, { start: 0 }, { end: periods + 1 }, { start: 6, end: 3 }, { day: 1.5 }])('blocks incomplete course data %j', (invalid) => {
     expect(planningReadiness([course, { ...course, id: 'pending', ...invalid }], periods, days)).toMatchObject({ ready: false, message: expect.stringContaining('1 門課') });
   });
   it('permits complete schedules, including known overlaps', () => {

@@ -131,6 +131,8 @@ function SharedTimetableSnapshot({ token }: { token: string }) {
           <div className={styles.week}>
             {WEEKDAY_LABELS.map((label, index) => {
               const entries = state.courses.filter((course) => course.day === index + 1);
+              // 週末只在當天有課時才顯示，預設仍是週一至五。
+              if (index >= 5 && entries.length === 0) return null;
               return (
                 <section className={styles.day} key={label}>
                   <h3>{label}</h3>

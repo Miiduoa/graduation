@@ -250,8 +250,9 @@ it('keeps weekend and unrecognized school courses as drafts until confirm', asyn
   await waitFor(() => expect(loadAcademicRecords).toHaveBeenCalledWith('courses', 'one', 'pu'));
   fireEvent.click(screen.getByRole('button', { name: '從學校課表帶入' }));
   expect(screen.getByText('課表尚未被修改，按確認匯入後才會套用')).toBeTruthy();
-  expect(screen.getByText('週末課')).toBeTruthy();
-  expect(screen.getByText('週末另一課')).toBeTruthy();
+  // 週末課程現在會排進預覽週表：兩個節次格加上清單一筆，共三處。
+  expect(screen.getAllByText('週末課')).toHaveLength(3);
+  expect(screen.getAllByText('週末另一課')).toHaveLength(3);
   expect(screen.getByText('另約時間')).toBeTruthy();
   expect(screen.getAllByText(/時間待定/).length).toBeGreaterThan(0);
   expect(timetableApi.savePersonalTimetable).not.toHaveBeenCalled();

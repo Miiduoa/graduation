@@ -227,7 +227,7 @@ it('shows verified school courses in the shared directory before coursework fini
   expect(course.getAttribute('href')).toBe('/classroom/school/101?campus=pu');
   expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
   expect(screen.queryByRole('region', { name: 'TronClass 課表' })).toBeNull();
-  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision);
+  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision, true);
   expect(mocks.tronClassSync).toHaveBeenCalledExactlyOnceWith(undefined, expect.any(AbortSignal), mocks.courseworkRevision, true);
   expect(screen.getAllByRole('main')).toHaveLength(1);
 });
