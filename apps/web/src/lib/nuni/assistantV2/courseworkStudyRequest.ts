@@ -28,7 +28,7 @@ export const COURSEWORK_STUDY_MESSAGES: Record<string, string> = {
   COURSEWORK_UNAVAILABLE:
     '目前無法核對這份作業或測驗的課程資格與原始資料，請重新查詢。這次沒有建立行程。',
   TRONCLASS_AGENT_PERMISSION_REQUIRED:
-    '請先在 [TronClass](/tronclass?campus=pu) 開啟讀取課程資料權限，再安排這份作業。',
+    '請先到[助理權限](/settings?section=assistant#tronclass-assistant-access)開啟讀取 TronClass 課程資料，再安排這份作業。',
   TRONCLASS_AGENT_PERMISSION_CHANGED:
     'TronClass 讀取權限已變更，請重新讀取作業後安排。這次沒有建立行程。',
   TRONCLASS_BINDING_CHANGED:
