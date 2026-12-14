@@ -284,3 +284,10 @@ it('finds the student card by its everyday names', () => {
 it.each(['職涯', '實習', '工讀'])('finds the existing career workspace through %s', (query) => {
   expect(searchCampusServices(query).some((service) => service.href === '/career')).toBe(true);
 });
+
+it('finds the ordering entry by lunch synonyms', () => {
+  for (const query of ['午餐', '訂餐', '學餐', '吃飯']) {
+    const hrefs = searchCampusServices(query).map((service) => service.href);
+    expect(hrefs, query).toContain('/food');
+  }
+});

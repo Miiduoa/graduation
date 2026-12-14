@@ -816,28 +816,26 @@
 @container service-directory (width >= 56rem) {
   .campusGrid.serviceList { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+/* Figma M20 · 校園 search: label 15/24 medium, 48px field with a 10px radius. */
 .directory[data-journey='life'] .searchLabel {
   position: static;
   display: block;
   width: auto;
   height: auto;
   clip-path: none;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 500;
   margin: 0 0 8px;
 }
 .directory[data-journey='life'] .searchRow {
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   border-color: var(--border);
-  padding: 3px 0;
+  padding: 0;
   background: var(--surface);
 }
 .directory[data-journey='life'] .searchRow:focus-within {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
-}
-.campusServiceEntry {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  min-height: 52px; padding: 12px 16px; border-radius: 16px;
-  color: var(--brand); background: var(--bg-soft); font-weight: 600; text-decoration: none;
 }
