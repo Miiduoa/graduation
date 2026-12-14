@@ -424,7 +424,7 @@ export function QuickCampusEntry({
         <div className={styles.aiRow}>
           {onAsk ? (
             <button type="button" className={styles.analyzeButton} onClick={() => onAsk(phrase)}>
-              交給校園助理
+              交給 nuni
             </button>
           ) : (
             <Link
@@ -432,7 +432,7 @@ export function QuickCampusEntry({
               href={assistantHref}
               onClick={navigateQuick}
             >
-              交給校園助理
+              交給 nuni
             </Link>
           )}
         </div>
@@ -510,7 +510,7 @@ export function QuickCampusEntry({
                 ? '暫時無法確認帳號。'
                 : !campusReady && selection?.catalogStatus === 'error'
                   ? '暫時無法確認校園。'
-                  : '目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'}
+                  : '目前顯示服務捷徑；整句的問題可以直接問 nuni，不用登入。'}
             </p>
           )}
           {publicAnswer ||
@@ -575,14 +575,14 @@ export function QuickCampusEntry({
             </Link>
             {!primaryHandoff && onAsk && canUseAssistant ? (
               <button type="button" onClick={() => onAsk(phrase)}>
-                詢問校園助理
+                問 nuni
               </button>
             ) : !primaryHandoff &&
               onAsk === undefined &&
               campusReady &&
               (canUseAssistant || account.status === 'guest') ? (
               <Link href={assistantHref} onClick={navigateQuick}>
-                詢問校園助理
+                問 nuni
               </Link>
             ) : null}
             <button type="button" onClick={startOver}>

@@ -733,17 +733,17 @@ export function LearnStack() {
       <Stack.Screen
         name="CampusAssistant"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="AIAgentObservatory"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="AIAgentConsole"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="StudentOrders"

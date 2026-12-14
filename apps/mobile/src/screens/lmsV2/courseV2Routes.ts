@@ -21,7 +21,7 @@ export const COURSE_V2_SHORTCUT_GROUPS = [
     shortcuts: [
       { key: 'forum', label: '討論', route: 'CourseDiscussion' },
       { key: 'grades', label: '成績', route: 'CourseScores' },
-      { key: 'assistant', label: '校園助理', route: 'AIAgentConsole' },
+      { key: 'assistant', label: '問 nuni', route: 'AIAgentConsole' },
       { key: 'live', label: '課堂與點名', route: 'Attendance' },
     ],
   },

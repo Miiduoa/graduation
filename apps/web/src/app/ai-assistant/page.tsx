@@ -8,7 +8,7 @@ import { nuniEnabled } from '@/lib/nuni/server';
 import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import home from '@/app/home.module.css';
 
-export const metadata: Metadata = { title: '校園助理' };
+export const metadata: Metadata = { title: '對話' };
 
 export const dynamic = 'force-dynamic';
 export default function AssistantPage() {

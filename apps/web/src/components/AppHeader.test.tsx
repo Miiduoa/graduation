@@ -258,7 +258,7 @@ it('keeps the assistant draft and voice session when a link has not navigated th
     },
   );
   const view = render(<AppHeader />);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '問題' });
   fireEvent.change(field, { target: { value: '我還在安排明天的課程' } });
   fireEvent.click(screen.getByRole('button', { name: '使用語音輸入' }));
@@ -266,7 +266,7 @@ it('keeps the assistant draft and voice session when a link has not navigated th
   fireEvent.click(reference, { metaKey: true });
   // A cancelled ordinary link is not a completed navigation either.
   fireEvent.click(reference);
-  expect(screen.getByRole('dialog', { name: '校園助理' })).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: '問 nuni' })).toBeTruthy();
   expect(field.value).toBe('我還在安排明天的課程');
   expect(abort).not.toHaveBeenCalled();
   expect(state.ask).not.toHaveBeenCalled();
@@ -288,7 +288,7 @@ it('closes and stops playback on a fragment link before the route or hash change
   const overflow = () => [document.body.style.overflow, document.documentElement.style.overflow];
   const initialOverflow = overflow();
   render(<AppHeader />);
-  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  const trigger = screen.getByRole('button', { name: '問 nuni' });
   fireEvent.click(trigger);
   fireEvent.click(await screen.findByRole('button', { name: '朗讀回覆' }));
   expect(speak).toHaveBeenCalledOnce();
@@ -335,7 +335,7 @@ it.each(
   vi.stubGlobal('SpeechSynthesisUtterance', class {});
   if ('workContext' in entry) state.workContext = entry.workContext;
   render(<AppHeader />);
-  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  const trigger = screen.getByRole('button', { name: '問 nuni' });
   fireEvent.click(trigger);
   fireEvent.click(await screen.findByRole('button', { name: '朗讀回覆' }));
   expect(speak).toHaveBeenCalledOnce();
@@ -384,7 +384,7 @@ it('opens the actual account conversation without a search detour, recording, or
   );
   render(<AppHeader />);
   expect(screen.queryByRole('form', { name: '傳送問題' })).toBeNull();
-  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  const trigger = screen.getByRole('button', { name: '問 nuni' });
   fireEvent.click(trigger);
   const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '問題' });
   await waitFor(() => expect(document.activeElement).toBe(field));
@@ -427,10 +427,10 @@ it('resumes a login-return assistant only after the account is ready, and respec
   view.rerender(<AppHeader />);
   const field = await screen.findByRole('textbox', { name: '問題' });
   await waitFor(() => expect(document.activeElement).toBe(field));
-  expect(screen.getByRole('dialog', { name: '校園助理' })).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: '問 nuni' })).toBeTruthy();
   expect(start).not.toHaveBeenCalled();
   expect(state.ask).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '關閉校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '關閉 nuni' }));
   expect(window.location.hash).toBe('');
   view.rerender(<AppHeader />);
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -451,8 +451,8 @@ it('keeps a requested assistant open while the first campus resolves without off
     },
   );
   const view = render(<AppHeader />);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  const panel = screen.getByRole('dialog', { name: '校園助理' });
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
+  const panel = screen.getByRole('dialog', { name: '問 nuni' });
   await screen.findByText('正在確認瀏覽校園…');
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.queryByRole('textbox')).toBeNull();
@@ -462,7 +462,7 @@ it('keeps a requested assistant open while the first campus resolves without off
   state.schoolId = 'pu';
   view.rerender(<AppHeader />);
   const field = await screen.findByRole('textbox', { name: '問題' });
-  expect(screen.getByRole('dialog', { name: '校園助理' })).toBe(panel);
+  expect(screen.getByRole('dialog', { name: '問 nuni' })).toBe(panel);
   await waitFor(() => expect(document.activeElement).toBe(field));
   expect(start).not.toHaveBeenCalled();
   expect(state.ask).not.toHaveBeenCalled();
@@ -481,7 +481,7 @@ it.each(['account', 'route'] as const)(
     state.schoolId = null;
     state.campusLoading = true;
     const view = render(<AppHeader />);
-    fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+    fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
     await screen.findByText('正在確認瀏覽校園…');
     if (changed === 'account') state.context = 'session-b';
     else state.pathname = '/calendar';
@@ -500,7 +500,7 @@ it('does not reopen or move focus after the pending campus assistant was closed'
   state.schoolId = null;
   state.campusLoading = true;
   const view = render(<AppHeader />);
-  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  const trigger = screen.getByRole('button', { name: '問 nuni' });
   fireEvent.click(trigger);
   await screen.findByText('正在確認瀏覽校園…');
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
@@ -517,7 +517,7 @@ it('does not treat a confirmed all-campus selection as an unresolved campus', as
   state.search = 'campus=all';
   state.schoolId = null;
   const view = render(<AppHeader />);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
   fireEvent.change(field, { target: { value: '不限校園的搜尋' } });
   state.schoolId = 'pu';
@@ -528,7 +528,7 @@ it('does not treat a confirmed all-campus selection as an unresolved campus', as
 
 it('does not revive a confirmed campus conversation after that campus reloads', async () => {
   const view = render(<AppHeader />);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   const field = await screen.findByRole('textbox', { name: '問題' });
   fireEvent.change(field, { target: { value: '重新確認校園前的問題' } });
   state.campusLoading = true;
@@ -537,7 +537,7 @@ it('does not revive a confirmed campus conversation after that campus reloads', 
   state.campusLoading = false;
   view.rerender(<AppHeader />);
   expect(screen.queryByRole('dialog')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '問題' })).value).toBe(
     '',
   );
@@ -555,7 +555,7 @@ it('keeps keyboard focus on the page when the first campus resolves after the us
     </>
   );
   const view = render(content());
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   await screen.findByText('正在確認瀏覽校園…');
   const edit = screen.getByRole('button', { name: '繼續編輯' });
   edit.focus();
@@ -564,7 +564,7 @@ it('keeps keyboard focus on the page when the first campus resolves after the us
   view.rerender(content());
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(document.activeElement).toBe(edit);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   await screen.findByRole('textbox', { name: '問題' });
 });
 
@@ -572,7 +572,7 @@ it.each(['account', 'campus', 'route'] as const)(
   'discards the old assistant surface when the %s changes',
   async (changed) => {
     const view = render(<AppHeader />);
-    fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+    fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
     const field = await screen.findByRole('textbox', { name: '問題' });
     fireEvent.change(field, { target: { value: '前一個身分的未送出問題' } });
     if (changed === 'account') state.context = 'session-b';
@@ -584,7 +584,7 @@ it.each(['account', 'campus', 'route'] as const)(
     view.rerender(<AppHeader />);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByDisplayValue('前一個身分的未送出問題')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+    fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
     expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '問題' })).value).toBe(
       '',
     );
@@ -601,7 +601,7 @@ it('does not take focus from the current page when an assistant finishes loading
     </>
   );
   const view = render(content());
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   await screen.findByText('正在確認登入狀態…');
   const edit = screen.getByRole('button', { name: '繼續編輯' });
   edit.focus();
@@ -609,7 +609,7 @@ it('does not take focus from the current page when an assistant finishes loading
   view.rerender(content());
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(document.activeElement).toBe(edit);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   await screen.findByRole('textbox', { name: '問題' });
 });
 
@@ -619,7 +619,7 @@ it('preserves the current service, filters and campus in the guest assistant log
   state.search = 'campus=pu&group=travel&q=公車';
   window.history.replaceState({}, '', '/life?campus=pu&group=travel&q=%E5%85%AC%E8%BB%8A');
   render(<AppHeader />);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   const login = await screen.findByRole('link', { name: '登入帳號' });
   const url = new URL(login.getAttribute('href')!, window.location.origin);
   const destination = new URL(url.searchParams.get('returnUrl')!, window.location.origin);
@@ -657,7 +657,7 @@ it('keeps five primary destinations and preserves the service and companion entr
   const header = within(banner);
   const all = pathsIn(banner);
 
-  expect(header.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  expect(header.getAllByRole('button', { name: '問 nuni' })).toHaveLength(1);
   expect(banner.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
   expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(0);
   expect(all).not.toContain('/search');
@@ -674,10 +674,10 @@ it('keeps five primary destinations and preserves the service and companion entr
   const tools = header.getByRole('navigation', { name: '工作工具' });
   expect(pathsIn(tools)).toEqual(['/explore', '/settings', '/support']);
   expect(header.getAllByRole('link', { name: '通知' })).toHaveLength(1);
-  fireEvent.click(header.getByRole('button', { name: '開啟校園助理' }));
-  const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
-  expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
-  const workspaceLink = panel.getByRole('link', { name: '助理工作區' });
+  fireEvent.click(header.getByRole('button', { name: '問 nuni' }));
+  const panel = within(screen.getByRole('dialog', { name: '問 nuni' }));
+  expect(panel.getAllByRole('link', { name: '展開對話' })).toHaveLength(1);
+  const workspaceLink = panel.getByRole('link', { name: '展開對話' });
   expect(new URL(workspaceLink.getAttribute('href')!, window.location.origin).pathname).toBe(
     '/ai-assistant',
   );
@@ -694,8 +694,8 @@ it('keeps five primary destinations and preserves the service and companion entr
     '/settings',
     '/support',
   ]);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
+  expect(screen.queryByRole('dialog', { name: '問 nuni' })).toBeNull();
 });
 
 describe('assistant button badge for what nuni noticed', () => {
@@ -707,12 +707,12 @@ describe('assistant button badge for what nuni noticed', () => {
     </AgentPerceptionContext.Provider>
   );
   const trigger = () =>
-    within(screen.getByRole('banner')).getByRole('button', { name: '開啟校園助理' });
+    within(screen.getByRole('banner')).getByRole('button', { name: '問 nuni' });
 
-  it('keeps the button name exactly 「開啟校園助理」 and describes the count separately', () => {
+  it('keeps the button name exactly 「問 nuni」 and describes the count separately', () => {
     render(withNoticed(3));
     const button = trigger();
-    expect(button.getAttribute('aria-label')).toBe('開啟校園助理');
+    expect(button.getAttribute('aria-label')).toBe('問 nuni');
     const describedBy = button.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
     const description = document.getElementById(describedBy!);
@@ -722,7 +722,7 @@ describe('assistant button badge for what nuni noticed', () => {
     // The visible number is decoration; screen readers get the sentence once, not "3 助理注意到 3…".
     expect(
       within(screen.getByRole('banner')).getByRole('button', {
-        name: '開啟校園助理',
+        name: '問 nuni',
         description: '助理注意到 3 件新的事',
       }),
     ).toBe(button);
@@ -764,7 +764,7 @@ describe('assistant button badge for what nuni noticed', () => {
     expect(button.hasAttribute('aria-describedby')).toBe(false);
     expect(button.textContent).not.toContain('助理注意到');
     fireEvent.click(button);
-    expect(screen.getByRole('dialog', { name: '校園助理' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '問 nuni' })).toBeTruthy();
   });
 
   it('still opens the shared workspace with a badge showing', () => {

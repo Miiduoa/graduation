@@ -292,7 +292,7 @@ function ScopedQuickCampusEntry({
         borderTopColor: borderColor,
         paddingTop: workspace ? 0 : 20,
       }}
-      accessibilityLabel="校園助理與常用服務"
+      accessibilityLabel="問 nuni 與常用服務"
       testID={workspace ? 'today-task-workspace' : undefined}
     >
       {workspace && greeting && !lastReply ? (
@@ -332,7 +332,7 @@ function ScopedQuickCampusEntry({
             history.slice(0, -2).map((message, index) => (
               <View key={index} style={{ gap: 2 }}>
                 <Text style={{ ...typography.caption, color: mutedColor }}>
-                  {message.role === 'user' ? `第 ${index / 2 + 1} 問` : '校園助理'}
+                  {message.role === 'user' ? `第 ${index / 2 + 1} 問` : 'nuni'}
                 </Text>
                 <Text selectable style={{ ...typography.bodySmall, color: textColor }}>
                   {message.content}

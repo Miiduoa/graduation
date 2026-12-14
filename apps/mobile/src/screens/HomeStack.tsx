@@ -100,7 +100,7 @@ export function HomeStack() {
       <Stack.Screen
         name="AIChat"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="活動詳情"
@@ -160,7 +160,7 @@ export function HomeStack() {
       <Stack.Screen
         name="AIAgentConsole"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
     </Stack.Navigator>
   );

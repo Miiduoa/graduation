@@ -291,7 +291,7 @@ export function PreAuthStack({
       <Stack.Screen
         name="NuniTimetableAssistant"
         getComponent={() => require('./NuniTimetableAssistantScreen').NuniTimetableAssistantScreen}
-        options={{ title: '課表助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="AgentPerceptionSettings"
@@ -321,7 +321,7 @@ export function PreAuthStack({
           headerRight: platformReady
             ? () => (
                 <AIButton
-                  label="問課表"
+                  label="問 nuni"
                   variant="ghost"
                   style={{ minHeight: 44 }}
                   onPress={() => navigation.navigate('NuniTimetableAssistant')}

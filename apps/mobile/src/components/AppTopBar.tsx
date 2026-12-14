@@ -49,7 +49,7 @@ export function useAppTopBarPresent(): boolean {
 const NESTED_STACK_ROUTES = new Set(['CreditAuditStack']);
 
 /** 助理對話的 route：在這裡不顯示「問 nuni」。 */
-const ASSISTANT_ROUTES = new Set(['AIChat']);
+const ASSISTANT_ROUTES = new Set(['AIChat', 'NuniTimetableAssistant']);
 
 export type AppTopBarProps = {
   /** brand：分頁首頁的「nuni」字標；back：推入畫面的返回。 */

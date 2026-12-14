@@ -375,7 +375,7 @@ export const CAMPUS_SERVICES = [
     category: 'campus',
   },
   {
-    name: '校園助理',
+    name: '問 nuni',
     text: '查詢課務與校園服務，接續待辦並確認安排',
     href: '/ai-assistant',
     access: 'account',
