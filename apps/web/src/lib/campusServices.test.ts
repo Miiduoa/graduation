@@ -310,3 +310,15 @@ it('finds the ordering entry by lunch synonyms', () => {
     expect(hrefs, query).toContain('/food');
   }
 });
+
+it('keeps role-only work out of the default directory but findable by search', () => {
+  const directory = directoryCampusServices().map((service) => service.href);
+  for (const href of ['/leave/review', '/teacher', '/admin', '/school/admin']) {
+    expect(directory).not.toContain(href);
+  }
+  expect(searchCampusServices('核閱').map((service) => service.href)).toContain('/leave/review');
+  expect(searchCampusServices('管理員').map((service) => service.href)).toContain('/admin');
+  // Student-facing counterparts stay in the directory.
+  expect(directory).toContain('/leave');
+  expect(directory).toContain('/appeals');
+});

@@ -529,6 +529,17 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     return { ...bound, schoolId: 'pu' };
   };
 
+  /**
+   * 唯讀的課程、作業、公告、成績和考試用：目前有開放 TronClass 登入的學校才可以讀。
+   * 清單上但還沒開放的學校不行。交作業、點名、下載和助理代辦仍用 requireBinding，只限靜宜。
+   */
+  const requireReadBinding = async (ownerKey: string, sourceRevision?: string,
+    options: { preferReconnect?: boolean } = {}): Promise<TronClassSchoolBoundSession> => {
+    const bound = await requireSchoolBinding(ownerKey, sourceRevision, options);
+    if (!enabledTronClassLoginSchool(bound.schoolId)) schoolNotSupported();
+    return bound;
+  };
+
   const readCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<StoredBinding> => {
     checkedRevision(revision);
     const current = await read(ownerKey);
@@ -628,7 +639,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
   };
 
   return {
-    getStatus, connect, disconnect, requireBinding, requireSchoolBinding, assertCurrent, refreshCookies, renew, expire,
+    getStatus, connect, disconnect, requireBinding, requireReadBinding, requireSchoolBinding, assertCurrent, refreshCookies, renew, expire,
   };
 }
 

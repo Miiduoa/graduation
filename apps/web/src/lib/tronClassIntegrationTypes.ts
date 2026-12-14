@@ -14,7 +14,8 @@ export type {
 } from '@campus/shared/src/tronClassSubmissionConfirmation';
 
 export type TronClassConnection = {
-  schoolId: 'pu';
+  /** The bound school on the TronClass login list; Providence unless another listed school signed in. */
+  schoolId: string;
   connected: boolean;
   revision: string | null;
   account: string | null;

@@ -38,6 +38,8 @@ import { useAuth } from './AuthGuard';
 import { useAssistantEnabled } from './AssistantEnabledProvider';
 import {
   ASSISTANT_WORKSPACE_ID,
+  ASSISTANT_CONVERSATION_UNAVAILABLE,
+  AssistantConversationHandoffContext,
   AssistantWorkspaceContext,
   AssistantWorkspaceHandoffContext,
   AssistantWorkspacePageHostContext,
@@ -45,6 +47,8 @@ import {
   type AssistantWorkspace,
   type AssistantWorkspaceEntryRequest,
   type AssistantWorkspaceEntryHandler,
+  type AssistantConversationOpenHandler,
+  type AssistantConversationOpenResult,
 } from './AssistantWorkspaceContext';
 import styles from './AssistantWorkspace.module.css';
 
@@ -260,6 +264,10 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   if (incoming && incoming.scopeKey !== scopeKey) setIncoming(null);
   const pendingEntry = incoming?.scopeKey === scopeKey ? incoming : null;
   const receiver = useRef<AssistantWorkspaceEntryHandler | null>(null);
+  const conversationReceiver = useRef<{
+    scopeKey: string;
+    open: AssistantConversationOpenHandler;
+  } | null>(null);
   const [receiverVersion, setReceiverVersion] = useState(0);
   const panel = useRef<HTMLElement>(null);
   const companionHost = useRef<HTMLDivElement>(null);
@@ -338,11 +346,11 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     }
   }, [portalHost, pageHost, pagePresentation, inlineHost, inlinePresentation, state.open, paused]);
   const openingTrigger = useRef<HTMLElement | null>(null);
-  const activeScope = useRef({ ownerKey, generation, paused });
+  const activeScope = useRef({ ownerKey, generation, paused, entryPending: !!pendingEntry });
   useLayoutEffect(() => {
-    activeScope.current = { ownerKey, generation, paused };
+    activeScope.current = { ownerKey, generation, paused, entryPending: !!pendingEntry };
     if (paused) stopAssistantVoice(panel.current);
-  }, [ownerKey, generation, paused]);
+  }, [ownerKey, generation, paused, pendingEntry]);
   useLayoutEffect(() => {
     openingTrigger.current = null;
   }, [scopeKey]);
@@ -441,6 +449,38 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       },
     }),
     [],
+  );
+
+  const conversationHandoff = useMemo(
+    () => ({
+      register(open: AssistantConversationOpenHandler) {
+        const registered = { scopeKey, open };
+        conversationReceiver.current = registered;
+        return () => {
+          if (conversationReceiver.current === registered) conversationReceiver.current = null;
+        };
+      },
+    }),
+    [scopeKey],
+  );
+  const openConversation = useCallback(
+    (conversationKey: string): AssistantConversationOpenResult => {
+      if (
+        !enabled || failed || campus.status !== 'ready' || !schoolId ||
+        activeScope.current.ownerKey !== ownerKey ||
+        activeScope.current.generation !== generation ||
+        activeScope.current.paused
+      ) return { ok: false, message: '目前無法開啟對話，請確認登入與校園後重試。' };
+      if (activeScope.current.entryPending)
+        return { ok: false, message: '請先處理待帶入的問題，再開啟其他對話。' };
+      const registered = conversationReceiver.current;
+      if (registered?.scopeKey !== scopeKey)
+        return { ok: false, message: ASSISTANT_CONVERSATION_UNAVAILABLE };
+      const result = registered.open(conversationKey);
+      if (result.ok) openWorkspace();
+      return result;
+    },
+    [enabled, failed, campus.status, schoolId, ownerKey, generation, scopeKey, openWorkspace],
   );
 
   const requestEntry = useCallback(
@@ -652,6 +692,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       draft: paused ? '' : state.draft,
       setDraft,
       openWorkspace,
+      openConversation,
       requestEntry,
       minimize,
       scopeKey,
@@ -669,6 +710,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       paused,
       setDraft,
       openWorkspace,
+      openConversation,
       requestEntry,
       minimize,
       scopeKey,
@@ -890,23 +932,25 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                         }
                       >
                         <AssistantWorkspaceHandoffContext.Provider value={handoff}>
-                          <TodayCampusEntry
-                            key={scopeKey}
-                            active={state.open}
-                            paused={paused}
-                            focusRequest={
-                              state.reading === 'hold' ||
-                              (pendingEntry && (replacesDraft || pendingEntry.error))
-                                ? 0
-                                : state.focusRequest
-                            }
-                            quietFocus={state.reading === 'quiet'}
-                            returnAnchor="campus-assistant-entry"
-                            preferredWorkContext={state.workContext}
-                            inlineDraft={{ text: state.draft, setText: setDraft }}
-                            sendRequest={sendRequest.scopeKey === scopeKey ? sendRequest.count : 0}
-                            onNavigate={() => minimize(false)}
-                          />
+                          <AssistantConversationHandoffContext.Provider value={conversationHandoff}>
+                            <TodayCampusEntry
+                              key={scopeKey}
+                              active={state.open}
+                              paused={paused}
+                              focusRequest={
+                                state.reading === 'hold' ||
+                                (pendingEntry && (replacesDraft || pendingEntry.error))
+                                  ? 0
+                                  : state.focusRequest
+                              }
+                              quietFocus={state.reading === 'quiet'}
+                              returnAnchor="campus-assistant-entry"
+                              preferredWorkContext={state.workContext}
+                              inlineDraft={{ text: state.draft, setText: setDraft }}
+                              sendRequest={sendRequest.scopeKey === scopeKey ? sendRequest.count : 0}
+                              onNavigate={() => minimize(false)}
+                            />
+                          </AssistantConversationHandoffContext.Provider>
                         </AssistantWorkspaceHandoffContext.Provider>
                       </Suspense>
                     </div>

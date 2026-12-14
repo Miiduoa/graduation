@@ -790,11 +790,11 @@ async def run_two_tab_scenario(browser, origin, report, width, theme):
         await expect(observer.get_by_label('作業內容', exact=True)).to_have_count(0)
         await capture(observer, prefix+'-cleared-before-status', report, theme)
         await fixture.release_read('remote-disconnect')
-        await expect(observer.get_by_label('學校密碼')).to_be_visible()
+        await expect(observer.get_by_label('TronClass 密碼')).to_be_visible()
 
         fixture.plan_read('status', tag='remote-reconnect', tab='observer', hold_concurrent=True)
         await mutator.get_by_label('TronClass 帳號', exact=True).fill('visual-replacement')
-        await mutator.get_by_label('學校密碼').fill('synthetic-not-a-real-password')
+        await mutator.get_by_label('TronClass 密碼').fill('synthetic-not-a-real-password')
         await mutator.get_by_role('button', name='連接 TronClass', exact=True).click()
         await fixture.wait_for_read('remote-reconnect')
         await expect(observer.locator('#tronclass-course')).to_have_count(0)
@@ -1377,11 +1377,11 @@ async def run_browser(origin):
                         await capture(page, prefix, report, theme)
                     else:
                         if mode == 'connect':
-                            await expect(page.get_by_label('學校密碼')).to_be_visible()
+                            await expect(page.get_by_label('TronClass 密碼')).to_be_visible()
                             assert not fixture.school_session_reads
                             await capture(page, prefix+'-form', report, theme)
                             await page.get_by_label('TronClass 帳號', exact=True).fill('synthetic-visual-user')
-                            await page.get_by_label('學校密碼').fill('synthetic-not-a-real-password')
+                            await page.get_by_label('TronClass 密碼').fill('synthetic-not-a-real-password')
                             await page.get_by_role('button', name='連接 TronClass', exact=True).click()
                         await expect_unverified_school_identity(page, fixture)
                         await expect(page.get_by_role('heading', name='我的課程', exact=True)).to_be_visible()

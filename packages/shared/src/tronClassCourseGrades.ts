@@ -1,3 +1,5 @@
+import { isTronClassLoginSchoolId } from './tronClassLoginSchools';
+
 export type TronClassCourseGrade =
   | { state: 'published'; score: number }
   | { state: 'unpublished' | 'unavailable'; score: null };
@@ -5,7 +7,8 @@ export type TronClassCourseGrade =
 /** The bound student's two independently released course scores, never a class gradebook. */
 export type TronClassCourseGradesResult = {
   source: 'tronclass';
-  schoolId: 'pu';
+  /** 連線學校的代號，一定在 TronClass 登入學校清單上。 */
+  schoolId: string;
   courseId: number;
   revision: string;
   fetchedAt: string;
@@ -41,13 +44,13 @@ export function decodeTronClassCourseGrades(
   expected: { courseId: number; revision: string },
 ): TronClassCourseGradesResult | null {
   if (!record(value) || !record(expected) || !only(value, ['source', 'schoolId', 'courseId', 'revision', 'fetchedAt', 'totalScore', 'rawScore']) ||
-    value.source !== 'tronclass' || value.schoolId !== 'pu' || !positiveId(expected.courseId) ||
+    value.source !== 'tronclass' || !isTronClassLoginSchoolId(value.schoolId) || !positiveId(expected.courseId) ||
     value.courseId !== expected.courseId || typeof expected.revision !== 'string' || !/^[a-f0-9]{32}$/.test(expected.revision) ||
     value.revision !== expected.revision || typeof value.fetchedAt !== 'string' || value.fetchedAt.length !== 24 ||
     !Number.isFinite(Date.parse(value.fetchedAt)) || new Date(value.fetchedAt).toISOString() !== value.fetchedAt) return null;
   const totalScore = grade(value.totalScore);
   const rawScore = grade(value.rawScore);
   if (!totalScore || !rawScore) return null;
-  return { source: 'tronclass', schoolId: 'pu', courseId: expected.courseId, revision: expected.revision,
+  return { source: 'tronclass', schoolId: value.schoolId, courseId: expected.courseId, revision: expected.revision,
     fetchedAt: value.fetchedAt, totalScore, rawScore };
 }

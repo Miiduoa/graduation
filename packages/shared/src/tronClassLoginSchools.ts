@@ -57,6 +57,20 @@ export function getTronClassLoginSchoolByIssuer(issuer: unknown): TronClassLogin
   return typeof issuer === 'string' ? SCHOOLS.find(school => school.lmsOrigin === issuer) ?? null : null;
 }
 
+/** 網址的 origin 是否正好是清單上某校的 TronClass 網址。 */
+export function isTronClassLoginSchoolOrigin(origin: unknown): origin is string {
+  return typeof origin === 'string' && SCHOOLS.some(school => school.lmsOrigin === origin);
+}
+
+/**
+ * 連結是否正好是清單上某校 TronClass 的 `path`（例如 `/course/12/content`）；是的話回傳該校網址。
+ * 只接受完全相同的字串，不接受帳號、連接埠、查詢字串或其他網址。
+ */
+export function tronClassListedOriginOf(href: unknown, path: string): string | null {
+  if (typeof href !== 'string' || !path.startsWith('/')) return null;
+  return SCHOOLS.find(school => href === `${school.lmsOrigin}${path}`)?.lmsOrigin ?? null;
+}
+
 /**
  * 開放 TronClass 登入的學校：靜宜一定開放，伺服器設定可以再加開清單上的其他學校。
  * 沒設定時只有靜宜，和之前一樣；設定裡不在清單上的代號一律忽略，不會因此開放未驗證的學校。

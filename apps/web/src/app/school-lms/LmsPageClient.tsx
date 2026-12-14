@@ -37,6 +37,10 @@ import {
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from './schoolLms.module.css';
 import { ExternalMark } from '@/components/ExternalMark';
+import {
+  enabledTronClassLoginSchoolIds,
+  getTronClassLoginSchool,
+} from '@campus/shared/src/tronClassLoginSchools';
 const VIEW_LABELS: Record<SchoolLmsView, string> = {
   axis: '今天／七天內', homework: '全部作業', announcements: '公告', materials: '教材',
 };
@@ -352,7 +356,21 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl, integrationEnabled }:
   );
 }
 
-export default function SchoolLmsPage({ integrationEnabled = false }: { integrationEnabled?: boolean } = {}) {
+function tronClassWorkspaceEntryVisible(
+  schoolId: string | null | undefined,
+  enabledIds: readonly string[],
+): boolean {
+  const school = getTronClassLoginSchool(schoolId);
+  return school !== null && enabledIds.includes(school.schoolId);
+}
+
+export default function SchoolLmsPage({
+  integrationEnabled = false,
+  tronClassLoginSchoolIds = enabledTronClassLoginSchoolIds(undefined),
+}: {
+  integrationEnabled?: boolean;
+  tronClassLoginSchoolIds?: readonly string[];
+} = {}) {
   const { user, loading, error } = useAuth();
   const path = usePathname();
   const params = useSearchParams();
@@ -364,7 +382,9 @@ export default function SchoolLmsPage({ integrationEnabled = false }: { integrat
   const returnUrl = schoolLmsHref(path, browse.schoolSearch, readSchoolLmsNavigation(params));
   return (
     <SiteShell title="校方作業與教材">
-      {integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && <TronClassWorkspaceEntry />}
+      {integrationEnabled && browse.status === 'ready'
+        && tronClassWorkspaceEntryVisible(browse.schoolId, tronClassLoginSchoolIds)
+        && <TronClassWorkspaceEntry />}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>
       ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (

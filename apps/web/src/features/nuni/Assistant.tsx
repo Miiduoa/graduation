@@ -42,6 +42,11 @@ import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPe
 import { agentChatDefersToConversation, agentChatForgetTargets, agentChatRoute } from '@/components/agentPerception/chatRoute';
 import { AssistantPerceptionReply } from './assistant/AssistantPerceptionReply';
 import { useAssistantReplyNotice } from './assistant/useAssistantReplyNotice';
+import {
+  ASSISTANT_CONVERSATION_UNAVAILABLE,
+  useAssistantConversationHandoff,
+  type AssistantConversationOpenResult,
+} from '@/components/AssistantWorkspaceContext';
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
@@ -3239,16 +3244,17 @@ function V2Conversation({
     journalReady,
     recoveredDraft: !!(drafts.draft || timeDrafts.draft || shiftDrafts.draft),
   });
-  function switchConversation(id?: string, turnIndex?: number) {
-    if (id === conversationKey || !active()) return;
+  function switchConversation(id?: string, turnIndex?: number): AssistantConversationOpenResult {
+    if (!active()) return { ok: false, message: ASSISTANT_CONVERSATION_UNAVAILABLE };
+    if (id === conversationKey) return { ok: true };
     const blocked = conversationNavigationBlock(turns, actionStates.current, {
       pending: busy.current || pending,
       journalReady: journalReadyRef.current,
       recoveredDraft: !!(drafts.draft || timeDrafts.draft || shiftDrafts.draft),
     });
-    if (blocked) { setError(blocked); return; }
-    const next = id ? savedConversations.find((item) => item.id === id) : undefined;
-    if (id && !next) return;
+    if (blocked) { setError(blocked); return { ok: false, message: blocked }; }
+    const next = id !== undefined ? savedConversations.find((item) => item.id === id) : undefined;
+    if (id !== undefined && !next) return { ok: false, message: ASSISTANT_CONVERSATION_UNAVAILABLE };
     const current: ConversationSnapshot = {
       id: conversationKey,
       title: conversationTitle(turns, question),
@@ -3282,7 +3288,9 @@ function V2Conversation({
     setRecoverableQuestion(next?.recoverableQuestion ?? '');
     setInitialTurn(turnIndex);
     setConversationKey(next?.id ?? crypto.randomUUID());
+    return { ok: true };
   }
+  useAssistantConversationHandoff((id) => switchConversation(id));
   return (
     <>
       <AssistantDraftRecoveryGroup>

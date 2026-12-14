@@ -74,7 +74,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
     setPreferences({ theme: 'dark' });
     render(<AppearancePreferences />);
     for (const meta of metas) {
-      expect(meta.content).toBe('#171f1b');
+      expect(meta.content).toBe('#111214');
       expect(meta.hasAttribute('media')).toBe(false);
     }
     act(() => {
@@ -82,17 +82,17 @@ it('matches the browser chrome to the chosen theme and follows later system chan
       setPreferences({ theme: 'light' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
     });
-    expect(metas.every((meta) => meta.content === '#f5f6f1')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
     act(() => {
       setPreferences({ theme: 'system' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
     });
-    expect(metas.every((meta) => meta.content === '#171f1b')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#111214')).toBe(true);
     act(() => {
       systemDark = false;
       change?.();
     });
-    expect(metas.every((meta) => meta.content === '#f5f6f1')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
   } finally {
     metas.forEach((meta) => meta.remove());
   }
@@ -140,6 +140,7 @@ it.each([
   { fontSize: 'small', body: '0.9375rem', secondary: '0.8125rem' },
   { fontSize: 'medium', body: '1rem', secondary: '0.875rem' },
   { fontSize: 'large', body: '1.125rem', secondary: '1rem' },
+  { fontSize: 'xlarge', body: '1.25rem', secondary: '1.125rem' },
   { fontSize: 'invalid', body: '1rem', secondary: '0.875rem' },
 ])(
   'keeps $fontSize text stable from first paint through hydration',

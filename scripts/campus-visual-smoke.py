@@ -588,7 +588,7 @@ async def check_full_service_search_journey(page, results):
         results.append('full service search preserves campus and category through Enter, service visits, Back, Forward and reload; real empty history entries override saved drafts; composition stays local until completion')
 
         await goto_path(page, '/settings?campus=pu&section=appearance')
-        await page.get_by_role('group', name='字級', exact=True).get_by_role('button', name='中', exact=True).click()
+        await page.get_by_role('group', name='字體大小', exact=True).get_by_role('button', name='中', exact=True).click()
         await page.get_by_role('button', name='淺色', exact=True).click()
         # Visual cases start with an explicit query: session restoration may
         # already show the same text, so filling it again need not emit a change.
@@ -607,7 +607,7 @@ async def check_full_service_search_journey(page, results):
             await page.screenshot(path=str(OUT / f'full-service-search-{width}.png'), full_page=True, animations='disabled')
 
         await goto_path(page, '/settings?campus=pu&section=appearance')
-        await page.get_by_role('group', name='字級', exact=True).get_by_role('button', name='大', exact=True).click()
+        await page.get_by_role('group', name='字體大小', exact=True).get_by_role('button', name='大', exact=True).click()
         await page.get_by_role('button', name='深色', exact=True).click()
         await goto_path(page, '/search?campus=pu&q=借書')
         await wait_for_campus_header(page, 'pu', '靜宜大學')
@@ -1056,20 +1056,23 @@ async def check_progressive_service_menu(page):
     # These are explicit fixture expectations, not counts computed from the UI.
     # Online ordering and the school-LMS reader stay disabled in this smoke build.
     all_destinations = {
-        '/student-card', '/calendar', '/import', '/timetable', '/leave', '/leave/review',
-        '/appeals', '/teacher', '/grades?tab=semester', '/grades?tab=feedback',
+        '/student-card', '/calendar', '/import', '/timetable', '/leave',
+        '/appeals', '/grades?tab=semester', '/grades?tab=feedback',
         '/classroom', '/classroom/material-bookmarks', '/school-courses', '/credit-planner',
         '/groups', '/announcements', '/events', '/clubs',
         '/messages?inbox=school', '/dms?inbox=school', '/social',
         '/community', '/friends', '/map', '/bus', '/food', '/cafeteria', '/dormitory',
         '/lost-found', '/merchant', '/library', '/career', '/school-info', '/ai-assistant',
-        '/support', '/account-deletion', '/profile', '/settings', '/classroom/account', '/admin',
+        '/support', '/account-deletion', '/profile', '/settings', '/classroom/account',
         '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace',
-        '/school/admin', '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
+        '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
         '/unsubscribe', '/account-deletion/status',
         # 2026.12 redesign: 作業 and 申請進度 have their own pages.
         '/assignments', '/requests',
     }
+    role_only = ('/leave/review', '/teacher', '/admin', '/school/admin')
+    assert len(all_destinations) == 49
+    assert all_destinations.isdisjoint(role_only)
     links = menu.locator('[data-service-link]')
     await expect(links).to_have_count(len(all_destinations))
     await expect(menu.locator('[data-service-link]:visible')).to_have_count(16)
@@ -1098,6 +1101,7 @@ async def check_progressive_service_menu(page):
         actual_destinations.append(href.path + (('?' + '&'.join(extra)) if extra else ''))
     assert len(actual_destinations) == len(set(actual_destinations)), actual_destinations
     assert set(actual_destinations) == all_destinations, actual_destinations
+    assert set(actual_destinations).isdisjoint(role_only), actual_destinations
 
     disclosures = menu.locator('details[data-directory-section]')
     await expect(disclosures).to_have_count(11)
@@ -1778,11 +1782,11 @@ async def check_home_personalization(page):
 
 async def check_oled(page):
     assert await page.evaluate('''() => {
-        return getComputedStyle(document.body).backgroundColor === 'rgb(23, 31, 27)'
-            && getComputedStyle(document.documentElement).backgroundColor === 'rgb(23, 31, 27)';
+        return getComputedStyle(document.body).backgroundColor === 'rgb(17, 18, 20)'
+            && getComputedStyle(document.documentElement).backgroundColor === 'rgb(17, 18, 20)';
     }'''), 'Dark page background must match the nuni dark canvas'
     assert await page.locator('meta[name="theme-color"]').evaluate_all(
-        'metas => metas.length > 0 && metas.every(meta => meta.content === "#171f1b")'
+        'metas => metas.length > 0 && metas.every(meta => meta.content === "#111214")'
     ), 'Browser chrome does not match the dark page background'
 
 
@@ -1793,7 +1797,7 @@ async def check_home_font_preference(page):
     try:
         for preference, label in [('medium', '中'), ('large', '大')]:
             await goto_path(page, '/settings?campus=pu&section=appearance')
-            option = page.get_by_role('group', name='字級', exact=True).get_by_role(
+            option = page.get_by_role('group', name='字體大小', exact=True).get_by_role(
                 'button', name=label, exact=True
             )
             await option.click()
@@ -1907,7 +1911,7 @@ async def check_task_text_scaling(page):
                     assert measurements['deadlineScrollWidth'] <= measurements['deadlineWidth'] + 1, scenario
                     if theme == 'dark':
                         assert await page.locator('body').evaluate(
-                            'el => getComputedStyle(el).backgroundColor === "rgb(23, 31, 27)"'
+                            'el => getComputedStyle(el).backgroundColor === "rgb(17, 18, 20)"'
                         ), scenario
     finally:
         await page.evaluate('''previous => {
@@ -2378,7 +2382,7 @@ async def main():
             for route in ['/bus?campus=pu', '/offline.html']:
                 await page.goto(BASE + route, wait_until='load')
                 assert await page.locator('body').evaluate(
-                    'el => getComputedStyle(el).backgroundColor === "rgb(23, 31, 27)"'
+                    'el => getComputedStyle(el).backgroundColor === "rgb(17, 18, 20)"'
                 ), f'{route} does not preserve the dark canvas'
                 await no_overflow(page)
             results.append('explicit dark preference stays on the dark canvas in light system mode, transit and offline pages')
@@ -2393,7 +2397,7 @@ async def main():
             results.append('home titles, copy and actions grow with the large-text preference at 320/768/1440px')
             await expect(page.locator('html')).to_have_attribute('data-reduced-motion', 'true')
             assert await page.locator('body').evaluate(
-                'el => getComputedStyle(el).backgroundColor === "rgb(245, 246, 241)"'
+                'el => getComputedStyle(el).backgroundColor === "rgb(255, 255, 255)"'
             ), 'Explicit light theme must remain light'
             await no_overflow(page)
             await page.screenshot(path=str(OUT / 'home-large-text.png'), full_page=True, animations='disabled')

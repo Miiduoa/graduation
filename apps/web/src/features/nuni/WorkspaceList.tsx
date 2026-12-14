@@ -9,6 +9,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { TimetableCourse } from '@campus/shared/src/courseScheduleMatch';
+import { importedCourseSchedule } from '@campus/shared/src/importedCourseSchedule';
 import { NuniError, nuniErrorMessage, type NuniWorkspace } from '@campus/shared/src/nuni';
 import { CampusIcon } from '@/components/CampusIcon';
 import {
@@ -32,6 +34,8 @@ import {
   classroomCourses,
   classroomCourseInDirectory,
   manualClassroomSearch,
+  otherTermClassroomKeys,
+  type ClassroomCourse,
 } from './unifiedCoursework';
 import {
   classroomCourseHref,
@@ -62,10 +66,13 @@ const directoryFilters: [CourseDirectoryFilter, string][] = [
 export function WorkspaceList({
   sidebarFooter,
   schoolCoursework,
+  importedTimetable,
 }: {
   /** Optional entries that may arrive late; rendered last so nothing above moves. */
   sidebarFooter?: ReactNode;
   schoolCoursework?: Pick<ReturnType<typeof useTronClassCoursework>, 'view' | 'load'>;
+  /** This term's timetable the user imported; fills class times TronClass does not give. */
+  importedTimetable?: readonly TimetableCourse[];
 } = {}) {
   const classes = useClasses();
   const { refresh: refreshSession } = useNuniSession();
@@ -242,6 +249,65 @@ export function WorkspaceList({
       })
     : manualClassroomSearch(inScope, query);
   const matchKind = classroomQueryMatchKind(shown.length, Boolean(courseSearchKey(query)));
+  // A search looks across every term; otherwise other-term school courses wait behind a fold.
+  const otherTerms = otherTermClassroomKeys(directory);
+  const otherTermKeys = filter === 'archived' || courseSearchKey(query) ? null : otherTerms;
+  const currentShown = otherTermKeys
+    ? shown.filter((item) => !otherTermKeys.has(item.key))
+    : shown;
+  const otherTermShown = otherTermKeys
+    ? shown.filter((item) => otherTermKeys.has(item.key))
+    : [];
+  const courseRow = (item: ClassroomCourse) => {
+    const highlighted = fromTimetable && matchKind === 'unique';
+    // Imported times go only on this term's open courses, so 「112-2 體育」 never takes this term's slot.
+    const imported =
+      item.source === 'school' &&
+      importedTimetable?.length &&
+      !otherTerms.has(item.key) &&
+      classroomCourseInDirectory(item, 'all')
+        ? importedCourseSchedule({ name: item.title, code: item.code }, importedTimetable)
+        : '';
+    const schedule = item.source === 'school' ? imported || item.course.schedule : '';
+    return (
+      <li key={item.key}>
+        <Link
+          className={`${styles.courseRow}${highlighted ? ` ${styles.courseRowHighlight}` : ''}`}
+          href={
+            item.source === 'school'
+              ? schoolCourseHref(item.course.id, { revision: schoolSnapshot?.revision })
+              : classroomCourseHref(item.course.id, context)
+          }
+          transitionTypes={['nav-forward']}
+          data-testid={highlighted ? 'classroom-query-unique' : undefined}
+          aria-current={highlighted ? 'page' : undefined}
+          aria-label={
+            item.source === 'school'
+              ? `${item.title}${schedule ? ` ${schedule}` : ''}`
+              : `${item.title}，nuni 課程，${item.course.state === 'archived' ? '已封存' : courseRoleLabels[item.course.memberRole]}`
+          }
+        >
+          <CampusIcon
+            name={
+              item.source === 'school'
+                ? item.course.courseRole === 'teacher'
+                  ? 'people'
+                  : 'library'
+                : item.course.memberRole === 'student'
+                  ? 'library'
+                  : 'people'
+            }
+            size={24}
+          />
+          <span className={styles.courseText}>
+            <span className={styles.courseName}>{item.title}</span>
+            {schedule ? <span className={styles.courseMeta}>{schedule}</span> : null}
+          </span>
+          <CampusIcon name="chevron" size={20} />
+        </Link>
+      </li>
+    );
+  };
   const clearTimetableAttribution = () => {
     setClearedTimetableAttributionKey(timetableAttributionKey);
     const url = new URL(window.location.href);
@@ -744,54 +810,15 @@ export function WorkspaceList({
                         : `${directoryFilters.find(([value]) => value === filter)?.[1]} · ${shown.length} 門`}
                   </p>
                 )}
-                <ul className={styles.courseList}>
-                  {shown.map((item) => {
-                    const highlighted = fromTimetable && matchKind === 'unique';
-                    const schedule = item.source === 'school' ? item.course.schedule : '';
-                    return (
-                      <li key={item.key}>
-                        <Link
-                          className={`${styles.courseRow}${highlighted ? ` ${styles.courseRowHighlight}` : ''}`}
-                          href={
-                            item.source === 'school'
-                              ? schoolCourseHref(item.course.id, {
-                                  revision: schoolSnapshot?.revision,
-                                })
-                              : classroomCourseHref(item.course.id, context)
-                          }
-                          transitionTypes={['nav-forward']}
-                          data-testid={highlighted ? 'classroom-query-unique' : undefined}
-                          aria-current={highlighted ? 'page' : undefined}
-                          aria-label={
-                            item.source === 'school'
-                              ? `${item.title}${schedule ? ` ${schedule}` : ''}`
-                              : `${item.title}，nuni 課程，${item.course.state === 'archived' ? '已封存' : courseRoleLabels[item.course.memberRole]}`
-                          }
-                        >
-                          <CampusIcon
-                            name={
-                              item.source === 'school'
-                                ? item.course.courseRole === 'teacher'
-                                  ? 'people'
-                                  : 'library'
-                                : item.course.memberRole === 'student'
-                                  ? 'library'
-                                  : 'people'
-                            }
-                            size={24}
-                          />
-                          <span className={styles.courseText}>
-                            <span className={styles.courseName}>{item.title}</span>
-                            {schedule ? (
-                              <span className={styles.courseMeta}>{schedule}</span>
-                            ) : null}
-                          </span>
-                          <CampusIcon name="chevron" size={20} />
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
+                {currentShown.length > 0 && (
+                  <ul className={styles.courseList}>{currentShown.map(courseRow)}</ul>
+                )}
+                {otherTermShown.length > 0 && (
+                  <details className={styles.otherTerms} open={!currentShown.length}>
+                    <summary>其他學期的課程</summary>
+                    <ul className={styles.courseList}>{otherTermShown.map(courseRow)}</ul>
+                  </details>
+                )}
               </>
             ) : null}
           </section>
