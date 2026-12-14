@@ -287,7 +287,7 @@ it('does not keep local quota from a failed model follow-up so a retry is not 42
   clock.mockRestore();
 });
 
-it('limits each account to three questions per minute and retains current-session validation', async () => {
+it('limits each account to twelve questions per minute and retains current-session validation', async () => {
   const f = fixtureAdapter(),
     principal = vi.fn(async () => ({ platformAccountId: account, isPlatformOperator: false }));
   vi.mocked(createAdapter).mockReturnValue({ adapter: f.adapter, principal, apiCalls: () => 1 });
@@ -299,12 +299,12 @@ it('limits each account to three questions per minute and retains current-sessio
     history: [],
     routeToken: issueRoute({ account, session: sessionContext(session), conversationId: 'quota-conversation', schoolId: 'fixture-school' }, FIXTURE_SECRET),
   };
-  for (let i = 0; i < 3; i++)
+  for (let i = 0; i < 12; i++)
     expect((await handleNuni(request('ask', body), ['assistant', 'ask'])).status).toBe(200);
   const limited = await handleNuni(request('ask', body), ['assistant', 'ask']);
   expect(limited.status).toBe(429);
   expect(limited.headers.get('Retry-After')).toBe('60');
-  expect(principal).toHaveBeenCalledTimes(4);
+  expect(principal).toHaveBeenCalledTimes(13);
 });
 
 it('routes signed confirm/cancel and subsequent asks to the issuing machine before adapter execution', async () => {
@@ -384,7 +384,7 @@ it('handler preserves unknown-call reservations when provider failure crosses th
   providerCall.mockImplementation(async (input: ModelInput) => {
     const amount = bytes({ messages: input.messages, tools: input.tools }) + input.max_completion_tokens + 128;
     charged += amount;
-    expect(charged).toBeLessThanOrEqual(7000);
+    expect(charged).toBeLessThanOrEqual(14000);
     if (++calls === 1) {
       clock.mockReturnValue(start + 60001);
       throw providerError(400, '{"error":{"code":"tool_use_failed"}}');
@@ -449,8 +449,9 @@ it('keeps automatic previews separate from the full chat allowance and bounds ea
     expect((await handleNuni(request('plan', preview), ['assistant', 'plan'])).status).toBe(200);
   expect((await handleNuni(request('plan', preview), ['assistant', 'plan'])).status).toBe(429);
   expect(providerCall).not.toHaveBeenCalled();
-  for (let index = 0; index < 3; index++)
+  for (let index = 0; index < 12; index++)
     expect((await handleNuni(request('ask', question), ['assistant', 'ask'])).status).toBe(200);
   expect((await handleNuni(request('ask', question), ['assistant', 'ask'])).status).toBe(429);
   expect(f.writes).toHaveLength(0);
 });
+

@@ -1368,7 +1368,9 @@ function SettingsContent({
             <section className={styles.notice}>
               <h3>校園個人資料</h3>
               <p>
-                TronClass 帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。
+                {nuni.session?.courseworkRevision
+                  ? 'TronClass 已登入，校園身分同步中。同步完成後可查看與編輯校園個人資料。'
+                  : 'TronClass 帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。'}
               </p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
                 連線 TronClass

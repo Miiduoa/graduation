@@ -98,6 +98,26 @@ test.each([
   expect(leafName(state)).toBe(screen);
 });
 
+test.each([
+  ['calendar', 'SmartCalendarScreen'],
+  ['event/event-1', '活動詳情'],
+  ['announcement/notice-1', '公告詳情'],
+  ['events', '活動總覽'],
+] as const)('冷啟動今天的 %s 連結把今天首頁留在下面，返回有路可走', (path, screen) => {
+  const state = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
+  expect(state?.routes[0]).toMatchObject({
+    name: 'Today',
+    state: { index: 1, routes: [{ name: 'TodayHome' }, { name: screen }] },
+  });
+  expect(getPathFromState(state!, schoolLinking.config)).toBe(`/${path}`);
+});
+
+test('今天首頁連結只有首頁一層', () => {
+  const state = schoolLinking.getStateFromPath?.('home', schoolLinking.config);
+  expect(state?.routes[0]).toMatchObject({ name: 'Today', state: { routes: [{ name: 'TodayHome' }] } });
+  expect(state?.routes[0].state?.routes).toHaveLength(1);
+});
+
 test('同一個職涯連結在學校殼層與公開殼層都開在校園分頁並返回校園', () => {
   const path = 'career?schoolId=ncku';
   const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);

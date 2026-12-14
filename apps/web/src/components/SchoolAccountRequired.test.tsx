@@ -86,6 +86,18 @@ it('counts a TronClass sign-in as the school account when the student ID form is
   expect(link.searchParams.get('returnUrl')).toBe('/friends?schoolId=pu');
 });
 
+it('does not tell an already-linked TronClass account to sign in or connect again', () => {
+  options.campusAccountLogin = true;
+  nuni.value = {
+    session: { platformAccountId: 'pa-1', context: 'ctx', courseworkRevision: 'rev-1' },
+    loading: false, error: '', pendingLogout: false,
+  } as never;
+  render(<SchoolAccountRequired returnUrl="/friends" />);
+  expect(screen.getByRole('heading', { name: 'TronClass 已登入' })).toBeTruthy();
+  expect(screen.getByText(/校園身分同步中/)).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /連接 TronClass|TronClass 登入/ })).toBeNull();
+});
+
 it('sends a signed-in nuni account without a school identity to connect TronClass', () => {
   options.campusAccountLogin = true;
   nuni.value = { session: { platformAccountId: 'g-1' } };

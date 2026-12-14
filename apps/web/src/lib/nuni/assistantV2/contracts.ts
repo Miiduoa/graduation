@@ -88,19 +88,21 @@ const envNumber = (name: string, fallback: number, min: number, max: number) => 
   const raw = Number(process.env[name]);
   return Number.isFinite(raw) && raw >= min && raw <= max ? Math.floor(raw) : fallback;
 };
-/** Provider and budgets. Defaults keep the previous provider limits; an operator can
- * raise them to match the provider plan without a code change. */
+/** Provider and budgets. The minute budget must hold several whole questions:
+ * when it equalled one request's budget, a single cross-domain answer spent
+ * the minute and the next question was refused. An operator can still tune
+ * every limit to the provider plan without a code change. */
 export function assistantModelConfig() {
   const effort = process.env.CAMPUS_ASSISTANT_V2_REASONING_EFFORT;
   const model = process.env.CAMPUS_ASSISTANT_V2_MODEL?.trim();
   return {
     model: model && /^[\w./:-]{1,80}$/.test(model) ? model : 'openai/gpt-oss-120b',
     reasoningEffort: effort === 'medium' || effort === 'high' ? effort : ('low' as const),
-    requestTokens: envNumber('CAMPUS_ASSISTANT_V2_REQUEST_TOKENS', 7000, 2000, 120000),
-    minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_TOKENS', 7000, 2000, 1000000),
-    minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', 24, 1, 1000),
+    requestTokens: envNumber('CAMPUS_ASSISTANT_V2_REQUEST_TOKENS', 14000, 2000, 120000),
+    minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_TOKENS', 70000, 2000, 1000000),
+    minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', 60, 1, 1000),
     dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_DAILY_REQUESTS', 800, 1, 1000000),
-    dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_DAILY_TOKENS', 160000, 10000, 100000000),
+    dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_DAILY_TOKENS', 1600000, 10000, 100000000),
     toolRoundTokens: envNumber('CAMPUS_ASSISTANT_V2_TOOL_ROUND_TOKENS', 512, 256, 4096),
   };
 }
