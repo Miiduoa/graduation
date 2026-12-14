@@ -4,6 +4,8 @@ import { sha256 } from 'js-sha256';
 import { TronClassSchoolSessionBridge } from './TronClassSchoolSessionBridge';
 import { TronClassIntegrationProvider } from './SchoolLmsReadonlyProvider';
 import { SchoolSessionNotice, SchoolSessionNoticeProvider } from './SchoolSessionNotice';
+import { SchoolSessionSignInContext } from './SchoolSessionSettling';
+import { useContext } from 'react';
 import { readVerifiedTronClassSchoolAccount } from '@campus/shared/src/tronClassSchoolSession';
 
 const fixture = vi.hoisted(() => ({
@@ -11,10 +13,14 @@ const fixture = vi.hoisted(() => ({
   firebase: { currentUser: null as null | { uid: string; getIdTokenResult: () => Promise<{ claims: Record<string, unknown> }> } },
   status: vi.fn(), refresh: vi.fn(), signIn: vi.fn(), signOut: vi.fn(), subscribe: vi.fn(),
   settled: null as null | (() => void),
+  nuniSettled: true, sessionRevision: undefined as string | undefined,
 }));
 vi.mock('@/features/nuni/Session', () => ({ useNuniSession: () => ({
-  session: fixture.account ? { platformAccountId: fixture.account, context: fixture.context ?? `context-${fixture.account}` } : null,
-  loading: fixture.loading, pendingLogout: fixture.pendingLogout, error: fixture.error,
+  session: fixture.account ? {
+    platformAccountId: fixture.account, context: fixture.context ?? `context-${fixture.account}`,
+    courseworkRevision: fixture.sessionRevision,
+  } : null,
+  loading: fixture.loading, pendingLogout: fixture.pendingLogout, error: fixture.error, settled: fixture.nuniSettled,
 }) }));
 vi.mock('./AuthGuard', () => ({ useAuth: () => ({ loading: false, authReady: true, refreshUser: fixture.refresh }) }));
 vi.mock('@/lib/firebase', () => ({ getAuth: () => fixture.firebase, getDb: () => ({}) }));
@@ -37,13 +43,19 @@ function receipt(account = 'a') {
   return { schoolId: 'pu', uid: `school-${account}`, role: 'student', customToken: `token-${account}-${'x'.repeat(30)}`,
     bindingRevision: revision, verifiedAt: Date.now(), expiresAt };
 }
+function SignInProbe() {
+  const { settling, tronClass } = useContext(SchoolSessionSignInContext);
+  return <output aria-label="sign-in">{`${settling ? 'settling' : 'settled'} ${tronClass ? 'tronclass' : 'none'}`}</output>;
+}
 function Bridge({ enabled = true, presentNotice = true }: { enabled?: boolean; presentNotice?: boolean }) {
   return <TronClassIntegrationProvider enabled={enabled}><SchoolSessionNoticeProvider>
-    <TronClassSchoolSessionBridge />{presentNotice && <SchoolSessionNotice />}
+    <TronClassSchoolSessionBridge />{presentNotice && <SchoolSessionNotice />}<SignInProbe />
   </SchoolSessionNoticeProvider></TronClassIntegrationProvider>;
 }
+const signIn = () => screen.getByRole('status', { name: 'sign-in' }).textContent;
 beforeEach(() => {
   fixture.account = 'a'; fixture.context = null; fixture.loading = false; fixture.pendingLogout = false; fixture.error = ''; fixture.firebase.currentUser = null;
+  fixture.nuniSettled = true; fixture.sessionRevision = undefined;
   fixture.subscribe.mockReset();
   fixture.status.mockReset().mockResolvedValue({ connected: true, revision, account: 'account-a', expiresAt: new Date(expiresAt).toISOString() });
   fixture.refresh.mockReset().mockResolvedValue(undefined);
@@ -295,4 +307,43 @@ it('shows syncing while a manual retry is in flight', async () => {
   expect(screen.getByText('同步中')).toBeTruthy();
   await act(async () => { release(Response.json(receipt())); });
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+});
+
+it('holds readers on loading until the first platform check and campus identity check finish', async () => {
+  fixture.account = null; fixture.loading = true; fixture.nuniSettled = false;
+  const view = render(<Bridge />);
+  expect(signIn()).toBe('settling none');
+  let release!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  fixture.account = 'a'; fixture.loading = false; fixture.nuniSettled = true; fixture.sessionRevision = revision;
+  view.rerender(<Bridge />);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  expect(signIn()).toBe('settling tronclass');
+  await act(async () => { release(Response.json(receipt())); });
+  await waitFor(() => expect(signIn()).toBe('settled tronclass'));
+  expect(fixture.firebase.currentUser?.uid).toBe('school-a');
+});
+
+it('keeps a TronClass sign-in signed in when the campus identity check fails', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'IDENTITY_EVIDENCE_UNAVAILABLE' }, { status: 502 }));
+  render(<Bridge />);
+  await screen.findByText('暫時無法確認校園身分，請重新確認。');
+  expect(signIn()).toBe('settled tronclass');
+  expect(fixture.signIn).not.toHaveBeenCalled();
+});
+
+it('ends the wait for a platform account that has no TronClass sign-in', async () => {
+  fixture.status.mockReset().mockResolvedValue({ connected: false, revision: null, account: null, expiresAt: null });
+  render(<Bridge />);
+  await waitFor(() => expect(fixture.status).toHaveBeenCalled());
+  await waitFor(() => expect(signIn()).toBe('settled none'));
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(['disabled', 'logout', 'error'])('never holds readers when the platform session is %s', async kind => {
+  fixture.nuniSettled = false; fixture.sessionRevision = revision;
+  if (kind === 'logout') fixture.pendingLogout = true;
+  if (kind === 'error') fixture.error = 'offline';
+  await act(async () => { render(<Bridge enabled={kind !== 'disabled'} />); });
+  expect(signIn()).toBe('settled none');
 });

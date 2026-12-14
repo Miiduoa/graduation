@@ -21,6 +21,9 @@ import { ensureCampusStoryBinding } from '@/lib/campusStoryBinding';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
 import { canReadSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending, readServerHiddenSchoolSessionUsers, readServerSchoolSessionPending, subscribeSchoolSessionVisibility } from '@campus/shared/src/tronClassSchoolSession';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
+import { SchoolSessionSignInContext } from './SchoolSessionSettling';
+import { useSchoolSessionBridgeState } from './SchoolSessionNotice';
+import { TronClassSignedInNotice } from './TronClassSignedIn';
 
 interface AuthState {
   user: User | null;
@@ -96,8 +99,21 @@ function useAuthValue(context: AuthContextValue | null): (AuthContextType & { au
   const hidden = useSyncExternalStore(subscribeSchoolSessionVisibility, readHiddenSchoolSessionUsers, readServerHiddenSchoolSessionUsers);
   const pending = useSyncExternalStore(subscribeSchoolSessionVisibility, readSchoolSessionPending, readServerSchoolSessionPending);
   const scope = useContext(SchoolSessionOwnerContext);
+  // A TronClass sign-in whose school session is still being restored is not
+  // signed out: report loading so pages never ask this person to sign in again.
+  const { settling, tronClass } = useContext(SchoolSessionSignInContext);
+  const bridge = useSchoolSessionBridgeState();
   if (!context) return null;
-  if ((state.user && (hidden.includes(state.user.uid) || !canReadSchoolSession(state.user, scope))) || (!state.user && pending))
+  if (state.user && (hidden.includes(state.user.uid) || !canReadSchoolSession(state.user, scope))) {
+    // A restored Firebase token stays private until the bridge admits it. Once
+    // this account's check has failed, let pages present its error/retry state
+    // instead of masking that completed check with an endless loading screen.
+    const failed = tronClass && !settling && !pending && !state.loading && scope !== null &&
+      bridge?.scopeKey === scope && !bridge.busy &&
+      (bridge.status === 'error' || bridge.status === 'unverified');
+    return { ...state, user: null, loading: !failed, authReady, signOutUser, refreshUser };
+  }
+  if (!state.user && (pending || (settling && !state.loading && !state.error)))
     return { ...state, user: null, loading: true, authReady, signOutUser, refreshUser };
   return { ...state, authReady, signOutUser, refreshUser };
 }
@@ -244,20 +260,23 @@ export function AuthGuard({
   requireAuth = true,
 }: AuthGuardProps) {
   const { user, loading } = useAuth();
+  // Someone signed in with TronClass is never sent back to the login page.
+  const { tronClass } = useContext(SchoolSessionSignInContext);
 
   useEffect(() => {
-    if (!loading && requireAuth && !user) {
+    if (!loading && requireAuth && !user && !tronClass) {
       const currentPath = window.location.pathname + window.location.search + window.location.hash;
       const loginUrl = `${redirectTo}?returnUrl=${encodeURIComponent(currentPath)}`;
       window.location.href = loginUrl;
     }
-  }, [user, loading, requireAuth, redirectTo]);
+  }, [user, loading, requireAuth, redirectTo, tronClass]);
 
   if (loading) {
     return fallback ?? <AuthLoadingScreen />;
   }
 
   if (requireAuth && !user) {
+    if (tronClass) return <TronClassSignedInNotice />;
     return fallback ?? <AuthLoadingScreen message="重新導向至登入頁面..." />;
   }
 

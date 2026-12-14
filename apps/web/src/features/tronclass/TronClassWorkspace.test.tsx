@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
       platformAccountId: string;
       context: string;
       courseworkRevision?: string;
+      isPlatformOperator?: boolean;
     } | null,
     loading: false,
     error: '',
@@ -29,6 +30,7 @@ const state = vi.hoisted(() => ({
     loading: false,
     error: null,
   },
+  schoolBridge: null as null | { status: 'ready'; scopeKey: string; busy: boolean },
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search),
@@ -37,6 +39,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/features/nuni/Session', () => ({ useOptionalNuniSession: () => state.platform }));
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.firebase }));
+vi.mock('@/components/SchoolSessionNotice', () => ({ useSchoolSessionBridgeState: () => state.schoolBridge }));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
     <main>
@@ -253,6 +256,7 @@ beforeEach(() => {
   state.platform.loading = false;
   state.platform.error = '';
   state.platform.pendingLogout = false;
+  state.schoolBridge = null;
   state.firebase.user = null;
   state.firebase.loading = false;
   prepareValue = preparation;
@@ -264,6 +268,113 @@ afterEach(() => {
   for (const id of handoffIds.splice(0)) draftHandoffs.discardTronClassDraftHandoff(id);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe('canonical school account connection', () => {
+  it('keeps an unsigned deep course grade tab through the first campus sign-in', () => {
+    state.platform.session = null;
+    render(<TronClassWorkspace campusLoginAvailable fixedDestination courseTab="grades"
+      destination={{ courseId: 12, view: 'school' }} />);
+    const link = screen.getByRole('link', { name: '使用 TronClass 登入 nuni' });
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.searchParams.get('returnUrl')).toBe('/classroom/school/12?campus=pu&tab=grades');
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('links an existing platform account through verified campus sign-in instead of creating only an LMS binding', async () => {
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json(unconnected)) : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable initialTab="attendance" fromStudentCard />);
+    const link = await screen.findByRole('link', { name: '連結學校身分' });
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.pathname).toBe('/auth/platform/campus');
+    expect(href.searchParams.get('mode')).toBe('link-existing');
+    expect(href.searchParams.get('school')).toBe('pu');
+    expect(href.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu&tab=attendance&from=student-card');
+    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByRole('button', { name: '連接 TronClass' })).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('offers identity repair for an already connected legacy LMS binding', async () => {
+    render(<TronClassWorkspace campusLoginAvailable />);
+    expect(await screen.findByRole('link', { name: '連結學校身分' })).toBeTruthy();
+    expect(screen.getByText('已連接')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '重新連接／更換帳號' })).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it.each([false, true])('does not send a platform operator into a permanently rejected campus link (connected: %s)', async connected => {
+    state.platform.session!.isPlatformOperator = true;
+    if (!connected) fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json(unconnected)) : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable />);
+    expect(await screen.findByText('平台管理帳號無法連結學校身分，請使用個人帳號處理課務。')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '返回工作區' }).getAttribute('href')).toBe('/profile/work');
+    expect(screen.queryByRole('link', { name: '連結學校身分' })).toBeNull();
+    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByRole('button', { name: '連接 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '重新連接／更換帳號' })).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it.each(['campus-session', 'current-bridge'] as const)('keeps same-owner reconnection in place after %s verification', async proof => {
+    if (proof === 'campus-session') state.platform.session!.courseworkRevision = revision;
+    else state.schoolBridge = { status: 'ready', scopeKey: JSON.stringify(['account-a', 'context-a']), busy: false };
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...unconnected, revision, account: connection.account })) : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable />);
+    expect(await screen.findByLabelText('學校密碼')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '連結學校身分' })).toBeNull();
+  });
+
+  it('does not treat another platform account’s completed bridge as current ownership', async () => {
+    state.schoolBridge = { status: 'ready', scopeKey: JSON.stringify(['account-b', 'context-b']), busy: false };
+    render(<TronClassWorkspace campusLoginAvailable />);
+    expect(await screen.findByRole('link', { name: '連結學校身分' })).toBeTruthy();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('retains the exact course, homework and binding revision through account linking', async () => {
+    render(<TronClassWorkspace campusLoginAvailable fixedDestination courseTab="homework"
+      destination={{ courseId: 12, homeworkId: 51 }}
+      workLanding={{ campus: 'pu', courseId: 12, homeworkId: 51, revision }} />);
+    const link = await screen.findByRole('link', { name: '連結學校身分' });
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.searchParams.get('returnUrl')).toBe(`/classroom/school/12?campus=pu&tab=homework&homework=51&revision=${revision}`);
+  });
+
+  it('keeps a draft in this tab while opening legacy identity repair separately', async () => {
+    render(<TronClassWorkspace campusLoginAvailable />);
+    await openAssignment();
+    fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '不能因修復身分消失的草稿' } });
+    const file = new File(['draft'], '草稿附件.txt', { type: 'text/plain' });
+    fireEvent.change(screen.getByLabelText('作業附件'), { target: { files: [file] } });
+    const link = await screen.findByRole('link', { name: '連結學校身分（另開分頁，保留此頁作業草稿）' });
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByDisplayValue('不能因修復身分消失的草稿')).toBeTruthy();
+    expect(screen.getByText(file.name)).toBeTruthy();
+    expect(calls('connect')).toHaveLength(0);
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it('also preserves an unacknowledged draft handoff while its fresh preparation is pending', async () => {
+    const incoming = createHandoff();
+    const pending = deferred<Response>();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    fetchMock.mockImplementation((url, init) => body(init).action === 'prepare'
+      ? pending.promise : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable workLanding={incoming.landing} />);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    const link = screen.getByRole('link', { name: '連結學校身分（另開分頁，保留此頁作業草稿）' });
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(draftHandoffs.readTronClassDraftHandoff(incoming.id, incoming.scope)).not.toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(calls('submit')).toHaveLength(0);
+    expect(calls('connect')).toHaveLength(0);
+  });
 });
 
 describe('TronClass exact assignment landing', () => {
