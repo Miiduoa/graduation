@@ -2,12 +2,9 @@ name: nuni gate evidence revalidation
 on:
   workflow_run:
     workflows: [CI, CodeQL, Course access review, E2E Tests (Maestro), Mobile Agent Regression, Campus Spatial Browser, Preview Deploy, nuni gate review evidence changed]
-    # Keep requested so a same-head queued replacement (reopen, dispatch) can
-    # withdraw a published GO before that run starts. Skip in_progress: it
-    # duplicates requested for new runs, and inspect already coalesces per head.
-    # Reruns omit requested; completed and the 15-minute poll cover those.
-    # Coalesce inspections below, not withdrawals.
-    types: [requested, completed]
+    # Keep invalidation while a new run is queued/running, including reruns where
+    # GitHub emits no requested event. Coalesce inspections below, not withdrawals.
+    types: [requested, in_progress, completed]
   issue_comment:
     types: [edited, deleted]
   schedule:
