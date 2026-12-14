@@ -25,7 +25,6 @@ import type { ServiceAccountSigner } from './firebaseCustomToken';
 import type { AcademicFetchers, AcademicFirestore } from './academicRecordsHandlers';
 import type { LmsCoursesFetcher } from './tronClassCoursesHandler';
 import type { LmsReadonlySource } from './tronClassLmsSource';
-import type { PuTimetableFirestore, PuTimetableSource } from './puTimetableHandler';
 import { LoginRateLimitError, LoginRateStoreError, type LoginRateGate } from './loginRateLimit';
 import { clientIpFromRequest, PuLoginHttpError } from './signInPuStudentId';
 
@@ -65,7 +64,6 @@ export type FnRuntime = {
   academicFetchers?: AcademicFetchers;
   lmsCoursesFetcher?: LmsCoursesFetcher;
   lmsReadonlySource?: LmsReadonlySource;
-  puTimetableSource?: PuTimetableSource;
   serviceAccount?: ServiceAccountSigner | null;
   rateLimitGate?: LoginRateGate;
   rateLimitSalt?: string;
@@ -233,8 +231,7 @@ async function invokeHostedCallable(
   }
   if (name === 'puTimetable') {
     const { createPuTimetableHandler } = await import('./puTimetableHandler');
-    const source = runtime.puTimetableSource ?? (await import('./puTimetableSource')).puTimetableSource;
-    return createPuTimetableHandler({ db: db as unknown as PuTimetableFirestore, source, signal })(request);
+    return createPuTimetableHandler()(request);
   }
   if (name === 'clearPuCampusSessions') {
     const { createClearPuCampusSessions } = await import('./academicRecordsHandlers');
