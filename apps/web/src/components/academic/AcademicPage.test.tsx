@@ -9,7 +9,9 @@ import {
   loadAcademicRecords,
   type AcademicSnapshot,
 } from '@/lib/academicClient';
-import { normalizeCourseRecords, normalizeGradeRecords } from '@/lib/academicRecords';
+import { normalizeGradeRecords } from '@/lib/academicRecords';
+import { cleanCourse, type PersonalImportRecord } from '@campus/shared';
+import { puTimetableToRecords } from '@/lib/puTimetable';
 
 const account = vi.hoisted(() => ({
   user: { uid: 'one' } as { uid: string } | null,
@@ -27,8 +29,22 @@ const navigation = vi.hoisted(() => ({
   path: '/grades',
   search: 'schoolId=pu&campus=pu',
 }));
+const schoolTimetable = vi.hoisted(() => ({ records: [] as PersonalImportRecord[], error: '' }));
 
-vi.mock('@/components/AuthGuard', () => ({ useAuth: () => account }));
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => account, useOptionalAuth: () => null }));
+vi.mock('@/lib/useMaterialClientState', async original => ({
+  ...(await original<typeof import('@/lib/useMaterialClientState')>()),
+  // Keep the current-semester view aligned with the fixed 1151 grade fixtures.
+  useClientNow: () => Date.parse('2026-12-14T04:00:00Z'),
+}));
+vi.mock('@/lib/useSchoolTimetable', () => ({
+  useSchoolTimetable: () => ({
+    records: browse.schoolId === 'pu' ? schoolTimetable.records : [],
+    error: schoolTimetable.error, loading: false, updating: false,
+    connected: schoolTimetable.records.length > 0, emptySchedule: false,
+    revision: 'e'.repeat(32), source: 'pu-ecampus', phase: 'ready', reload: vi.fn(),
+  }),
+}));
 vi.mock('@/lib/signInOptions', () => ({
   useSignInOptions: () => ({
     google: true,
@@ -182,6 +198,8 @@ beforeEach(() => {
   account.user = { uid: 'one' };
   account.loading = false;
   account.studentId = true;
+  schoolTimetable.records = [];
+  schoolTimetable.error = '';
   navigation.path = '/grades';
   setBrowse('pu');
   vi.mocked(loadAcademicRecords).mockResolvedValue(grades());
@@ -209,59 +227,45 @@ it('keeps unknown official graduation credits separate from the derived passed-c
   );
 });
 
-it('keeps weekend and unrecognized school courses as drafts until confirm', async () => {
+it('automatically displays weekend E-campus courses without replacing personal courses or rereading academic data', async () => {
   navigation.path = '/timetable';
-  const course = {
-    code: 'A',
-    name: '週末課',
-    credits: 2,
-    dayOfWeek: 6,
-    periods: [1, 2],
-    startTime: '08:10',
-    endTime: '10:00',
-    location: '教室一',
-    courseType: '選修',
-  };
-  vi.mocked(loadAcademicRecords).mockResolvedValue({
-    ownerUid: 'one',
-    schoolId: 'pu',
-    fetchedAt: '2026-10-08T00:00:00.000Z',
-    records: normalizeCourseRecords({
-      success: true,
-      semester: '1151',
-      courses: [
-        course,
-        { ...course, code: 'B', name: '週末另一課' },
-        {
-          ...course,
-          code: 'C',
-          name: '另約時間',
-          dayOfWeek: null,
-          periods: [],
-          startTime: null,
-          endTime: null,
-          timePlaceRaw: '另行公告',
-        },
-      ],
-    }),
+  schoolTimetable.records = puTimetableToRecords({
+    kind: 'pu-timetable', ownerUid: 'one', schoolId: 'pu', revision: 'e'.repeat(32),
+    expiresAt: '2026-12-31T00:00:00Z', fetchedAt: '2026-12-14T00:00:00Z',
+    semester: '1151', partial: true,
+    courses: [
+      { code: 'A', name: '週末課', meetings: [{ dayOfWeek: 6, startPeriod: 1, endPeriod: 2,
+        startTime: '08:10', endTime: '10:00', location: '教室一' }] },
+      { code: 'B', name: '週末另一課', meetings: [{ dayOfWeek: 7, startPeriod: 1, endPeriod: 2,
+        startTime: '08:10', endTime: '10:00', location: '教室一' }] },
+      { code: 'C', name: '另約時間', meetings: [] },
+    ],
+  });
+  schoolTimetable.error = '部分課程的上課時間尚未取得，請手動更新。';
+  timetableApi.loadPersonalTimetable.mockResolvedValue({ ...emptyTimetable(),
+    courses: [cleanCourse({ id: 'mine', name: '自己新增的課', day: 1, start: 3, end: 4 })],
   });
   render(<TimetablePage />);
-  expect(await screen.findByRole('heading', { name: '匯入課表' })).toBeTruthy();
-  await waitFor(() => expect(loadAcademicRecords).toHaveBeenCalledWith('courses', 'one', 'pu'));
-  fireEvent.click(screen.getByRole('button', { name: '從學校課表帶入' }));
-  expect(screen.getByText('課表尚未被修改，按確認匯入後才會套用')).toBeTruthy();
-  expect(screen.getByText('週末課')).toBeTruthy();
-  expect(screen.getByText('週末另一課')).toBeTruthy();
-  expect(screen.getByText('另約時間')).toBeTruthy();
-  expect(screen.getAllByText(/時間待定/).length).toBeGreaterThan(0);
-  expect(timetableApi.savePersonalTimetable).not.toHaveBeenCalled();
+  const grid = within(await screen.findByRole('table', { name: '一週格子課表' }));
+  expect(grid.getByRole('button', { name: /週末課，星期六第 1 節$/ })).toBeTruthy();
+  expect(grid.getByRole('button', { name: /週末另一課，星期日第 1 節$/ })).toBeTruthy();
+  expect(grid.getByRole('button', { name: /編輯 自己新增的課，星期一第 3 節$/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '從學校課表帶入' })).toBeNull();
   expect(screen.queryByRole('button', { name: '確認匯入' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '存在這台裝置' }));
-  await waitFor(() => expect(timetableApi.savePersonalTimetable).toHaveBeenCalled());
-  expect(screen.getByRole('status').textContent).toBe(
-    '已存在這台裝置，換手機或清除瀏覽器資料就會不見',
-  );
-  expect(screen.queryByText(/已儲存|已同步/)).toBeNull();
+  expect(screen.queryByText('課表尚未被修改，按確認匯入後才會套用')).toBeNull();
+  expect(timetableApi.savePersonalTimetable).not.toHaveBeenCalled();
+  expect(loadAcademicRecords).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '一週' }));
+  const week = within(screen.getByRole('region', { name: '一週課程' }));
+  expect(week.getAllByRole('button', { name: /週末課，星期六 08:10–10:00/ })).toHaveLength(1);
+  expect(week.getAllByRole('button', { name: /週末另一課，星期日 08:10–10:00/ })).toHaveLength(1);
+  expect(week.getByRole('button', { name: /自己新增的課/ })).toBeTruthy();
+  const unplaced = within(screen.getByRole('region', { name: '其他上課時間' }));
+  expect(unplaced.getByRole('link', { name: '另約時間' })).toBeTruthy();
+  expect(unplaced.queryByText('週末課')).toBeNull();
+  expect(unplaced.queryByText('週末另一課')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toBe(schoolTimetable.error);
+  expect((screen.getByRole('button', { name: '今天空堂' }) as HTMLButtonElement).disabled).toBe(true);
 });
 it('requires personal input for credit planning and clears it when the account changes', async () => {
   navigation.path = '/credit-planner';

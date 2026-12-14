@@ -4,6 +4,8 @@ import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
 import { authorizedTronClassStudentRole, intersectDuplicateTronClassCourse, listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
+import { normalizeTronClassScheduleText } from '@campus/shared/src/imports/tronClassTimetable';
+import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
 import {
   HOMEWORK_MAX_PAGES,
   HOMEWORK_PAGE_SIZE,
@@ -82,6 +84,7 @@ function parseCourses(
   deniedStudentRoles: Set<number>,
   includeSchedule = false,
   boundUserId?: number,
+  incompleteSchedules?: Set<number>,
   origin: string = TRONCLASS_ORIGIN,
 ): TronClassCourseSummary[] {
   if (!Array.isArray(raw) || raw.length > 1000) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
@@ -103,13 +106,19 @@ function parseCourses(
     const teachers = Array.isArray(row.teachers) && row.teachers.length ? row.teachers
       : Array.isArray(row.instructors) ? row.instructors : [];
     const semester = record(row.semester);
-    const schedule = text(row.classroom_schedule, 500) || (Array.isArray(row.classroom_schedule)
-      ? row.classroom_schedule.slice(0, 20).map(part => text(part, 100)).filter(Boolean).join('、').slice(0, 500)
-      : '');
-    const scheduleText = includeSchedule ? text(row.classroom_schedule) : '';
+    const datedMeetings = row.datedMeetings === undefined ? undefined : decodeTronClassDatedMeetings(row.datedMeetings);
+    const scheduleWindow = row.scheduleWindow === undefined ? undefined : decodeTronClassScheduleWindow(row.scheduleWindow);
+    const invalidSchedule = datedMeetings === null || scheduleWindow === null ||
+      !!(scheduleWindow && datedMeetings?.some(meeting => meeting.date < scheduleWindow.startDate || meeting.date > scheduleWindow.endDate));
+    if (invalidSchedule || Object.hasOwn(row, 'scheduleReadError')) incompleteSchedules?.add(id);
+    // A malformed occurrence list cannot silently turn a dated lesson into a weekly class.
+    const schedule = invalidSchedule ? '' : normalizeTronClassScheduleText(row.classroom_schedule).slice(0, 500);
+    const scheduleText = includeSchedule ? schedule.slice(0, 300) : '';
     return {
       ...(schedule ? { schedule } : {}),
       ...(scheduleText ? { scheduleText } : {}),
+      ...(invalidSchedule || datedMeetings === undefined ? {} : { datedMeetings: datedMeetings! }),
+      ...(invalidSchedule || scheduleWindow === undefined ? {} : { scheduleWindow: scheduleWindow! }),
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
@@ -515,6 +524,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         boundRevision = binding.revision;
         const check = () => checkBinding(boundRevision);
         const deniedStudentRoles = new Set<number>();
+        const incompleteSchedules = new Set<number>();
         const statuses = coursePeriod === 'ended' ? ['ended'] as const : ['ongoing', 'upcoming'] as const;
         const courses: TronClassCourseSummary[] = [];
         const indexed = new Map<number, TronClassCourseSummary>();
@@ -523,8 +533,10 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
           await check();
           try {
             const rows = parseCourses(await read(options =>
-              source.fetchCourses(binding.cookies, { userId: binding.userId, status }, options)),
-            deniedStudentRoles, includeSchedule, binding.userId, origin);
+              source.fetchCourses(binding.cookies, {
+                userId: binding.userId, status, ...(includeSchedule ? { includeSchedule: true } : {}),
+              }, options)),
+            deniedStudentRoles, includeSchedule, binding.userId, incompleteSchedules, origin);
             for (const item of rows) {
               const previous = indexed.get(item.id);
               if (!previous) {
@@ -539,6 +551,9 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
             rethrowSession(error);
             errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
           }
+        }
+        if (incompleteSchedules.size > 0) {
+          errors.push({ courseId: null, area: 'courses', message: '部分課程的上課時間尚未完整讀取，請重新整理。' });
         }
         // Do not classify membership from a directory belonging to a replaced binding.
         await check();
@@ -823,7 +838,7 @@ async function isTronClassStudent(context: CourseReadContext, courseId: number, 
     for (const status of context.statuses) {
       await check();
       const courses = parseCourses(await read(options => source.fetchCourses(binding.cookies,
-        { userId: binding.userId, status }, options)), deniedStudentRoles, false, binding.userId, context.origin);
+        { userId: binding.userId, status }, options)), deniedStudentRoles, false, binding.userId, undefined, context.origin);
       if (courses.some(course => course.id === courseId)) enrolled = true;
     }
     if (!enrolled || deniedStudentRoles.has(courseId)) return false;
@@ -919,6 +934,8 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       (options.coursePeriod && (!options.courseId || !options.revision || options.include || options.overviewContents || authorization))) {
       throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
     }
+    // Coursework still verifies current membership and refreshes its feeds.
+    // Timetable enrichment belongs to the explicit course-index sync.
     return operation(ownerKey, async context => {
       const { binding, courses, errors: courseErrors, check, read, source, now } = context;
       // Recheck automatic selection against the index used by this operation.

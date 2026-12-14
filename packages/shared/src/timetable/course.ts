@@ -71,7 +71,7 @@ export function cleanCourse(
   let start = Number(input.start);
   let end = Number(input.end);
   const slots = options.periodCount ?? MAX_PERIOD_SLOTS;
-  if (!Number.isInteger(day) || day < 0 || day > 5) day = 0;
+  if (!Number.isInteger(day) || day < 0 || day > 7) day = 0;
   if (day === 0) {
     start = 0;
     end = 0;

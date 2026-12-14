@@ -25,6 +25,7 @@ import type { ServiceAccountSigner } from './firebaseCustomToken';
 import type { AcademicFetchers, AcademicFirestore } from './academicRecordsHandlers';
 import type { LmsCoursesFetcher } from './tronClassCoursesHandler';
 import type { LmsReadonlySource } from './tronClassLmsSource';
+import type { PuTimetableFirestore, PuTimetableSource } from './puTimetableHandler';
 import { LoginRateLimitError, LoginRateStoreError, type LoginRateGate } from './loginRateLimit';
 import { clientIpFromRequest, PuLoginHttpError } from './signInPuStudentId';
 
@@ -64,6 +65,7 @@ export type FnRuntime = {
   academicFetchers?: AcademicFetchers;
   lmsCoursesFetcher?: LmsCoursesFetcher;
   lmsReadonlySource?: LmsReadonlySource;
+  puTimetableSource?: PuTimetableSource;
   serviceAccount?: ServiceAccountSigner | null;
   rateLimitGate?: LoginRateGate;
   rateLimitSalt?: string;
@@ -102,6 +104,7 @@ async function verifyCallableAuth(
   authorizationHeader: string | null,
   verifyIdToken: FnRuntime['verifyIdToken'],
   checkRevoked = false,
+  preserveTransientFailure = false,
 ): Promise<{ uid: string; token: Record<string, unknown> } | null> {
   const parsed = parseAuthorization(authorizationHeader);
   if (parsed.kind === 'missing') return null;
@@ -118,6 +121,17 @@ async function verifyCallableAuth(
     return { uid: decoded.uid, token: decoded };
   } catch (error) {
     if (error instanceof HttpsError) throw error;
+    if (preserveTransientFailure) {
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+      const message = error instanceof Error ? error.message : '';
+      const revoked = message === 'SCHOOL_SESSION_REAUTH_REQUIRED' || [
+        'auth/id-token-expired', 'auth/id-token-revoked', 'auth/invalid-id-token',
+        'auth/argument-error', 'auth/user-disabled', 'auth/user-not-found',
+      ].includes(code);
+      if (!revoked) throw new HttpsError('unavailable', '暫時無法確認校園登入，請稍後手動更新。', {
+        code: 'PU_TIMETABLE_UNAVAILABLE',
+      });
+    }
     throw new HttpsError('unauthenticated', 'Invalid Firebase ID token');
   }
 }
@@ -160,6 +174,7 @@ async function invokeHostedCallable(
   name: string,
   request: CallableRequest,
   runtime: FnRuntime,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const { db, academicFetchers, lmsCoursesFetcher, lmsReadonlySource } = runtime;
   if (name === 'listGroupDiscussionPage') {
@@ -215,6 +230,11 @@ async function invokeHostedCallable(
     return createAcademicRecordsHandler({ db: db as unknown as AcademicFirestore, fetchers })(
       request,
     );
+  }
+  if (name === 'puTimetable') {
+    const { createPuTimetableHandler } = await import('./puTimetableHandler');
+    const source = runtime.puTimetableSource ?? (await import('./puTimetableSource')).puTimetableSource;
+    return createPuTimetableHandler({ db: db as unknown as PuTimetableFirestore, source, signal })(request);
   }
   if (name === 'clearPuCampusSessions') {
     const { createClearPuCampusSessions } = await import('./academicRecordsHandlers');
@@ -343,11 +363,13 @@ export async function dispatchFnRequest(
       isLeaveWebCallable(name) ||
         name === 'correctAttendanceRecord' ||
         name === 'getMyAcademicRecords' ||
+        name === 'puTimetable' ||
         name === 'getMyTronClassCourses' ||
         name === 'getMyTronClassLms' ||
         name === 'clearPuCampusSessions' ||
         name === 'dormWorkflow' ||
         isEntry(name),
+      name === 'puTimetable',
     );
     uid = auth?.uid;
     if (uid) {
@@ -376,7 +398,7 @@ export async function dispatchFnRequest(
       data: (body as { data: unknown }).data,
       auth,
     };
-    const result = await invokeHostedCallable(name, callableRequest, resolved);
+    const result = await invokeHostedCallable(name, callableRequest, resolved, request.signal);
     return jsonResponse(200, { result }, cors);
   } catch (error) {
     const mapped = mapThrownError(error);

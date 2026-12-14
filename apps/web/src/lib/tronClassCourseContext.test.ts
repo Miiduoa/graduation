@@ -62,8 +62,32 @@ describe('authenticated course role context', () => {
     expect(decodeTronClassCourseIndex(index)?.courses[0]).not.toHaveProperty('courseRole');
   });
 
+  it('preserves explicit dates and returns detached meeting records in the course index', () => {
+    const datedMeetings = [{ date: '2026-12-19', startTime: '09:25', endTime: '11:15', location: '教室 A' }];
+    const scheduleWindow = { startDate: '2026-12-14', endDate: '2026-12-27' };
+    const row = { ...course, datedMeetings, scheduleWindow };
+    const decoded = decodeTronClassCourseIndex({ ...index, courses: [row] });
+    expect(decoded?.courses).toEqual([row]);
+    expect(decoded?.courses[0].datedMeetings).not.toBe(datedMeetings);
+    expect(decoded?.courses[0].datedMeetings?.[0]).not.toBe(datedMeetings[0]);
+    expect(decoded?.courses[0].scheduleWindow).not.toBe(scheduleWindow);
+    const snapshot = { revision: index.revision, fetchedAt: index.fetchedAt, courses: [row],
+      homework: [], announcements: [], materials: [], errors: [], partial: false };
+    expect(parseTronClassResult('sync', snapshot, {})).toEqual(snapshot);
+  });
+
   it.each([{ courseRole: 'admin' }, { courseRole: 1 }, { courseRole: null },
-    { schedule: 123 }, { schedule: 'x'.repeat(501) }])('rejects malformed course context %j', patch => {
+    { schedule: 123 }, { schedule: 'x'.repeat(501) },
+    { datedMeetings: null }, { datedMeetings: '週一' },
+    { datedMeetings: [{ date: '2026-02-30', startTime: '09:00', endTime: '10:00' }] },
+    { datedMeetings: [{ date: '2026-12-14', startTime: '11:00', endTime: '10:00' }] },
+    { datedMeetings: [{ date: '2026-12-14', startTime: '09:00', endTime: '10:00', recurrence: 'weekly' }] },
+    { scheduleWindow: { startDate: '2026-12-27', endDate: '2026-12-14' } },
+    { scheduleWindow: { startDate: '2026-02-30', endDate: '2026-03-14' } },
+    { scheduleWindow: { startDate: '2026-12-14', endDate: '2027-02-14' } },
+    { scheduleWindow: { startDate: '2026-12-14', endDate: '2026-12-27' },
+      datedMeetings: [{ date: '2026-12-28', startTime: '09:00', endTime: '10:00' }] },
+  ])('rejects malformed course context %j', patch => {
     const courses = [{ ...course, ...patch }];
     expect(decodeTronClassCourseIndex({ ...index, courses })).toBeNull();
     expect(() => parseTronClassResult('sync', { revision: index.revision, fetchedAt: index.fetchedAt,

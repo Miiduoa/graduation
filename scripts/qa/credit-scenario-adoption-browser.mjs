@@ -13,7 +13,7 @@ const web = path.join(root, 'apps/web');
 const fixture = path.join(web, '.credit-adoption-fixture');
 const output = path.join(root, 'artifacts/credit-scenario-adoption/browser');
 const dist = path.join(fixture, 'dist');
-const report = { sourceHead: process.env.SOURCE_HEAD_SHA || '', checks: [], screenshots: [], errors: [] };
+const report = { sourceHead: process.env.SOURCE_HEAD_SHA || '', checks: [], screenshots: [], errors: [], actionabilityFailures: [] };
 await mkdir(fixture, { recursive: true }); await mkdir(output, { recursive: true });
 const authStub = `export function useAuth(){return {user:{uid:'fixture-student'},loading:false,error:null};}
 export const useOptionalAuth = useAuth;
@@ -72,12 +72,51 @@ const profile = await mkdtemp(path.join(os.tmpdir(), 'credit-adoption-chrome-'))
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(fn, label) {
   let last;
-  for (let attempt = 0; attempt < 100; attempt++) {
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
     try { if (await fn()) return; } catch (failure) { last = failure; }
-    await delay(100);
+    await delay(Math.min(100, Math.max(0, deadline - Date.now())));
   }
   throw new Error(`等待失敗：${label}${last ? ': ' + String(last) : ''}`);
 }
+
+// Kept self-contained because callInPage serializes this function into the page.
+function inspectActionableTarget(type, text) {
+  if (type !== 'button' && type !== 'selector') throw new Error('不支援的測試選取方式');
+  const el = type === 'button'
+    ? [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text)
+    : document.querySelector(text);
+  if (!el) return { ready: false, reason: 'absent' };
+  const describe = (node) => node ? {
+    tag: node.tagName.toLowerCase(), id: node.id,
+    text: node.textContent.trim().slice(0, 160),
+  } : null;
+  const details = el.closest('details');
+  const context = { target: describe(el), detailsOpen: details?.open };
+  if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true')
+    return { ...context, ready: false, reason: 'disabled' };
+  if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+    return { ...context, ready: false, reason: 'hidden' };
+  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const { x, y, width, height } = el.getBoundingClientRect();
+  const rect = { x, y, width, height };
+  const point = { x: x + width / 2, y: y + height / 2 };
+  const geometry = { ...context, rect, point, viewport: { width: innerWidth, height: innerHeight } };
+  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0)
+    return { ...geometry, ready: false, reason: 'empty-rect' };
+  if (point.x < 0 || point.x >= innerWidth || point.y < 0 || point.y >= innerHeight)
+    return { ...geometry, ready: false, reason: 'outside-viewport' };
+  const hit = document.elementFromPoint(point.x, point.y);
+  if (!hit || (hit !== el && !el.contains(hit)))
+    return { ...geometry, ready: false, reason: 'hit-target-mismatch', hit: describe(hit) };
+  return { ...geometry, ready: true, reason: 'ready' };
+}
+
+function stableActionableTarget(previous, current) {
+  return previous?.ready === true && current?.ready === true &&
+    ['x', 'y', 'width', 'height'].every((key) => Math.abs(previous.rect[key] - current.rect[key]) < 0.5);
+}
+
 try {
   const binary = process.env.CHROME_PATH || execFileSync('which', ['google-chrome'], { encoding: 'utf8' }).trim();
   chrome = spawn(binary, ['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage',
@@ -128,16 +167,29 @@ try {
     }
   }
   async function click(kind, value) {
-    const point = await callInPage((type, text) => {
-      if (type !== 'button' && type !== 'selector') throw new Error('不支援的測試選取方式');
-      const el = type === 'button'
-        ? [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text)
-        : document.querySelector(text);
-      if (!el || el.disabled) throw new Error('找不到可操作元件');
-      el.scrollIntoView({ block: 'center', behavior: 'instant' });
-      const r = el.getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    }, kind, value);
+    let previous = null, point, last = { ready: false, reason: 'not-inspected' };
+    try {
+      await until(async () => {
+        let current;
+        try {
+          current = await callInPage(inspectActionableTarget, kind, value);
+        } catch (error) {
+          previous = null;
+          last = { ready: false, reason: 'inspection-failed', message: String(error).slice(0, 500) };
+          throw error;
+        }
+        const stable = stableActionableTarget(previous, current);
+        last = current.ready && !stable ? { ...current, ready: false, reason: previous ? 'moving' : 'awaiting-stability' } : current;
+        previous = current.ready ? current : null;
+        if (!stable) return false;
+        point = current.point;
+        return true;
+      }, `可操作元件：${value}`);
+    } catch (error) {
+      const diagnostic = { kind, value, ...last };
+      report.actionabilityFailures.push(diagnostic);
+      throw new Error(`元件尚不可操作：${JSON.stringify(diagnostic)}`, { cause: error });
+    }
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
     await delay(80);

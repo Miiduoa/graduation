@@ -15,11 +15,10 @@ import {
 import {
   currentAcademicTerm,
   parseTronClassSemester,
-  tronClassTimetableDrafts,
 } from '@campus/shared/src/imports/tronClassTimetable';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { parseTimetableText } from '@campus/shared/src/timetable/textImport';
-import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
+import { realCoursesToCalendarRecords } from '@campus/shared/src/timetable/realWeekTimetable';
 import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { Button } from '@/components/ui/Button';
@@ -34,15 +33,11 @@ import {
   timetableImportSessionKey,
   type TimetableImportScopeGuard,
 } from '@/lib/timetableImportScope';
-import {
-  createTronClassClient,
-  tronClassErrorMessage,
-  TronClassRequestError,
-} from '@/lib/tronClassIntegrationClient';
+import { useTronClassTimetable } from '@/lib/useTronClassTimetable';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import styles from './TimetableImport.module.css';
 
-const DAYS = ['一', '二', '三', '四', '五'];
+const DAYS = ['一', '二', '三', '四', '五', '六', '日'];
 type Term = { academicYear: string; semester: string };
 const termKey = (term: Term) => `${term.academicYear}-${term.semester}`;
 const termLabel = (term: Term) =>
@@ -68,7 +63,7 @@ function loginHref(campus: string) {
   return `/auth/platform/campus?returnUrl=${encodeURIComponent(back)}`;
 }
 
-/** Reads the student's own TronClass course list; never writes to TronClass. */
+/** Uses saved display rows; entering the importer does not reread the school. */
 function useTronClassCourses(
   enabled: boolean,
   context: string | null,
@@ -76,36 +71,24 @@ function useTronClassCourses(
   owner: string,
   schoolId: string,
 ): Source {
-  const [source, setSource] = useState<{ key: string; value: Source } | null>(null);
-  const key = `${enabled}:${owner}:${schoolId}:${context}:${attempt}`;
+  const accountId = owner.startsWith('platform:') ? owner.slice('platform:'.length) : null;
+  const { view, load } = useTronClassTimetable({
+    session: context && accountId ? { accountId, context } : null,
+    schoolId,
+    paused: !enabled,
+  });
+  const handled = useRef(attempt);
   useEffect(() => {
-    if (!enabled || !context) return;
-    const controller = new AbortController();
-    const client = createTronClassClient({ kind: 'platform', context });
-    const publish = (value: Source) => {
-      if (!controller.signal.aborted) setSource({ key, value });
-    };
-    void (async () => {
-      try {
-        const connection = await client.status(controller.signal);
-        if (!connection.connected || !connection.revision) {
-          publish({ phase: 'signin', reconnect: !!connection.account });
-          return;
-        }
-        const index = await client.courses(controller.signal, connection.revision, true);
-        publish({ phase: 'ready', courses: index.courses, partial: index.partial });
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        if (error instanceof TronClassRequestError && isTronClassActorRevoked(error.code))
-          publish({ phase: 'signin', reconnect: true });
-        else publish({ phase: 'error', message: tronClassErrorMessage(error) });
-      }
-    })();
-    return () => controller.abort();
-  }, [enabled, context, key]);
+    if (attempt === handled.current) return;
+    handled.current = attempt;
+    void load(true);
+  }, [attempt, load]);
   if (!enabled) return { phase: 'manual' };
-  if (!context) return { phase: 'signin', reconnect: false };
-  return source?.key === key ? source.value : { phase: 'checking' };
+  if (!context || !accountId || view.phase === 'disconnected') return { phase: 'signin', reconnect: view.reconnect };
+  if (view.snapshot) return { phase: 'ready', courses: view.snapshot.courses,
+    partial: view.snapshot.partial || !!view.message };
+  if (view.phase === 'error') return { phase: 'error', message: view.message };
+  return { phase: 'checking' };
 }
 
 function errorsOf(row: PersonalImportRow, profile?: PeriodProfileId) {
@@ -290,22 +273,18 @@ function TronClassReview({
   const term = terms.find((entry) => termKey(entry) === chosen) ?? terms[0];
   const schoolId = review.scope.schoolId;
   const profile = review.profile;
-  const drafts = useMemo(
-    () =>
-      tronClassTimetableDrafts(
-        courses.filter((course) => {
-          const parsed = parseTronClassSemester(course.semester);
-          return !parsed || termKey(parsed) === termKey(term);
-        }),
-        {
-          schoolId,
-          academicYear: term.academicYear,
-          semester: term.semester,
-          profile: profile ?? 'pu',
-        },
-      ),
-    [courses, term, schoolId, profile],
-  );
+  const drafts = useMemo(() => {
+    const selected = courses.filter(course => {
+      const parsed = parseTronClassSemester(course.semester);
+      return !parsed || termKey(parsed) === termKey(term);
+    });
+    return realCoursesToCalendarRecords(selected, { schoolId, profile: profile ?? 'pu' }).records.map(record => ({
+      row: { ...record, academicYear: term.academicYear, semester: term.semester },
+      scheduleText: record.source.rawText ?? '',
+      needsReview: !record.dayOfWeek || !record.startTime || !record.endTime,
+    }));
+  }, [courses, term, schoolId, profile]);
+
   return (
     <ReviewWorkspace
       key={`${review.scopeKey}:${chosen}`}

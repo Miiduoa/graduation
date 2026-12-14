@@ -97,6 +97,22 @@ it.each(['pu', 'tw-pu'])('reads just the verified %s course directory for a time
   expect(readTronClassSnapshot(scope, connection())).toBeNull();
 });
 
+it('automatically reads the timetable for an already linked platform account without a campus-login revision', async () => {
+  const directory = { kind: 'course-index', revision, fetchedAt: snapshot().fetchedAt,
+    courses: snapshot().courses, errors: [], partial: false };
+  api.courses.mockResolvedValue(directory);
+  const { result } = renderHook(() => useTronClassCoursework({ ...options, timetableOnly: true, autoRead: true }));
+  await waitFor(() => expect(result.current.view.courseIndex).toEqual(directory));
+  expect(api.status).toHaveBeenCalledTimes(1);
+  expect(api.courses).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), revision);
+  expect(api.sync).not.toHaveBeenCalled();
+  api.status.mockResolvedValue(connection({ revision: 'b'.repeat(32) }));
+  await act(async () => { fireEvent.focus(window); });
+  await waitFor(() => expect(result.current.view.message).toContain('帳號已變更'));
+  expect(result.current.view.courseIndex).toBeUndefined();
+  expect(api.courses).toHaveBeenCalledTimes(1);
+});
+
 it('does not read another binding for a campus-login timetable', async () => {
   api.status.mockResolvedValue(connection({ revision: 'b'.repeat(32) }));
   const { result } = renderHook(() => useTronClassCoursework({ ...options, loginRevision: revision, timetableOnly: true }));

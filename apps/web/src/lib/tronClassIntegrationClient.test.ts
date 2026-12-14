@@ -152,7 +152,9 @@ describe('TronClass client response boundary', () => {
   });
 
   it('reads meeting times with the bound timetable request', async () => {
-    const course = { ...courseIndex.courses[0], scheduleText: '週一 10:10–12:00 資訊館' };
+    const course = { ...courseIndex.courses[0], scheduleText: '週一 10:10–12:00 資訊館',
+      courseRole: 'student', studentAuthorized: true,
+      datedMeetings: [{ date: '2026-12-14', startTime: '10:10', endTime: '12:00', location: '資訊館' }] };
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ ...courseIndex, courses: [course] }));
     vi.stubGlobal('fetch', fetchMock);
     const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
@@ -160,6 +162,7 @@ describe('TronClass client response boundary', () => {
     expect(index.courses).toEqual([course]);
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
       action: 'courses', revision: courseIndex.revision, includeSchedule: true,
+      courseContextVersion: 1, scheduleContextVersion: 1,
     });
   });
 
@@ -221,7 +224,7 @@ describe('TronClass client response boundary', () => {
       code: 'TRONCLASS_BINDING_CHANGED', status: 409,
     });
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
-      action: 'sync', ...(courseId === undefined ? {} : { courseId }), revision: snapshot.revision, courseContextVersion: 1,
+      action: 'sync', ...(courseId === undefined ? { scheduleContextVersion: 1 } : { courseId }), revision: snapshot.revision, courseContextVersion: 1,
     });
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('X-Campus-Session')).toBe('context-a');
   });
@@ -351,7 +354,7 @@ describe('TronClass client response boundary', () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json(returned));
     vi.stubGlobal('fetch', fetchMock);
     await expect(createTronClassClient({ kind: 'platform', context: 'context-a' }).sync()).resolves.toEqual(returned);
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ action: 'sync', courseContextVersion: 1 });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ action: 'sync', courseContextVersion: 1, scheduleContextVersion: 1 });
   });
 
   it.each([

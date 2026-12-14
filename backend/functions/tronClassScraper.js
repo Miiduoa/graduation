@@ -13,6 +13,10 @@
 const https = require('https');
 const { parseFragment } = require('parse5');
 const { sendWithCampusFetch, setCampusHttpFetch } = require('./lib/puCampusTransport');
+const { readTronClassProfileDetails } = require('./generated/shared/tronClassProfile');
+const { decodeTronClassDatedMeetings, isTronClassMeetingDate, MAX_TRONCLASS_DATED_MEETINGS } = require('./generated/shared/tronClassSchedule');
+const { parseTronClassSchedule, normalizeTronClassScheduleText } = require('./generated/shared/imports/tronClassTimetable');
+const { taipeiDayKey, taipeiParts } = require('./generated/shared/taipeiTime');
 
 const { AsyncLocalStorage } = require('async_hooks');
 
@@ -685,7 +689,7 @@ async function tcLogin(uid, password) {
 }
 
 /** @param {TronClassReadOptions} readOptions */
-async function tcFetchCourses(cookies, { userId, status = 'ongoing' } = {}, readOptions = {}) {
+async function tcFetchCourses(cookies, { userId, status = 'ongoing', includeSchedule = false } = {}, readOptions = {}) {
   const { signal, timeoutMs } = checkedReadOptions(readOptions, 25_000);
   const deadline = Date.now() + timeoutMs;
   let items;
@@ -716,7 +720,297 @@ async function tcFetchCourses(cookies, { userId, status = 'ongoing' } = {}, read
     });
   }
   courseRequestLimits(deadline, signal);
-  return items.map((course) => normalizeTcCourse(course, status));
+  const courses = items.map((course) => normalizeTcCourse(course, status));
+  // Course listings can omit a timetable that exists on the course itself.
+  // Only an explicit timetable/overview read enriches already-listed courses.
+  if (includeSchedule) await tcEnrichCourseSchedules(cookies, courses,
+    Math.min(deadline, Date.now() + 12_000), signal, status);
+  assertReadActive(signal);
+  return courses;
+}
+
+function hasClassroomSchedule(value, depth = 0) {
+  if (depth > 4) return false;
+  if (Array.isArray(value)) return value.length > 0 && value.length <= 40 &&
+    value.every((part) => hasClassroomSchedule(part, depth + 1));
+  if (value && typeof value === 'object') {
+    for (const key of ['classroom_schedule', 'schedules', 'meetings', 'schedule_text', 'scheduleText', 'schedule', 'text']) {
+      if (Object.hasOwn(value, key)) return hasClassroomSchedule(value[key], depth + 1);
+    }
+  }
+  const source = normalizeTronClassScheduleText(value).normalize('NFKC');
+  // Every explicit segment must be readable before weekly text can recover a
+  // failed date source; one valid item must not hide another missing end time.
+  const segments = source.split(/(?=(?:星期|週|周|禮拜|礼拜)\s*[一二三四五六日天1-7]|\b(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b|\([一二三四五六日天]\))|[;；\r\n]+/i)
+    .map((part) => part.trim()).filter(Boolean);
+  return segments.length > 0 && segments.every((part) => parseTronClassSchedule(part, 'pu').length > 0);
+}
+
+// These are school-supplied instants, not recurring weekday/period definitions.
+// A timestamp without an offset has no proven timezone in the public API contract.
+function tcTimetableInstant(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d{1,9}))?)?(Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.exec(value);
+  if (!match || !isTronClassMeetingDate(match[1]) || (match[4] && match[4] !== '00') ||
+    (match[5] && /[1-9]/.test(match[5])) || /[+-]14:(?!00)/.test(match[6]) || match[6] === '-00:00') return null;
+  const instant = Date.parse(value);
+  return Number.isFinite(instant) ? instant : null;
+}
+
+function tcTimetableMatchesCourse(row, course) {
+  if (Object.hasOwn(row, 'course_id') && String(row.course_id) !== String(course.id)) return false;
+  if (Object.hasOwn(row, 'course') && row.course !== null &&
+    (!row.course || typeof row.course !== 'object' || Array.isArray(row.course) ||
+      String(row.course.id) !== String(course.id))) return false;
+  if (Object.hasOwn(row, 'course_code') && row.course_code !== course.course_code) return false;
+  return true;
+}
+
+/** Retain valid occurrences while reporting every unsupported/incomplete row. */
+function tcReadDatedTimetables(value, course) {
+  if (!Array.isArray(value) || value.length > MAX_TRONCLASS_DATED_MEETINGS) {
+    return { meetings: null, incomplete: true };
+  }
+  const meetings = [];
+  let incomplete = false;
+  for (const row of value) {
+    if (!row || typeof row !== 'object' || Array.isArray(row) || !tcTimetableMatchesCourse(row, course) ||
+      (Object.hasOwn(row, 'repeat_type') && row.repeat_type !== 'no_repeat')) {
+      incomplete = true;
+      continue;
+    }
+    const start = tcTimetableInstant(row.start_time);
+    const end = tcTimetableInstant(row.end_time);
+    if (start === null || end === null || end <= start || taipeiDayKey(start) !== taipeiDayKey(end)) {
+      incomplete = true;
+      continue;
+    }
+    const startParts = taipeiParts(start);
+    const endParts = taipeiParts(end);
+    const date = taipeiDayKey(start);
+    if (course.scheduleWindow &&
+      (date < course.scheduleWindow.startDate || date > course.scheduleWindow.endDate)) continue;
+    const clock = (parts) => `${String(parts.hour24).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
+    const room = typeof row.room?.room_name === 'string' ? row.room.room_name.trim() : '';
+    if (room.length > 300 || Array.from(room).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+      incomplete = true;
+      continue;
+    }
+    meetings.push({ date, startTime: clock(startParts), endTime: clock(endParts),
+      ...(room ? { location: room } : {}) });
+  }
+  return { meetings: decodeTronClassDatedMeetings(meetings), incomplete };
+}
+
+function tcApplyDatedTimetables(course, value) {
+  const parsed = tcReadDatedTimetables(value, course);
+  const previous = course.datedMeetings ?? [];
+  if (previous.length) {
+    const incoming = parsed.meetings ?? [];
+    const containsPrevious = previous.every((known) => incoming.some((meeting) =>
+      meeting.date === known.date && meeting.startTime === known.startTime && meeting.endTime === known.endTime &&
+      (!known.location || meeting.location === known.location)));
+    if (!containsPrevious || parsed.incomplete) {
+      // Another endpoint may be incomplete too. Preserve every confirmed occurrence
+      // and only declare recovery when its complete answer includes the known set.
+      course.datedMeetings = decodeTronClassDatedMeetings([...previous, ...incoming]) ?? previous;
+      course.scheduleReadError = 'invalid-response';
+      return;
+    }
+  }
+  if (parsed.meetings !== null && (parsed.meetings.length || !parsed.incomplete)) {
+    course.datedMeetings = parsed.meetings;
+  }
+  if (parsed.incomplete || parsed.meetings === null) course.scheduleReadError = 'invalid-response';
+  else delete course.scheduleReadError;
+}
+
+function tcScheduleReadFailure(error) {
+  if (isSessionExpiredError(error) || error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+  return error?.code === 'ETIMEDOUT' ? 'timeout' : 'unavailable';
+}
+
+function tcInvalidScheduleEnvelope(data) {
+  return !data || typeof data !== 'object' || Array.isArray(data) ||
+    Object.hasOwn(data, 'error') || Object.hasOwn(data, 'errors') || data.success === false ||
+    (typeof data.status === 'number' && data.status >= 400);
+}
+
+function tcCurrentWeekDates() {
+  const today = taipeiDayKey(Date.now());
+  const date = new Date(`${today}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+  return Array.from({ length: 14 }, (_, offset) => new Date(date.getTime() + offset * 86_400_000).toISOString().slice(0, 10));
+}
+
+function tcLessonClock(value, date) {
+  if (typeof value !== 'string') return null;
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::00(?:\.0{1,9})?)?$/.exec(value);
+  if (match) return `${match[1]}:${match[2]}`;
+  const instant = tcTimetableInstant(value);
+  if (instant === null || taipeiDayKey(instant) !== date) return null;
+  const parts = taipeiParts(instant);
+  return `${String(parts.hour24).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
+}
+
+/** Read the date-specific source used by the school's normal user-time-table. */
+async function tcEnrichCourseWeek(cookies, courses, deadline, signal, status) {
+  const dates = tcCurrentWeekDates();
+  const knownCourses = new Map(courses.map((course) => [String(course.id), course]));
+  const results = new Map(courses.map((course) => [String(course.id), []]));
+  const errors = new Map();
+  let cursor = 0;
+  let stopped = false;
+  let fatal;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (!stopped && cursor < dates.length && Date.now() < deadline) {
+      const date = dates[cursor++];
+      try {
+        const items = await tcFetchMyCourses(cookies, status, deadline, signal, date);
+        for (const row of items) {
+          const course = knownCourses.get(String(row.id));
+          if (!course) {
+            // A changed enrollment or out-of-scope response cannot establish a
+            // complete schedule for the enrollment set we actually validated.
+            for (const id of knownCourses.keys()) errors.set(id, 'invalid-response');
+            continue;
+          }
+          const lessons = row.lesson_info_lst;
+          if (!Array.isArray(lessons) || lessons.length > MAX_TRONCLASS_DATED_MEETINGS) {
+            errors.set(String(course.id), 'invalid-response');
+            continue;
+          }
+          for (const lesson of lessons) {
+            const slot = lesson?.lesson_slot_info;
+            const startTime = tcLessonClock(slot?.start_time, date);
+            const endTime = tcLessonClock(slot?.end_time, date);
+            if (!lesson || typeof lesson !== 'object' || Array.isArray(lesson) ||
+              !slot || typeof slot !== 'object' || Array.isArray(slot) ||
+              !tcTimetableMatchesCourse(lesson, course) || !startTime || !endTime || endTime <= startTime) {
+              errors.set(String(course.id), 'invalid-response');
+              continue;
+            }
+            // Keep the query's date and each explicit slot. One date or multiple
+            // slots do not imply weekly recurrence, adjacent slots, or a room.
+            const collected = results.get(String(course.id));
+            if (collected.length >= MAX_TRONCLASS_DATED_MEETINGS) {
+              errors.set(String(course.id), 'invalid-response');
+            } else {
+              collected.push({ date, startTime, endTime });
+            }
+          }
+        }
+      } catch (error) {
+        try {
+          const reason = tcScheduleReadFailure(error);
+          for (const id of knownCourses.keys()) errors.set(id, reason);
+        } catch (error) {
+          stopped = true;
+          fatal = error;
+        }
+      }
+    }
+  }));
+  if (fatal) throw fatal;
+  if (cursor < dates.length) for (const id of knownCourses.keys()) errors.set(id, 'timeout');
+  for (const course of courses) {
+    const id = String(course.id);
+    course.scheduleWindow = { startDate: dates[0], endDate: dates[dates.length - 1] };
+    const meetings = decodeTronClassDatedMeetings(results.get(id));
+    if (meetings !== null && (meetings.length || !errors.has(id))) course.datedMeetings = meetings;
+    if (meetings === null || errors.has(id)) course.scheduleReadError = errors.get(id) ?? 'invalid-response';
+  }
+  assertReadActive(signal);
+}
+
+/** Add only schedule data; course identity and enrollment stay from the checked course list. */
+async function tcEnrichCourseSchedules(cookies, courses, deadline, signal, status) {
+  if (!courses.length) return;
+  // The bounded current window must not turn historical courses into current classes.
+  if (status === 'ended') return;
+  await tcEnrichCourseWeek(cookies, courses, deadline, signal, status);
+  // A successful date source supersedes older weekly text, including cancelled
+  // classes. Use complete weekly text only if no date occurrences were recovered.
+  for (const course of courses) {
+    if (course.scheduleReadError && !course.datedMeetings?.length && hasClassroomSchedule(course.classroom_schedule)) {
+      delete course.datedMeetings;
+      delete course.scheduleWindow;
+      delete course.scheduleReadError;
+    }
+  }
+  const unresolved = courses.filter((course) => course.scheduleReadError);
+  const pending = unresolved.slice(0, 40);
+  for (const course of unresolved.slice(40)) course.scheduleReadError = 'course-limit';
+  if (!pending.length) return;
+
+  // The official timetableHelper also supports an enrolled course-ID batch.
+  // Try it before individual details when the general date reader is incomplete.
+  const conditions = JSON.stringify({ course_ids: pending.map((course) => Number(course.id)) });
+  const query = new URLSearchParams({ conditions });
+  try {
+    const data = await tcFetchJson(`${tcBase()}/api/courses/lesson-timetable?${query}`, cookies,
+      courseRequestLimits(deadline, signal));
+    const timetableMap = data?.course_id_timetables;
+    const knownIds = new Set(pending.map((course) => String(course.id)));
+    const invalidMap = tcInvalidScheduleEnvelope(data) || !timetableMap ||
+      typeof timetableMap !== 'object' || Array.isArray(timetableMap) ||
+      Object.keys(timetableMap).some((id) => !knownIds.has(id));
+    for (const course of pending) {
+      if (invalidMap || !Object.hasOwn(timetableMap, String(course.id))) {
+        course.scheduleReadError = 'invalid-response';
+      } else {
+        tcApplyDatedTimetables(course, timetableMap[String(course.id)]);
+      }
+    }
+  } catch (error) {
+    const failure = tcScheduleReadFailure(error);
+    for (const course of pending) course.scheduleReadError = failure;
+  }
+
+  // The general course API explicitly exposes timetables as an optional field.
+  // A missing or unsupported source stays partial; it never means "no classes".
+  const details = pending.filter((course) => !course.datedMeetings?.length || course.scheduleReadError);
+  let cursor = 0;
+  let stopped = false;
+  let failure;
+  await Promise.all(Array.from({ length: Math.min(4, details.length) }, async () => {
+    while (!stopped && cursor < details.length && Date.now() < deadline) {
+      const course = details[cursor++];
+      try {
+        const data = await tcFetchJson(`${tcBase()}/api/courses/${course.id}?fields=id,classroom_schedule,timetables`, cookies,
+          courseRequestLimits(deadline, signal));
+        // A wrong-course or malformed response must never populate this course's time.
+        if (tcInvalidScheduleEnvelope(data) ||
+          !/^[1-9]\d*$/.test(String(data.id ?? '')) || Number(data.id) !== Number(course.id)) {
+          course.scheduleReadError = 'invalid-response';
+          continue;
+        }
+        if (Object.hasOwn(data, 'timetables')) tcApplyDatedTimetables(course, data.timetables);
+        if (hasClassroomSchedule(data.classroom_schedule)) {
+          course.classroom_schedule = data.classroom_schedule;
+          // A complete explicit weekly schedule can recover a failed optional
+          // source. Keep a partial set of date occurrences marked incomplete.
+          if (!course.datedMeetings?.length && !Object.hasOwn(data, 'timetables')) delete course.scheduleReadError;
+          if (!course.datedMeetings?.length) {
+            delete course.datedMeetings;
+            delete course.scheduleWindow;
+          }
+        }
+      } catch (error) {
+        if (isSessionExpiredError(error) || error?.name === 'AbortError' || error?.code === 'ABORT_ERR') {
+          stopped = true;
+          failure = error;
+        } else if (course.datedMeetings === undefined) {
+          course.scheduleReadError = tcScheduleReadFailure(error);
+        }
+      }
+    }
+  }));
+  if (failure) throw failure;
+  for (const course of details.slice(cursor)) {
+    if (course.datedMeetings === undefined) course.scheduleReadError = 'timeout';
+  }
+  assertReadActive(signal);
 }
 
 function invalidCourseResponse(message) {
@@ -773,14 +1067,29 @@ async function tcFetchCoursePages(fetchPage) {
   throw invalidCourseResponse('TronClass course pagination exceeded its limit');
 }
 
-async function tcFetchMyCourses(cookies, status = 'ongoing', deadline, signal) {
+async function tcFetchMyCourses(cookies, status = 'ongoing', deadline, signal, courseDate) {
   const tronStatus = status === 'upcoming' ? 'notStarted' : status;
-  return tcFetchCoursePages((page, pageSize) => tcFetchJson(`${tcBase()}/api/my-courses`, cookies, {
-    ...courseRequestLimits(deadline, signal),
-    method: 'POST',
-    body: JSON.stringify({ conditions: { status: [tronStatus] }, page, page_size: pageSize }),
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-  }));
+  // Match courseRepository.initCoursesWithPage's ordinary field selection for
+  // date reads. lesson_info_lst is added by the course_date response contract;
+  // the official client does not send it as a selectable course model field.
+  const dateFields = 'id,name,course_code,department(id,name),grade(id,name),klass(id,name),course_type,cover,small_cover,' +
+    'start_date,end_date,is_started,is_closed,academic_year_id,semester_id,credit,compulsory,second_name,display_name,' +
+    'created_user(id,name),org(is_enterprise_or_organization),org_id,public_scope,audit_status,audit_remark,' +
+    'can_withdraw_course,imported_from,allow_clone,is_instructor,is_team_teaching,is_default_course_cover,archived,' +
+    'instructors(id,name,email,avatar_small_url),' +
+    'course_attributes(teaching_class_name,is_during_publish_period,copy_status,tip,data,audience_type,graduate_method)';
+  return tcFetchCoursePages(async (page, pageSize) => {
+    const data = await tcFetchJson(`${tcBase()}/api/my-courses`, cookies, {
+      ...courseRequestLimits(deadline, signal),
+      method: 'POST',
+      body: JSON.stringify({ conditions: { status: [tronStatus],
+        ...(courseDate ? { course_date: courseDate, sort_rule: 'time_table_sort_rule' } : {}) }, page, page_size: pageSize,
+      ...(courseDate ? { fields: dateFields } : {}) }),
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    });
+    if (courseDate && tcInvalidScheduleEnvelope(data)) throw invalidCourseResponse('TronClass date timetable response is incomplete');
+    return data;
+  });
 }
 
 // Each instructor alias is role evidence for the course-context check, so keep
@@ -923,13 +1232,19 @@ async function tcFetchProfile(cookies, { userId } = {}) {
   });
   const profileId = toNumberOrNull(profile?.id ?? profile?.user_id ?? profile?.userId);
   if (profileId) {
+    const details = readTronClassProfileDetails(profile, tcBase());
     return {
       id: profileId,
-      name: profile.name ?? '',
-      login_name: profile.login_name ?? profile.user_no ?? '',
-      email: profile.email ?? null,
-      avatar_url: profile.avatar_url ?? profile.avatar_big_url ?? null,
-      role: profile.role ?? 'student',
+      name: details.displayName ?? '',
+      login_name: details.loginName ?? details.userNo ?? '',
+      user_no: details.userNo,
+      email: details.email,
+      avatar_url: details.avatarUrl,
+      role: typeof profile.role === 'string' ? profile.role : 'unknown',
+      department: details.affiliation?.department ?? null,
+      grade: details.affiliation?.grade ?? null,
+      className: details.affiliation?.className ?? null,
+      program: details.affiliation?.program ?? null,
     };
   }
 
@@ -943,9 +1258,14 @@ async function tcFetchProfile(cookies, { userId } = {}) {
     id: resolvedUserId,
     name: '',
     login_name: '',
+    user_no: null,
     email: null,
     avatar_url: null,
-    role: 'student',
+    role: 'unknown',
+    department: null,
+    grade: null,
+    className: null,
+    program: null,
   };
 }
 

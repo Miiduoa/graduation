@@ -106,6 +106,8 @@ it('shows an imported-only share with unplaced classes and its own semester meta
   expect(screen.getByText(/有 2 門課的上課時間尚未確認/)).toBeTruthy();
   expect(screen.queryByText('無課')).toBeNull();
   expect(screen.getAllByText('尚無已排課程')).toHaveLength(5);
+  expect(screen.queryByRole('heading', { name: '星期六' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '星期日' })).toBeNull();
 });
 
 it('keeps confirmed class times alongside unplaced classes without implying free time', async () => {
@@ -123,6 +125,32 @@ it('keeps confirmed class times alongside unplaced classes without implying free
   expect(screen.getByText('待安排專題')).toBeTruthy();
   expect(screen.getByText(/課表中的空白時段不代表確定空堂/)).toBeTruthy();
   expect(screen.getAllByText('尚無已排課程')).toHaveLength(4);
+  expect(screen.queryByText('無課')).toBeNull();
+});
+
+it.each([
+  [6, '星期六'],
+  [7, '星期日'],
+] as const)('places a day %s share in %s with its confirmed clock time', async (day, label) => {
+  vi.mocked(loadSharedTimetable).mockResolvedValue(
+    share({
+      schoolId: 'pu',
+      courses: [
+        cleanCourse({ id: 'weekend', name: '週末專題', day, start: 1, end: 2, room: '主顧 301' }),
+        cleanCourse({ id: 'pending', name: '待安排專題', day: 0 }),
+      ],
+    }),
+  );
+  await mount();
+  const weekend = within((await screen.findByRole('heading', { name: label })).parentElement!);
+  expect(weekend.getByRole('heading', { name: '週末專題' })).toBeTruthy();
+  expect(weekend.getByText('08:10–10:00')).toBeTruthy();
+  expect(weekend.getByText('主顧 301')).toBeTruthy();
+  const unplaced = within(screen.getByRole('region', { name: '尚未排入課表' }));
+  expect(unplaced.getByText('待安排專題')).toBeTruthy();
+  expect(unplaced.queryByText('週末專題')).toBeNull();
+  expect(screen.getAllByText('尚無已排課程')).toHaveLength(5);
+  expect(screen.queryByRole('heading', { name: day === 6 ? '星期日' : '星期六' })).toBeNull();
   expect(screen.queryByText('無課')).toBeNull();
 });
 

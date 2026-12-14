@@ -38,7 +38,7 @@ export function publicTimetableCourses(value: unknown) {
     let day = Number(course.day);
     let start = Number(course.start);
     let end = Number(course.end);
-    if (!Number.isInteger(day) || day < 0 || day > 5) day = 0;
+    if (!Number.isInteger(day) || day < 0 || day > 7) day = 0;
     if (day === 0) {
       start = 0;
       end = 0;

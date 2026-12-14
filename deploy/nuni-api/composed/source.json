@@ -42,7 +42,7 @@
     },
     "apps/api/src/personal-import-sync/imports/records.ts": {
       "source": "packages/shared/src/imports/records.ts",
-      "sha256": "cfdf52eedddcac89a30e9576a450b320a611b10afcda9042fc6cefbb9b3a48a7"
+      "sha256": "b5a8da5614c5e74a56a338d515c104aaf8ff2bc00feb3d8adec6d5dffa4f9306"
     },
     "apps/api/src/personal-import-sync/imports/sync.ts": {
       "source": "packages/shared/src/imports/sync.ts",
@@ -50,11 +50,11 @@
     },
     "apps/api/src/personal-import-sync/imports/types.ts": {
       "source": "packages/shared/src/imports/types.ts",
-      "sha256": "42cc047dfef533973982e36521ca591e99ede0c8e03f0e2a3d99ad66dfbbd2d5"
+      "sha256": "5e4ca9792234a4fb74e0122d14dcc5069b6ded4681b0cbcdba8b37474cacc446"
     },
     "apps/api/src/personal-import-sync/imports/validation.ts": {
       "source": "packages/shared/src/imports/validation.ts",
-      "sha256": "6a317a5022574e0b4a29101bb1f77fa419e5dadc5d5195c9fa6b9ffce276fbac"
+      "sha256": "32aeeed22692c5b1678262c46404b75a427f830af27218485ca09dd664fddc5f"
     },
     "apps/api/src/personal-import-sync/routes.ts": {
       "source": "deploy/nuni-api/personal-import-sync/routes.ts",
@@ -66,7 +66,7 @@
     },
     "apps/api/src/personal-import-sync/timetable/periods.ts": {
       "source": "packages/shared/src/timetable/periods.ts",
-      "sha256": "58b5dc858c0b7172687c2b2635720f06852dbd3a281f5345c14b6a67cb1dc833"
+      "sha256": "a292ea1c66fb7e0fc92d899f8fbcbfd0130d03a43e4ab5a28bdf9055ddd1012a"
     },
     "apps/api/src/personal-import-sync/timetable/schoolPeriods.ts": {
       "source": "packages/shared/src/timetable/schoolPeriods.ts",
@@ -100,8 +100,8 @@
       "sha256": "b1b7b72c863236b327997921380c4d99ca6c48d8990da43a29714fca110a7648"
     }
   ],
-  "overlayTree": "8e98dca58e5072e417a09ebbaabbc331dd21c3ca",
+  "overlayTree": "c65ff1131e3a234e5a98ec48a49862e63b3db357",
   "patchedAppSha256": "ebab4626e20f64204db95528e2cd2819c6270c0d2f0efa6f440aaac9f71a5636",
   "runtimeInventoryScope": "Pinned base analysis only; not a composed API grant receipt",
-  "candidateTree": "4a157f31adafa910d2dda2260b1b307958cd83cf"
+  "candidateTree": "c59d0836f3d0980f004a0368891527957b017d4e"
 }

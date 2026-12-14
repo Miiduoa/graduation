@@ -214,7 +214,15 @@ function courseContextVersion(value: unknown): 1 | undefined {
   return value === 1 ? 1 : undefined;
 }
 
-function courseContextResponse<T extends { courses: TronClassCourseSummary[] }>(value: T, version: 1 | undefined): T {
+function scheduleContextVersion(value: unknown): 1 | undefined {
+  if (value === undefined) return undefined;
+  if (value !== 1) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+  return 1;
+}
+
+function courseContextResponse<T extends { courses: TronClassCourseSummary[] }>(
+  value: T, version: 1 | undefined, scheduleVersion?: 1,
+): T {
   if (!Array.isArray(value?.courses)) return value;
   return { ...value, courses: value.courses.map(row => {
     const course = { ...row };
@@ -224,6 +232,11 @@ function courseContextResponse<T extends { courses: TronClassCourseSummary[] }>(
       delete course.studentAuthorized;
       delete course.courseRole;
       delete course.schedule;
+    }
+    // Existing native clients use a strict course decoder; dated occurrences are opt-in.
+    if (scheduleVersion !== 1) {
+      delete course.datedMeetings;
+      delete course.scheduleWindow;
     }
     return course;
   }) };
@@ -326,8 +339,9 @@ export async function handleTronClassIntegration(
           result = await bindings.disconnect(actor.ownerKey, expectedRevision(input.expectedRevision));
           break;
         case 'sync': {
-          only(input, ['action', 'courseId', 'revision', 'overviewContents', 'courseContextVersion', 'coursePeriod']);
+          only(input, ['action', 'courseId', 'revision', 'overviewContents', 'courseContextVersion', 'scheduleContextVersion', 'coursePeriod']);
           const version = courseContextVersion(input.courseContextVersion);
+          const scheduleVersion = scheduleContextVersion(input.scheduleContextVersion);
           const coursePeriod = readCoursePeriod(input);
           if (input.overviewContents !== undefined &&
               (input.overviewContents !== true || input.courseId !== undefined || !input.revision))
@@ -338,7 +352,7 @@ export async function handleTronClassIntegration(
               ...(input.courseId === undefined ? {} : { courseId: id(input.courseId) }),
               ...(input.courseId === undefined && input.revision === undefined ? {} : { revision: revision(input.revision) }) }, request.signal);
           readRevision = snapshot.revision;
-          result = courseContextResponse(snapshot, version);
+          result = courseContextResponse(snapshot, version, scheduleVersion);
           break;
         }
         case 'course-grades': {
@@ -351,17 +365,18 @@ export async function handleTronClassIntegration(
           break;
         }
         case 'courses': {
-          only(input, ['action', 'revision', 'includeSchedule', 'courseContextVersion', 'coursePeriod']);
+          only(input, ['action', 'revision', 'includeSchedule', 'courseContextVersion', 'scheduleContextVersion', 'coursePeriod']);
           if (input.includeSchedule !== undefined && typeof input.includeSchedule !== 'boolean')
             throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
           const version = courseContextVersion(input.courseContextVersion);
+          const scheduleVersion = scheduleContextVersion(input.scheduleContextVersion);
           const coursePeriod = readCoursePeriod(input);
           if (!dependencies.rateLimit) checkOwnerLimit(courseIndexLimiter, actor.ownerKey);
           const index = await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
             input.revision === undefined ? undefined : revision(input.revision),
             coursePeriod ?? (input.includeSchedule === true));
           readRevision = index.revision;
-          result = courseContextResponse(index, version);
+          result = courseContextResponse(index, version, scheduleVersion);
           break;
         }
         case 'exams': {

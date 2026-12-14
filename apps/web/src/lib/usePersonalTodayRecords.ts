@@ -97,6 +97,7 @@ export function usePersonalTodayRecords() {
     context,
     imported: { ...imported, records: withScopedClassExceptions(imported.records, visible?.exceptions ?? [], schoolId) },
     manual,
+    classExceptions: visible?.exceptions,
     retry,
     loaded,
     error,

@@ -58,6 +58,8 @@ export type SchoolLoginProfileInput = {
   /** 年級與班級同上：來源沒給就省略，保留使用者自己填的值。 */
   grade?: string;
   className?: string;
+  program?: string;
+  avatarUrl?: string;
   role: string;
 };
 
@@ -159,6 +161,8 @@ export async function writeSchoolLoginProfile({
           : userDoc.exists ? {} : { department: '' }),
         ...(typeof profile.grade === 'string' ? { grade: profile.grade } : {}),
         ...(typeof profile.className === 'string' ? { className: profile.className } : {}),
+        ...(typeof profile.program === 'string' ? { program: profile.program } : {}),
+        ...(profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
         role: resolved.role,
         primaryRole: resolved.role,
         schoolId: membershipSchoolId,

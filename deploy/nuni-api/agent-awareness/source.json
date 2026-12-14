@@ -1,10 +1,10 @@
 {
   "schema": "campus.platform-awareness-source/v1",
   "baseManifestSha256": "8e0877e879c00830611cd2bfd7eb86986f02448c384b799dba7c6c1996471004",
-  "composedManifestSha256": "abfc0a4f033f24cea87e95454a9ed6f588911caaa5ba36ef884c72da9df87381",
-  "lostFoundManifestSha256": "0de08b0634d20543f37dc389b54174eef3dfc6e470edbe7ef4f41bcf668b6415",
-  "assistantPermissionsManifestSha256": "d46ac86b6e17f87a237de2e400f7ca17811b22d73995026ea28f0501e23e6fee",
-  "tronclassAccountClosureManifestSha256": "4644adc66b21c6f59f6f2a883315db4ef6ecb3ecbc1053895342a4180562b0e1",
+  "composedManifestSha256": "368415897f8bc8d1bdbc65f8191a5cb1658ac5b73229f64f96d863eda3879cad",
+  "lostFoundManifestSha256": "bbd84167b6e4838e2baeaf97c49b980aaaba8dd169e13a313d31f3484ae93017",
+  "assistantPermissionsManifestSha256": "8375e5fbe9958149b2b98d1e696475ac576ae83d58a5950a68e3ccea40c18827",
+  "tronclassAccountClosureManifestSha256": "dfbffb8034b50d2ceada8ae89294e0b71c0dae89c9403c4a0b582f1fa82e5ab4",
   "adapterSha256": "6caeb2c89141f48115cc11af645378dc78158152b6eb3eb440f14ee595a5090f",
   "sourceFiles": {
     "apps/api/src/migrations/285_platform_agent_awareness.sql": {

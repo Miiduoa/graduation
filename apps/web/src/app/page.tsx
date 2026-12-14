@@ -39,6 +39,7 @@ export default function HomePage() {
     mergedHomeData: data,
     sourceRows: rows,
     schoolCoursework,
+    schoolTimetable,
     now,
     loading,
     failed,
@@ -298,12 +299,14 @@ export default function HomePage() {
       ) : (
         <StudentTodayPage
           platformSession={platformSession ?? undefined}
+          schoolTimetableData={schoolTimetable}
+          onRetrySchoolTimetable={() => void schoolTimetable.reload()}
           courseworkScopeKey={JSON.stringify([owner, schoolCourseworkCampusId, rows.tronclass?.revision])}
           assistant={assistant}
           agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
-            ? <LinkedSchoolTimetable connectWhenDisconnected={false} coursework={schoolCoursework} /> : null}
+            ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
           schoolCoursework={
             platformSession && schoolCourseworkCampusId ? (
               <TodaySchoolCoursework

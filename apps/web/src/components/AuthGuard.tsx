@@ -19,6 +19,7 @@ import { readLoginReturnParam, sanitizeInternalPath } from '@/lib/navigation';
 import { clearOwnedPuCampusSessions } from '@/lib/clearOwnedPuCampusSessions';
 import { ensureCampusStoryBinding } from '@/lib/campusStoryBinding';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
+import { clearPuTimetableSnapshots } from '@/lib/puTimetableSnapshot';
 import { canReadSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending, readServerHiddenSchoolSessionUsers, readServerSchoolSessionPending, subscribeSchoolSessionVisibility } from '@campus/shared/src/tronClassSchoolSession';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 import { SchoolSessionSignInContext } from './SchoolSessionSettling';
@@ -172,7 +173,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         if (previousUid !== uid) {
           // Initial restoration is not an account change and may run after the
           // independent platform provider has already verified its own session.
-          if (previousUid !== undefined) clearTronClassSnapshotContinuity();
+          if (previousUid !== undefined) {
+            clearTronClassSnapshotContinuity();
+            clearPuTimetableSnapshots();
+          }
           previousUid = uid;
           void clearTeachingSession().catch(() =>
             console.warn('Could not clear the separate teaching session'),
@@ -186,6 +190,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         ++identityGeneration.current;
         console.error('Auth state change error:', error);
         clearTronClassSnapshotContinuity();
+        if (['auth/user-disabled', 'auth/user-token-expired', 'auth/invalid-user-token'].includes(
+          (error as Error & { code?: string }).code ?? '',
+        ))
+          clearPuTimetableSnapshots();
         void clearTeachingSession().catch(() =>
           console.warn('Could not clear the separate teaching session'),
         );
@@ -204,7 +212,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const auth = getAuth();
     const currentUser = auth?.currentUser ?? null;
     // Hide user-scoped readers immediately, including when a network logout later fails.
+    ++identityGeneration.current;
     clearTronClassSnapshotContinuity();
+    clearPuTimetableSnapshots();
     setState({ user: null, loading: false, error: null });
     const results = await Promise.allSettled([
       clearOwnedPuCampusSessions(currentUser).then(() => (auth ? signOut(auth) : undefined)),

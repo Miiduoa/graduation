@@ -1,6 +1,6 @@
 # 靜宜校園 Edge Relay（Supabase）
 
-E 校園暫停期間，轉送端會在連線前阻擋 `alcat.pu.edu.tw` 與 `mypu.pu.edu.tw`，即使請求簽章有效且主機已列入白名單。
+E 校園的一般資料擷取維持暫停。2026-12-14 擁有者授權課表限定來源後，只接受共享政策列出的登入與課表 method／path；成績、公告、其他 E 校園路徑及 `mypu.pu.edu.tw` 仍在連線前拒絕。主機白名單、HMAC、時間戳與 nonce 驗證仍全部適用。
 
 靜宜防火牆封鎖部分 Cloudflare Workers 出口時，把 `alcat.pu.edu.tw`、`mypu.pu.edu.tw` 改走東京（`ap-northeast-1`）的 Supabase Edge Function。簽章協定與 `deploy/edge-relay` 相同，**protocol 直接引用那一份，不要再複製**。
 
@@ -10,7 +10,7 @@ E 校園暫停期間，轉送端會在連線前阻擋 `alcat.pu.edu.tw` 與 `myp
 
 ## 做什麼
 
-- 只轉 `https://*.pu.edu.tw`（可用 `ALLOWED_HOSTS` 收緊白名單）
+- 預設只接受 `alcat.pu.edu.tw`、`mypu.pu.edu.tw`，保留既有東京備援服務的主機範圍；E 校園政策會再限縮實際允許的路徑。可由 `ALLOWED_HOSTS` 明確設定主機白名單。
 - 請求必須帶 HMAC-SHA256 簽章、時間戳與隨機 nonce；時間戳允許 60 秒誤差，窗口內重複 nonce 回 **404**
 - 簽章涵蓋 timestamp、nonce、method、target、body 的 SHA-256、Cookie 與 Content-Type
 - 原樣轉送 method、標頭（含 Cookie）、body
@@ -63,7 +63,7 @@ npx supabase functions deploy pu-edge-relay \
 
 若 CLI 不收 `--entrypoint`，將 `index.ts`、`deploy/edge-relay/src/protocol.ts` 和 `packages/shared/src/puEcampusDataPolicy.ts` 按原本的相對目錄打包，再部署。
 
-可選白名單（逗號分隔；預設 `*.pu.edu.tw`）：
+可選白名單（逗號分隔；預設 `alcat.pu.edu.tw,mypu.pu.edu.tw`）：
 
 ```sh
 npx supabase secrets set ALLOWED_HOSTS='alcat.pu.edu.tw,mypu.pu.edu.tw'

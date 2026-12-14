@@ -1,3 +1,4 @@
+import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
 import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -64,7 +65,7 @@ const course = (patch: Partial<TronClassCourseSummary>): TronClassCourseSummary 
   teachers: ['王老師'],
   semester: '115-1',
   status: 'ongoing',
-  href: 'https://tronclass.pu.edu.tw/course/1/content',
+  href: `https://tronclass.pu.edu.tw/course/${patch.id ?? 1}/content`,
   courseRole: 'student',
   studentAuthorized: true,
   ...patch,
@@ -96,6 +97,7 @@ function installLocks() {
 }
 
 beforeEach(() => {
+  clearTronClassTimetableSnapshots();
   state.nuni.session = { platformAccountId: 'pa_1', context: 'c'.repeat(43), courseworkRevision: revision };
   state.nuni.loading = false;
   state.nuni.error = '';
@@ -114,6 +116,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  clearTronClassTimetableSnapshots();
   vi.clearAllMocks();
 });
 
@@ -153,6 +156,25 @@ it('lets the student fill in a missing time, then saves both courses at once', a
     'batch-1',
     expect.any(Function),
   );
+});
+
+it('reads a Sunday course and allows reviewing both weekend days without another school fetch', async () => {
+  state.api.courses.mockResolvedValue({ kind: 'course-index', revision, fetchedAt: new Date().toISOString(), errors: [], partial: false,
+    courses: [course({ scheduleText: '星期日 09:10-12:00 資訊館302' })] });
+  state.save.mockResolvedValue({ batchId: 'weekend', added: 1, duplicates: 0 });
+  render(<TimetableImport />);
+  await screen.findByText('週日 2–4 節');
+  fireEvent.click(screen.getByRole('button', { name: '修改 資料庫管理' }));
+  const editor = within(screen.getByRole('group', { name: '資料庫管理 上課時間' }));
+  const day = editor.getByLabelText('星期') as HTMLSelectElement;
+  expect(day.value).toBe('7');
+  expect(Array.from(day.options).map(option => option.value)).toContain('6');
+  fireEvent.change(day, { target: { value: '6' } });
+  fireEvent.change(day, { target: { value: '7' } });
+  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  expect(state.save.mock.calls[0][1][0]).toMatchObject({ dayOfWeek: 7, startTime: '09:10', endTime: '12:00' });
+  expect(state.api.courses).toHaveBeenCalledTimes(1);
 });
 
 it('shows courses already in the timetable and says it is up to date', async () => {

@@ -27,7 +27,7 @@ export type LmsHomeworkPage = {
 export type LmsReadonlySource = {
   fetchCourses: (
     cookies: Record<string, string>,
-    options: { userId?: number; status: 'ongoing' | 'upcoming' | 'ended' },
+    options: { userId?: number; status: 'ongoing' | 'upcoming' | 'ended'; includeSchedule?: boolean },
     readOptions?: LmsReadOptions,
   ) => Promise<unknown>;
   fetchHomeworkPage: (

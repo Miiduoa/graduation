@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { useSyncExternalStore } from 'react';
 import styles from '@/app/home.module.css';
-export { resolveBrowseQuerySchoolId } from '../../../apps/web/src/components/SelectedSchoolProvider';
+export { resolveBrowseQuerySchoolId, schoolPreferenceKey } from '../../../apps/web/src/components/SelectedSchoolProvider';
 
 // The coursework hooks, NuniSessionProvider and their HTTP decoders stay real.
 // These boundaries only replace the campus catalog, Firebase sign-in, Next
@@ -12,6 +12,7 @@ const catalog = { schools: [school], selectedSchool: school, selectedSchoolId: '
 export function useSelectedSchool() { return catalog; }
 export const useOptionalSelectedSchool = useSelectedSchool;
 export function useAuth() { return { user: null, loading: false, error: null }; }
+export function useOptionalAuth() { return null; }
 export function AuthGuard({ children }: { children: ReactNode }) { return children; }
 
 function subscribe(listener: () => void) {

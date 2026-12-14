@@ -76,10 +76,29 @@ describe('portal row form', () => {
     const result = applyPortalRowDraft(row, createPortalRowDraft(row));
     expect(result.ok).toBe(true); if (result.ok) expect(result.row).toMatchObject({ periodLabel: '3–4', startPeriod: undefined, endPeriod: undefined });
   });
-  it('rejects reversed times and preserves weekend behavior of the shared validator', () => {
+  it('rejects reversed times through the shared validator', () => {
     const row = course({ schoolId: 'other' });
-    expect(applyPortalRowDraft(row, { ...createPortalRowDraft(row), startTime: '12:00', endTime: '10:00' }).ok).toBe(false);
-    expect(applyPortalRowDraft(course(), { ...createPortalRowDraft(course(), 'pu'), dayOfWeek: '7' }, 'pu').ok).toBe(false);
+    const result = applyPortalRowDraft(row, { ...createPortalRowDraft(row), startTime: '12:00', endTime: '10:00' });
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'reversed-times', field: 'endTime', severity: 'error' }),
+    ]));
+  });
+  it.each([6, 7])('accepts weekend weekday %i without changing its school periods or times', (dayOfWeek) => {
+    const row = course();
+    const result = applyPortalRowDraft(row, { ...createPortalRowDraft(row, 'pu'), dayOfWeek: String(dayOfWeek) }, 'pu');
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.row).toMatchObject({
+      dayOfWeek, startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00',
+    });
+  });
+  it.each(['0', '8'])('rejects out-of-range weekday %s', (dayOfWeek) => {
+    const row = course();
+    const result = applyPortalRowDraft(row, { ...createPortalRowDraft(row, 'pu'), dayOfWeek }, 'pu');
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ field: 'dayOfWeek', severity: 'error' }),
+    ]));
   });
   it('revalidates real parser errors after a malformed credit value is corrected', () => {
     const parsed = parsePersonalImport('課程名稱,學分,成績\n統計學,3O,90', { kind: 'grades', schoolId: 'pu', academicYear: '115', semester: '1' });

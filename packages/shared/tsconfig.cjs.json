@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2020",
+    "lib": ["ES2022", "DOM"],
     "module": "CommonJS",
     "moduleResolution": "Node10",
     "strict": true,
@@ -24,9 +25,13 @@
     "src/timetable/schoolPeriods.ts",
     "src/timetable/publicShare.ts",
     "src/imports/today.ts",
+    "src/imports/tronClassTimetable.ts",
     "src/timetable/classExceptions.ts",
     "src/privateFileAccess.ts",
     "src/tronClassSchoolSessionGrant.ts",
+    "src/tronClassProfile.ts",
+    "src/tronClassSchedule.ts",
+    "src/taipeiTime.ts",
     "src/schoolMembership.ts",
     "src/assistantRequestKind.ts"
   ]

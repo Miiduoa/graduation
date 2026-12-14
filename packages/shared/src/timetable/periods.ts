@@ -26,8 +26,8 @@ export {
 
 /** 靜宜大學第 1–13 節。未指定學校時，個人課表與截圖匯入仍用這張表。 */
 
-export const WEEKDAYS = ['一', '二', '三', '四', '五'] as const;
-export const WEEKDAY_LABELS = ['星期一', '星期二', '星期三', '星期四', '星期五'] as const;
+export const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'] as const;
+export const WEEKDAY_LABELS = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'] as const;
 
 export const PERIOD_TIMES: ReadonlyArray<readonly [string, string]> = periodTimes('pu');
 

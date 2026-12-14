@@ -29,6 +29,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/AuthGuard', () => ({
   useAuth: () => ({ user: null, loading: false }),
+  useOptionalAuth: () => null,
 }));
 vi.mock('@/lib/usePersonalImports', () => ({
   usePersonalImportScope: () => ({
@@ -125,7 +126,7 @@ it('shows only imported courses belonging to the selected university', async () 
   expect(screen.queryByText(/08:10/)).toBeNull();
   expect(screen.queryByRole('button', { name: '格子' })).toBeNull();
   expect(screen.queryByRole('button', { name: '新增課程' })).toBeNull();
-  expect(context.academic).toHaveBeenCalledWith('courses', false);
+  expect(context.academic).not.toHaveBeenCalled();
 });
 
 it('exports verified clock times without a school period profile and keeps the selected campus scope', async () => {
@@ -198,7 +199,7 @@ it('resets the timetable and importer when the browsing school changes', async (
   await waitFor(() => expect(context.load).toHaveBeenCalledWith(null, 'pu', 'guest'));
   expect(screen.getAllByText('靜宜舊課表').length).toBeGreaterThan(0);
   expect(screen.queryByText('清大新課表')).toBeNull();
-  expect(context.academic).toHaveBeenCalledWith('courses', true);
+  expect(context.academic).not.toHaveBeenCalled();
 });
 
 it('does not offer a school login link for sharing when student ID sign-in is closed', async () => {
@@ -222,6 +223,30 @@ it('does not offer a school login link for sharing when student ID sign-in is cl
   const planning = screen.getByRole('region', { name: '幫我安排' });
   expect(within(planning).getByRole('heading', { name: '今天空堂' })).toBeTruthy();
   expect(document.activeElement).toBe(planning);
+});
+
+it.each([
+  ['2026-10-24T04:00:00.000Z', 6, '星期六'],
+  ['2026-10-24T16:30:00.000Z', 7, '星期日'],
+])('excludes weekend classes from today free time at %s', async (now, day, label) => {
+  vi.setSystemTime(new Date(now));
+  context.schoolId = 'pu';
+  context.records = [{ ...record('pu', 'weekend', '週末補課'), dayOfWeek: day }];
+  render(<PersonalTimetable />);
+  await screen.findAllByText('週末補課');
+
+  const planning = screen.getByRole('region', { name: '幫我安排' });
+  const button = within(planning).getByRole('button', { name: '今天空堂' });
+  expect(button.hasAttribute('disabled')).toBe(false);
+  fireEvent.click(button);
+
+  expect(within(planning).getByRole('heading', { name: '今天空堂' })).toBeTruthy();
+  expect(within(planning).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    `${label}比較長的空檔：`,
+    `1. ${label} 13:10–21:40`,
+    `2. ${label} 08:10–10:00`,
+  ]);
+  expect(within(planning).queryByText('今天是週末，課表上沒有排課。')).toBeNull();
 });
 
 it('offers school login for sharing only when student ID sign-in is open', async () => {

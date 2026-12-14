@@ -119,15 +119,19 @@ export function validatePersonalImportRow(
     const mapped = mapPersonalImportPeriods(row, options);
     const profile = profileOf(options);
     const slots = profile ? periodCount(profile) : undefined;
-    const weekdays = profile ? 5 : 7;
-    if (!Number.isInteger(row.dayOfWeek) || row.dayOfWeek! < 1 || row.dayOfWeek! > weekdays)
+    if (!Number.isInteger(row.dayOfWeek) || row.dayOfWeek! < 1 || row.dayOfWeek! > 7)
       error(
         'invalid-weekday',
         'dayOfWeek',
-        profile
-          ? `${PERIOD_PROFILE_TITLES[profile]}課表目前支援星期一至五，請確認上課日。`
-          : '請確認上課日（星期一至日）。',
+        '請確認上課日（星期一至日）。',
       );
+    if (row.date !== undefined) {
+      if (!isPersonalImportDate(row.date)) error('invalid-class-date', 'date', '請確認這堂課的上課日期。');
+      else if ((new Date(`${row.date}T00:00:00.000Z`).getUTCDay() || 7) !== row.dayOfWeek)
+        error('class-date-weekday-conflict', 'dayOfWeek', '上課日期與星期不一致，請確認。');
+    }
+    if (row.endDate !== undefined && row.endDate !== row.date)
+      error('invalid-class-end-date', 'endDate', '單次課程的開始與結束日期須一致。');
     const hasPeriods = mapped.startPeriod !== undefined || mapped.endPeriod !== undefined;
     if (profile || hasPeriods || (!row.startTime && !row.endTime && !row.periodLabel?.trim())) {
       for (const field of ['startPeriod', 'endPeriod'] as const) {

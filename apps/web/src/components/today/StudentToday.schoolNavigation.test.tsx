@@ -1,3 +1,4 @@
+import { schoolTimetableRecords } from '@/lib/schoolTimetableRecords';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanCourse, cleanMeta } from '@campus/shared';
@@ -8,7 +9,9 @@ import { StudentTodayPage } from '@/components/today/StudentToday';
 import { useNuniSession } from '@/features/nuni/Session';
 import { usePersonalImportScope } from '@/lib/usePersonalImports';
 import { savePersonalImportBatch } from '@/lib/personalImports';
-import { savePersonalTimetable } from '@/lib/timetable/store';
+import { loadPersonalTimetable, savePersonalTimetable } from '@/lib/timetable/store';
+import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
+import { classExceptionOriginal, classMeetingKey, manualClassRecords, type ClassException } from '@campus/shared/src/timetable/classExceptions';
 
 const state = vi.hoisted(() => ({
   search: 'campus=ntu',
@@ -17,8 +20,9 @@ const state = vi.hoisted(() => ({
   unexpected: [] as string[],
   auth: { user: null, loading: false, error: null },
   catalogResponse: null as Promise<Response> | null,
+  schoolView: undefined as TronClassCourseworkView | undefined,
 }));
-vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth }));
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth, useOptionalAuth: () => null }));
 vi.mock('@/components/imports/PersonalImportSync', () => ({
   PersonalImportSyncBridge: () => null,
 }));
@@ -94,6 +98,10 @@ function Bound({ at = now }: { at?: Date }) {
       </output>
       <output data-testid="catalog">{school.catalogStatus}</output>
       <StudentTodayPage
+        platformSession={state.schoolView && session.session ? {
+          accountId: session.session.platformAccountId, context: session.session.context,
+        } : undefined}
+        schoolTimetableData={schoolTimetableRecords(state.schoolView, scope.scope.schoolId, at.getTime())}
         now={at}
         updatedAt={null}
         signedIn={!!session.session}
@@ -123,6 +131,7 @@ beforeEach(() => {
     unexpected: [],
     auth: { user: null, loading: false, error: null },
     catalogResponse: null,
+    schoolView: undefined,
   });
   window.scrollTo = vi.fn();
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
@@ -168,6 +177,113 @@ function prepare(identity: 'guest' | 'platform') {
   );
   return owner;
 }
+
+function schoolView(): TronClassCourseworkView {
+  const revision = 'a'.repeat(32);
+  return {
+    phase: 'ready', message: '', reconnect: false,
+    connection: { schoolId: 'pu', connected: true, revision, account: 'synthetic', userName: '測試學生', expiresAt: null },
+    snapshot: { revision, fetchedAt: now.toISOString(), partial: false, errors: [], homework: [], announcements: [], materials: [],
+      courses: [{ id: 12, name: '自動加入的校方課', code: 'DB', teachers: ['合成教師'], semester: '115-1', status: 'ongoing',
+        courseRole: 'student', studentAuthorized: true, schedule: '週一 09:00–10:00（合成教室 301）',
+        href: 'https://tronclass.pu.edu.tw/course/12/content' }] },
+  };
+}
+
+it('uses the already verified school read in Today immediately and removes it when the campus changes', async () => {
+  const owner = prepare('platform');
+  state.search = 'campus=pu';
+  state.schoolView = schoolView();
+  const rendered = render(<App />);
+  expect(await classHref(owner, 'pu', '自動加入的校方課')).toBe('/timetable?campus=pu');
+  expect(screen.queryByRole('link', { name: TODAY_COPY.importTimetable })).toBeNull();
+  state.search = 'campus=ncku';
+  rendered.rerender(<App />);
+  await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(`${owner}|ncku`));
+  expect(screen.queryByText('自動加入的校方課')).toBeNull();
+});
+
+it('does not describe a school course with an unknown time as an empty personal timetable', async () => {
+  const owner = prepare('platform');
+  state.search = 'campus=pu';
+  state.schoolView = schoolView();
+  delete state.schoolView.snapshot!.courses[0].schedule;
+  render(<App />);
+  await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(`${owner}|pu`));
+  await waitFor(() => expect(screen.getByTestId('today-classes').textContent).toContain('上課時間'));
+  expect(screen.queryByRole('link', { name: TODAY_COPY.importTimetable })).toBeNull();
+  expect(screen.queryByText(/今天沒有課/)).toBeNull();
+});
+
+it('shows a dated school lesson on its actual day and never repeats it the following week', async () => {
+  const owner = prepare('platform');
+  state.search = 'campus=pu';
+  state.schoolView = schoolView();
+  state.schoolView.snapshot!.courses[0].datedMeetings = [
+    { date: '2026-11-02', startTime: '09:00', endTime: '10:00', location: '合成教室 301' },
+  ];
+  const rendered = render(<App />);
+  await classHref(owner, 'pu', '自動加入的校方課');
+  const nextWeek = new Date('2026-11-09T00:00:00Z');
+  state.schoolView = { ...state.schoolView, snapshot: {
+    ...state.schoolView.snapshot!, fetchedAt: nextWeek.toISOString(),
+  } };
+  rendered.rerender(<App at={nextWeek} />);
+  expect(screen.queryByText('自動加入的校方課')).toBeNull();
+  expect(screen.queryByRole('link', { name: TODAY_COPY.importTimetable })).toBeNull();
+});
+
+it('keeps an empty dated school read distinct from a missing personal timetable on Today', async () => {
+  prepare('platform');
+  state.search = 'campus=pu';
+  state.schoolView = schoolView();
+  state.schoolView.snapshot!.courses[0].datedMeetings = [];
+  state.schoolView.snapshot!.courses[0].scheduleWindow = { startDate: '2026-11-02', endDate: '2026-11-15' };
+  render(<App />);
+  expect((await screen.findAllByText('查詢期間沒有排課。')).length).toBeGreaterThan(0);
+  expect(screen.getByLabelText('校方課表查詢期間').textContent).toBe('2026-11-02 ～ 2026-11-15');
+  expect(screen.queryByRole('link', { name: TODAY_COPY.importTimetable })).toBeNull();
+  expect(screen.queryByText('今天沒有排課。')).toBeNull();
+});
+
+it('keeps untagged manual classes beside automatic school lessons with their saved cancellations and moves', async () => {
+  const owner = prepare('platform');
+  state.search = 'campus=pu';
+  state.schoolView = schoolView();
+  const saved = {
+    schoolId: 'pu', updatedAt: now.toISOString(), shareWithFriends: false, meta: cleanMeta(),
+    courses: [
+      cleanCourse({ id: 'untagged', name: '未填學期的手動課', day: 1, start: 1, end: 1 }),
+      cleanCourse({ id: 'cancelled', name: '已停課的手動課', day: 1, start: 3, end: 4 }),
+      cleanCourse({ id: 'moved', name: '已調課的手動課', day: 1, start: 5, end: 5 }),
+    ],
+  };
+  const originals = manualClassRecords(saved);
+  const classExceptions: ClassException[] = [
+    { id: 'cancel', kind: 'cancel', courseKey: classMeetingKey(originals[1]), originalDate: '2026-11-02',
+      createdAt: now.toISOString(), original: classExceptionOriginal(originals[1]) },
+    { id: 'move', kind: 'move', courseKey: classMeetingKey(originals[2]), originalDate: '2026-11-02',
+      date: '2026-11-03', startTime: '08:10', endTime: '09:00',
+      createdAt: now.toISOString(), original: classExceptionOriginal(originals[2]) },
+  ];
+  await savePersonalTimetable(null, { ...saved, classExceptions }, owner);
+  const rendered = render(<App />);
+  await screen.findByText('未填學期的手動課');
+  expect(screen.getByText('自動加入的校方課')).toBeTruthy();
+  expect(screen.queryByText('已停課的手動課')).toBeNull();
+  expect(screen.queryByText('已調課的手動課')).toBeNull();
+
+  const tomorrow = new Date('2026-11-03T00:00:00Z');
+  state.schoolView = { ...state.schoolView, snapshot: { ...state.schoolView.snapshot!, fetchedAt: tomorrow.toISOString() } };
+  rendered.rerender(<App at={tomorrow} />);
+  await screen.findByText('已調課的手動課');
+  expect(within(screen.getByTestId('next-action')).getByText('08:10')).toBeTruthy();
+  expect(screen.queryByText('已停課的手動課')).toBeNull();
+  const unchanged = await loadPersonalTimetable(null, 'pu', owner);
+  expect(unchanged.meta).toEqual(saved.meta);
+  expect(unchanged.courses).toEqual(saved.courses);
+  expect(unchanged.classExceptions).toEqual(classExceptions);
+});
 
 it('selects a school on Today and hands focus to the scoped campus overview', async () => {
   state.search = 'campus=all';
@@ -238,10 +354,14 @@ async function seedImport(owner: string, linkedCourseId?: string, title = TITLE)
 }
 async function classHref(owner: string, schoolId = 'ntu', title = TITLE) {
   await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(`${owner}|${schoolId}`));
-  await waitFor(() => expect(screen.getByTestId('next-action').textContent).toContain(title));
+  await waitFor(() => {
+    const row = screen.getByTestId('next-action');
+    expect(row.textContent).toContain(title);
+    expect(within(row).getByRole('link', { name: /^找教室：/ })).toBeTruthy();
+  });
   const row = screen.getByTestId('next-action');
   const focusedLink = within(row).getByRole('link', { name: new RegExp(title) });
-  const mapLink = within(row).getByRole('link', { name: /^找教室：/ });
+  const mapLink = await within(row).findByRole('link', { name: /^找教室：/ });
   const map = new URL(mapLink.getAttribute('href')!, 'https://fixture.invalid');
   expect(map.pathname).toBe('/map');
   expect(map.searchParams.get('schoolId')).toBe(schoolId);

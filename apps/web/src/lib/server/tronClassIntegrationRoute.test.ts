@@ -99,6 +99,49 @@ it.each(['sync', 'courses'])('preserves legacy %s responses and explicitly negot
   expect(bindings.assertCurrent).toHaveBeenLastCalledWith(ownerKey, revision);
 });
 
+it('refreshes coursework membership and feeds without a background timetable read', async () => {
+  const { request, source } = await setupSourceRead();
+  source.fetchCourses.mockImplementation(async (_cookies, options) => {
+    if (options.includeSchedule) throw new Error('Timetable is read only during its explicit sync');
+    return options.status === 'ongoing'
+      ? [{ id: 101, name: 'private-course-fixture', role: 'student', teachers: [] }] : [];
+  });
+  const response = await request({ action: 'sync', revision, overviewContents: true,
+    courseContextVersion: 1, scheduleContextVersion: 1 });
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.partial).toBe(false);
+  expect(result.homework).toHaveLength(1);
+  expect(source.fetchCourses.mock.calls.map(([, options]) => options)).toEqual([
+    { userId: 12, status: 'ongoing' }, { userId: 12, status: 'upcoming' },
+  ]);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+  expect(source.fetchCourseAnnouncements).toHaveBeenCalledTimes(1);
+  expect(source.fetchSiteAnnouncements).toHaveBeenCalledTimes(1);
+  expect(source.fetchActivities).toHaveBeenCalledTimes(2);
+});
+
+it('keeps dated timetable enrichment in the explicit versioned course-index sync', async () => {
+  const { request, source } = await setupSourceRead();
+  const datedMeetings = [{ date: '2026-12-14', startTime: '09:25', endTime: '11:15' }];
+  const scheduleWindow = { startDate: '2026-12-14', endDate: '2026-12-27' };
+  source.fetchCourses.mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+    ? [{ id: 101, name: 'private-course-fixture', role: 'student', teachers: [],
+      ...(options.includeSchedule ? { datedMeetings, scheduleWindow } : {}) }] : []);
+  const response = await request({ action: 'courses', revision, includeSchedule: true,
+    courseContextVersion: 1, scheduleContextVersion: 1 });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ kind: 'course-index', revision, partial: false,
+    courses: [{ id: 101, datedMeetings, scheduleWindow }] });
+  expect(source.fetchCourses.mock.calls.map(([, options]) => options)).toEqual([
+    { userId: 12, status: 'ongoing', includeSchedule: true },
+    { userId: 12, status: 'upcoming', includeSchedule: true },
+  ]);
+  expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  expect(source.fetchActivities).not.toHaveBeenCalled();
+  expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+});
+
 it.each((['sync', 'courses'] as const).flatMap(action =>
   (['disconnect', 'rebind'] as const).flatMap(change =>
     [undefined, 1].map(version => ({ action, change, version })))),
@@ -288,6 +331,33 @@ it.each(['courses', 'sync'] as const)('returns course context only for the suppo
   expect(calledOwner).toBe(ownerKey);
   if (action === 'sync') expect(scope[0]).toEqual({ revision });
   else expect(scope[1]).toBe(revision);
+});
+
+it.each(['courses', 'sync'] as const)('negotiates dated meetings separately from the released %s course contract', async action => {
+  const { request, courses, read } = setup();
+  const datedMeetings = [{ date: '2026-12-14', startTime: '09:25', endTime: '11:15' }];
+  const scheduleWindow = { startDate: '2026-12-14', endDate: '2026-12-27' };
+  const row = { id: 101, name: '資料庫', code: 'CS01', teachers: [], semester: null,
+    datedMeetings, scheduleWindow, status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content',
+    courseRole: 'student', studentAuthorized: true };
+  const source = { revision, courses: [row] };
+  (action === 'courses' ? courses : read).mockResolvedValue(source);
+  const legacy = await request({ action, revision, courseContextVersion: 1 });
+  expect(legacy.status).toBe(200);
+  expect((await legacy.json()).courses[0]).toEqual({ ...row, datedMeetings: undefined, scheduleWindow: undefined });
+  const current = await request({ action, revision, courseContextVersion: 1, scheduleContextVersion: 1 });
+  expect(current.status).toBe(200);
+  expect((await current.json()).courses[0]).toEqual(row);
+  expect(source.courses[0].datedMeetings).toBe(datedMeetings);
+});
+
+it.each([0, 2, '1', null, true])('rejects unsupported dated schedule version %j before reading school data', async scheduleContextVersion => {
+  const { request, courses, read } = setup();
+  for (const action of ['courses', 'sync']) {
+    expect((await request({ action, scheduleContextVersion })).status).toBe(422);
+  }
+  expect(courses).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
 });
 
 it.each([

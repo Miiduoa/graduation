@@ -8,8 +8,6 @@ import { AcademicWorkspaceTabs } from '@/components/academic/AcademicWorkspace';
 import { PersonalTimetable } from '@/components/timetable/PersonalTimetable';
 import {
   TimetablePersonalActions,
-  LinkedSchoolTimetable,
-  TronClassTimetable,
 } from '@/components/timetable/TronClassTimetable';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
@@ -26,7 +24,6 @@ export default function TimetablePage() {
       <AcademicWorkspaceTabs current="timetable" />
       {tronClassConnectEnabled && (
         <>
-          {signedIn && !auth.session?.courseworkRevision ? <LinkedSchoolTimetable /> : <TronClassTimetable />}
           <TimetablePersonalActions
             calendarHref={campusServiceHref('/calendar', campusSearch)}
             importHref={campusServiceHref('/import?kind=timetable', campusSearch)}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { planPersonalImport } from '@campus/shared';
 import {
   currentAcademicTerm,
+  normalizeTronClassScheduleText,
   parseTronClassSchedule,
   parseTronClassSemester,
   tronClassTimetableDrafts,
@@ -24,13 +25,13 @@ const course = (patch: Partial<TronClassCourseSummary>): TronClassCourseSummary 
 describe('parseTronClassSchedule', () => {
   it('maps exact clock times to school periods and keeps the room', () => {
     expect(parseTronClassSchedule('星期五 09:10-12:00 資訊館302')).toEqual([
-      { dayOfWeek: 5, startPeriod: 2, endPeriod: 4, location: '資訊館302', approximate: false },
+      { dayOfWeek: 5, startPeriod: 2, endPeriod: 4, startTime: '09:10', endTime: '12:00', location: '資訊館302', approximate: false },
     ]);
   });
 
   it('reads period notation and bracketed rooms', () => {
     expect(parseTronClassSchedule('週三 第3-4節 任垣210')).toEqual([
-      { dayOfWeek: 3, startPeriod: 3, endPeriod: 4, location: '任垣210', approximate: false },
+      { dayOfWeek: 3, startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00', location: '任垣210', approximate: false },
     ]);
     expect(parseTronClassSchedule('星期五 09:10–12:00（主顧 312）')[0]).toMatchObject({
       location: '主顧 312',
@@ -39,21 +40,85 @@ describe('parseTronClassSchedule', () => {
 
   it('reads several meetings in one string', () => {
     expect(parseTronClassSchedule('星期二 3-4、星期四 5 主顧205')).toEqual([
-      { dayOfWeek: 2, startPeriod: 3, endPeriod: 4, approximate: false },
-      { dayOfWeek: 4, startPeriod: 5, endPeriod: 5, location: '主顧205', approximate: false },
+      { dayOfWeek: 2, startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00', approximate: false },
+      { dayOfWeek: 4, startPeriod: 5, endPeriod: 5, startTime: '13:10', endTime: '14:00', location: '主顧205', approximate: false },
     ]);
   });
 
-  it('rounds clock times that miss the period grid and flags them', () => {
+  it('keeps exact clock times that miss the period grid without inventing periods', () => {
     expect(parseTronClassSchedule('週一 09:00–10:00')).toEqual([
-      { dayOfWeek: 1, startPeriod: 2, endPeriod: 2, approximate: true },
+      { dayOfWeek: 1, startTime: '09:00', endTime: '10:00', approximate: true },
     ]);
+  });
+
+  it('keeps early, evening and weekend meetings with their original clock times', () => {
+    expect(parseTronClassSchedule('週六 07:00–08:00 田徑場；週日 22:00–23:00 線上')).toEqual([
+      { dayOfWeek: 6, startTime: '07:00', endTime: '08:00', location: '田徑場', approximate: true },
+      { dayOfWeek: 7, startTime: '22:00', endTime: '23:00', location: '線上', approximate: true },
+    ]);
+  });
+
+  it('reads every meeting on the same weekday and does not duplicate repeated source rows', () => {
+    expect(parseTronClassSchedule('週三 09:10–10:00 A101、13:10–14:00 A102；週三 09:10–10:00 A101')).toEqual([
+      { dayOfWeek: 3, startPeriod: 2, endPeriod: 2, startTime: '09:10', endTime: '10:00', location: 'A101', approximate: false },
+      { dayOfWeek: 3, startPeriod: 5, endPeriod: 5, startTime: '13:10', endTime: '14:00', location: 'A102', approximate: false },
+    ]);
+  });
+
+  it('reads contiguous or separate period lists and uses the selected school period labels', () => {
+    expect(parseTronClassSchedule('星期二 第2、3、5節 任垣210').map(({ startPeriod, endPeriod, startTime, endTime }) => ({ startPeriod, endPeriod, startTime, endTime }))).toEqual([
+      { startPeriod: 2, endPeriod: 3, startTime: '09:10', endTime: '11:00' },
+      { startPeriod: 5, endPeriod: 5, startTime: '13:10', endTime: '14:00' },
+    ]);
+    expect(parseTronClassSchedule('週一 第A-B節', 'ncku')).toEqual([
+      { dayOfWeek: 1, startPeriod: 12, endPeriod: 13, startTime: '18:20', endTime: '20:05', approximate: false },
+    ]);
+    expect(parseTronClassSchedule('週三 3-4 A101；第7節 A102').map(({ startPeriod, endPeriod, location }) => [startPeriod, endPeriod, location])).toEqual([
+      [3, 4, 'A101'], [7, 7, 'A102'],
+    ]);
+  });
+
+  it('does not turn invalid or incomplete clock times into a class', () => {
+    for (const text of ['週一 25:10–26:00', '週一 09:80–10:90', '週一 12:00–09:00', '週一 09:10', '週一 第14節']) {
+      expect(parseTronClassSchedule(text), text).toEqual([]);
+    }
+  });
+
+  it('supports full weekday names and Taiwan parenthesized weekdays', () => {
+    expect(parseTronClassSchedule('Saturday 09:10–10:00；（日） 第3-4節').map(({ dayOfWeek, startTime }) => [dayOfWeek, startTime])).toEqual([[6, '09:10'], [7, '10:10']]);
   });
 
   it('skips text without a day and time', () => {
     expect(parseTronClassSchedule('每週三下午')).toEqual([]);
     expect(parseTronClassSchedule('')).toEqual([]);
     expect(parseTronClassSchedule(undefined)).toEqual([]);
+  });
+});
+
+describe('normalizeTronClassScheduleText', () => {
+  it('preserves existing strings and joins string arrays without dropping any row', () => {
+    expect(normalizeTronClassScheduleText(['每週三下午', '教室另行公告'])).toBe('每週三下午、教室另行公告');
+  });
+
+  it('normalizes explicit structured meetings before parsing', () => {
+    const value = [
+      { day_of_week: 3, start_time: '09:10', end_time: '12:00', classroom: { name: '資訊館302' } },
+      { weekday: 'Saturday', startPeriod: 3, endPeriod: 4, room: '任垣210' },
+    ];
+    expect(normalizeTronClassScheduleText(value)).toBe('週三 09:10–12:00 資訊館302、週六 第3–4節 任垣210');
+    expect(parseTronClassSchedule(value).map(({ dayOfWeek, startTime, endTime, location }) => [dayOfWeek, startTime, endTime, location])).toEqual([
+      [3, '09:10', '12:00', '資訊館302'], [6, '10:10', '12:00', '任垣210'],
+    ]);
+    expect(parseTronClassSchedule({ day: 3, start_time: '09:10:00', end_time: '12:00:00' })[0]).toMatchObject({
+      startTime: '09:10', endTime: '12:00', startPeriod: 2, endPeriod: 4,
+    });
+  });
+
+  it('keeps schedule text inside a container and never guesses a day from dates or missing fields', () => {
+    expect(normalizeTronClassScheduleText({ meetings: [{ schedule_text: '週三 第3-4節' }] })).toBe('週三 第3-4節');
+    expect(normalizeTronClassScheduleText({ date: '2026-12-14', start_time: '09:10', end_time: '10:00' })).toBe('');
+    expect(parseTronClassSchedule({ day: 3, start_time: '09:10' })).toEqual([]);
+    expect(normalizeTronClassScheduleText({ unknown: '週三 第3-4節' })).toBe('');
   });
 });
 
@@ -114,6 +179,18 @@ describe('tronClassTimetableDrafts', () => {
     expect(draft.needsReview).toBe(true);
     expect(draft.row.dayOfWeek).toBeUndefined();
     expect(draft.scheduleText).toBe('另行公告');
+  });
+
+  it('includes weekends and keeps a known clock time even when it cannot be drawn on a period grid', () => {
+    const drafts = tronClassTimetableDrafts([course({ schedule: '週六 07:00–08:00 操場；週日 第3-4節' })], options);
+    expect(drafts.map((draft) => draft.row.dayOfWeek)).toEqual([6, 7]);
+    expect(drafts[0].row).toMatchObject({ startTime: '07:00', endTime: '08:00' });
+    expect(drafts[0].row.startPeriod).toBeUndefined();
+    expect(drafts[1].row).toMatchObject({ startPeriod: 3, endPeriod: 4 });
+    expect(tronClassTimetableDrafts([course({ schedule: '週六 07:00–08:00 操場；週日 第3-4節' })], options).map((draft) => draft.row.id)).toEqual(drafts.map((draft) => draft.row.id));
+    const plan = planPersonalImport([], [drafts[1].row], { batchId: 'weekend', importedAt: new Date().toISOString(), periodProfile: 'pu' });
+    expect(plan.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+    expect(plan.added[0].dayOfWeek).toBe(7);
   });
 
   it('leaves out courses the student teaches or assists', () => {

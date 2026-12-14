@@ -153,7 +153,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
       }
       knownRevision.current = connection.revision;
       if (rejectedRevision.current !== connection.revision) rejectedRevision.current = null;
-      if (timetableOnly && connection.revision !== loginRevision) {
+      if (timetableOnly && loginRevision && connection.revision !== loginRevision) {
         publish({ ...initialView, phase: 'disconnected', reconnect: true, message: '校方連接已變更，請重新登入。' });
         return;
       }

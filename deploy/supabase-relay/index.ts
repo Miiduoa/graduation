@@ -6,7 +6,11 @@
  * 關閉 Supabase JWT 驗證，只靠 HMAC 簽章；密鑰從 Vault
  * （public.pu_edge_relay_secret()，只有 service_role 能叫）讀，不寫在程式裡。
  */
-import { isPuEcampusDataFetchEnabled, isPuEcampusDataHost } from '../../packages/shared/src/puEcampusDataPolicy.ts';
+import {
+  isPuEcampusDataFetchEnabled,
+  isPuEcampusDataHost,
+  isPuEcampusTimetableRequestAllowed,
+} from '../../packages/shared/src/puEcampusDataPolicy.ts';
 import {
   isAllowedRelayTarget,
   normalizeRelayTarget,
@@ -220,7 +224,9 @@ export async function handleSupabaseRelayRequest(
   const nonce = request.headers.get(RELAY_NONCE_HEADER)?.trim().toLowerCase() || '';
   const signature = request.headers.get(RELAY_SIGN_HEADER)?.trim() || '';
   const rawTarget = request.headers.get(RELAY_TARGET_HEADER)?.trim() || '';
-  const allowedHosts = parseAllowedHosts(options.allowedHosts ?? envGet(options, 'ALLOWED_HOSTS'));
+  const configuredHosts = (options.allowedHosts ?? envGet(options, 'ALLOWED_HOSTS'))
+    .split(',').map((host) => host.trim()).filter(Boolean).join(',');
+  const allowedHosts = parseAllowedHosts(configuredHosts || 'alcat.pu.edu.tw,mypu.pu.edu.tw');
 
   const reject = (host?: string, path?: string) => {
     logRelay({
@@ -243,7 +249,8 @@ export async function handleSupabaseRelayRequest(
   } catch {
     return reject();
   }
-  if (!isPuEcampusDataFetchEnabled() && isPuEcampusDataHost(parsed.hostname)) return reject();
+  if (!isPuEcampusDataFetchEnabled() && isPuEcampusDataHost(parsed.hostname) &&
+      !isPuEcampusTimetableRequestAllowed(target, request.method, 'login')) return reject();
 
   const secret = (
     options.secret ||

@@ -2,6 +2,7 @@ import {
   classDate,
   classMeetingTimes,
   displayedClassMeetingKey,
+  validClassDate,
   validateClassException,
 } from '../timetable/classExceptions';
 import type { PersonalImportRecord } from './types';
@@ -21,7 +22,10 @@ const DAY_MS = 86_400_000;
 
 function occurrenceKey(entry: PersonalTodayEntry): string {
   return JSON.stringify([
-    entry.originalDate, entry.startAt, entry.endAt, displayedClassMeetingKey(entry.row),
+    entry.originalDate, entry.startAt, entry.endAt,
+    // At this point the actual date is known; a saved weekly class and the same
+    // dated school lesson should appear only once on that day.
+    displayedClassMeetingKey({ ...entry.row, date: undefined }),
   ]);
 }
 
@@ -61,7 +65,7 @@ export function personalTimetableTerms(records: readonly PersonalImportRecord[],
   );
 }
 
-/** A view of the user's weekly timetable, not proof a class is running today. */
+/** The user's recurring classes and source-confirmed dated lessons for a Taipei day. */
 export function buildPersonalToday(
   records: readonly PersonalImportRecord[],
   options: { schoolId: string; termKey?: string; now: Date },
@@ -90,6 +94,8 @@ export function buildPersonalToday(
     const courseWeekday = original.dayOfWeek ?? 0;
     if (
       !Number.isInteger(courseWeekday) || courseWeekday < 1 || courseWeekday > 7 ||
+      (original.date !== undefined && (!validClassDate(original.date) ||
+        (new Date(`${original.date}T00:00:00Z`).getUTCDay() || 7) !== courseWeekday)) ||
       !isClock(baseStart) || !isClock(baseEnd) || baseStart >= baseEnd
     ) {
       unplacedCount++;
@@ -107,13 +113,14 @@ export function buildPersonalToday(
         status: options.now.getTime() >= endAt ? 'ended' : options.now.getTime() >= startAt ? 'ongoing' : 'upcoming' });
     };
     for (const day of nearbyDays) {
-      if (courseWeekday !== day.weekday) continue;
+      if (courseWeekday !== day.weekday || (original.date !== undefined && original.date !== day.date)) continue;
       const change = exceptions.find((item) => item.originalDate === day.date);
       if (!change || change.kind === 'room') {
         append(change ? { ...original, location: change.location } : original, baseStart, baseEnd, day.date);
       }
     }
     for (const item of exceptions.filter((value) => value.kind === 'move')) {
+      if (original.date !== undefined && item.originalDate !== original.date) continue;
       append({ ...original, location: item.location ?? original.location },
         item.startTime!, item.endTime!, item.date!, item.endDate || item.date!, item.originalDate);
     }
