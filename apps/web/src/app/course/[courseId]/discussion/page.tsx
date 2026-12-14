@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { LoginLink } from '@/components/LoginLink';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useAuth } from '@/components/AuthGuard';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { CourseDiscussion } from './CourseDiscussion';
@@ -29,9 +30,11 @@ export default function DiscussionPage({ params }: { params: Promise<{ courseId:
       {loading || campus.status === 'loading' ? (
         <p role="status">正在確認課程…</p>
       ) : !uid ? (
-        <LoginLink className="btn primary" returnPath={base + '/discussion' + campus.schoolSearch}>
-          登入後查看課程討論
-        </LoginLink>
+        <SignInPrompt>
+          <LoginLink className="btn primary" returnPath={base + '/discussion' + campus.schoolSearch}>
+            登入後查看課程討論
+          </LoginLink>
+        </SignInPrompt>
       ) : !scope ? (
         <>
           <p role="status">請先選擇這門課所屬的校園。</p>

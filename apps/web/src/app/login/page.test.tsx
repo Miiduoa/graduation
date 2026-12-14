@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LoginPage from './page';
 import {
@@ -14,6 +14,9 @@ import {
 } from '@campus/shared/src/puEcampusDataPolicy';
 import { STUDENT_ID_PREPARING_COPY } from '@/lib/signInOptions';
 import { loginHref } from '@/lib/navigation';
+import { useContext, useLayoutEffect } from 'react';
+import { SchoolSessionNoticeProvider, useSchoolSessionNoticePublisher } from '@/components/SchoolSessionNotice';
+import { SchoolSessionSignInPublisherContext } from '@/components/SchoolSessionSettling';
 
 // The closed-login copy is one status: a title plus the import action (no explanatory paragraph).
 function expectSchoolLoginClosed() {
@@ -1687,4 +1690,59 @@ it('keeps the paused notice when TronClass sign-in is not offered', () => {
   render(<LoginPage />);
   expect(screen.queryByRole('link', { name: '使用 TronClass 登入' })).toBeNull();
   expectSchoolLoginClosed();
+});
+
+/** Publishes what TronClassSchoolSessionBridge publishes for a TronClass sign-in. */
+function TronClassSignedIn({ status, retry = () => undefined }: {
+  status: 'syncing' | 'ready' | 'error';
+  retry?: () => void;
+}) {
+  const publishSignIn = useContext(SchoolSessionSignInPublisherContext);
+  const publishNotice = useSchoolSessionNoticePublisher();
+  useLayoutEffect(() => publishSignIn({ settling: false, tronClass: true }), [publishSignIn]);
+  useLayoutEffect(() => publishNotice({
+    status, retry, message: status === 'error' ? '暫時無法確認校園身分，請重新確認。' : '', busy: status === 'syncing',
+  }), [publishNotice, retry, status]);
+  return null;
+}
+
+it('does not ask someone signed in with TronClass to sign in or connect TronClass again', () => {
+  const retry = vi.fn();
+  state.user = null;
+  state.campusAccountLogin = true;
+  state.selectedSchoolId = 'ntu';
+  state.platformSession = { platformAccountId: 'pa_1' };
+  state.params = new URLSearchParams({ returnUrl: '/orders', reconnect: 'school' });
+  render(
+    <SchoolSessionNoticeProvider>
+      <TronClassSignedIn status="error" retry={retry} />
+      <LoginPage />
+    </SchoolSessionNoticeProvider>,
+  );
+  const notice = document.querySelector('[data-tronclass-signed-in]')!;
+  expect(notice.querySelector('[role="status"]')?.textContent).toBe('暫時無法確認校園身分，請重新確認。');
+  expect(screen.getByRole('heading', { name: 'TronClass 已登入' })).toBeTruthy();
+  fireEvent.click(within(notice as HTMLElement).getByRole('button', { name: '重新確認校園身分' }));
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: '登出並切換帳號' })).toBeTruthy();
+  expect(screen.queryByTestId('platform-sign-in')).toBeNull();
+  expect(screen.queryByText(/連接 TronClass|使用 TronClass 登入|學校帳號/)).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(replace).not.toHaveBeenCalled();
+});
+
+it('returns a TronClass sign-in to the page that asked once its campus identity is ready, at any school', async () => {
+  state.user = { uid: 'ntu-s1234567' };
+  state.selectedSchoolId = 'ntu';
+  state.platformSession = { platformAccountId: 'pa_1' };
+  state.params = new URLSearchParams({ returnUrl: '/orders?tab=open' });
+  render(
+    <SchoolSessionNoticeProvider>
+      <TronClassSignedIn status="ready" />
+      <LoginPage />
+    </SchoolSessionNoticeProvider>,
+  );
+  expect(screen.getByText('正在回到原頁面…')).toBeTruthy();
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/orders?tab=open'));
+  expect(screen.queryByTestId('platform-sign-in')).toBeNull();
 });

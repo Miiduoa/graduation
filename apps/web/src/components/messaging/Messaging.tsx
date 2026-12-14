@@ -38,6 +38,7 @@ import { notificationInboxView } from '@/lib/notificationInboxNavigation';
 import { subscribeServiceListQuery } from '@/lib/serviceListNavigation';
 import { findSchoolById } from '@campus/shared/src/schools';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { courseHrefFromData, isCourseWorkPath, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { useMinuteClock } from '@/lib/useMinuteClock';
 import {
@@ -254,15 +255,17 @@ export function MessagingShell({
             <Link className={styles.button} href={schoolLoginHref(inboxReturn('school'))}>{t('使用校內收件匣', 'Use school inbox')}</Link>
           </div>
         ) : !uid ? (
-          <section className={styles.notice}>
-            <h2>{section === 'notifications' ? '登入後查看通知' : '登入學校以使用校園訊息'}</h2>
-            <Link
-              className={styles.primary}
-              href={schoolLoginHref(listPage ? inboxReturn('school') : campusServiceHref(returnUrl!, campusSearch))}
-            >
-              連結 TronClass
-            </Link>
-          </section>
+          <SignInPrompt>
+            <section className={styles.notice}>
+              <h2>{section === 'notifications' ? '登入後查看通知' : '登入學校以使用校園訊息'}</h2>
+              <Link
+                className={styles.primary}
+                href={schoolLoginHref(listPage ? inboxReturn('school') : campusServiceHref(returnUrl!, campusSearch))}
+              >
+                連結 TronClass
+              </Link>
+            </section>
+          </SignInPrompt>
         ) : session ? (
           <div key={`${session.uid}:${session.schoolId}`}>{children(session)}</div>
         ) : (

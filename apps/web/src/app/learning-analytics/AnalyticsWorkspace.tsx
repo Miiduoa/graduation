@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import { calculateLearningAnalyticsGpa } from '@campus/shared/src/learningAnalyticsGpa';
 import { schoolLoginHref } from '@/lib/navigation';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { campusServiceHref } from '@/lib/campusNavigation';
 import { GradeEditor } from './GradeEditor';
 import { loadAnalytics, type Analytics, type Scope, type Submission } from './data';
@@ -134,7 +135,11 @@ export function AnalyticsWorkspace({
     <div className={styles.notice} role="status">
       <h3>學習資料尚未完整讀取</h3>
       <p>尚未確認　{missing.map(([, label]) => label).join('、')}</p>
-      {!uid && <Link href={schoolLoginHref(to(section))}>連接 TronClass</Link>}
+      {!uid && (
+        <SignInPrompt compact>
+          <Link href={schoolLoginHref(to(section))}>連接 TronClass</Link>
+        </SignInPrompt>
+      )}
       {refresh}
     </div>
   );

@@ -7,6 +7,7 @@ import { useAuth } from '@/components/AuthGuard';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { Button } from '@/components/ui/Button';
 import { CampusIcon } from '@/components/CampusIcon';
+import { SignInPrompt, useTronClassSignIn } from '@/components/TronClassSignedIn';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { schoolLoginHref } from '@/lib/navigation';
 import { Panel } from './Panel';
@@ -65,6 +66,7 @@ function QrDesk({
     setView(target);
   };
   const back = () => open('menu');
+  const tronClassLinked = useTronClassSignIn().linked;
   if (cleared)
     return (
       <Panel title="掃描資料已清除">
@@ -75,11 +77,13 @@ function QrDesk({
     );
   if (view === 'mine' && !uid)
     return (
-      <Panel title="請先登入">
-        <p>登入後才能產生個人名片。</p>
-        <Link className="btn primary" href={login}>
-          登入
-        </Link>
+      <Panel title={tronClassLinked ? 'TronClass 已登入' : '請先登入'}>
+        <SignInPrompt title={false}>
+          <p>登入後才能產生個人名片。</p>
+          <Link className="btn primary" href={login}>
+            登入
+          </Link>
+        </SignInPrompt>
         <Button onClick={back}>返回</Button>
       </Panel>
     );

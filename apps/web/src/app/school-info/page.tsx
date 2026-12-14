@@ -13,6 +13,7 @@ import {
 } from '@campus/shared/src/publicSchoolInfo';
 import { schoolEnglishName } from '@campus/shared/src/schools';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { SiteShell } from '@/components/SiteShell';
 import { buttonClassName } from '@/components/ui/Button';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
@@ -137,9 +138,11 @@ function SchoolInfoContent({
         <SummaryCard title="我的身分">
           {identity}
           {!authLoading && !schoolLinked ? (
-            <EntryGroup label="TronClass 帳號">
-              <EntryRow name="連結 TronClass" href={`/login${schoolSearch}`} />
-            </EntryGroup>
+            <SignInPrompt compact>
+              <EntryGroup label="TronClass 帳號">
+                <EntryRow name="連結 TronClass" href={`/login${schoolSearch}`} />
+              </EntryGroup>
+            </SignInPrompt>
           ) : null}
         </SummaryCard>
 
