@@ -1,6 +1,6 @@
 {
   "schema": "campus.platform-campus-login-source/v1",
-  "adapterSha256": "203a655c1f25917628d9863693a7c49ce3d6062beed062eabeeb9d781c5a3e9a",
+  "adapterSha256": "3f572e13e7654285a56631e485c6284924fef86d660a8e0771c4964c2dd6b678",
   "sourceFiles": {
     "apps/api/src/migrations/288_platform_tronclass_entry_and_google_link.sql": {
       "source": "deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql",
@@ -71,10 +71,12 @@
   "allowsPriorMigrationPrefix": "287_",
   "refusesOwnMigrationPrefix": "288_",
   "schoolsMigration": "290_platform_tronclass_login_schools",
+  "schoolsMigrationSha256": "0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd",
   "refusesSchoolsMigrationPrefix": "290_",
   "schoolsPolicy": "290 only widens the TronClass source issuer check to the schools listed in campus-login-schools.mjs; it changes no rows. Run it as the owner of platform_account_credentials, like 288. New sign-ins from a school other than PU stay closed until NUNI_CAMPUS_LOGIN_SCHOOLS (API) and TRONCLASS_LOGIN_SCHOOLS (Web) both list it. 290 is not 289 (assistant permissions).",
   "preservesOpenAssistantPermissionMigration": "287_platform_assistant_assignment_permission.sql",
-  "numberingPolicy": "PR #1137 keeps 287_platform_assistant_assignment_permission. Campus login is 288. The runner applies missing files by id; boot verify compares the on-disk migration set with schema_migrations. A gap is allowed, so 288 may ship before 286 or 287. Extra DB records without a matching file fail boot (\"unexpected migration records\").",
+  "preservesOpenTronClassPermissionMigration": "289_platform_assistant_tronclass_permission.sql",
+  "numberingPolicy": "PR #1137 keeps 287_platform_assistant_assignment_permission. PR #1238 ships 287 with 289_platform_assistant_tronclass_permission. Campus login is 288; listed-school issuers are 290. The two overlays compose from the same production tree: boot verify must match every registered migration (287-290) and both runtimes. A gap is allowed, so 288 may ship before 286 or 287. Extra DB records without a matching file fail boot (\"unexpected migration records\"). The 288-only rollback cannot boot once 290 is registered.",
   "reviewOnlyGrantFile": "deploy/nuni-api/account-linking/288_runtime_grants.review-only.sql",
   "duplicatePrecheckFile": "deploy/nuni-api/account-linking/288_duplicate_precheck.sql",
   "grantsScript": "deploy/nuni-api/account-linking/apply-288-grants.mjs",

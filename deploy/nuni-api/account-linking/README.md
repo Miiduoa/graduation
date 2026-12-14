@@ -4,7 +4,7 @@ The API source overlay registers TronClass sign-in and optional Google linking o
 
 ## Production packaging (288)
 
-`register-host.patch` is rebased for the production `app.ts` public-route block (lost-found, then assistant, then personal-import). The archived `b0a10ac` patch is kept at `testdata/register-host.b0a10ac.patch` and must fail `git apply --check` on that host. `prepare.py` copies migration `288_platform_tronclass_entry_and_google_link.sql` (SHA-256 `ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a`). PR #1137 keeps `287_platform_assistant_assignment_permission.sql`; an occupied 287 no longer stops assembly. An occupied 288 does.
+`register-host.patch` is rebased for the production `app.ts` public-route block (lost-found, then assistant, then personal-import). The archived `b0a10ac` patch is kept at `testdata/register-host.b0a10ac.patch` and must fail `git apply --check` on that host. `prepare.py` copies migration `288_platform_tronclass_entry_and_google_link.sql` (SHA-256 `ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a`) and `290_platform_tronclass_login_schools.sql` (SHA-256 `0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd`). PR #1137 keeps `287_platform_assistant_assignment_permission.sql`; #1238 adds `289_platform_assistant_tronclass_permission.sql`. Occupied 287 or 289 no longer stops assembly. An occupied 288 or 290 does.
 
 The migration runner applies missing files by id. Boot verify compares the on-disk migration file set with `schema_migrations`. A numeric gap is allowed, so 288 may ship before 286 or 287; later 287 applies independently. Extra database records without a matching file fail boot (`unexpected migration records`).
 
@@ -29,6 +29,7 @@ pnpm --filter @campus/api build
 - **One TronClass link per account.** Unchanged from 288. Linking a second school's TronClass to an account that already has one is `CAMPUS_LOGIN_CONFLICT`, not a database error.
 - **Owner checks.** `verify-owner` accepts `{ subject }` (a PU check, as before) or `{ subject, schoolId }`. The Web side sends `schoolId` only for schools other than PU, so a PU check is byte-for-byte unchanged and works against an API without this change.
 - **Migration 290** (`290_platform_tronclass_login_schools.sql`, not 289, which is assistant permissions) only widens `platform_account_credentials_tronclass_source_check` to the listed issuers. It changes no rows and existing PU rows already pass. `prepare.py` packages it beside 288 and refuses an occupied 290. Run it as the owner of `platform_account_credentials`, like 288. `290_platform_tronclass_login_schools.rollback.sql` restores the PU-only check and fails, changing nothing, while any other school's credential exists.
+- **Compatible rollback after 290.** `rollback-source.json` and `Dockerfile.rollback` checksum-lock both 288 and 290. The 288-only rollback cannot boot once 290 is registered (`unexpected migration records`). #1238's 287/289 overlay composes with this 288/290 overlay from the same production tree; boot verify must see every registered migration and both runtimes. Do not cover one feature with an older independent candidate of the other.
 
 Until 290 is applied and the serving API image carries these modules, sign-ins from other schools fail closed even if the Web side lists them.
 
@@ -103,10 +104,10 @@ Section A is empty: serving already has account/credential/session DML. Section 
 
 288 has **no down SQL**. The numbered file is additive: method CHECK, TronClass source CHECK, one-tronclass unique index, two transaction tables, `REVOKE PUBLIC`. The runner cannot un-apply it. Do not DELETE from `schema_migrations`, DROP the new tables, or restore a pre-288 image that lacks the 288 file: boot verify fails with `unexpected migration records`.
 
-Image rollback after 288 is recorded: build the compatibility image from the live digest plus the same 288 SQL only. That image can boot; it does not undo DDL. Do not reuse `composed/Dockerfile.rollback` or digest `be815455` / `a0b2bd6c`. Read the full current digest from the registry at build time; do not paste it into this file:
+Image rollback after 288 and 290 is recorded: build the compatibility image from the live digest plus the same 288 and 290 SQL. That image can boot; it does not undo DDL. Once 290 is registered, the 288-only rollback refuses to run. Do not reuse `composed/Dockerfile.rollback` or digest `be815455` / `a0b2bd6c`. Read the full current digest from the registry at build time; do not paste it into this file:
 
 ```sh
-python3 deploy/nuni-api/build.py --campus-login-compatible-rollback --prepare-only --output-dir /tmp/nuni-288-rollback
+python3 deploy/nuni-api/build.py --campus-login-compatible-rollback --prepare-only --output-dir /tmp/nuni-288-290-rollback
 # Image build (do not push from this tree):
 # NUNI_API_PRODUCTION_DIGEST=<current-production-image-digest> \
 #   python3 deploy/nuni-api/build.py --campus-login-compatible-rollback
