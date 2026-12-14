@@ -32,6 +32,7 @@ fly_run_name = fixtures.fly_run_name
 
 CHECKSUM_288 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
 CHECKSUM_290 = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
+BASELINE_CHECKSUM = 'f' * 64
 ID_288 = '288_platform_tronclass_entry_and_google_link'
 ID_290 = '290_platform_tronclass_login_schools'
 ID_289 = '289_platform_assistant_tronclass_permission'
@@ -41,7 +42,9 @@ RESTORE_ID = 'br-quiet-lake-a1b2c3d4'
 
 def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290=False,
                      checksum290=None, image288=CHECKSUM_288, image290=CHECKSUM_290,
-                     pending=None, unexpected=None, drift=None, role='neondb_owner'):
+                     pending=None, unexpected=None, drift=None, role='neondb_owner',
+                     baseline_registered=True, baseline_checksum=BASELINE_CHECKSUM,
+                     baseline_expected=BASELINE_CHECKSUM):
     if pending is None:
         pending = [] if registered290 else [ID_290]
     event = {
@@ -60,6 +63,15 @@ def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290
             'matchesExpected': checksum290 == CHECKSUM_290,
             'imageChecksum': image290,
             'imageMatchesExpected': image290 == CHECKSUM_290,
+        },
+        'baseline': {
+            'registered': baseline_registered,
+            'checksum': baseline_checksum if baseline_registered else None,
+            'expectedChecksum': baseline_expected,
+            'matchesExpected': (
+                baseline_registered
+                and baseline_checksum == baseline_expected
+            ),
         },
         'pending': pending,
         'unexpected': unexpected or [],
@@ -271,6 +283,11 @@ class Oneoff290Tests(unittest.TestCase):
             'unexpected-migration-records': readonly290_logs(unexpected=[ID_289]),
             'registered-checksum-drift': readonly290_logs(drift=['287_platform_x']),
             'role-not-owner': readonly290_logs(role='nuni_migrator'),
+            'initial-schema-missing': readonly290_logs(baseline_registered=False),
+            'initial-schema-checksum-mismatch': readonly290_logs(
+                baseline_checksum='0' * 64),
+            'initial-schema-checksum-unverified': readonly290_logs(
+                baseline_expected='not-a-hash'),
         }
         for reason, logs in cases.items():
             with self.subTest(reason=reason):
@@ -289,6 +306,67 @@ class Oneoff290Tests(unittest.TestCase):
         self.assertEqual(oneoff.migrate290_refusals(report), ['other-pending-migrations'])
         ready = oneoff.parse_readonly290_logs(readonly290_logs())
         self.assertEqual(oneoff.migrate290_refusals(ready), [])
+
+    def test_gate_allows_the_api_schema_sql_baseline_and_refuses_any_other_unexpected(self):
+        self.assertEqual(oneoff.INITIAL_SCHEMA_MIGRATION_ID, '001_initial')
+        baseline = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_initial']))
+        self.assertEqual(oneoff.migrate290_refusals(baseline), [])
+        other = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_initial', ID_289]))
+        self.assertEqual(oneoff.migrate290_refusals(other), ['unexpected-migration-records'])
+        unknown = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_not_the_baseline']))
+        self.assertEqual(oneoff.migrate290_refusals(unknown), ['unexpected-migration-records'])
+        applied = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            unexpected=['001_initial']))
+        self.assertTrue(oneoff.migrate290_verified(applied))
+        drifted = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            unexpected=['001_initial', ID_289]))
+        self.assertFalse(oneoff.migrate290_verified(drifted))
+        missing = oneoff.parse_readonly290_logs(readonly290_logs(baseline_registered=False))
+        self.assertEqual(oneoff.migrate290_refusals(missing), ['initial-schema-missing'])
+        wrong = oneoff.parse_readonly290_logs(readonly290_logs(baseline_checksum='0' * 64))
+        self.assertEqual(oneoff.migrate290_refusals(wrong), ['initial-schema-checksum-mismatch'])
+        null = oneoff.parse_readonly290_logs(readonly290_logs(baseline_checksum=None))
+        self.assertEqual(oneoff.migrate290_refusals(null), ['initial-schema-checksum-mismatch'])
+        unverified = oneoff.parse_readonly290_logs(readonly290_logs(baseline_expected='not-a-hash'))
+        self.assertEqual(
+            oneoff.migrate290_refusals(unverified), ['initial-schema-checksum-unverified'])
+        applied_missing = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            baseline_registered=False))
+        self.assertFalse(oneoff.migrate290_verified(applied_missing))
+        applied_wrong = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            baseline_checksum='0' * 64))
+        self.assertFalse(oneoff.migrate290_verified(applied_wrong))
+
+    def test_live_migrate290_allows_001_initial(self):
+        runner = Runner(FakeFly(sequence_logs(readonly=[
+            readonly290_logs(unexpected=['001_initial']),
+            readonly290_logs(
+                registered290=True, checksum290=CHECKSUM_290, pending=[],
+                unexpected=['001_initial']),
+        ])))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate290(runner, directory)
+            self.assertEqual(code, oneoff.EXIT_OK, output)
+            self.assertTrue((record / oneoff.RESTORE_POINT_290_RECORD).exists())
+
+    def test_live_migrate290_refuses_baseline_checksum_drift_before_restore(self):
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=readonly290_logs(baseline_checksum='0' * 64))))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate290(runner, directory)
+            self.assertFalse((record / oneoff.RESTORE_POINT_290_RECORD).exists())
+        self.assert_no_write(runner, code, output)
+        refused = next(event for event in self.events(output)
+                       if event['event'] == 'oneoff.290.migrate_refused')
+        self.assertIn('initial-schema-checksum-mismatch', refused['reasons'])
+        self.assertFalse(refused['restorePointCreated'])
 
     def test_live_migrate290_runs_restore_point_then_preflight_then_migrate_then_verifies(self):
         runner = Runner(FakeFly(sequence_logs()))
@@ -429,7 +507,11 @@ class Oneoff290Tests(unittest.TestCase):
     def test_live_readonly290_reports_the_gate_without_writing(self):
         for logs, gate_open in (
             (readonly290_logs(), True),
+            (readonly290_logs(unexpected=['001_initial']), True),
             (readonly290_logs(pending=[ID_289, ID_290]), False),
+            (readonly290_logs(unexpected=['001_not_the_baseline']), False),
+            (readonly290_logs(baseline_registered=False), False),
+            (readonly290_logs(baseline_checksum='0' * 64), False),
         ):
             with self.subTest(gate_open=gate_open):
                 runner = Runner(FakeFly({'readonly': logs}))
@@ -459,6 +541,16 @@ class Oneoff290Tests(unittest.TestCase):
             oneoff.parse_readonly290_logs(
                 json.dumps({'event': 'migration.290.readonly_completed', 'role': 'neondb_owner'})
                 + '\n')
+        with self.assertRaisesRegex(ValueError, 'readonly290-incomplete'):
+            oneoff.parse_readonly290_logs(json.dumps({
+                'event': 'migration.290.readonly_completed',
+                'role': 'neondb_owner',
+                'migration288': {},
+                'migration290': {},
+                'pending': [ID_290],
+                'unexpected': [],
+                'checksumDrift': [],
+            }) + '\n')
 
 
 if __name__ == '__main__':

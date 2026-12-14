@@ -109,6 +109,36 @@ class Oneoff287289Tests(unittest.TestCase):
         self.assertIn('other-pending-migrations', oneoff.migrate290_refusals(report))
         self.assertEqual(oneoff.migrate287289_refusals(report), [])
 
+    def test_gate_allows_the_api_schema_sql_baseline_and_refuses_any_other_unexpected(self):
+        baseline = oneoff.parse_readonly290_logs(
+            pending_287_289_logs(unexpected=['001_initial']))
+        self.assertEqual(oneoff.migrate287289_refusals(baseline), [])
+        other = oneoff.parse_readonly290_logs(
+            pending_287_289_logs(unexpected=['001_initial', ID_289]))
+        self.assertEqual(oneoff.migrate287289_refusals(other), ['unexpected-migration-records'])
+        unknown = oneoff.parse_readonly290_logs(
+            pending_287_289_logs(unexpected=['001_not_the_baseline']))
+        self.assertEqual(oneoff.migrate287289_refusals(unknown), ['unexpected-migration-records'])
+        applied = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered288=True, checksum288=CHECKSUM_288,
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            unexpected=['001_initial']))
+        self.assertTrue(oneoff.migrate287289_verified(applied))
+        leftover = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered288=True, checksum288=CHECKSUM_288,
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            unexpected=['mystery_record']))
+        self.assertFalse(oneoff.migrate287289_verified(leftover))
+        missing = oneoff.parse_readonly290_logs(pending_287_289_logs(baseline_registered=False))
+        self.assertEqual(oneoff.migrate287289_refusals(missing), ['initial-schema-missing'])
+        wrong = oneoff.parse_readonly290_logs(pending_287_289_logs(baseline_checksum='0' * 64))
+        self.assertEqual(oneoff.migrate287289_refusals(wrong), ['initial-schema-checksum-mismatch'])
+        applied_wrong = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered288=True, checksum288=CHECKSUM_288,
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            baseline_checksum='0' * 64))
+        self.assertFalse(oneoff.migrate287289_verified(applied_wrong))
+
     def test_gate_refuses_every_unsafe_shape_before_restore_point_or_writes(self):
         cases = {
             '288-not-registered': pending_287_289_logs(registered288=False),
@@ -119,6 +149,9 @@ class Oneoff287289Tests(unittest.TestCase):
                 pending=['286_forbidden', ID_287, ID_289]),
             'unexpected-migration-records': pending_287_289_logs(unexpected=[ID_289]),
             'role-not-owner': pending_287_289_logs(role='nuni_migrator'),
+            'initial-schema-missing': pending_287_289_logs(baseline_registered=False),
+            'initial-schema-checksum-mismatch': pending_287_289_logs(
+                baseline_checksum='0' * 64),
         }
         for reason, logs in cases.items():
             with self.subTest(reason=reason):
@@ -179,6 +212,36 @@ class Oneoff287289Tests(unittest.TestCase):
             code, output, _record = self.live_migrate(runner, directory, probe=False)
         self.assertEqual(code, oneoff.EXIT_FAILED, output)
         self.assertIn('probe-root-required', output)
+
+    def test_live_allows_001_initial_and_still_refuses_an_unknown_record(self):
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=[
+                pending_287_289_logs(unexpected=['001_initial']),
+                applied_287_289_logs(),
+            ])), neonctl=neonctl_ok())
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(runner, directory)
+            self.assertEqual(code, oneoff.EXIT_OK, output)
+            self.assertTrue((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+        refused_runner = Runner(FakeFly(sequence_logs(
+            readonly=pending_287_289_logs(unexpected=['mystery_record']))))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(refused_runner, directory)
+            self.assertEqual(code, oneoff.EXIT_FAILED, output)
+            self.assertFalse((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+        refused = next(event for event in self.events(output)
+                       if event['event'] == 'oneoff.287289.migrate_refused')
+        self.assertIn('unexpected-migration-records', refused['reasons'])
+        drifted_runner = Runner(FakeFly(sequence_logs(
+            readonly=pending_287_289_logs(baseline_checksum='0' * 64))))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(drifted_runner, directory)
+            self.assertEqual(code, oneoff.EXIT_FAILED, output)
+            self.assertFalse((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+        drifted = next(event for event in self.events(output)
+                       if event['event'] == 'oneoff.287289.migrate_refused')
+        self.assertIn('initial-schema-checksum-mismatch', drifted['reasons'])
+        self.assertFalse(drifted['restorePointCreated'])
 
     def test_live_runs_restore_point_then_preflight_then_migrate_then_verifies(self):
         runner = Runner(FakeFly(sequence_logs(

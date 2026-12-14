@@ -6,14 +6,18 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  IMAGE_SCHEMA_SQL,
+  INITIAL_SCHEMA_MIGRATION_ID,
   MIGRATION_CHECKSUM,
   MIGRATION_ID,
   SCHOOLS_MIGRATION_CHECKSUM,
   SCHOOLS_MIGRATION_ID,
   compareMigrations,
+  imageBaselineChecksum,
   imageMigrations,
   main,
   reportMigrations,
+  schemaMigrationChecksum,
 } from './readonly-290.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,6 +27,17 @@ const PERMISSION_ID = '289_platform_assistant_tronclass_permission';
 
 function sha256(text) {
   return createHash('sha256').update(text).digest('hex');
+}
+
+const BASELINE_SQL = 'CREATE TABLE public.schema_migrations (id text PRIMARY KEY);\n';
+const BASELINE_CHECKSUM = schemaMigrationChecksum(BASELINE_SQL);
+
+function compare(image, rows, baselineChecksum = BASELINE_CHECKSUM) {
+  return compareMigrations(image, rows, { baselineChecksum });
+}
+
+function baselineRow(checksum = BASELINE_CHECKSUM) {
+  return { id: INITIAL_SCHEMA_MIGRATION_ID, checksum };
 }
 
 test('290 id and checksum are pinned to the packaged file', () => {
@@ -70,8 +85,9 @@ function candidateImage(extra = {}) {
   }));
 }
 
-test('ready shape: 288 registered, only 290 pending, nothing unexpected', () => {
-  const report = compareMigrations(candidateImage(), [
+test('ready shape: 288 registered, only 290 pending, matching 001_initial baseline', () => {
+  const report = compare(candidateImage(), [
+    baselineRow(),
     { id: OLD_ID, checksum: OLD_CHECKSUM },
     { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
   ]);
@@ -81,15 +97,20 @@ test('ready shape: 288 registered, only 290 pending, nothing unexpected', () => 
   assert.equal(report.migration290.registered, false);
   assert.equal(report.migration290.checksum, null);
   assert.equal(report.migration290.imageMatchesExpected, true);
+  assert.equal(report.baseline.registered, true);
+  assert.equal(report.baseline.checksum, BASELINE_CHECKSUM);
+  assert.equal(report.baseline.expectedChecksum, BASELINE_CHECKSUM);
+  assert.equal(report.baseline.matchesExpected, true);
   assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
   assert.deepEqual(report.unexpected, []);
   assert.deepEqual(report.checksumDrift, []);
   assert.equal(report.imageCount, 3);
-  assert.equal(report.registeredCount, 2);
+  assert.equal(report.registeredCount, 3);
 });
 
 test('reports 289 as another pending migration and 288 as unregistered', () => {
-  const report = compareMigrations(candidateImage({ [PERMISSION_ID]: 'b'.repeat(64) }), [
+  const report = compare(candidateImage({ [PERMISSION_ID]: 'b'.repeat(64) }), [
+    baselineRow(),
     { id: OLD_ID, checksum: OLD_CHECKSUM },
   ]);
   assert.equal(report.migration288.registered, false);
@@ -97,7 +118,8 @@ test('reports 289 as another pending migration and 288 as unregistered', () => {
 });
 
 test('reports records missing from the image and checksum drift', () => {
-  const report = compareMigrations(candidateImage(), [
+  const report = compare(candidateImage(), [
+    baselineRow(),
     { id: OLD_ID, checksum: 'c'.repeat(64) },
     { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
     { id: PERMISSION_ID, checksum: 'b'.repeat(64) },
@@ -106,8 +128,116 @@ test('reports records missing from the image and checksum drift', () => {
   assert.deepEqual(report.checksumDrift, [OLD_ID]);
 });
 
+test('001_initial matching the image schema.sql checksum is not unexpected or pending', () => {
+  assert.equal(INITIAL_SCHEMA_MIGRATION_ID, '001_initial');
+  assert.equal(IMAGE_SCHEMA_SQL, '/app/apps/api/dist/schema.sql');
+  const report = compare(candidateImage(), [
+    baselineRow(),
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+  ]);
+  assert.deepEqual(report.unexpected, []);
+  assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
+  assert.deepEqual(report.checksumDrift, []);
+  assert.equal(report.baseline.matchesExpected, true);
+  assert.equal(report.registeredCount, 3);
+});
+
+test('another unknown record is still unexpected next to 001_initial', () => {
+  const report = compare(candidateImage(), [
+    baselineRow(),
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: PERMISSION_ID, checksum: 'b'.repeat(64) },
+    { id: '001_not_the_baseline', checksum: 'e'.repeat(64) },
+  ]);
+  assert.deepEqual(report.unexpected, ['001_not_the_baseline', PERMISSION_ID]);
+  assert.deepEqual(report.checksumDrift, []);
+  assert.equal(report.baseline.matchesExpected, true);
+});
+
+test('wrong 001_initial checksum is drift, not pending and not unexpected', () => {
+  const report = compare(candidateImage(), [
+    baselineRow('d'.repeat(64)),
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+  ]);
+  assert.deepEqual(report.unexpected, []);
+  assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
+  assert.deepEqual(report.checksumDrift, [INITIAL_SCHEMA_MIGRATION_ID]);
+  assert.equal(report.baseline.registered, true);
+  assert.equal(report.baseline.checksum, 'd'.repeat(64));
+  assert.equal(report.baseline.expectedChecksum, BASELINE_CHECKSUM);
+  assert.equal(report.baseline.matchesExpected, false);
+});
+
+test('null 001_initial checksum is drift', () => {
+  const report = compare(candidateImage(), [
+    { id: INITIAL_SCHEMA_MIGRATION_ID, checksum: null },
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+  ]);
+  assert.deepEqual(report.checksumDrift, [INITIAL_SCHEMA_MIGRATION_ID]);
+  assert.deepEqual(report.unexpected, []);
+  assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
+  assert.equal(report.baseline.matchesExpected, false);
+});
+
+test('missing 001_initial is reported and is not treated as a pending runtime migration', () => {
+  const report = compare(candidateImage(), [
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+  ]);
+  assert.equal(report.baseline.registered, false);
+  assert.equal(report.baseline.checksum, null);
+  assert.equal(report.baseline.expectedChecksum, BASELINE_CHECKSUM);
+  assert.equal(report.baseline.matchesExpected, false);
+  assert.deepEqual(report.unexpected, []);
+  assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
+  assert.deepEqual(report.checksumDrift, []);
+});
+
+test('compareMigrations refuses to run without a 64-hex baseline checksum', () => {
+  assert.throws(
+    () => compareMigrations(candidateImage(), [baselineRow()]),
+    /image-schema-sql-checksum-invalid/,
+  );
+  assert.throws(
+    () => compareMigrations(candidateImage(), [baselineRow()], { baselineChecksum: 'not-a-hash' }),
+    /image-schema-sql-checksum-invalid/,
+  );
+});
+
+test('imageBaselineChecksum hashes schema.sql as utf8 like API schemaMigrationChecksum', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nuni-290-schema-'));
+  try {
+    const path = join(dir, 'schema.sql');
+    writeFileSync(path, BASELINE_SQL, 'utf8');
+    assert.equal(imageBaselineChecksum({ path }), BASELINE_CHECKSUM);
+    assert.equal(schemaMigrationChecksum(BASELINE_SQL), sha256(BASELINE_SQL));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('imageBaselineChecksum fails closed when schema.sql is missing or empty', () => {
+  assert.throws(
+    () => imageBaselineChecksum({ path: join(tmpdir(), 'no-such-schema.sql') }),
+    /image-schema-sql-missing/,
+  );
+  const dir = mkdtempSync(join(tmpdir(), 'nuni-290-empty-schema-'));
+  try {
+    const path = join(dir, 'schema.sql');
+    writeFileSync(path, '');
+    assert.throws(() => imageBaselineChecksum({ path }), /image-schema-sql-empty/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('reports a registered 290 and whether its checksum matches', () => {
-  const report = compareMigrations(candidateImage(), [
+  const report = compare(candidateImage(), [
+    baselineRow(),
     { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
     { id: SCHOOLS_MIGRATION_ID, checksum: SCHOOLS_MIGRATION_CHECKSUM },
   ]);
@@ -155,6 +285,7 @@ test('reportMigrations runs inside BEGIN READ ONLY and only reads', async () => 
   const { value, lines } = await captureLogs(() => reportMigrations({
     query: client.query.bind(client),
     image: candidateImage(),
+    baselineChecksum: BASELINE_CHECKSUM,
   }));
   assert.equal(value.role, 'neondb_owner');
   assert.equal(client.transactionState, 'committed');
@@ -172,6 +303,7 @@ test('reportMigrations rolls back when the read fails', async () => {
     () => captureLogs(() => reportMigrations({
       query: client.query.bind(client),
       image: candidateImage(),
+      baselineChecksum: BASELINE_CHECKSUM,
     })),
     /relation missing/,
   );
@@ -186,6 +318,7 @@ test('main never prints the connection string and does not fall back to DATABASE
     {
       loadPg() { throw new Error(`connect failed ${url}`); },
       listImage: () => candidateImage(),
+      listBaseline: () => BASELINE_CHECKSUM,
       connect: async () => { throw new Error(`connect failed ${url}`); },
     },
   ));
@@ -214,6 +347,7 @@ test('main fails closed when the image has no migrations directory', async () =>
         error.code = 'ENOENT';
         throw error;
       },
+      listBaseline: () => BASELINE_CHECKSUM,
       connect: async () => { connected = true; throw new Error('should not connect'); },
     },
   ));
@@ -233,6 +367,7 @@ test('main reports through a read-only client and closes it', async () => {
     {
       loadPg() { return { Client: class {} }; },
       listImage: () => candidateImage(),
+      listBaseline: () => BASELINE_CHECKSUM,
       connect: async () => client,
     },
   ));
@@ -248,4 +383,26 @@ test('main refuses extra arguments', async () => {
   const { value: code, lines } = await captureLogs(() => main(['--write'], {}));
   assert.equal(code, 1);
   assert.match(lines.join('\n'), /unexpected-argument/);
+});
+
+test('main fails closed when schema.sql is missing and does not connect', async () => {
+  const url = 'postgresql://neondb_owner:placeholder@db.example.internal/nuni_database';
+  let connected = false;
+  const { value: code, lines } = await captureLogs(() => main(
+    [],
+    { MIGRATION_DATABASE_URL: url },
+    {
+      loadPg() { return { Client: class {} }; },
+      listImage: () => candidateImage(),
+      listBaseline: () => {
+        const error = new Error('ENOENT: no such file or directory');
+        error.code = 'ENOENT';
+        throw error;
+      },
+      connect: async () => { connected = true; throw new Error('should not connect'); },
+    },
+  ));
+  assert.equal(code, 1);
+  assert.equal(connected, false);
+  assert.match(lines.join('\n'), /image-schema-sql-missing/);
 });
