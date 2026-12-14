@@ -354,7 +354,11 @@ async function seedImport(owner: string, linkedCourseId?: string, title = TITLE)
 }
 async function classHref(owner: string, schoolId = 'ntu', title = TITLE) {
   await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(`${owner}|${schoolId}`));
-  await waitFor(() => expect(screen.getByTestId('next-action').textContent).toContain(title));
+  await waitFor(() => {
+    const row = screen.getByTestId('next-action');
+    expect(row.textContent).toContain(title);
+    expect(within(row).getByRole('link', { name: /^找教室：/ })).toBeTruthy();
+  });
   const row = screen.getByTestId('next-action');
   const focusedLink = within(row).getByRole('link', { name: new RegExp(title) });
   const mapLink = within(row).getByRole('link', { name: /^找教室：/ });

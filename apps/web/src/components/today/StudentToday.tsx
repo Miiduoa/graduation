@@ -879,11 +879,12 @@ export function StudentTodayPage(props: BoundProps) {
       row.academicYear === '未填' && row.semester === '未填'
       ? { ...row, academicYear: displayYear, semester: displaySemester } : row)
     : sourceRecords;
+  // 已確認的校方課次不必等個人課表儲存讀完；否則「下一件事」會先出現、找教室卻還沒有。
   const timetableStatus: TimetableStatus = scope.loading
     ? 'loading'
     : scope.scope.schoolId === 'personal'
       ? 'unsigned-scope'
-      : !records.loaded || schoolTimetable.loading
+      : schoolTimetable.loading || (!records.loaded && liveRecords.length === 0)
         ? 'loading'
         : records.error || schoolTimetable.error
           ? 'error'
