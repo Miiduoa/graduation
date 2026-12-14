@@ -209,7 +209,7 @@ it('keeps unknown official graduation credits separate from the derived passed-c
   );
 });
 
-it('keeps weekend and unrecognized school courses as drafts until confirm', async () => {
+it('displays both weekend school days and saves their confirmed times only after confirming import', async () => {
   navigation.path = '/timetable';
   const course = {
     code: 'A',
@@ -231,7 +231,7 @@ it('keeps weekend and unrecognized school courses as drafts until confirm', asyn
       semester: '1151',
       courses: [
         course,
-        { ...course, code: 'B', name: '週末另一課' },
+        { ...course, code: 'B', name: '週末另一課', dayOfWeek: 7 },
         {
           ...course,
           code: 'C',
@@ -248,17 +248,37 @@ it('keeps weekend and unrecognized school courses as drafts until confirm', asyn
   render(<TimetablePage />);
   expect(await screen.findByRole('heading', { name: '匯入課表' })).toBeTruthy();
   await waitFor(() => expect(loadAcademicRecords).toHaveBeenCalledWith('courses', 'one', 'pu'));
+  const grid = within(screen.getByRole('table', { name: '一週格子課表' }));
+  expect(grid.getByRole('button', { name: '編輯 週末課，星期六第 1 節' })).toBeTruthy();
+  expect(grid.getByRole('button', { name: '編輯 週末另一課，星期日第 1 節' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '從學校課表帶入' }));
   expect(screen.getByText('課表尚未被修改，按確認匯入後才會套用')).toBeTruthy();
-  // 週末課程現在會排進預覽週表：兩個節次格加上清單一筆，共三處。
-  expect(screen.getAllByText('週末課')).toHaveLength(3);
-  expect(screen.getAllByText('週末另一課')).toHaveLength(3);
-  expect(screen.getByText('另約時間')).toBeTruthy();
-  expect(screen.getAllByText(/時間待定/).length).toBeGreaterThan(0);
+  const drafts = within(screen.getByRole('region', { name: '匯入課表' }));
+  expect(drafts.getByRole('checkbox', { name: /^週末課 08:10–10:00/, checked: true })).toBeTruthy();
+  expect(drafts.getByRole('checkbox', { name: /^週末另一課 08:10–10:00/, checked: true })).toBeTruthy();
+  expect(drafts.getByRole('checkbox', { name: /^另約時間 時間待定/, checked: true })).toBeTruthy();
   expect(timetableApi.savePersonalTimetable).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: '確認匯入' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '存在這台裝置' }));
-  await waitFor(() => expect(timetableApi.savePersonalTimetable).toHaveBeenCalled());
+  fireEvent.click(drafts.getByRole('button', { name: '存在這台裝置' }));
+  await waitFor(() => expect(timetableApi.savePersonalTimetable).toHaveBeenCalledTimes(1));
+  expect(timetableApi.savePersonalTimetable).toHaveBeenCalledWith(
+    'one',
+    expect.objectContaining({
+      schoolId: 'pu',
+      courses: [
+        expect.objectContaining({ name: '週末課', day: 6, start: 1, end: 2, room: '教室一' }),
+        expect.objectContaining({ name: '週末另一課', day: 7, start: 1, end: 2, room: '教室一' }),
+        expect.objectContaining({ name: '另約時間', day: 0, start: 0, end: 0 }),
+      ],
+    }),
+    'school:one',
+  );
+  expect(grid.getAllByRole('button', { name: /^編輯 週末課，星期六第/ })).toHaveLength(2);
+  expect(grid.getAllByRole('button', { name: /^編輯 週末另一課，星期日第/ })).toHaveLength(2);
+  const unplaced = within(screen.getByRole('region', { name: '待排時間的課程' }));
+  expect(unplaced.getByText('另約時間')).toBeTruthy();
+  expect(unplaced.queryByText('週末課')).toBeNull();
+  expect(unplaced.queryByText('週末另一課')).toBeNull();
   expect(screen.getByRole('status').textContent).toBe(
     '已存在這台裝置，換手機或清除瀏覽器資料就會不見',
   );

@@ -50,6 +50,10 @@ The later integration commit `67510650f57620a0fd34f1444d43d9d8aba7e198` reintrod
 
 These targeted results do not replace final-head CI, PostgreSQL checks, the full Web build or authenticated production acceptance.
 
+The complete Web shards subsequently exposed additional five-day assumptions in timetable movement and sharing tests. The follow-up retains the concurrent integration's compact share view (empty weekends are hidden; scheduled Saturday/Sunday lessons are shown), verifies both weekend days and keeps unknown-time rows unresolved. Academic import tests now inspect the actual day/period cells and saved payload rather than counting every repeated course title. These sharing/academic/movement regressions passed 77 tests in four files.
+
+The personal timetable's “today free time” action also contained a real weekend shortcut that reported no classes without inspecting them. It now computes the Taipei calendar weekday and asks the planner to exclude the actual lessons. The school-scope and automatic-school timetable suites passed 29 tests, including Saturday and the Taipei Sunday boundary while UTC is still Saturday. The classroom landing fixture now matches the typed connection/course-index contract and isolates its persistent store between tests. Its timetable, course and attendance links remain asserted; remounting the same login preserves the timetable with only one enriched read. The classroom/import pair passed all 97 tests. The lightweight course-directory request still omits schedule enrichment; the concurrent old three-argument expectation is not retained.
+
 ## Source availability and synchronization
 
 The PU course and home UI inspected in this session did not expose a date-timetable entry. The shared `user-time-table` module is loaded only when the server selects that Angular application; its presence in a common registry does not prove the school's feature is enabled. The inspected public configuration also has several timetable-related flags disabled, without enough evidence to identify a single definitive flag for this module.

@@ -1,10 +1,10 @@
 vi.mock('@/components/SchoolSelector', () => ({ SchoolSelector: () => null }));
 vi.mock('@/components/PWAInstallBanner', () => ({ PWAInstallBanner: () => null }));
 vi.mock('@/components/AppHeader', () => ({ AppHeader: () => <header>nuni</header> }));
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import {
   SelectedSchoolProvider,
@@ -13,7 +13,9 @@ import {
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { NuniApp } from './NuniApp';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import type { TronClassConnection, TronClassCourseIndex } from '@/lib/tronClassIntegrationTypes';
 import { clearTronClassSnapshotContinuity, publishTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
+import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -107,6 +109,7 @@ vi.mock('./AssignmentCard', () => ({ AssignmentCard: () => <p>已保存作業</p
 let failure: NuniError | null;
 let memberRole = 'owner-teacher';
 beforeEach(() => {
+  clearTronClassTimetableSnapshots();
   failure = null;
   memberRole = 'owner-teacher';
   mocks.signedIn = true;
@@ -146,6 +149,11 @@ beforeEach(() => {
     if (path.endsWith('/quizzes')) return { quizzes: [] };
     throw new Error(`Unexpected request: ${path}`);
   });
+});
+
+afterEach(() => {
+  cleanup();
+  clearTronClassTimetableSnapshots();
 });
 
 /** Academic nav TronClass link is gated; eligible 靜宜 + workspace tests wrap the provider. */
@@ -227,7 +235,7 @@ it('shows verified school courses in the shared directory before coursework fini
   expect(course.getAttribute('href')).toBe('/classroom/school/101?campus=pu');
   expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
   expect(screen.queryByRole('region', { name: 'TronClass 課表' })).toBeNull();
-  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision, true);
+  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision);
   expect(mocks.tronClassSync).toHaveBeenCalledExactlyOnceWith(undefined, expect.any(AbortSignal), mocks.courseworkRevision, true);
   expect(screen.getAllByRole('main')).toHaveLength(1);
 });
@@ -297,18 +305,39 @@ it('shows the current TronClass courses on the signed-in classroom landing page'
   mocks.pathname = '/classroom';
   mocks.request.mockImplementation(async (path: string) =>
     path === 'class-workspaces' ? { workspaces: [] } : { google: true, tronClassWorkspace: true });
-  mocks.tronClassStatus.mockResolvedValue({ connected: true, revision: 'a'.repeat(32), expiresAt: null });
-  mocks.tronClassCourses.mockResolvedValue({ courses: [
-    { id: 8, name: '微積分', href: 'https://tronclass.pu.edu.tw/course/8/content',
-      teachers: [], scheduleText: '週二 10:00' },
-  ], partial: false, errors: [] });
-  renderEligiblePuStudentApp();
-  expect(await screen.findByText('週二 10:00')).toBeTruthy();
-  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), 'a'.repeat(32), true);
+  const revision = 'a'.repeat(32);
+  mocks.courseworkRevision = revision;
+  mocks.tronClassStatus.mockResolvedValue({
+    schoolId: 'pu', connected: true, revision, expiresAt: null,
+    account: 'synthetic-student', userName: '測試學生',
+  } satisfies TronClassConnection);
+  mocks.tronClassCourses.mockResolvedValue({
+    kind: 'course-index', revision, fetchedAt: new Date().toISOString(),
+    courses: [
+      { id: 8, name: '微積分', code: 'MATH101', semester: '1151', status: 'ongoing',
+        href: 'https://tronclass.pu.edu.tw/course/8/content',
+        teachers: [], scheduleText: '週二 10:00', courseRole: 'student', studentAuthorized: true },
+    ], partial: false, errors: [],
+  } satisfies TronClassCourseIndex);
+  const page = renderEligiblePuStudentApp();
+  const timetable = await screen.findByRole('region', { name: '玩課雲課表' });
+  expect(await within(timetable).findByText('週二 10:00')).toBeTruthy();
+  expect(within(timetable).getByRole('link', { name: /微積分.*週二 10:00/ }).getAttribute('href'))
+    .toBe('/classroom/school/8?campus=pu');
+  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), revision, true);
   expect(screen.queryByRole('link', { name: '連接靜宜玩課雲' })).toBeNull();
   const attendanceEntry = within(screen.getByRole('complementary', { name: '教材搜尋與課程操作' }))
     .getByRole('link', { name: 'TronClass 點名' });
   expect(attendanceEntry.getAttribute('href')).toBe('/tronclass?tab=attendance');
+
+  page.unmount();
+  await act(async () => { renderEligiblePuStudentApp(); });
+  const restored = screen.getByRole('region', { name: '玩課雲課表' });
+  expect(within(restored).getByText('週二 10:00')).toBeTruthy();
+  expect(within(restored).getByRole('link', { name: /微積分.*週二 10:00/ }).getAttribute('href'))
+    .toBe('/classroom/school/8?campus=pu');
+  expect(mocks.tronClassCourses.mock.calls.filter(([, , includeSchedule]) => includeSchedule === true))
+    .toHaveLength(1);
 });
 
 it.each([

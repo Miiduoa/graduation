@@ -889,12 +889,9 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
 
   const todayFree = () => {
     if (!planning.ready) return;
-    const today = new Date().getDay();
-    if (today < 1 || today > 5) {
-      setPlanResult({ title: '今天空堂', lines: ['今天是週末，課表上沒有排課。'] });
-      return;
-    }
-    runPlan('今天空堂', '今天空堂');
+    const now = new Date();
+    const today = new Date(now.getTime() + 28_800_000).getUTCDay() || 7;
+    runPlan('今天空堂', `${WEEKDAY_LABELS[today - 1]}空堂`);
   };
 
   const bringSchool = async () => {
