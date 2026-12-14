@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { installDisclosureFocusReveal } from '@/lib/disclosureReveal';
 import { AppHeader } from './AppHeader';
 import { OfflineBanner } from './OfflineBanner';
 import { PWAInstallBanner } from './PWAInstallBanner';
@@ -35,6 +36,7 @@ export function AppFrame({
   pageClassName?: string;
   mainClassName?: string;
 }) {
+  useEffect(() => installDisclosureFocusReveal(), []);
   return (
     <div
       className={[styles.page, workspace.workspace, pageClassName].filter(Boolean).join(' ')}
