@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PersonalImportRecord } from '@campus/shared';
 import type { TronClassCourseworkView } from './useTronClassCoursework';
 import { TRONCLASS_SNAPSHOT_MAX_AGE_MS } from './tronClassSnapshotContinuity';
-import { automaticSchoolCourseId, commonSchoolScheduleWindow, mergeSchoolTimetableRecords, schoolTimetableRecords } from './schoolTimetableRecords';
+import { automaticSchoolCourseId, commonSchoolScheduleWindow, mergeConfirmedSchoolSources, mergeSchoolTimetableRecords, schoolTimetableRecords } from './schoolTimetableRecords';
 
 const now = Date.parse('2026-12-14T00:00:00Z');
 const revision = 'a'.repeat(32);
@@ -130,5 +130,18 @@ describe('mergeSchoolTimetableRecords', () => {
     expect(mergeSchoolTimetableRecords([saved], [course])).toEqual([saved]);
     const differentRoom = { ...saved, location: '另一間教室' };
     expect(mergeSchoolTimetableRecords([differentRoom], [course])).toHaveLength(2);
+  });
+
+  it('drops a dated TronClass meeting that matches an E campus weekly slot of the same course', () => {
+    const [weekly] = schoolTimetableRecords(view(), 'pu', now).records;
+    const dated = {
+      ...weekly,
+      id: 'auto-tronclass-12-dated',
+      dayOfWeek: undefined,
+      date: '2026-12-14',
+    };
+    expect(mergeConfirmedSchoolSources([weekly], [dated])).toEqual([weekly]);
+    const other = { ...dated, id: 'auto-tronclass-14-dated', courseCode: 'OTHER', title: '另一門' };
+    expect(mergeConfirmedSchoolSources([weekly], [other]).map(row => row.id)).toEqual([weekly.id, other.id]);
   });
 });

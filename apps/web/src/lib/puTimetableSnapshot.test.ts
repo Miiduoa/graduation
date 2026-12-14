@@ -7,9 +7,9 @@ const NOW = Date.parse('2026-12-14T00:00:00Z'), A = 'a'.repeat(32), B = 'b'.repe
 const scope: PuTimetableScope = { uid: 'student-a', schoolId: 'pu', loginScope: 'fixture-owner-context' };
 function connection(revision = A): PuTimetableConnection { return { kind: 'pu-timetable-connection', ownerUid: scope.uid,
   schoolId: 'pu', connected: true, revision, expiresAt: new Date(NOW + 86_400_000).toISOString() }; }
-function snapshot(revision = A, partial = false, code = 'DB101'): PuTimetableSnapshot { return {
+function snapshot(revision = A, partial = false, code = 'DB101', semester: string | null = '1151'): PuTimetableSnapshot { return {
   kind: 'pu-timetable', ownerUid: scope.uid, schoolId: 'pu', revision, expiresAt: connection().expiresAt!,
-  fetchedAt: new Date(Date.now()).toISOString(), semester: '1151', partial,
+  fetchedAt: new Date(Date.now()).toISOString(), semester, partial,
   courses: [{ code, name: code, meetings: [{ dayOfWeek: 1, startPeriod: 2, endPeriod: 2, startTime: '09:10', endTime: '10:00', location: 'A101' }] }],
 }; }
 const stores: PuTimetableStore[] = [];
@@ -60,6 +60,51 @@ it('adds verified rows to an earlier partial response without dropping earlier m
   vi.setSystemTime(NOW + 60_000); client.read.mockResolvedValueOnce(snapshot(A, true, 'NEXT')); await store.load(true);
   expect(store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['DB101', 'NEXT']);
   expect(store.getSnapshot().snapshot?.fetchedAt).toBe(new Date(NOW).toISOString());
+});
+it('adopts a partial new-semester result instead of keeping a complete old semester', async () => {
+  const { store, client } = create(); await store.load();
+  expect(store.getSnapshot().snapshot?.semester).toBe('1151');
+  vi.setSystemTime(NOW + 60_000);
+  client.read.mockResolvedValueOnce(snapshot(A, true, 'NEW', '1152'));
+  await store.load(true);
+  expect(store.getSnapshot().snapshot?.semester).toBe('1152');
+  expect(store.getSnapshot().snapshot?.partial).toBe(true);
+  expect(store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['NEW']);
+  expect(store.getSnapshot().snapshot?.fetchedAt).toBe(new Date(NOW + 60_000).toISOString());
+});
+it('replaces a partial old semester with a partial newer semester on the same revision', async () => {
+  const { store, client } = create();
+  client.read.mockResolvedValueOnce(snapshot(A, true, 'OLD', '1151'));
+  await store.load();
+  vi.setSystemTime(NOW + 60_000);
+  client.read.mockResolvedValueOnce(snapshot(A, true, 'NEW', '1152'));
+  await store.load(true);
+  expect(store.getSnapshot().snapshot?.semester).toBe('1152');
+  expect(store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['NEW']);
+});
+it('adopts a known newer semester after an unknown-term snapshot', async () => {
+  const { store, client } = create();
+  client.read.mockResolvedValueOnce(snapshot(A, true, 'WAIT', null));
+  await store.load();
+  vi.setSystemTime(NOW + 60_000);
+  client.read.mockResolvedValueOnce(snapshot(A, true, 'NEW', '1152'));
+  await store.load(true);
+  expect(store.getSnapshot().snapshot?.semester).toBe('1152');
+  expect(store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['NEW']);
+});
+it('keeps the known semester when a later unknown-term or older-semester reply arrives late', async () => {
+  const { store, client } = create();
+  client.read.mockResolvedValueOnce(snapshot(A, true, 'NOW', '1152'));
+  await store.load();
+  vi.setSystemTime(NOW + 60_000);
+  client.read.mockResolvedValueOnce(snapshot(A, true, 'WAIT', null));
+  await store.load(true);
+  expect(store.getSnapshot().snapshot?.semester).toBe('1152');
+  expect(store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['NOW']);
+  client.read.mockResolvedValueOnce(snapshot(A, false, 'OLD', '1151'));
+  await store.load(true);
+  expect(store.getSnapshot().snapshot?.semester).toBe('1152');
+  expect(store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['NOW']);
 });
 it.each(['PU_TIMETABLE_SESSION_EXPIRED', 'PU_TIMETABLE_IDENTITY_MISMATCH'])('persists %s denial and cannot resurrect the same revision', async code => {
   const first = create(); await first.store.load(); first.client.read.mockRejectedValueOnce(new PuTimetableRequestError(code, true));

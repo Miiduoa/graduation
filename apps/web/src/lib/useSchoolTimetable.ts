@@ -3,7 +3,9 @@
 import { useState, useSyncExternalStore } from 'react';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
-import { savedSchoolTimetableRecords } from './schoolTimetableRecords';
+import { currentSemesterCode } from './academicRecords';
+import { puTimetableTerm } from './puTimetable';
+import { mergeConfirmedSchoolSources, savedSchoolTimetableRecords } from './schoolTimetableRecords';
 import { useTronClassTimetable } from './useTronClassTimetable';
 import { usePuEcampusTimetable } from './usePuEcampusTimetable';
 
@@ -46,14 +48,24 @@ export function useSchoolTimetable(schoolId: string, paused = false) {
   });
   const ecampus = usePuEcampusTimetable(schoolId, paused);
   const tronclass = savedSchoolTimetableRecords(timetable.view, schoolId, now);
-  // E campus supplies the official weekly schedule. Combining those recurring
-  // rows with dated TronClass rows would put the same lesson on screen twice.
-  const useEcampus = ecampus.connected && !!ecampus.view.snapshot && !!ecampus.revision;
+  const snapshot = ecampus.view.snapshot;
+  const term = snapshot ? puTimetableTerm(snapshot.semester) : null;
+  // Only a complete current-semester E campus result may replace dated TronClass meetings.
+  const useEcampus = ecampus.connected && !!ecampus.revision && !!snapshot && !snapshot.partial
+    && !!term && `${term.academicYear}${term.semester}` === currentSemesterCode(new Date(now));
   const selected = useEcampus ? {
     records: ecampus.records, loading: ecampus.loading, updating: ecampus.updating,
     error: ecampus.error, connected: ecampus.connected, emptySchedule: ecampus.emptySchedule,
     revision: ecampus.revision, fetchedAt: ecampus.fetchedAt, window: undefined,
-  } : tronclass;
+  } : {
+    ...tronclass,
+    records: snapshot && ecampus.connected
+      ? mergeConfirmedSchoolSources(ecampus.records, tronclass.records)
+      : tronclass.records,
+    error: ecampus.error || tronclass.error,
+    connected: tronclass.connected || ecampus.connected,
+    emptySchedule: tronclass.emptySchedule && !ecampus.records.length,
+  };
   return {
     ...selected,
     phase: useEcampus ? ecampus.view.phase : timetable.view.phase,

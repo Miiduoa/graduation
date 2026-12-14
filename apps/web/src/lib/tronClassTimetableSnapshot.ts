@@ -144,15 +144,15 @@ export function decodeSavedTronClassTimetable(
 
 function savedFromResponse(value: unknown, revision: string, now: number): SavedTronClassTimetable {
   const index = decodeTronClassCourseIndex(value);
+  if (index && index.revision !== revision) {
+    throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '連接已變更，請重新確認後再讀取。');
+  }
   const age = index ? now - Date.parse(index.fetchedAt) : NaN;
-  if (
-    !index ||
-    index.revision !== revision ||
-    !Number.isFinite(age) ||
-    age < -CLOCK_SKEW_MS ||
-    age >= NEW_RESPONSE_MAX_AGE_MS
-  ) {
-    throw new TronClassRequestError('INVALID_RESPONSE', '本次課表回覆無法確認，已保留上次資料。');
+  if (!index || !Number.isFinite(age) || age < -CLOCK_SKEW_MS || age >= NEW_RESPONSE_MAX_AGE_MS) {
+    throw new TronClassRequestError(
+      'INVALID_RESPONSE',
+      index ? '校方課表時間已失效，請重新讀取。' : '本次課表回覆無法確認，已保留上次資料。',
+    );
   }
   const unresolved = index.courses.some(
     (course) => course.courseRole !== 'teacher' && !authorizedTronClassStudentCourse(course),
@@ -323,6 +323,7 @@ export class TronClassTimetableStore {
   private controller: AbortController | null = null;
   private generation = 0;
   private knownRevision: string | null = null;
+  private expectedRevision: string | undefined;
   private attempted: StoredTimetable | null = null;
   private retired = false;
   private expiry: ReturnType<typeof setTimeout> | undefined;
@@ -341,6 +342,9 @@ export class TronClassTimetableStore {
         this.reject(message);
       },
     );
+  }
+  expectLoginRevision(revision?: string) {
+    if (revision) this.expectedRevision = revision;
   }
   getSnapshot = (): TronClassTimetableView => this.value;
   getServerSnapshot = (): TronClassTimetableView => initial;
@@ -484,6 +488,15 @@ export class TronClassTimetableStore {
             this.attempted = null;
           }
           this.knownRevision = connection.revision;
+          if (this.expectedRevision && this.expectedRevision !== connection.revision) {
+            this.publish({
+              ...initial,
+              phase: 'disconnected',
+              reconnect: true,
+              message: '連接已變更，請重新確認後再讀取。',
+            });
+            return;
+          }
           const denial = rejectedTronClassTimetableAuthority(
             this.scope.context,
             connection.revision,
@@ -561,9 +574,25 @@ export class TronClassTimetableStore {
         } catch (error) {
           if (!current()) return;
           const code = error instanceof TronClassRequestError ? error.code : '';
+          if (code === 'TRONCLASS_BINDING_CHANGED') {
+            const message = tronClassErrorMessage(error);
+            if (this.knownRevision) {
+              this.attempted = {
+                version: 1,
+                scopeKey: snapshotKey(this.scope, this.knownRevision),
+                revision: this.knownRevision,
+                attemptedAt: Date.now(),
+                snapshot: null,
+                message,
+                reconnect: false,
+              };
+              writeStored(this.attempted);
+            }
+            this.publish({ ...initial, phase: 'error', message });
+            return;
+          }
           if (
             code === 'TRONCLASS_DISABLED' ||
-            code === 'TRONCLASS_BINDING_CHANGED' ||
             code === 'TRONCLASS_RECONNECT_REQUIRED' ||
             code === 'TRONCLASS_SOURCE_MISMATCH' ||
             isTronClassActorRevoked(code)
@@ -658,6 +687,7 @@ export function getTronClassTimetableStore(
       stores.delete(first);
     }
   }
+  if (scope.loginRevision) value.expectLoginRevision(scope.loginRevision);
   return value;
 }
 

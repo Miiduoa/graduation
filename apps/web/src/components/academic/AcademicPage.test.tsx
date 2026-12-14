@@ -247,6 +247,7 @@ it('automatically displays weekend E-campus courses without replacing personal c
   expect(grid.getByRole('button', { name: /編輯 自己新增的課，星期一第 3 節$/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '從學校課表帶入' })).toBeNull();
   expect(screen.queryByRole('button', { name: '確認匯入' })).toBeNull();
+  expect(screen.queryByText('課表尚未被修改，按確認匯入後才會套用')).toBeNull();
   expect(timetableApi.savePersonalTimetable).not.toHaveBeenCalled();
   expect(loadAcademicRecords).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '一週' }));

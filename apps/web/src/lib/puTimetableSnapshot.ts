@@ -102,11 +102,27 @@ function savedFromLive(value: PuTimetableSnapshot, scope: PuTimetableScope, revi
   return { revision: decoded.revision, expiresAt: decoded.expiresAt, fetchedAt: decoded.fetchedAt,
     semester: decoded.semester, partial: decoded.partial, records: puTimetableToRecords(decoded) };
 }
-function retainPartial(previous: SavedPuTimetable, incoming: SavedPuTimetable): SavedPuTimetable {
-  if (!previous.partial || previous.semester !== incoming.semester) return previous;
+function termRank(semester: string | null): number | null {
+  const term = puTimetableTerm(semester);
+  return term ? Number(term.academicYear) * 2 + Number(term.semester) : null;
+}
+
+function mergeSameSemester(previous: SavedPuTimetable, incoming: SavedPuTimetable): SavedPuTimetable {
   const rows = new Map(previous.records.map(row => [row.id, row]));
   for (const row of incoming.records) if (rows.has(row.id) || rows.size < PU_TIMETABLE_MAX_ROWS) rows.set(row.id, row);
   return { ...previous, records: [...rows.values()], partial: true };
+}
+
+function preferPuTimetableSnapshot(previous: SavedPuTimetable | null, incoming: SavedPuTimetable): SavedPuTimetable {
+  if (!previous) return incoming;
+  const previousRank = termRank(previous.semester);
+  const incomingRank = termRank(incoming.semester);
+  if (incomingRank !== null && (previousRank === null || incomingRank > previousRank)) return incoming;
+  if (previousRank !== null && (incomingRank === null || incomingRank < previousRank)) return previous;
+  if (previous.semester !== incoming.semester) return previous;
+  if (!incoming.partial) return incoming;
+  if (!previous.partial) return previous;
+  return mergeSameSemester(previous, incoming);
 }
 
 /** One shared attempt for a school login. Revalidation never silently polls the school. */
@@ -190,8 +206,9 @@ export class PuTimetableStore {
     if (persisted?.denied && (persisted.revision === snapshot.revision || (!connecting && persisted.revision === null)))
       throw new PuTimetableRequestError('PU_TIMETABLE_SESSION_EXPIRED', true);
     const prior = previous?.revision === snapshot.revision ? previous.snapshot : null;
-    let kept = snapshot.partial && prior ? retainPartial(prior, snapshot) : snapshot;
+    let kept = preferPuTimetableSnapshot(prior, snapshot);
     if (persisted?.revision === snapshot.revision && persisted.snapshot &&
+      persisted.snapshot.semester === kept.semester &&
       Date.parse(persisted.snapshot.fetchedAt) > Date.parse(kept.fetchedAt)) kept = persisted.snapshot;
     const message = !puTimetableTerm(snapshot.semester) ? PU_TIMETABLE_UNKNOWN_TERM : snapshot.partial ? PU_TIMETABLE_PARTIAL : '';
     const entry: Entry = { version: 1, scopeKey: keyOf(this.scope), revision: snapshot.revision,

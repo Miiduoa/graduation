@@ -140,22 +140,57 @@ export function schoolTimetableRecords(
   };
 }
 
+function meetingWeekday(row: PersonalImportRecord): number | undefined {
+  if (typeof row.dayOfWeek === 'number') return row.dayOfWeek;
+  if (!row.date || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) return undefined;
+  const [year, month, day] = row.date.split('-').map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day, 4)).getUTCDay();
+  return weekday === 0 ? 7 : weekday;
+}
+
+function schoolCourseSlot(row: PersonalImportRecord): string | null {
+  const weekday = meetingWeekday(row);
+  const course = row.courseCode || row.title;
+  if (!course || !row.startTime || !row.endTime || weekday === undefined) return null;
+  return JSON.stringify([row.schoolId, row.academicYear, row.semester, course, row.startTime, row.endTime, weekday]);
+}
+
+function appendUniqueSchoolRows(
+  result: PersonalImportRecord[],
+  extra: readonly PersonalImportRecord[],
+  matchSlot = false,
+): PersonalImportRecord[] {
+  const meetings = new Set(result.map(displayedClassMeetingKey).filter(Boolean));
+  const slots = new Set(
+    matchSlot ? result.map(schoolCourseSlot).filter((value): value is string => !!value) : [],
+  );
+  const ids = new Set(result.map(row => row.id));
+  for (const row of extra) {
+    const meeting = displayedClassMeetingKey(row);
+    const slot = matchSlot ? schoolCourseSlot(row) : null;
+    if (ids.has(row.id) || (meeting && meetings.has(meeting)) || (slot && slots.has(slot))) continue;
+    ids.add(row.id);
+    if (meeting) meetings.add(meeting);
+    if (slot) slots.add(slot);
+    result.push(row);
+  }
+  return result;
+}
+
 /** Merge the live projection without changing the user's saved entries. */
 export function mergeSchoolTimetableRecords(
   personal: readonly PersonalImportRecord[],
   school: readonly PersonalImportRecord[],
 ): PersonalImportRecord[] {
-  const meetings = new Set(personal.map(displayedClassMeetingKey).filter(Boolean));
-  const ids = new Set(personal.map(row => row.id));
-  const result = [...personal];
-  for (const row of school) {
-    const meeting = displayedClassMeetingKey(row);
-    if (ids.has(row.id) || (meeting && meetings.has(meeting))) continue;
-    ids.add(row.id);
-    if (meeting) meetings.add(meeting);
-    result.push(row);
-  }
-  return result;
+  return appendUniqueSchoolRows([...personal], school);
+}
+
+/** Keep confirmed rows from both school sources, dropping the same course meeting. */
+export function mergeConfirmedSchoolSources(
+  primary: readonly PersonalImportRecord[],
+  secondary: readonly PersonalImportRecord[],
+): PersonalImportRecord[] {
+  return appendUniqueSchoolRows([...primary], secondary, true);
 }
 
 export function automaticSchoolCourseId(id: string): number | null {
