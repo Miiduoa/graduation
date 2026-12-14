@@ -775,13 +775,15 @@ function topicFollowups(
   const seen = new Set<string>();
   const result: string[] = [];
   for (const topic of topics) for (const item of pool[topic]) {
-    if (!seen.has(item) && !repeatsQuestion(item, asked)) { seen.add(item); result.push(item); }
+    if (!seen.has(item)) { seen.add(item); result.push(item); }
   }
   for (const item of GUIDE_STARTERS) {
     if (result.length >= 3) break;
-    if (!seen.has(item) && !repeatsQuestion(item, asked)) { seen.add(item); result.push(item); }
+    if (!seen.has(item)) { seen.add(item); result.push(item); }
   }
-  return result.slice(0, 4);
+  // Drop repeats after filling, so a dropped suggestion is not backfilled
+  // with a starter this campus may not be able to answer.
+  return result.filter((item) => !repeatsQuestion(item, asked)).slice(0, 4);
 }
 
 /* ------------------------------ 一句話問幾件事 ------------------------------ */

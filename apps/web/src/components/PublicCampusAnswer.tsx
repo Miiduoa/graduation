@@ -229,7 +229,7 @@ function LibraryHoursAnswer({ libraryName, hoursUrl }: { libraryName: string; ho
         <h3 id={titleId}>{libraryName}</h3>
         <span className={styles.place}>開館時間</span>
       </div>
-      <p className={styles.note}>我這裡沒有開館時間資料，館方公布的時間在官網。</p>
+      <p className={styles.note}>我沒有開館時間資料，見官網。</p>
       <div className={styles.links}>
         <AssistantReplyAnchor
           href={hoursUrl}

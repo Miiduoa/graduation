@@ -415,7 +415,7 @@ it('takes thanks as the end of an exchange, not as a question it cannot answer',
 it('understands the same questions asked in English', async () => {
   expect(texts(await answerGuideQuestion('where can I eat', context()))).toContain('靜宜大學校內有 4 家餐飲');
   expect(texts(await answerGuideQuestion('where can I get lunch', context()))).toContain('午餐可以先看這 1 家');
-  expect(texts(await answerGuideQuestion('library hours', context()))).toContain('開館時間會隨學期與假日調整');
+  expect(texts(await answerGuideQuestion('library hours', context()))).toContain('沒有蓋夏圖書館的開館時間資料');
 });
 
 it('says plainly when shop data cannot be read instead of showing an empty list', async () => {
