@@ -70,7 +70,7 @@ function assertRealCards(entry) {
 async function initialPlan(existingView) {
   const view = existingView ?? testing.render(React.createElement(Assistant));
   const composer = await ui().findByLabelText('問題');
-  testing.fireEvent.click(ui().getByRole('checkbox', { name: /^同意在本次對話/ }));
+  testing.fireEvent.click(ui().getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }));
   testing.fireEvent.change(composer, { target: { value: '新增個人行程：英文閱讀與程式練習，先提供確認卡' } });
   testing.fireEvent.click(ui().getByRole('button', { name: '送出' }));
   await testing.waitFor(() => expect(uiCards()).toHaveLength(planEvents.length));
@@ -160,7 +160,7 @@ async function remountAssistant(view, extraActions = []) {
   await testing.act(async () => { await Promise.resolve(); });
   expect(sentActions()).toEqual([...before, ...extraActions]);
   expect(database.writes).toEqual(writes);
-  expect(ui().getByRole('checkbox', { name: /^同意在本次對話/ }).checked).toBe(false);
+  expect(ui().getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }).checked).toBe(false);
   return next;
 }
 function restoreTimeDraft() {
@@ -425,7 +425,7 @@ it.each(['account', 'school'])('discards a real held revision response after a %
   expect(ui().queryByText('合成修訂已供預覽，尚未寫入。')).toBeNull();
   expect(ui().queryByRole('article', { name: '行程確認卡' })).toBeNull();
   expect(ui().queryByLabelText('修改條件')).toBeNull();
-  expect(ui().getByRole('checkbox', { name: /^同意在本次對話/ }).checked).toBe(false);
+  expect(ui().getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }).checked).toBe(false);
   expect(held.entry.context).toBe(originalContext);
   expect(held.entry.account).toBe(originalAccount);
   expect(held.entry.body.schoolId).toBe(originalSchool);
@@ -604,7 +604,7 @@ it.each(['account', 'school'])('discards a held exact revision after a %s switch
   await testing.act(async () => { held.release(); await Promise.resolve(); });
   expect(ui().queryByRole('article', { name: '行程確認卡' })).toBeNull();
   expect(ui().queryByRole('form', { name: '精確調整行程時間' })).toBeNull();
-  expect(ui().getByRole('checkbox', { name: /^同意在本次對話/ }).checked).toBe(false);
+  expect(ui().getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }).checked).toBe(false);
   expect(held.entry.context).toBe(originalContext);
   expect(held.entry.account).toBe(originalAccount);
   expect(held.entry.body.schoolId).toBe(originalSchool);
@@ -1042,7 +1042,7 @@ it.each(['account', 'school'])('ignores retained cards from a held selection res
   expect(ui().queryByRole('article', { name: '行程確認卡' })).toBeNull();
   expect(ui().queryByRole('region', { name: '行程選擇摘要' })).toBeNull();
   expect(ui().queryByRole('form', { name: '選擇待建立行程' })).toBeNull();
-  expect(ui().getByRole('checkbox', { name: /^同意在本次對話/ }).checked).toBe(false);
+  expect(ui().getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }).checked).toBe(false);
   expect(held.entry.context).toBe(originalContext);
   expect(held.entry.account).toBe(originalAccount);
   expect(held.entry.body.schoolId).toBe(originalSchool);
@@ -1578,7 +1578,7 @@ it.each(['account', 'school'])('group shift ignores a real held preview after a 
   await testing.act(async () => { held.release(); await Promise.resolve(); });
   expect(ui().queryByRole('article', { name: '行程確認卡' })).toBeNull();
   expect(ui().queryByRole('form', { name: '整組調整待確認時間' })).toBeNull();
-  expect(ui().getByRole('checkbox', { name: /^同意在本次對話/ }).checked).toBe(false);
+  expect(ui().getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }).checked).toBe(false);
   expect(held.entry).toMatchObject({ context: originalContext, account: originalAccount,
     body: { schoolId: originalSchool } });
   expect(count('revise')).toHaveLength(1);

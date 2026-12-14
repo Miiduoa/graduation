@@ -40,7 +40,7 @@ function makeProps(
   index: number,
   options: {
     prevent?: boolean;
-    tabState?: Record<string, { routes: Array<{ name: string }> }>;
+    tabState?: Record<string, { key?: string; index?: number; routes: Array<{ name: string }> }>;
   } = {},
 ) {
   const routes = TABS.map((tab) => ({
@@ -51,6 +51,7 @@ function makeProps(
   const navigation = {
     emit: jest.fn(() => ({ defaultPrevented: options.prevent === true })),
     navigate: jest.fn(),
+    dispatch: jest.fn(),
   };
   const descriptors = Object.fromEntries(routes.map((route) => [route.key, { options: {} }]));
   return {
@@ -251,6 +252,50 @@ test('pressing the selected tab or a prevented press does not navigate or buzz',
     type: 'tabLongPress',
     target: '學習-key',
   });
+});
+
+test('pressing 課務 on a screen above its home pops back to 課務 home', () => {
+  const { props, navigation } = makeProps(1, {
+    tabState: {
+      學習: {
+        key: 'learn-stack',
+        index: 2,
+        routes: [{ name: 'LearnHome' }, { name: 'CourseHub' }, { name: 'PersonalCalendar' }],
+      },
+    },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+  fireEvent.press(view.getByRole('tab', { name: '課務' }));
+  expect(navigation.dispatch).toHaveBeenCalledWith({
+    type: 'POP_TO',
+    payload: { name: 'LearnHome', params: undefined, merge: undefined },
+    target: 'learn-stack',
+  });
+  expect(navigation.navigate).not.toHaveBeenCalled();
+  expect(mockSelection).not.toHaveBeenCalled();
+});
+
+test('pressing 課務 when a cross-tab jump left only a child screen resets the tab to its home', () => {
+  const { props, navigation } = makeProps(1, {
+    tabState: { 學習: { key: 'learn-stack', index: 0, routes: [{ name: 'PersonalCalendar' }] } },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+  fireEvent.press(view.getByRole('tab', { name: '課務' }));
+  expect(navigation.dispatch).toHaveBeenCalledWith({
+    type: 'RESET',
+    payload: { index: 0, routes: [{ name: 'LearnHome' }] },
+    target: 'learn-stack',
+  });
+});
+
+test('pressing the selected tab while already on its home leaves the stack alone', () => {
+  const { props, navigation } = makeProps(1, {
+    tabState: { 學習: { key: 'learn-stack', index: 0, routes: [{ name: 'LearnHome' }] } },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+  fireEvent.press(view.getByRole('tab', { name: '課務' }));
+  expect(navigation.dispatch).not.toHaveBeenCalled();
+  expect(navigation.navigate).not.toHaveBeenCalled();
 });
 
 test('the indicator is placed directly, then springs only when the tab changes', () => {

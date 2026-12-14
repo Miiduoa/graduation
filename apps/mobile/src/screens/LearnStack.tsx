@@ -92,6 +92,7 @@ import { CampusAssistantScreen } from './CampusAssistantScreen';
 import PersonalTimetableScreen from './PersonalTimetableScreen';
 import PersonalImportScreen from './PersonalImportScreen';
 import PersonalCalendarScreen from './PersonalCalendarScreen';
+import { UnifiedCalendarScreen } from './UnifiedCalendarScreen';
 import StudyPlanScreen from './StudyPlanScreen';
 import CourseAppealsScreen from './CourseAppealsScreen';
 import AssignmentsScreen from './AssignmentsScreen';
@@ -571,6 +572,12 @@ export function LearnStack() {
         component={PersonalTimetableScreen}
         options={{ title: '我的課表', headerShown: false }}
       />
+      {/* 行事曆的「校園」範圍在課務分頁內切換，不跳到今天分頁。 */}
+      <Stack.Screen
+        name="SmartCalendarScreen"
+        component={UnifiedCalendarScreen}
+        options={{ title: '行事曆', headerShown: false }}
+      />
       <Stack.Screen
         name="CourseAppeals"
         component={CourseAppealsScreen}
@@ -726,17 +733,17 @@ export function LearnStack() {
       <Stack.Screen
         name="CampusAssistant"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="AIAgentObservatory"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="AIAgentConsole"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="StudentOrders"

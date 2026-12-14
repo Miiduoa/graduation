@@ -9,6 +9,7 @@ import {
 } from '@campus/shared/src/accountWork';
 import { AccountIdentity } from '@/components/AccountIdentity';
 import { AccountWorkspaces } from '@/components/AccountWorkspaces';
+import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useNuniSession } from '@/features/nuni/Session';
@@ -102,7 +103,16 @@ type AccountState =
   | { status: 'active' | 'pending'; session: SchoolAccountSession }
   | { status: 'error'; message: string };
 
+/** 校方帳號放在共用外框裡，頁首、導覽與麵包屑都在，隨時可以離開。 */
 export default function SchoolAccountPage() {
+  return (
+    <SiteShell title="校方帳號">
+      <SchoolAccountState />
+    </SiteShell>
+  );
+}
+
+function SchoolAccountState() {
   const [state, setState] = useState<AccountState>({ status: 'loading' });
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -127,8 +137,7 @@ export default function SchoolAccountPage() {
   }
 
   return (
-    <main className={styles.main}>
-      <h1 className={styles.title}>校方帳號</h1>
+    <div className={styles.content}>
       {state.status === 'active' && (
         <>
           <h2 className={styles.school}>已登入校方帳號</h2>
@@ -161,6 +170,6 @@ export default function SchoolAccountPage() {
       {(state.status === 'loading' || state.status === 'ending') && (
         <p className={styles.note} role="status">{state.status === 'loading' ? '正在確認校方帳號…' : '正在登出校方帳號…'}</p>
       )}
-    </main>
+    </div>
   );
 }

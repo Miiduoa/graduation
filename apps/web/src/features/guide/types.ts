@@ -15,7 +15,14 @@ export type GuideCard = {
 
 export type GuideBlock =
   | { kind: 'text'; text: string }
-  | { kind: 'cards'; title?: string; cards: GuideCard[]; note?: string }
+  | {
+      kind: 'cards';
+      title?: string;
+      cards: GuideCard[];
+      note?: string;
+      /** `rows`: one line per item (a bus, a time), for answers read as a list. */
+      layout?: 'rows';
+    }
   | { kind: 'links'; links: GuideLink[] }
   | { kind: 'choose-school' }
   | { kind: 'signin'; reason: string }

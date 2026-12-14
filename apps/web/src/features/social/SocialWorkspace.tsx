@@ -62,6 +62,10 @@ export function SocialWorkspace({
   // Only this page and its browsing preference survive sign-in; URL return targets are ignored.
   const returnUrl = `${boardHome ? '/connect' : '/social'}${browseQuery.size ? `?${browseQuery}` : ''}`;
   const loginHref = `${boardHome ? '/login' : '/classroom/login'}?returnUrl=${encodeURIComponent(returnUrl)}`;
+  // 校內交流 is the 校園 tab of 交流; link there directly instead of bouncing through /community.
+  const campusFeed = new URLSearchParams(browseQuery);
+  campusFeed.set('tab', 'campus');
+  const campusFeedHref = `/connect?${campusFeed}`;
   return (
     <SiteShell title={boardHome ? t('交流', 'Community') : t('跨校公開交流', 'Campus board')}>
       {boardHome && (
@@ -82,6 +86,7 @@ export function SocialWorkspace({
           context={auth.session.context}
           suspended={auth.loading || auth.pendingLogout}
           loginHref={loginHref}
+          campusFeedHref={campusFeedHref}
         />
       ) : auth.loading ? (
         <p role="status">{t('正在確認登入狀態…', 'Checking your sign-in\u2026')}</p>
@@ -99,7 +104,7 @@ export function SocialWorkspace({
             <Link className={styles.link} href={loginHref}>
               {t('登入帳號', 'Sign in')}
             </Link>
-            <Link className={styles.link} href="/community">
+            <Link className={styles.link} href={campusFeedHref}>
               {t('前往校內交流', 'School community')}
             </Link>
             {auth.error && (
@@ -117,11 +122,13 @@ function Workspace({
   context,
   suspended,
   loginHref,
+  campusFeedHref,
 }: {
   boardHome: boolean;
   context: string;
   suspended: boolean;
   loginHref: string;
+  campusFeedHref: string;
 }) {
   const t = useWebLanguage();
   const [expired, setExpired] = useState(false);
@@ -159,27 +166,30 @@ function Workspace({
         <p role="status">{t('正在重新確認登入狀態…', 'Checking your session\u2026')}</p>
       )}
       <div hidden={suspended} className={styles.stack}>
-        <nav className={styles.tabs} aria-label={t('公開交流分類', 'Campus board sections')}>
-          <button
-            type="button"
-            className={styles.tabButton}
-            aria-pressed={tab === 'feed'}
-            onClick={() => setTab('feed')}
-          >
-            {t('公開動態', 'Board feed')}
-          </button>
-          <button
-            type="button"
-            className={styles.tabButton}
-            aria-pressed={tab === 'safety'}
-            onClick={() => setTab('safety')}
-          >
-            {t('封鎖與檢舉', 'Blocks and reports')}
-          </button>
-          <Link className={styles.tabLink} href="/community">
+        <div className={styles.tabs}>
+          <nav className={styles.tabGroup} aria-label={t('公開交流分類', 'Campus board sections')}>
+            <button
+              type="button"
+              className={styles.tabButton}
+              aria-pressed={tab === 'feed'}
+              onClick={() => setTab('feed')}
+            >
+              {t('公開動態', 'Board feed')}
+            </button>
+            <button
+              type="button"
+              className={styles.tabButton}
+              aria-pressed={tab === 'safety'}
+              onClick={() => setTab('safety')}
+            >
+              {t('封鎖與檢舉', 'Blocks and reports')}
+            </button>
+          </nav>
+          {/* 校內交流 is another section (交流), so it sits beside the switch, not in it. */}
+          <Link className={styles.tabLink} href={campusFeedHref}>
             {t('校內交流', 'School community')}
           </Link>
-        </nav>
+        </div>
         {tab === 'feed' ? (
           <div className={styles.stack}>
             <div className={styles.stack}>

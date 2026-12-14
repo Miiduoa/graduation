@@ -68,6 +68,9 @@
   display: grid;
   gap: 12px;
   min-width: 0;
+  /* Scrolling to the newest answer stops above the pinned composer, so its
+     last line and follow-ups are not under the typing field. */
+  scroll-margin-block-end: 8rem;
 }
 
 .question {
@@ -122,6 +125,48 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+}
+
+/* A list answer (the next buses): one line each, the time at the end. */
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  padding: 10px 14px;
+  line-height: 1.5;
+}
+
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+
+.rowRoute {
+  flex: none;
+  font-weight: 650;
+}
+
+.rowHeading {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rowTime {
+  flex: none;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .cardHead {
@@ -233,9 +278,10 @@
 .dock {
   position: sticky;
   bottom: 0;
+  z-index: 1;
   /* The guide's own gap already separates it from the thread and the tools. */
   margin-block: -6px;
-  padding: 10px 0 6px;
+  padding: 10px 0 12px;
   background: var(--bg);
 }
 

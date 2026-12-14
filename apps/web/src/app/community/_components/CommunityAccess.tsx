@@ -9,6 +9,7 @@ import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNaviga
 import { schoolLoginHref } from '@/lib/navigation';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '../community.module.css';
+import { useTronClassLinked } from '@/components/SchoolSessionNotice';
 
 export function CommunityAccess({ children }: { children: ReactNode }) {
   const { user, loading, error } = useAuth();
@@ -21,6 +22,7 @@ export function CommunityAccess({ children }: { children: ReactNode }) {
     platform?.session && !platform.loading && !platform.error && !platform.pendingLogout,
   );
   const returnUrl = `${pathname}${searchParams?.size ? `?${searchParams}` : ''}`;
+  const tronClass = useTronClassLinked(platformReady ? platform?.session : null);
   if (loading)
     return (
       <section className={styles.status}>
@@ -42,11 +44,17 @@ export function CommunityAccess({ children }: { children: ReactNode }) {
         <h2>{platformReady ? '前往公開交流，接續校園話題' : `用 ${ACCOUNT_TERMS.platformAccount}參與公開交流`}</h2>
         <p>
           {platformReady ? `${ACCOUNT_TERMS.platformAccount}已登入。` : ''}你可以閱讀跨校公開貼文，也能在開放看板發表。
-          校內看板與讀書會需要另外連線 TronClass。
+          {tronClass.linked
+            ? 'TronClass 已登入，校園身分同步完成後就能使用校內看板與讀書會。'
+            : '校內看板與讀書會需要另外連線 TronClass。'}
         </p>
         <div className={styles.toolbar}>
           <Link className="btn primary" href={publicHref}>前往公開交流</Link>
-          <Link className="btn" href={schoolLoginHref(returnUrl)}>連線 TronClass</Link>
+          {tronClass.linked && tronClass.retry ? (
+            <button type="button" className="btn" onClick={tronClass.retry}>重新確認校園身分</button>
+          ) : (
+            <Link className="btn" href={schoolLoginHref(returnUrl)}>連線 TronClass</Link>
+          )}
         </div>
       </section>
     );

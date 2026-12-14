@@ -19,7 +19,7 @@ const binding: TronClassBoundSession = {
   userName: 'old name', cookies: { session: 'synthetic-school-session', csrftoken: 'synthetic-csrf' },
   expiresAt: new Date(NOW + 60_000).toISOString(),
 };
-const profile = { id: 57, login_name: 's1234567', role: 'student', name: '測試學生' };
+const profile = { id: 57, login_name: 's1234567', user_no: '410123456', role: 'student', name: '測試學生' };
 const json = (body: unknown, init: ResponseInit = {}) => new Response(JSON.stringify(body), {
   status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' }, ...init,
 });
@@ -31,10 +31,11 @@ function run(body: unknown, bound = binding) {
 afterEach(() => vi.useRealTimers());
 
 describe('authenticated TronClass school profile', () => {
-  it('recognizes a student from explicit, matching school profile evidence in one fixed read', async () => {
+  it('recognizes a student from explicit school profile evidence in one fixed read', async () => {
     const f = run({ ...profile, user: { id: 57, user_name: '1234567@pu.edu.tw', user_type: 'student' }, student_id: '1234567' });
     expect(await f.result).toEqual({ schoolId: 'pu', issuer: 'https://tronclass.pu.edu.tw', subject: '57',
-      account: '1234567', role: 'student', studentId: '1234567', displayName: '測試學生' });
+      account: '1234567', role: 'student', studentId: '410123456', schoolNumber: '410123456', email: null,
+      displayName: '測試學生' });
     expect(f.fetch).toHaveBeenCalledTimes(1);
     const [url, init] = f.fetch.mock.calls[0]!;
     expect(url).toBe(URL);
@@ -45,9 +46,38 @@ describe('authenticated TronClass school profile', () => {
     expect(JSON.stringify(await f.result)).not.toMatch(/synthetic-school-session|cookies|csrftoken|password/);
   });
 
-  it('accepts a matching nested login identifier from the school profile', async () => {
-    expect(await run({ id: 57, user: { login_name: 's1234567' }, role: 'student' }).result)
-      .toMatchObject({ account: '1234567', role: 'student', studentId: '1234567' });
+  it('reads the student number from a nested TronClass user_no', async () => {
+    expect(await run({ id: 57, user: { login_name: 's1234567', user_no: 410123456 }, role: 'student' }).result)
+      .toMatchObject({ account: '1234567', role: 'student', studentId: '410123456', schoolNumber: '410123456' });
+  });
+
+  it('never turns the typed account into a student number', async () => {
+    // A CAS account typed at login; TronClass names a different student number for the same user.
+    expect(await run({ id: 57, user_no: '410123456', email: 's1098765@pu.edu.tw', role: 'student' },
+      { ...binding, account: '1098765' }).result)
+      .toMatchObject({ account: '1098765', role: 'student', studentId: '410123456', email: 's1098765@pu.edu.tw' });
+    // Without a TronClass student number there is no student number, whatever was typed.
+    expect(await run({ id: 57, login_name: 's1234567', role: 'student' }).result)
+      .toMatchObject({ account: '1234567', role: 'student', studentId: null, schoolNumber: null });
+  });
+
+  it('takes no student number when TronClass names two different user_no values', async () => {
+    expect(await run({ ...profile, user: { user_no: '410999999' } }).result)
+      .toMatchObject({ role: 'student', studentId: null, schoolNumber: null });
+    expect(await run({ ...profile, user: { user_no: '410123456' } }).result)
+      .toMatchObject({ role: 'student', studentId: '410123456' });
+  });
+
+  it('keeps a teacher user_no only as a lookup for an older account, never as a card number', async () => {
+    expect(await run({ id: 57, user_no: 'T.Teacher', role: 'teacher', email: 'T.Teacher@PU.EDU.TW' },
+      { ...binding, account: 'test.teacher' }).result)
+      .toMatchObject({ role: 'teacher', studentId: null, schoolNumber: 't.teacher', email: 't.teacher@pu.edu.tw' });
+  });
+
+  it.each([
+    'not-an-email', 'a@b', 'x@pu.edu.tw\nBcc: y@evil.example', `${'a'.repeat(65)}@pu.edu.tw`, '<a@pu.edu.tw>',
+  ])('ignores an unusable profile email (%j)', async email => {
+    expect(await run({ ...profile, email }).result).toMatchObject({ email: null });
   });
 
   it('reads department, grade, class and program names from the same profile', async () => {
@@ -59,7 +89,7 @@ describe('authenticated TronClass school profile', () => {
       program: { id: 4, name: '' },
     });
     expect(await f.result).toMatchObject({
-      role: 'student', studentId: '1234567',
+      role: 'student', studentId: '410123456',
       affiliation: { department: '資訊管理學系', grade: '三年級', className: '資管三A', program: null },
     });
   });
@@ -103,14 +133,16 @@ describe('authenticated TronClass school profile', () => {
     expect(await run({ ...profile, role: 'teacher' }).result).toMatchObject({ role: 'teacher', studentId: null });
   });
 
-  it('can recognize student affiliation without guessing a card number for a named school account', async () => {
+  it('takes the card number from TronClass, not from the typed account, for a named school account', async () => {
     expect(await run({ ...profile, login_name: 'named.student' }, { ...binding, account: 'named.student' }).result)
+      .toMatchObject({ role: 'student', studentId: '410123456', account: 'named.student' });
+    expect(await run({ ...profile, user_no: null, login_name: 'named.student' }, { ...binding, account: 'named.student' }).result)
       .toMatchObject({ role: 'student', studentId: null, account: 'named.student' });
   });
 
   it.each(['role', 'user_type', 'userType'])('accepts the explicit %s role field', async field => {
-    expect(await run({ id: 57, user_name: 's1234567', [field]: ' STUDENT ' }).result)
-      .toMatchObject({ role: 'student', studentId: '1234567' });
+    expect(await run({ id: 57, user_name: 's1234567', user_no: '410123456', [field]: ' STUDENT ' }).result)
+      .toMatchObject({ role: 'student', studentId: '410123456' });
   });
 
   it.each([
@@ -126,19 +158,19 @@ describe('authenticated TronClass school profile', () => {
   });
 
   it.each([
-    { ...profile, login_name: 's7654321' },
-    { ...profile, user: { user_name: 's7654321' } },
-    { ...profile, login_name: 's1234567@evil.example' },
-    { id: 57, email: 's1234567@pu.edu.tw', role: 'student' },
-    { id: 57, user: { login_name: 's7654321' }, role: 'student' },
-    { id: 57, user_no: '410123456', email: 's1098765@pu.edu.tw', role: 'student' },
-    { ...profile, student_id: '7654321' },
-    { ...profile, studentId: ['1234567'] },
-    { ...profile, student_number: {} },
-    { ...profile, student_no: 7654321 },
-    { ...profile, user: { studentId: '7654321' } },
-  ])('takes the bound TronClass user without comparing profile account fields to the typed account (%j)', async body => {
-    expect(await run(body).result).toMatchObject({ schoolId: 'pu', subject: '57', role: 'student', studentId: '1234567' });
+    [{ ...profile, login_name: 's7654321' }, '410123456'],
+    [{ ...profile, user: { user_name: 's7654321' } }, '410123456'],
+    [{ ...profile, login_name: 's1234567@evil.example' }, '410123456'],
+    [{ id: 57, email: 's1234567@pu.edu.tw', role: 'student' }, null],
+    [{ id: 57, user: { login_name: 's7654321' }, role: 'student' }, null],
+    [{ id: 57, user_no: '410123456', email: 's1098765@pu.edu.tw', role: 'student' }, '410123456'],
+    [{ ...profile, student_id: '7654321' }, '410123456'],
+    [{ ...profile, studentId: ['1234567'] }, '410123456'],
+    [{ ...profile, student_number: {} }, '410123456'],
+    [{ ...profile, student_no: 7654321 }, '410123456'],
+    [{ ...profile, user: { studentId: '7654321' } }, '410123456'],
+  ])('takes the bound TronClass user and its own user_no, never the typed account (%j)', async (body, studentId) => {
+    expect(await run(body).result).toMatchObject({ schoolId: 'pu', subject: '57', role: 'student', studentId });
   });
 
   it('takes a cleaned name from the school response and never uses an old binding name', async () => {
@@ -166,7 +198,7 @@ describe('school transport boundaries', () => {
     });
     try {
       await expect(verifyTronClassSchoolIdentity(binding, { now: () => NOW }))
-        .resolves.toMatchObject({ subject: '57', role: 'student', studentId: '1234567' });
+        .resolves.toMatchObject({ subject: '57', role: 'student', studentId: '410123456' });
       expect(open).toHaveBeenCalledExactlyOnceWith(URL, expect.objectContaining({
         servername: 'tronclass.pu.edu.tw', method: 'GET', family: 4,
         headers: expect.objectContaining({ accept: 'application/json',

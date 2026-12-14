@@ -53,7 +53,7 @@ function expandAllServices() {
 it('provides one search entry and one assistant entry in the shared header', () => {
   const { container } = render(<AppHeader />);
   expect(container.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
-  expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: '問 nuni' })).toHaveLength(1);
   expect(screen.queryByRole('link', { name: '搜尋服務與語音輸入' })).toBeNull();
   expect(screen.getByRole('link', { name: '支援與回饋' }).getAttribute('href')).toBe('/support');
 });
@@ -175,7 +175,7 @@ const originalServices = [
   ['/lost-found', '失物招領'],
   ['/dormitory', '宿舍'],
   ['/library', '圖書館'],
-  ['/ai-assistant', '校園助理'],
+  ['/ai-assistant', '問 nuni'],
   ['/support', '支援'],
   ['/account-deletion', '刪除帳號'],
   ['/profile', '個人資料'],
@@ -890,14 +890,14 @@ it('uses the existing Today conversation when its header assistant shortcut is p
   navigation.pathname = '/';
   const openTodayAssistant = vi.fn();
   render(<AppHeader onOpenAssistant={openTodayAssistant} />);
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   expect(openTodayAssistant).toHaveBeenCalledOnce();
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('opens a keyboard-dismissible assistant on the current service with a login return for guests', async () => {
   const view = render(<AppHeader />);
-  const trigger = view.getByRole('button', { name: '開啟校園助理' });
+  const trigger = view.getByRole('button', { name: '問 nuni' });
   fireEvent.click(trigger);
   await act(async () => {
     // Wait for the real lazy entry and the visitor conversation it renders to load,
@@ -905,7 +905,7 @@ it('opens a keyboard-dismissible assistant on the current service with a login r
     await import('./TodayCampusEntry');
     await import('@/features/guide/GuideConversation');
   });
-  const dialog = view.getByRole('dialog', { name: '校園助理' });
+  const dialog = view.getByRole('dialog', { name: '問 nuni' });
   expect(dialog).toBeTruthy();
   const login = await view.findByRole('link', { name: '登入帳號' });
   expect(
@@ -1223,7 +1223,7 @@ describe('asking nuni from the service search', () => {
     const menu = screen.getByText('搜尋與所有服務').closest('details')!;
     menu.open = true;
     const search = screen.getByRole('searchbox', { name: '搜尋服務' });
-    expect(screen.queryByRole('link', { name: /^問 nuni/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^問 nuni「/ })).toBeNull();
     fireEvent.change(search, { target: { value: ' 借書 ' } });
     // The services stay first; the count only covers services.
     fireEvent.keyDown(search, { key: 'ArrowDown' });

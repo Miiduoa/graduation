@@ -13,6 +13,7 @@ import { useEventClock } from './useEventClock';
 import { CampusEventSaveButton, CampusEventShortlistFeedback } from './CampusEventSaveButton';
 import { EventRegistrationPanel } from './EventRegistrationPanel';
 import {
+  buildCalendarCampusEventsHref,
   buildCampusEventDetailHref,
   buildCampusEventListHref,
   campusEventNextStep,
@@ -22,6 +23,7 @@ import {
   isCampusEventSource,
   userFacingCampusEventError,
   type CampusEventFilters,
+  type CampusEventListHost,
 } from './eventPresentation';
 import styles from './events.module.css';
 
@@ -58,12 +60,15 @@ export function EventDetail({
   eventId,
   sourceParam,
   listFilters,
+  listHost = 'events',
 }: {
   schoolId: string;
   schoolSearch: string;
   eventId: string;
   sourceParam: string | undefined;
   listFilters?: CampusEventFilters;
+  /** The list this detail was opened from; the back link returns there. */
+  listHost?: CampusEventListHost;
 }) {
   const source = isCampusEventSource(sourceParam) ? sourceParam : null;
   const [state, setState] = useState<LoadState>(() =>
@@ -80,12 +85,16 @@ export function EventDetail({
   const view = detailForRequest(state, schoolId, eventId, source);
   const loadedEvent = view.status === 'ready' ? view.event : null;
   const now = useEventClock(loadedEvent?.calendarTime ?? loadedEvent ?? undefined, EVENT_ARRIVAL_WINDOW_MS);
-  const listHref = buildCampusEventListHref(schoolSearch, listFilters);
-  const listLabel = listFilters?.saved ? '回到收藏活動' : '回到活動列表';
+  const listHref =
+    listHost === 'calendar'
+      ? buildCalendarCampusEventsHref(schoolSearch, listFilters)
+      : buildCampusEventListHref(schoolSearch, listFilters);
+  const listLabel =
+    listHost === 'calendar' ? '回到行事曆' : listFilters?.saved ? '回到收藏活動' : '回到活動列表';
   const shortlist = useCampusEventShortlist(schoolId);
   const backLink = useRef<HTMLAnchorElement>(null);
   const returnPath = source
-    ? buildCampusEventDetailHref(eventId, source, schoolSearch, listFilters)
+    ? buildCampusEventDetailHref(eventId, source, schoolSearch, listFilters, listHost)
     : listHref;
 
   const load = useCallback(() => {

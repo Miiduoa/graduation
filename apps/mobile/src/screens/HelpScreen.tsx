@@ -30,7 +30,7 @@ const questions = [
   },
   {
     id: 'assistant',
-    question: '校園助理可以做什麼？',
+    question: '問 nuni 可以做什麼？',
     answer:
       '登入後可以詢問課程、公告與校園資訊。需要提交申請或付款時，請到對應服務確認辦理。重要的課務資訊，請再向校方確認。',
   },

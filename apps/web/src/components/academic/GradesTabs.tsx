@@ -13,7 +13,8 @@ export function isGradesFeedbackTab(tab: string | null | undefined): boolean {
   return tab === GRADES_FEEDBACK_TAB;
 }
 
-export function GradesTabs({ active }: { active: 'semester' | 'feedback' }) {
+/** 成績的三個分段。學分規劃也在這組分段裡，所以它的頁面要帶著同一組分段。 */
+export function GradesTabs({ active }: { active: 'semester' | 'credits' | 'feedback' }) {
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params);
   const search = new URLSearchParams(params?.toString());
@@ -27,7 +28,12 @@ export function GradesTabs({ active }: { active: 'semester' | 'feedback' }) {
       >
         本學期
       </Link>
-      <Link href={campusServiceHref('/credit-planner', search.toString())}>學分規劃</Link>
+      <Link
+        href={campusServiceHref('/credit-planner', search.toString())}
+        aria-current={active === 'credits' ? 'page' : undefined}
+      >
+        學分規劃
+      </Link>
       <Link
         href={campusServiceHref(GRADES_FEEDBACK_HREF, search.toString())}
         aria-current={active === 'feedback' ? 'page' : undefined}

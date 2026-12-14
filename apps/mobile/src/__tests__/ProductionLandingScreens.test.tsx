@@ -279,7 +279,7 @@ test('my account uses the signed-in profile without invented grades, identity or
   expect(view.getByText('資訊系')).toBeTruthy();
   // Email moved to 設定 › 登入方式; the profile card shows identity only.
   expect(view.queryByText('student-a@example.edu')).toBeNull();
-  expect(view.queryByText('開啟課表助理')).toBeNull();
+  expect(view.queryByText('問 nuni')).toBeNull();
   expect(view.queryByText(/王小明|3\.63|61%|78|明年 6 月|seed|示範工具|12 場/)).toBeNull();
   expect(view.queryByText('課程與成績')).toBeNull();
   fireEvent.press(view.getByText('我的收藏'));

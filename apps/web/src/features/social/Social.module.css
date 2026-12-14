@@ -20,6 +20,13 @@
   border-bottom: 1px solid var(--border);
 }
 
+.tabGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+}
+
 .tabButton {
   display: inline-flex;
   align-items: center;

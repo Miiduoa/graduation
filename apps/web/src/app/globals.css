@@ -800,6 +800,49 @@ button,
 }
 
 /* ============================
+   Disclosure
+   <details> sections unfold instead of snapping: the content box animates
+   its height where the browser can interpolate to auto. Popover menus
+   (name="campus-navigation-popover") keep their own scale-in panel and are
+   excluded, so a menu never clips while it opens. Browsers without support
+   keep the instant toggle. Reduced motion below turns this off.
+   ============================ */
+
+summary {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@supports (interpolate-size: allow-keywords) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  details:not([name='campus-navigation-popover'])::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height var(--duration-move) var(--ease-move),
+      content-visibility var(--duration-move) allow-discrete;
+  }
+
+  details:not([name='campus-navigation-popover'])[open]::details-content {
+    height: auto;
+  }
+}
+
+/* Checkboxes and radios carry the brand instead of the browser blue, and
+   answer a press with a small settle. */
+:where(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--brand);
+  transition: transform var(--duration-instant) var(--ease-standard);
+}
+
+:where(input[type='checkbox'], input[type='radio']):active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+/* ============================
    Reduced Motion
    Covers the OS setting and the account setting (data-reduced-motion).
    View-transition pseudo-elements are not matched by `*`.
@@ -825,11 +868,22 @@ button,
     transform: none;
   }
 
+  :where(input[type='checkbox'], input[type='radio']):active:not(:disabled) {
+    transform: none;
+  }
+
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
+  }
+
+  /* `*` does not match ::details-content, so the disclosure unfold above
+     would keep animating for reduced-motion visitors without this. */
+  details::details-content {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 }
 
@@ -842,4 +896,9 @@ button,
 :root[data-reduced-motion='true']::view-transition-new(*) {
   animation-duration: 0s !important;
   animation-delay: 0s !important;
+}
+
+:root[data-reduced-motion='true'] details::details-content {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
 }

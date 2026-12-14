@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SUPPORT_EMAIL } from '@/lib/legal';
 import { publicPageMetadata } from '@/lib/publicPageMetadata';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export const metadata: Metadata = publicPageMetadata({
   title: '退款政策',
@@ -70,9 +71,22 @@ const sections: PolicySection[] = [
     content: (
       <p>
         相關規定可查閱{' '}
-        <a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001">消費者保護法</a> 與{' '}
-        <a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170012">
+        <a
+          href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          消費者保護法
+          <ExternalMark />
+        </a>{' '}
+        與{' '}
+        <a
+          href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170012"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           通訊交易解除權合理例外情事適用準則
+          <ExternalMark />
         </a>
         。行銷或通知取消請見 <Link href="/unsubscribe">通知與行銷退訂</Link>；帳號資料請見{' '}
         <Link href="/privacy/requests">個人資料申請</Link>。

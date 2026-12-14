@@ -304,7 +304,7 @@ function ScopedCreatorProfile({
   return (
     <div className={styles.page}>
       <nav className={styles.back} aria-label="個人頁導覽">
-        <Link href={`/community?tab=feed&schoolId=${encodeURIComponent(schoolId)}`}>返回校園動態</Link>
+        <Link href={`/connect?${new URLSearchParams({ schoolId, tab: 'campus' })}`}>返回校園動態</Link>
       </nav>
       <header className={styles.profileHeader}>
         <div className={styles.profileMain}>

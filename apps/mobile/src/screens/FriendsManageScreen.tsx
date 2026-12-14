@@ -173,9 +173,9 @@ export function FriendsManageScreen(props: any) {
 
   const openQrScan = () => {
     setQrOpen(false);
-    try {
-      nav?.getParent?.()?.navigate?.('我的', { screen: 'QRCode', params: { openScanMode: true } });
-    } catch {
+    // Inside 我的 this pushes onto the same stack; from 交流 it opens over 我的's home, so
+    // Back always has a path instead of leaving the scanner alone in 我的.
+    if (!safeNavigate(nav, 'QRCode', { openScanMode: true }, { fallbackMessage: null })) {
       setNotice({ kind: 'error', text: '無法開啟掃描' });
     }
   };
