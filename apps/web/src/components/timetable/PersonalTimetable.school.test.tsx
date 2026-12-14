@@ -13,7 +13,10 @@ const state = vi.hoisted(() => ({
   load: vi.fn(), save: vi.fn(), status: vi.fn(), courses: vi.fn(), sync: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
-vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: { uid: state.uid }, loading: false }) }));
+vi.mock('@/components/AuthGuard', () => ({
+  useAuth: () => ({ user: { uid: state.uid }, loading: false }),
+  useOptionalAuth: () => null,
+}));
 vi.mock('@/components/TronClassConnectProvider', () => ({ useTronClassConnectEnabled: () => true }));
 vi.mock('@/features/nuni/Session', async original => ({
   ...(await original<typeof import('@/features/nuni/Session')>()),

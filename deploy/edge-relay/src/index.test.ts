@@ -64,6 +64,78 @@ it.each(['alcat.pu.edu.tw', 'MYPU.PU.EDU.TW.'])('blocks signed requests to pause
   expect(upstream).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['GET', '/'],
+  ['GET', '/stu_query/query_index.html'],
+  ['GET', '/index_menu.php'],
+  ['POST', '/index_check.php'],
+  ['GET', '/stu_query/query_course.html'],
+])('forwards the signed timetable capability %s %s without following redirects', async (method, path) => {
+  const target = `https://alcat.pu.edu.tw${path}`;
+  const body = 'uid=1110700321&upassword=fixture&en_flag=zh';
+  const upstream = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response('school', {
+    status: method === 'POST' ? 302 : 200,
+    headers: { Location: 'https://mypu.pu.edu.tw/score_query/score_all.php' },
+  }));
+  vi.stubGlobal('fetch', upstream);
+  const request = await signedRelayRequest(target, {
+    method,
+    headers: { Cookie: 'SID=timetable', 'Content-Type': 'application/x-www-form-urlencoded' },
+    ...(method === 'POST' ? { body } : {}),
+  });
+  const response = await handleRelayRequest(request, { RELAY_SECRET: SECRET }, Date.now(), createMemoryNonceStore());
+  expect(response.status).toBe(method === 'POST' ? 302 : 200);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  const [url, init] = upstream.mock.calls[0]!;
+  expect(url).toBe(target);
+  expect(init?.method).toBe(method);
+  expect(init?.redirect).toBe('manual');
+  expect(new Headers(init?.headers).get('cookie')).toBe('SID=timetable');
+  if (method === 'POST') expect(new TextDecoder().decode(init?.body as ArrayBuffer)).toBe(body);
+  expect(response.headers.get('location')).toBe('https://mypu.pu.edu.tw/score_query/score_all.php');
+});
+
+it.each([
+  ['GET', 'https://mypu.pu.edu.tw/score_query/score_all.php'],
+  ['GET', 'https://alcat.pu.edu.tw/index_ToNewPlt.php'],
+  ['POST', 'https://alcat.pu.edu.tw/stu_query/query_course.html'],
+  ['HEAD', 'https://alcat.pu.edu.tw/stu_query/query_course.html'],
+  ['GET', 'https://alcat.pu.edu.tw/index_check.php'],
+  ['POST', 'https://alcat.pu.edu.tw/index_menu.php'],
+  ['GET', 'https://alcat.pu.edu.tw/index_menu.php?notice=all'],
+  ['GET', 'https://alcat.pu.edu.tw/stu_query/query_course.html?semester=1151'],
+  ['GET', 'https://alcat.pu.edu.tw/stu_query/query_course.html/extra'],
+  ['GET', 'http://alcat.pu.edu.tw/stu_query/query_course.html'],
+])('keeps non-capability E-campus requests blocked: %s %s', async (method, target) => {
+  const upstream = vi.fn(async () => new Response('should-not-run'));
+  vi.stubGlobal('fetch', upstream);
+  const response = await handleRelayRequest(await signedRelayRequest(target, { method }), {
+    RELAY_SECRET: SECRET,
+  }, Date.now(), createMemoryNonceStore());
+  expect(response.status).toBe(404);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it('still verifies the timetable signature and prevents replay', async () => {
+  const upstream = vi.fn(async () => new Response('school'));
+  vi.stubGlobal('fetch', upstream);
+  const store = createMemoryNonceStore();
+  const request = await signedRelayRequest('https://alcat.pu.edu.tw/stu_query/query_course.html', {
+    headers: { Cookie: 'SID=signed' },
+  });
+  const tamperedHeaders = new Headers(request.headers);
+  tamperedHeaders.set('cookie', 'SID=changed');
+  const tampered = await handleRelayRequest(new Request(request.clone(), { headers: tamperedHeaders }), {
+    RELAY_SECRET: SECRET,
+  }, Date.now(), store);
+  const first = await handleRelayRequest(request.clone(), { RELAY_SECRET: SECRET }, Date.now(), store);
+  const replay = await handleRelayRequest(request, { RELAY_SECRET: SECRET }, Date.now(), store);
+  expect(tampered.status).toBe(404);
+  expect(first.status).toBe(200);
+  expect(replay.status).toBe(404);
+  expect(upstream).toHaveBeenCalledTimes(1);
+});
+
 it('returns 404 without a valid signature', async () => {
   const upstream = vi.fn(async () => new Response('should-not-run'));
   vi.stubGlobal('fetch', upstream);

@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   platformOwner: null as string | null,
 }));
 
-vi.mock('@/components/AuthGuard', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => mocks.auth, useOptionalAuth: () => null }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({
   useSelectedSchool: () => ({ selectedSchoolId: 'pu', loading: false }),
   useOptionalSelectedSchool: () => ({

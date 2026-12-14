@@ -29,6 +29,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/AuthGuard', () => ({
   useAuth: () => ({ user: null, loading: false }),
+  useOptionalAuth: () => null,
 }));
 vi.mock('@/lib/usePersonalImports', () => ({
   usePersonalImportScope: () => ({
@@ -125,7 +126,7 @@ it('shows only imported courses belonging to the selected university', async () 
   expect(screen.queryByText(/08:10/)).toBeNull();
   expect(screen.queryByRole('button', { name: '格子' })).toBeNull();
   expect(screen.queryByRole('button', { name: '新增課程' })).toBeNull();
-  expect(context.academic).toHaveBeenCalledWith('courses', false);
+  expect(context.academic).not.toHaveBeenCalled();
 });
 
 it('exports verified clock times without a school period profile and keeps the selected campus scope', async () => {
@@ -198,7 +199,7 @@ it('resets the timetable and importer when the browsing school changes', async (
   await waitFor(() => expect(context.load).toHaveBeenCalledWith(null, 'pu', 'guest'));
   expect(screen.getAllByText('靜宜舊課表').length).toBeGreaterThan(0);
   expect(screen.queryByText('清大新課表')).toBeNull();
-  expect(context.academic).toHaveBeenCalledWith('courses', true);
+  expect(context.academic).not.toHaveBeenCalled();
 });
 
 it('does not offer a school login link for sharing when student ID sign-in is closed', async () => {

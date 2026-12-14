@@ -15,6 +15,7 @@ import { useClientHydrated } from '@/lib/useClientHydrated';
 const navigation = vi.hoisted(() => ({ pathname: '/', search: '' }));
 const user = vi.hoisted(() => ({ uid: 'alice' as string | null }));
 vi.mock('./AuthGuard', () => ({
+  useOptionalAuth: () => null,
   useAuth: () => ({ user: user.uid ? { uid: user.uid } : null, loading: false }),
 }));
 vi.mock('./TronClassConnectProvider', () => ({

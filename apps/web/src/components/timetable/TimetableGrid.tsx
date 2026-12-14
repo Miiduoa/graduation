@@ -13,6 +13,7 @@ import {
 } from '@campus/shared';
 import { coursesAtSlot, hasCourseChanges, isPlacedCourse } from './courseEditorModel';
 import { moveCourseToSlot } from './timetableMovement';
+import { isAutomaticSchoolTimetableRecord } from '@/lib/schoolTimetableRecords';
 import styles from './timetable.module.css';
 import movement from './timetableMovement.module.css';
 
@@ -159,7 +160,7 @@ export function TimetableGrid({
                         {entries.length > 1 && <span className={styles.overlapLabel}>同時有 {entries.length} 門課</span>}
                         {entries.map((course) => {
                           const imported = course.id.startsWith('import:');
-                          const schoolCourse = course.id.startsWith('import:auto-tronclass-');
+                          const schoolCourse = isAutomaticSchoolTimetableRecord(course.id.replace(/^import:/, ''));
                           const clock = clockForCourse?.(course);
                           const content = <><strong>{course.name}</strong><span>{period > course.start ? '續堂' : clock ? `${clock.start}–${clock.end}` : courseTimeLabel(course, periodProfile)}</span>{course.room && period === course.start && <span>{course.room}</span>}</>;
                           return current && choosing && !dragged && !imported

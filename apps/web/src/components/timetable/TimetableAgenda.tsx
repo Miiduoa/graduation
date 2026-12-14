@@ -6,6 +6,7 @@ import {
   type PersonalCourse,
 } from '@campus/shared';
 import styles from './timetableAgenda.module.css';
+import { isAutomaticSchoolTimetableRecord } from '@/lib/schoolTimetableRecords';
 
 type TimetableAgendaProps = {
   courses: PersonalCourse[];
@@ -47,7 +48,7 @@ export function TimetableAgenda({
                   const time = start && end ? `${start}–${end}` : '時間待定';
                   const room = course.room || '教室未填';
                   const locationLabel = course.room ? `教室 ${course.room}` : room;
-                  const action = course.id.startsWith('import:auto-tronclass-') ? '檢視校方課程'
+                  const action = isAutomaticSchoolTimetableRecord(course.id.replace(/^import:/, '')) ? '檢視校方課程'
                     : course.id.startsWith('import:') ? '檢視匯入紀錄' : '編輯';
                   return (
                     <li key={course.id}>

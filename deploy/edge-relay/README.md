@@ -1,6 +1,6 @@
 # 靜宜校園 Edge Relay
 
-E 校園暫停期間，轉送端會在連線前阻擋 `alcat.pu.edu.tw` 與 `mypu.pu.edu.tw`，即使請求簽章有效且主機已列入白名單。
+E 校園的一般資料擷取維持暫停。2026-12-14 擁有者授權課表限定來源後，只接受共享政策列出的登入與課表 method／path；成績、公告、其他 E 校園路徑及 `mypu.pu.edu.tw` 仍在連線前拒絕。主機白名單、HMAC、時間戳與 nonce 驗證仍全部適用。
 
 東京（Fly `nrt`）連 `*.pu.edu.tw` 會被靜宜防火牆丟包。這個 Cloudflare Worker 固定跑在台灣 `gcp:asia-east1`（實際 colo 為 TPE），把 nuni-web 的校園 HTTPS 請求轉出去。
 

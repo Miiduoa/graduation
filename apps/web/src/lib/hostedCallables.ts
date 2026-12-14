@@ -22,6 +22,7 @@ export const HOSTED_WEB_CALLABLES = [
   'listLeaveReviewQueue',
   'signInPuStudentId',
   'getMyAcademicRecords',
+  'puTimetable',
   'getMyTronClassCourses',
   'getMyTronClassLms',
   'clearPuCampusSessions',

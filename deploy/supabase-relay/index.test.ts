@@ -63,6 +63,103 @@ it.each(['alcat.pu.edu.tw', 'MYPU.PU.EDU.TW.'])('blocks signed requests to pause
   expect(upstream).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['GET', '/'],
+  ['GET', '/stu_query/query_index.html'],
+  ['GET', '/index_menu.php'],
+  ['POST', '/index_check.php'],
+  ['GET', '/stu_query/query_course.html'],
+])('forwards the signed timetable capability %s %s without following redirects', async (method, path) => {
+  const target = `https://alcat.pu.edu.tw${path}`;
+  const body = 'uid=1110700321&upassword=fixture&en_flag=zh';
+  const upstream = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response('school', {
+    status: method === 'POST' ? 302 : 200,
+    headers: { Location: 'https://mypu.pu.edu.tw/score_query/score_all.php' },
+  }));
+  const request = await signedRelayRequest(target, {
+    method,
+    headers: { Cookie: 'SID=timetable', 'Content-Type': 'application/x-www-form-urlencoded' },
+    ...(method === 'POST' ? { body } : {}),
+  });
+  const response = await handleSupabaseRelayRequest(request, {
+    secret: SECRET, fetch: upstream as unknown as typeof fetch, nonceStore: createMemoryNonceStore(),
+  });
+  expect(response.status).toBe(method === 'POST' ? 302 : 200);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  const [url, init] = upstream.mock.calls[0]!;
+  expect(url).toBe(target);
+  expect(init?.method).toBe(method);
+  expect(init?.redirect).toBe('manual');
+  expect(new Headers(init?.headers).get('cookie')).toBe('SID=timetable');
+  if (method === 'POST') expect(new TextDecoder().decode(init?.body as ArrayBuffer)).toBe(body);
+  expect(response.headers.get('location')).toBe('https://mypu.pu.edu.tw/score_query/score_all.php');
+});
+
+it.each([
+  ['GET', 'https://mypu.pu.edu.tw/score_query/score_all.php'],
+  ['GET', 'https://alcat.pu.edu.tw/index_ToNewPlt.php'],
+  ['POST', 'https://alcat.pu.edu.tw/stu_query/query_course.html'],
+  ['HEAD', 'https://alcat.pu.edu.tw/stu_query/query_course.html'],
+  ['GET', 'https://alcat.pu.edu.tw/index_check.php'],
+  ['POST', 'https://alcat.pu.edu.tw/index_menu.php'],
+  ['GET', 'https://alcat.pu.edu.tw/index_menu.php?notice=all'],
+  ['GET', 'https://alcat.pu.edu.tw/stu_query/query_course.html?semester=1151'],
+  ['GET', 'https://alcat.pu.edu.tw/stu_query/query_course.html/extra'],
+  ['GET', 'http://alcat.pu.edu.tw/stu_query/query_course.html'],
+])('keeps non-capability E-campus requests blocked: %s %s', async (method, target) => {
+  const upstream = vi.fn(async () => new Response('should-not-run'));
+  const loadSecret = vi.fn(async () => SECRET);
+  const response = await handleSupabaseRelayRequest(await signedRelayRequest(target, { method }), {
+    fetch: upstream, loadSecret, nonceStore: createMemoryNonceStore(),
+  });
+  expect(response.status).toBe(404);
+  expect(loadSecret).not.toHaveBeenCalled();
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it('still verifies the timetable signature and prevents replay', async () => {
+  const upstream = vi.fn(async () => new Response('school'));
+  const options = { secret: SECRET, fetch: upstream, nonceStore: createMemoryNonceStore() };
+  const request = await signedRelayRequest('https://alcat.pu.edu.tw/stu_query/query_course.html', {
+    headers: { Cookie: 'SID=signed' },
+  });
+  const tamperedHeaders = new Headers(request.headers);
+  tamperedHeaders.set('cookie', 'SID=changed');
+  const tampered = await handleSupabaseRelayRequest(new Request(request.clone(), { headers: tamperedHeaders }), options);
+  const first = await handleSupabaseRelayRequest(request.clone(), options);
+  const replay = await handleSupabaseRelayRequest(request, options);
+  expect(tampered.status).toBe(404);
+  expect(first.status).toBe(200);
+  expect(replay.status).toBe(404);
+  expect(upstream).toHaveBeenCalledTimes(1);
+});
+
+it.each([undefined, '', '   '])('keeps the fallback host allowlist narrow when ALLOWED_HOSTS is %j', async (allowedHosts) => {
+  const upstream = vi.fn(async () => new Response('should-not-run'));
+  const loadSecret = vi.fn(async () => SECRET);
+  const request = await signedRelayRequest('https://tronclass.pu.edu.tw/api/profile');
+  const response = await handleSupabaseRelayRequest(request, {
+    allowedHosts, fetch: upstream, loadSecret, nonceStore: createMemoryNonceStore(),
+  });
+  expect(response.status).toBe(404);
+  expect(loadSecret).not.toHaveBeenCalled();
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it('preserves upstream Authorization only when its host is explicitly allowed', async () => {
+  const upstream = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response('school'));
+  const request = await signedRelayRequest('https://tronclass.pu.edu.tw/api/profile', {
+    headers: { Authorization: 'Bearer school-fixture' },
+  });
+  const response = await handleSupabaseRelayRequest(request, {
+    allowedHosts: 'tronclass.pu.edu.tw', secret: SECRET,
+    fetch: upstream as unknown as typeof fetch, nonceStore: createMemoryNonceStore(),
+  });
+  expect(response.status).toBe(200);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  expect(new Headers(upstream.mock.calls[0]?.[1]?.headers).get('authorization')).toBe('Bearer school-fixture');
+});
+
 it('returns 404 without a valid HMAC signature and does not require a JWT', async () => {
   const upstream = vi.fn(async () => new Response('should-not-run'));
   const response = await handleSupabaseRelayRequest(new Request(RELAY_URL, { method: 'GET' }), {
@@ -97,6 +194,7 @@ it('forwards a signed campus request without an Authorization JWT', async () => 
   });
   const response = await handleSupabaseRelayRequest(request, {
     secret: SECRET,
+    allowedHosts: 'relay-test.pu.edu.tw',
     fetch: upstream as unknown as typeof fetch,
     nonceStore: createMemoryNonceStore(),
     region: 'ap-northeast-1',
@@ -128,6 +226,7 @@ it('loads the HMAC secret from Vault RPC and caches it', async () => {
   const first = await handleSupabaseRelayRequest(
     await signedRelayRequest('https://relay-test.pu.edu.tw/score_query/score_all.php'),
     {
+      allowedHosts: 'relay-test.pu.edu.tw',
       fetch: vault as unknown as typeof fetch,
       nonceStore: createMemoryNonceStore(),
       supabaseUrl: 'https://example.supabase.co',
@@ -144,6 +243,7 @@ it('loads the HMAC secret from Vault RPC and caches it', async () => {
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     ),
     {
+      allowedHosts: 'relay-test.pu.edu.tw',
       fetch: vault as unknown as typeof fetch,
       nonceStore: createMemoryNonceStore(),
       supabaseUrl: 'https://example.supabase.co',
@@ -168,11 +268,11 @@ it('rejects hosts outside the allowlist and replayed nonces', async () => {
 
   const first = await handleSupabaseRelayRequest(
     await signedRelayRequest('https://relay-test.pu.edu.tw/'),
-    { secret: SECRET, fetch: upstream as unknown as typeof fetch, nonceStore: store },
+    { allowedHosts: 'relay-test.pu.edu.tw', secret: SECRET, fetch: upstream as unknown as typeof fetch, nonceStore: store },
   );
   const replay = await handleSupabaseRelayRequest(
     await signedRelayRequest('https://relay-test.pu.edu.tw/'),
-    { secret: SECRET, fetch: upstream as unknown as typeof fetch, nonceStore: store },
+    { allowedHosts: 'relay-test.pu.edu.tw', secret: SECRET, fetch: upstream as unknown as typeof fetch, nonceStore: store },
   );
   expect(first.status).toBe(200);
   expect(replay.status).toBe(404);
@@ -184,6 +284,7 @@ it('returns 502 when the campus host cannot be reached', async () => {
     await signedRelayRequest('https://relay-test.pu.edu.tw/'),
     {
       secret: SECRET,
+      allowedHosts: 'relay-test.pu.edu.tw',
       nonceStore: createMemoryNonceStore(),
       fetch: (async () => {
         throw new Error('timeout');

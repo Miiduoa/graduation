@@ -17,7 +17,7 @@ const state = vi.hoisted(() => ({
   loading: false,
   error: '',
   load: vi.fn(),
-  academic: null as null | { status: 'loading' | 'ready' | 'error'; reason?: 'unconfigured' },
+  schoolRead: null as null | { loading: boolean; error: string },
   user: null as null | { uid: string },
 }));
 vi.mock('next/navigation', () => ({
@@ -37,7 +37,10 @@ vi.mock('@/lib/tronClassIntegrationClient', async original => ({
     courses: state.courses,
   }),
 }));
-vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: state.user, loading: false }) }));
+vi.mock('@/components/AuthGuard', () => ({
+  useAuth: () => ({ user: state.user, loading: false }),
+  useOptionalAuth: () => null,
+}));
 vi.mock('@/components/SiteShell', () => ({ SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({
   useOptionalSelectedSchool: () => ({
@@ -69,7 +72,17 @@ vi.mock('@/lib/timetable/store', () => ({
   respondMeetup: vi.fn(),
 }));
 vi.mock('@/lib/timetable/friends', () => ({ listAcceptedFriends: vi.fn(async () => []) }));
-vi.mock('@/lib/useAcademicRecords', () => ({ useAcademicRecords: () => ({ state: state.academic }) }));
+vi.mock('@/lib/useSchoolTimetable', async original => {
+  const actual = await original<typeof import('@/lib/useSchoolTimetable')>();
+  return {
+    ...actual,
+    useSchoolTimetable: (schoolId: string, paused = false) => state.schoolRead ? {
+      records: [], connected: true, emptySchedule: false, updating: false,
+      revision: 'b'.repeat(32), phase: state.schoolRead.loading ? 'reading' : 'error',
+      source: 'pu-ecampus', reload: vi.fn(), ...state.schoolRead,
+    } : actual.useSchoolTimetable(schoolId, paused),
+  };
+});
 vi.mock('@/lib/signInOptions', () => ({
   useSignInOptions: () => ({ loading: false, error: false, studentId: false }),
 }));
@@ -93,7 +106,7 @@ beforeEach(() => {
   state.records = [];
   state.loading = false;
   state.error = '';
-  state.academic = null;
+  state.schoolRead = null;
   state.user = null;
   state.load.mockReset().mockResolvedValue(timetable());
   state.courses.mockReset();
@@ -201,24 +214,28 @@ it('waits for an in-flight school timetable before showing an empty state', asyn
   state.load.mockResolvedValue(timetable(true));
   state.user = { uid: 'fixture-user' };
   state.owner = 'school:fixture-user';
-  state.academic = { status: 'loading' };
+  state.schoolRead = { loading: true, error: '' };
   const view = render(<PersonalTimetable />);
   await screen.findByRole('button', { name: '新增課程' });
   expect(screen.queryByRole('region', { name: '還沒有課表' })).toBeNull();
-  expect(screen.getByText('正在讀取學校課表…').getAttribute('role')).toBe('status');
-  state.academic = { status: 'error', reason: 'unconfigured' };
+  expect(screen.getByText('正在讀取校方課表…', { selector: '[role="status"]' })).toBeTruthy();
+  expect((screen.getByRole('button', { name: '今天空堂' }) as HTMLButtonElement).disabled).toBe(true);
+  state.schoolRead = { loading: false, error: '校方課表尚未完整讀取' };
   view.rerender(<PersonalTimetable />);
-  expect(screen.getByRole('region', { name: '還沒有課表' })).toBeTruthy();
-  expect(screen.queryByText('正在讀取學校課表…')).toBeNull();
+  expect(screen.queryByRole('region', { name: '還沒有課表' })).toBeNull();
+  expect(screen.queryByText('正在讀取校方課表…')).toBeNull();
+  expect(screen.getByText('校方課表尚未完整讀取', { selector: '[role="alert"]' })).toBeTruthy();
+  expect((screen.getByRole('button', { name: '今天空堂' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it('keeps manual courses readable while school courses load', async () => {
   state.user = { uid: 'fixture-user' };
-  state.academic = { status: 'loading' };
+  state.schoolRead = { loading: true, error: '' };
   render(<PersonalTimetable />);
   const week = await screen.findByRole('region', { name: '一週課程' });
   expect(within(week).getByRole('button', { name: /資料庫/ })).toBeTruthy();
-  expect(screen.getByText('正在讀取學校課表…')).toBeTruthy();
+  expect(screen.getByText('正在讀取校方課表…', { selector: '[role="status"]' })).toBeTruthy();
+  expect((screen.getByRole('button', { name: '今天空堂' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it.each(['nthu', 'personal'])('keeps the course entry available without a supported timetable (%s)', async (schoolId) => {

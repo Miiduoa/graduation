@@ -54,6 +54,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 vi.mock('@/components/AuthGuard', () => ({
+  useOptionalAuth: () => null,
   useAuth: () => ({ user: null, loading: false, signOutUser: vi.fn() }),
   GuestAuthProvider: ({ children }: { children: unknown }) => children,
 }));

@@ -12,6 +12,8 @@ import {
   readTronClassSnapshot,
 } from '@/lib/tronClassSnapshotContinuity';
 import type { TronClassConnection } from '@/lib/tronClassIntegrationTypes';
+import { clearPuTimetableSnapshots, PuTimetableStore } from '@/lib/puTimetableSnapshot';
+import type { PuTimetableConnection, PuTimetableSnapshot } from '@/lib/puTimetable';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 import { SchoolSessionSignInPublisherContext } from './SchoolSessionSettling';
 import {
@@ -43,6 +45,18 @@ function rememberSchoolWork() {
     revision: schoolConnection.revision!, fetchedAt: new Date().toISOString(),
     courses: [], homework: [], announcements: [], materials: [], errors: [], partial: false,
   }, 'all')).toBe(true);
+}
+async function rememberPuTimetable() {
+  const connection: PuTimetableConnection = { kind: 'pu-timetable-connection', ownerUid: 'alice', schoolId: 'pu',
+    connected: true, revision: 'a'.repeat(32), expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+  const value: PuTimetableSnapshot = { kind: 'pu-timetable', ownerUid: 'alice', schoolId: 'pu', revision: connection.revision!,
+    expiresAt: connection.expiresAt!, fetchedAt: new Date().toISOString(), semester: '1151', partial: false, courses: [] };
+  const saved = new PuTimetableStore({ uid: 'alice', schoolId: 'pu', loginScope: 'firebase-login' }, {
+    status: async () => connection, read: async () => value, connect: async () => value,
+  });
+  await saved.load(); saved.retire();
+  const key = Object.keys(localStorage).find(key => key.startsWith('nuni-pu-timetable:v1:'))!;
+  expect(localStorage.getItem(key)).not.toBeNull(); return key;
 }
 function Status() {
   const { user, loading } = useAuth();
@@ -92,6 +106,7 @@ function restoredSchoolUser(uid: string) {
 }
 beforeEach(() => {
   clearTronClassSnapshotContinuity();
+  clearPuTimetableSnapshots();
   vi.clearAllMocks();
   teachingSignOut.mockResolvedValue({ error: null });
   vi.mocked(signOut).mockResolvedValue();
@@ -294,6 +309,7 @@ it('shared logout closes both sessions and hides readers before either network r
   );
   await act(async () => changed({ uid: 'alice' }));
   rememberSchoolWork();
+  const puKey = await rememberPuTimetable();
   vi.mocked(signOut).mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -302,6 +318,7 @@ it('shared logout closes both sessions and hides readers before either network r
   );
   fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
+  expect(localStorage.getItem(puKey)).toBeNull();
   expect(screen.getByText('Signed out')).toBeTruthy();
   expect(teachingSignOut).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(typeof finish).toBe('function'));
@@ -348,13 +365,16 @@ it('preserves verified platform snapshots on initial Firebase restoration and cl
     return () => {};
   });
   rememberSchoolWork();
+  const puKey = await rememberPuTimetable();
   render(<AuthProvider><Status /></AuthProvider>);
   await act(async () => changed({ uid: 'alice' }));
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
+  expect(localStorage.getItem(puKey)).not.toBeNull();
   await act(async () => changed({ uid: 'alice' }));
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
   await act(async () => changed({ uid: 'bob' }));
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
+  expect(localStorage.getItem(puKey)).toBeNull();
   rememberSchoolWork();
   await act(async () => changed(null));
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();

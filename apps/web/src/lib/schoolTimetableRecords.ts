@@ -163,3 +163,8 @@ export function automaticSchoolCourseId(id: string): number | null {
   const value = match ? Number(match[1]) : NaN;
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
+
+/** The source owns these rows; they are not editable personal-import drafts. */
+export function isAutomaticSchoolTimetableRecord(id: string): boolean {
+  return automaticSchoolCourseId(id) !== null || /^auto-pu-ecampus-[a-f0-9]{64}$/.test(id);
+}

@@ -2,6 +2,7 @@ import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 import {
   isPuEcampusDataFetchEnabled,
   isPuEcampusDataHost,
+  assertPuEcampusTimetableRequestAllowed,
   PU_ECAMPUS_DATA_PAUSED_CODE,
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
 } from '@campus/shared/src/puEcampusDataPolicy';
@@ -21,6 +22,7 @@ import {
   type TronClassLoginSchool,
 } from '@campus/shared/src/tronClassLoginSchools';
 import { logCampusLoginFailure, logCampusLoginInfo } from './campusLoginLog';
+import { parsePuTimetableDocument } from '../../../../../backend/functions/lib/puTimetableDocument.js';
 
 const ALCAT_ORIGIN = 'https://alcat.pu.edu.tw';
 const TRONCLASS_ORIGIN = PU_TRONCLASS_LOGIN_SCHOOL.lmsOrigin;
@@ -113,6 +115,25 @@ export type StudentLoginOptions = {
   hopTimeoutMs?: number;
 };
 
+export type PuTimetableMeeting = {
+  dayOfWeek: number;
+  startPeriod: number;
+  endPeriod: number;
+  startTime: string;
+  endTime: string;
+  location: string;
+};
+export type PuTimetableData = {
+  success: true;
+  semester: string | null;
+  courses: Array<{ code: string; name: string; meetings: PuTimetableMeeting[] }>;
+  partial: boolean;
+};
+export type StudentTimetableLoginOptions = StudentLoginOptions & {
+  expectedStudentId: string;
+  signal?: AbortSignal;
+};
+
 export type PuCampusGateway = {
   loginStudent: (
     studentId: string,
@@ -126,6 +147,14 @@ export type PuCampusGateway = {
     options?: TronClassLoginOptions,
   ) => Promise<TronClassSession>;
   fetchTronClassCourses: (session: TronClassSession) => Promise<TronClassCourse[]>;
+};
+
+export type PuTimetableCampusGateway = PuCampusGateway & {
+  loginStudentTimetable: (
+    account: string,
+    password: string,
+    options: StudentTimetableLoginOptions,
+  ) => Promise<{ cookies: CookieJar; timetable: PuTimetableData }>;
 };
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -641,6 +670,37 @@ export function classifyCampusFailure(error: unknown, details: CampusErrorDetail
 
 export { createPuRelayFetch, readPuEdgeRelayConfig } from './puEdgeRelay';
 
+async function readTimetableHtml(response: Response, signal: AbortSignal): Promise<string> {
+  const limit = 4 * 1024 * 1024;
+  if (Number(response.headers.get('content-length')) > limit) {
+    void response.body?.cancel().catch(() => {});
+    throw new PuCampusError('unavailable', '學校課表回應過大', { code: 'DOCUMENT_TOO_LARGE' });
+  }
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const abort = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener('abort', abort, { once: true });
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      if (signal.aborted) throw new PuCampusError('unavailable', '學校登入已取消', { code: 'CANCELLED' });
+      const next = await reader.read();
+      if (next.done) break;
+      length += next.value.byteLength;
+      if (length > limit) throw new PuCampusError('unavailable', '學校課表回應過大', { code: 'DOCUMENT_TOO_LARGE' });
+      chunks.push(next.value);
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  } catch (error) {
+    void reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', abort);
+    reader.releaseLock();
+  }
+}
+
 export function createPuCampusGateway(
   options: {
     fetch?: FetchLike;
@@ -651,7 +711,7 @@ export function createPuCampusGateway(
     /** 用 TronClass 帳號登入的學校；網址取自學校清單，沒指定時是靜宜。 */
     school?: TronClassLoginSchool;
   } = {},
-): PuCampusGateway {
+): PuTimetableCampusGateway {
   const request = options.fetch ?? createPuRelayFetch();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const portalOrigin = options.portalOrigin || ALCAT_ORIGIN;
@@ -676,12 +736,20 @@ export function createPuCampusGateway(
       cookiesByOrigin?: Map<string, CookieJar>;
       initialTronClassLogin?: boolean;
       strictCookies?: StrictTronClassCookies;
+      timetableLogin?: boolean;
     } = {},
   ): Promise<SentPage> {
     const target = new URL(url);
     const hostname = normalizeRelayHostname(target.hostname);
     const portalHostname = normalizeRelayHostname(new URL(portalOrigin).hostname);
-    if (!isPuEcampusDataFetchEnabled() &&
+    if (init.timetableLogin) {
+      try { assertPuEcampusTimetableRequestAllowed(url, init.method || 'GET', 'login'); }
+      catch {
+        throw new PuCampusError('unavailable', 'E校園課表連線範圍不符。', {
+          ...init.context, code: 'PU_ECAMPUS_TIMETABLE_SCOPE',
+        });
+      }
+    } else if (!isPuEcampusDataFetchEnabled() &&
       (hostname === portalHostname || isPuEcampusDataHost(hostname))) {
       throw new PuCampusError('paused', PU_ECAMPUS_DATA_PAUSED_MESSAGE, {
         ...init.context,
@@ -708,11 +776,12 @@ export function createPuCampusGateway(
       deadline === undefined ? Infinity : deadline - Date.now());
     const controller = new AbortController();
     let rejectDeadline: ((reason: PuCampusError) => void) | undefined;
-    const expired = strictJar ? new Promise<never>((_resolve, reject) => {
+    const strictDeadline = Boolean(strictJar) || init.timetableLogin;
+    const expired = strictDeadline ? new Promise<never>((_resolve, reject) => {
       rejectDeadline = reject;
     }) : null;
     const timer = setTimeout(() => {
-      if (strictJar) {
+      if (strictDeadline) {
         deadlineExpired = true;
         rejectDeadline?.(deadlineError());
       }
@@ -754,7 +823,9 @@ export function createPuCampusGateway(
           void response.body?.cancel().catch(() => {});
           throw error;
         }
-        const html = await response.text();
+        const html = init.timetableLogin
+          ? await readTimetableHtml(response, controller.signal)
+          : await response.text();
         assertDeadline();
         return { response, html, receivedAt };
       };
@@ -768,6 +839,9 @@ export function createPuCampusGateway(
           ? normalizeRelayTarget(new URL(locationHeader, url).toString()) ||
             new URL(locationHeader, url).toString()
           : null;
+      if (init.timetableLogin && [301, 302, 303, 307, 308].includes(response.status) && !location) {
+        throw new PuCampusError('unavailable', 'E校園課表轉址無法確認。', { code: 'PU_ECAMPUS_TIMETABLE_SCOPE' });
+      }
       if (pinLmsCookies && strictJar) {
         mergeStrictTronClassCookies(strictJar, response.headers, url, receivedAt, context);
       }
@@ -1111,140 +1185,179 @@ export function createPuCampusGateway(
     return null;
   }
 
-  return {
-    async loginStudent(studentId, password, options = {}) {
-      const student = { route: 'student' as const };
-      const started = Date.now();
-      const budget = options.timeoutMs ?? STUDENT_LOGIN_TOTAL_TIMEOUT_MS;
-      const hopCap = options.hopTimeoutMs ?? timeoutMs;
-      const leftover = () => budget - (Date.now() - started);
-      const deadlineError = (stage: CampusLoginStage) =>
-        new PuCampusError('timeout', '學校系統無回應', {
-          ...student,
-          stage,
-          code: 'DEADLINE',
-        });
+  async function loginStudentPage(
+    studentId: string, password: string,
+    options: StudentLoginOptions & { signal?: AbortSignal } = {},
+    timetableLogin = false,
+  ): Promise<{ login: StudentCampusLogin; page: SentPage }> {
+    const student = { route: 'student' as const };
+    const started = Date.now();
+    const budget = options.timeoutMs ?? STUDENT_LOGIN_TOTAL_TIMEOUT_MS;
+    const hopCap = options.hopTimeoutMs ?? timeoutMs;
+    const leftover = () => budget - (Date.now() - started);
+    const deadlineError = (stage: CampusLoginStage) =>
+      new PuCampusError('timeout', '學校系統無回應', {
+        ...student,
+        stage,
+        code: 'DEADLINE',
+      });
 
-      async function sendWithinBudget(
-        url: string,
-        init: RequestInit & {
-          cookies?: CookieJar;
-          confineOrigin?: string;
-        },
-        stage: CampusLoginStage,
-        retry: boolean,
-      ): Promise<SentPage> {
-        const attempts = retry ? MAX_TRANSIENT_HOP_RETRIES + 1 : 1;
-        let lastError: unknown;
-        for (let attempt = 0; attempt < attempts; attempt += 1) {
-          const leftoverMs = leftover();
-          if (leftoverMs <= 0) throw deadlineError(stage);
-          try {
-            return await send(url, {
-              ...init,
-              timeoutMs: studentLoginHopTimeoutMs(hopCap, leftoverMs),
-              context: { ...student, stage },
-              confineOrigin: init.confineOrigin,
-            });
-          } catch (error) {
-            lastError = error;
-            if (!retry || !isTransientCampusError(error) || attempt === attempts - 1) {
-              throw error;
-            }
+    async function sendWithinBudget(
+      url: string,
+      init: RequestInit & {
+        cookies?: CookieJar;
+        confineOrigin?: string;
+      },
+      stage: CampusLoginStage,
+      retry: boolean,
+    ): Promise<SentPage> {
+      const attempts = retry && !timetableLogin ? MAX_TRANSIENT_HOP_RETRIES + 1 : 1;
+      let lastError: unknown;
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const leftoverMs = leftover();
+        if (leftoverMs <= 0) throw deadlineError(stage);
+        try {
+          return await send(url, {
+            ...init,
+            timeoutMs: studentLoginHopTimeoutMs(hopCap, leftoverMs),
+            context: { ...student, stage },
+            confineOrigin: init.confineOrigin,
+            ...(timetableLogin ? {
+              timetableLogin: true, signal: options.signal, deadline: started + budget,
+            } : {}),
+          });
+        } catch (error) {
+          lastError = error;
+          if (timetableLogin && (options.signal?.aborted ||
+            (error instanceof PuCampusError && error.code === 'DEADLINE'))) throw error;
+          if (!retry || !isTransientCampusError(error) || attempt === attempts - 1) {
+            throw error;
           }
         }
-        throw lastError;
       }
+      throw lastError;
+    }
 
-      async function followWithinBudget(
-        url: string,
-        cookies: CookieJar,
-        hops: number,
-        stage: CampusLoginStage,
-      ): Promise<SentPage> {
-        let current = url;
-        let jar = cookies;
-        let page = await sendWithinBudget(
+    async function followWithinBudget(
+      url: string,
+      cookies: CookieJar,
+      hops: number,
+      stage: CampusLoginStage,
+    ): Promise<SentPage> {
+      let current = url;
+      let jar = cookies;
+      let page = await sendWithinBudget(
+        current,
+        { cookies: jar, confineOrigin: portalOrigin },
+        stage,
+        true,
+      );
+      let remainingHops = hops;
+      while ((page.status === 301 || page.status === 302) && page.location && remainingHops > 0) {
+        current = page.location;
+        jar = page.cookies;
+        page = await sendWithinBudget(
           current,
           { cookies: jar, confineOrigin: portalOrigin },
           stage,
           true,
         );
-        let remainingHops = hops;
-        while ((page.status === 301 || page.status === 302) && page.location && remainingHops > 0) {
-          current = page.location;
-          jar = page.cookies;
-          page = await sendWithinBudget(
-            current,
-            { cookies: jar, confineOrigin: portalOrigin },
-            stage,
-            true,
-          );
-          remainingHops -= 1;
-        }
-        return page;
+        remainingHops -= 1;
       }
+      return page;
+    }
 
-      try {
-        const warmup = await sendWithinBudget(
-          `${portalOrigin}/`,
-          { confineOrigin: portalOrigin },
-          'home',
-          true,
+    try {
+      const warmup = await sendWithinBudget(
+        `${portalOrigin}/`,
+        { confineOrigin: portalOrigin },
+        'home',
+        true,
+      );
+      if (isClosedPage(warmup.html)) {
+        throw new PuCampusError('closed', '尚未開放', { ...student, stage: 'home' });
+      }
+      const body = `uid=${encodeURIComponent(studentId)}&upassword=${encodeURIComponent(password)}&en_flag=zh`;
+      const posted = await sendWithinBudget(
+        `${portalOrigin}/index_check.php`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body,
+          cookies: warmup.cookies,
+          confineOrigin: portalOrigin,
+        },
+        'submit',
+        false,
+      );
+      if (isClosedPage(posted.html)) {
+        throw new PuCampusError('closed', '尚未開放', { ...student, stage: 'submit' });
+      }
+      if (isCredentialPage(posted.html)) {
+        throw new PuCampusError('credentials', '學號或密碼錯誤', {
+          ...student, stage: 'submit', ...(timetableLogin ? { code: 'credentials' } : {}),
+        });
+      }
+      if (posted.status !== 200 && posted.status !== 302) {
+        throw new PuCampusError('unavailable', '學校系統無回應', { ...student, stage: 'submit' });
+      }
+      const redirected =
+        posted.status === 302 && posted.location
+          ? await followWithinBudget(posted.location, posted.cookies, 3, 'redirect')
+          : posted;
+      const verify = timetableLogin && redirected.status === 200 &&
+        redirected.url === `${portalOrigin}/stu_query/query_course.html`
+        ? redirected
+        : await followWithinBudget(
+          `${portalOrigin}/stu_query/query_course.html`, redirected.cookies, 3, 'verify',
         );
-        if (isClosedPage(warmup.html)) {
-          throw new PuCampusError('closed', '尚未開放', { ...student, stage: 'home' });
-        }
-        const body = `uid=${encodeURIComponent(studentId)}&upassword=${encodeURIComponent(password)}&en_flag=zh`;
-        const posted = await sendWithinBudget(
-          `${portalOrigin}/index_check.php`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body,
-            cookies: warmup.cookies,
-            confineOrigin: portalOrigin,
-          },
-          'submit',
-          false,
-        );
-        if (isClosedPage(posted.html)) {
-          throw new PuCampusError('closed', '尚未開放', { ...student, stage: 'submit' });
-        }
-        if (isCredentialPage(posted.html)) {
-          throw new PuCampusError('credentials', '學號或密碼錯誤', { ...student, stage: 'submit' });
-        }
-        if (posted.status !== 200 && posted.status !== 302) {
-          throw new PuCampusError('unavailable', '學校系統無回應', { ...student, stage: 'submit' });
-        }
-        const sessionCookies =
-          posted.status === 302 && posted.location
-            ? (await followWithinBudget(posted.location, posted.cookies, 3, 'redirect')).cookies
-            : posted.cookies;
-        const verify = await followWithinBudget(
-          `${portalOrigin}/stu_query/query_course.html`,
-          sessionCookies,
-          3,
-          'verify',
-        );
-        if (isClosedPage(verify.html)) {
-          throw new PuCampusError('closed', '尚未開放', { ...student, stage: 'verify' });
-        }
-        if (verify.status !== 200 || !hasStudentContext(verify.html)) {
-          throw new PuCampusError('credentials', '學號或密碼錯誤', { ...student, stage: 'verify' });
-        }
-        const nameMatch =
-          verify.html.match(/姓名\(Student Name\)[：:]\s*([^\s<]+)/) ||
-          verify.html.match(/([^\s<]+)同學您好/);
-        return {
+      if (isClosedPage(verify.html)) {
+        throw new PuCampusError('closed', '尚未開放', { ...student, stage: 'verify' });
+      }
+      if (timetableLogin && verify.status !== 200) {
+        throw new PuCampusError('unavailable', '學校系統無回應', { ...student, stage: 'verify' });
+      }
+      if (!timetableLogin && (verify.status !== 200 || !hasStudentContext(verify.html))) {
+        throw new PuCampusError('credentials', '學號或密碼錯誤', { ...student, stage: 'verify' });
+      }
+      const nameMatch =
+        verify.html.match(/姓名\(Student Name\)[：:]\s*([^\s<]+)/) ||
+        verify.html.match(/([^\s<]+)同學您好/);
+      return {
+        page: verify,
+        login: {
           cookies: verify.cookies,
           studentId: studentNumberOnPage(verify, portalOrigin),
-          studentName: nameMatch?.[1],
-          studentClass: verify.html.match(/班級\(Class\)[：:]\s*([^\s<]+)/)?.[1],
-        };
-      } catch (error) {
-        throw classifyCampusFailure(error, student);
+          ...(!timetableLogin ? {
+            studentName: nameMatch?.[1],
+            studentClass: verify.html.match(/班級\(Class\)[：:]\s*([^\s<]+)/)?.[1],
+          } : {}),
+        },
+      };
+    } catch (error) {
+      throw classifyCampusFailure(error, student);
+    }
+  }
+
+  return {
+    async loginStudent(studentId, password, options = {}) {
+      return (await loginStudentPage(studentId, password, options)).login;
+    },
+
+    async loginStudentTimetable(account, password, options) {
+      const expected = canonicalizePuStudentId(options.expectedStudentId);
+      if (!expected || canonicalizePuStudentId(account) !== expected) {
+        throw new PuCampusError('unverified', 'E校園帳號與目前登入帳號不符。', { code: 'identity-mismatch' });
       }
+      const { login, page } = await loginStudentPage(account, password, options, true);
+      const timetable = parsePuTimetableDocument(page.html, { expectedStudentId: expected });
+      if (!timetable.success) {
+        const kind = timetable.code === 'identity-mismatch' || timetable.code === 'session-expired'
+          ? 'unverified' : 'unavailable';
+        throw new PuCampusError(kind, timetable.error, { code: timetable.code });
+      }
+      if (options.signal?.aborted) throw new PuCampusError('unavailable', '學校登入已取消', { code: 'CANCELLED' });
+      return { cookies: login.cookies, timetable };
     },
 
     async fetchStudentInfo(cookies) {
