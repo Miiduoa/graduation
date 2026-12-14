@@ -6,7 +6,10 @@ import { schoolCourseHref, type SchoolCourseDestination } from '@/lib/schoolCour
 import type { TronClassCourseTarget } from '@/lib/tronClassWorkspaceLink';
 import { TronClassWorkspace } from './TronClassWorkspace';
 
-export function SchoolCourseWorkspace({ destination }: { destination: SchoolCourseDestination }) {
+export function SchoolCourseWorkspace({ destination, campusLoginAvailable = false }: {
+  destination: SchoolCourseDestination;
+  campusLoginAvailable?: boolean;
+}) {
   const router = useRouter();
   const navigate = useCallback((target: TronClassCourseTarget | null, exitDirectory = false) => {
     if (!target) {
@@ -22,7 +25,7 @@ export function SchoolCourseWorkspace({ destination }: { destination: SchoolCour
       homeworkId: target.homeworkId,
       revision: destination.revision,
     }), { scroll: false });
-  }, [router, destination.revision]);
+  }, [router, destination.revision, destination.tab]);
   const view = destination.tab === 'homework' ? undefined
     : destination.tab === 'activities' || destination.tab === 'grades' ? 'school' : destination.tab;
   const workLanding = destination.revision
@@ -32,9 +35,11 @@ export function SchoolCourseWorkspace({ destination }: { destination: SchoolCour
     <TronClassWorkspace
       key={`${destination.courseId}:${destination.tab}:${destination.homeworkId ?? ''}`}
       fixedDestination
+      campusLoginAvailable={campusLoginAvailable}
       onNavigate={navigate}
       destination={{ courseId: destination.courseId, homeworkId: destination.homeworkId, view }}
       workLanding={workLanding}
+      courseTab={destination.tab === 'activities' ? 'school' : destination.tab}
     />
   );
 }

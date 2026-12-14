@@ -931,6 +931,11 @@
       "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
     }
   ],
+  "reviewedReactBundleFixture": {
+    "fingerprint": "369af61acfa6c69c4f13631ddb03214d5d687ee9:artifacts/first-value/fixture.js:generic-api-key:1",
+    "bundleBlob": "3ae39db72788997a65d76c76c79bea23ff203cda",
+    "metafileBlob": "d5d211d9a16df9d49184b0dcbc45c56c2d1df41c"
+  },
   "figmaFileKeyReference": {
     "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-page-coverage-20261212.json:generic-api-key:9",
     "reportBlob": "357c7bcbaacde34d4b040f00cfe8467d626d5592",

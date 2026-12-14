@@ -1,6 +1,7 @@
 // Isolated platform entry candidate. No campus role, membership or card grant is written.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { CAMPUS_SOURCE_ISSUER, CAMPUS_LOGIN_TRANSACTION, CAMPUS_LOGIN_NONCE, campusSourceSubject } from "./campus-login-assertion.mjs";
+import { CAMPUS_LOGIN_TRANSACTION, CAMPUS_LOGIN_NONCE, campusSourceSubject } from "./campus-login-assertion.mjs";
+import { PU_CAMPUS_LOGIN_SCHOOL, campusSchoolIssuer } from "./campus-login-schools.mjs";
 import { trustedPlatformEntryCredential } from "./platform-entry-credential.mjs";
 
 const nodeCrypto = {
@@ -78,13 +79,17 @@ export function createCampusLoginService({ db, verifier, crypto = nodeCrypto }) 
   return {
     // Read-only authority boundary for the school-session BFF. A match is not
     // proof of current enrollment, role, or possession of the LMS session.
+    // A request without schoolId is a PU check, exactly as before schools were added.
     async verifyOwner(rawActor, input) {
       const actor = actorShape(rawActor);
+      const keys = input && typeof input === "object" ? Reflect.ownKeys(input) : [];
+      const field = key => Object.hasOwn(input, key) && Object.hasOwn(Object.getOwnPropertyDescriptor(input, key), "value");
       if (!actor || !input || typeof input !== "object" || Array.isArray(input) ||
           ![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
-          Reflect.ownKeys(input).length !== 1 || !Object.hasOwn(input, "subject") ||
-          !Object.hasOwn(Object.getOwnPropertyDescriptor(input, "subject"), "value") ||
+          !(keys.length === 1 || keys.length === 2 && field("schoolId")) || !field("subject") ||
           !campusSourceSubject(input.subject)) fail();
+      const issuer = campusSchoolIssuer(keys.length === 2 ? input.schoolId : PU_CAMPUS_LOGIN_SCHOOL);
+      if (!issuer) fail();
       return db.transaction(async tx => {
         // Account-first ordering matches credential mutations and closure.
         await activeAccount(tx, actor.platformAccountId);
@@ -101,11 +106,12 @@ export function createCampusLoginService({ db, verifier, crypto = nodeCrypto }) 
           FOR SHARE OF s`, [actor.sessionHash, actor.platformAccountId, actor.credentialId]);
         if (session.rows.length !== 1) fail("CAMPUS_LOGIN_REAUTH_REQUIRED", 401);
         await nonOperator(tx, actor.platformAccountId);
+        // Any TronClass credential counts, so another school's link is a conflict, not a miss.
         const own = await tx.query(`/* campus:owner-source */ SELECT id,method,provider_issuer,provider_subject,state,verified_at
-          FROM platform_account_credentials WHERE platform_account_id=$1 AND provider_issuer=$2
-          ORDER BY id LIMIT 2 FOR SHARE`, [actor.platformAccountId, CAMPUS_SOURCE_ISSUER]);
+          FROM platform_account_credentials WHERE platform_account_id=$1 AND (method='tronclass' OR provider_issuer=$2)
+          ORDER BY id LIMIT 2 FOR SHARE`, [actor.platformAccountId, issuer]);
         const row = own.rows[0];
-        if (own.rows.length !== 1 || row.method !== "tronclass" ||
+        if (own.rows.length !== 1 || row.method !== "tronclass" || row.provider_issuer !== issuer ||
             !trustedPlatformEntryCredential(row) || row.provider_subject !== input.subject)
           fail("CAMPUS_LOGIN_CONFLICT", 409);
         // No credential identifiers, subject, role, token, or other owner's data in the receipt.
@@ -182,7 +188,8 @@ export function createCampusLoginService({ db, verifier, crypto = nodeCrypto }) 
       const actor = actorShape(rawActor), input = inputShape(rawInput, true);
       await db.transaction(async tx => { await freshActor(tx, actor); await pending(tx, actor, input); });
       const identity = await verifier.verify(input);
-      if (!identity || identity.issuer !== CAMPUS_SOURCE_ISSUER || identity.schoolId !== "pu" ||
+      const issuer = campusSchoolIssuer(identity?.schoolId);
+      if (!identity || !issuer || identity.issuer !== issuer ||
           identity.source !== "authenticated-profile" || !campusSourceSubject(identity.subject)) fail("CAMPUS_LOGIN_PROOF_INVALID", 401);
       const sessionHandle = "ps_" + crypto.token();
       const result = await db.transaction(async tx => {
@@ -207,8 +214,9 @@ export function createCampusLoginService({ db, verifier, crypto = nodeCrypto }) 
           }
           // Check the full source ownership invariant on both new links and returning sign-ins.
           // A legacy duplicate (including revoked history) must not be selected or silently repaired.
+          // One TronClass link per account: a link from another school is a conflict too.
           const own = await tx.query(`/* campus:owned */ SELECT id FROM platform_account_credentials
-            WHERE platform_account_id=$1 AND provider_issuer=$2 ORDER BY id LIMIT 2 FOR SHARE`, [accountId, identity.issuer]);
+            WHERE platform_account_id=$1 AND (method='tronclass' OR provider_issuer=$2) ORDER BY id LIMIT 2 FOR SHARE`, [accountId, identity.issuer]);
           if (existing ? own.rows.length !== 1 || own.rows[0].id !== existing.id : own.rows.length !== 0)
             return { conflict: true };
         } else {
