@@ -13,8 +13,9 @@ import {
   APP_ROUTER_HISTORY_REPLACE,
   APP_ROUTER_SYNC_HISTORY_QUERY,
 } from './searchResultNavigation';
-import { visibleCampusServices } from '@/lib/campusServices';
 import { DIRECTORY_SEARCH_STORAGE_KEY } from '@/lib/campusDirectorySearch';
+
+const ROLE_ONLY_HREFS = ['/leave/review', '/teacher', '/admin', '/school/admin'] as const;
 
 // jsdom exposes descendants of closed <details> in role queries; check native disclosure state.
 function expandedLinks() {
@@ -138,7 +139,7 @@ it('keeps every service discoverable without inventing a school selection', () =
   const searchHelp = document.getElementById(search.getAttribute('aria-describedby')!);
   expect(searchHelp?.textContent).toBe('輸入服務名稱或想做的事，按 Enter 查看結果。');
   expect(searchHelp?.className).toMatch(/srOnly/);
-  expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
+  expect(screen.getAllByRole('link')).toHaveLength(49);
   expect(screen.getByRole('link', { name: /^學校資訊/ }).getAttribute('href')).toBe('/school-info');
   expect(screen.getByRole('link', { name: /^校園活動/ }).getAttribute('href')).toBe('/events');
   expect(screen.getByRole('link', { name: /^宿舍$/ }).getAttribute('href')).toBe('/dormitory');
@@ -152,12 +153,26 @@ it('keeps every service discoverable without inventing a school selection', () =
   expect(screen.getByRole('link', { name: /^餐廳/ }).getAttribute('href')).toBe('/cafeteria');
   const serviceRoutes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
   expect(serviceRoutes).toContain('/leave');
-  expect(serviceRoutes).toContain('/leave/review');
+  for (const href of ROLE_ONLY_HREFS) {
+    expect(serviceRoutes).not.toContain(href);
+  }
   const profile = screen.getByRole('link', { name: /^個人資料$/ });
   const destination = new URL(profile.getAttribute('href')!, 'https://campus.example');
   expect(destination.pathname).toBe('/profile');
   expect(destination.searchParams.get('schoolId')).toBeNull();
   expect(screen.getByRole('button', { name: '全部' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.change(search, { target: { value: '核閱' } });
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain(
+    '/leave/review',
+  );
+  fireEvent.change(search, { target: { value: '課務申訴審核' } });
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain('/teacher');
+  fireEvent.change(search, { target: { value: '管理員' } });
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain('/admin');
+  fireEvent.change(search, { target: { value: '校方管理' } });
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain(
+    '/school/admin',
+  );
 });
 
 it('combines category filters with keyword search and restores all services after clearing', () => {
@@ -175,7 +190,11 @@ it('combines category filters with keyword search and restores all services afte
   expect(screen.getByRole('status').textContent).toBe('找到 1 項服務');
   fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
   expandDirectory();
-  expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
+  expect(screen.getAllByRole('link')).toHaveLength(49);
+  const restoredRoutes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+  for (const href of ROLE_ONLY_HREFS) {
+    expect(restoredRoutes).not.toContain(href);
+  }
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
   fireEvent.click(screen.getByRole('button', { name: '帳號與協助' }));
   expect(screen.getByRole('link', { name: /^數位學生證/ }).getAttribute('href')).toBe(
@@ -194,7 +213,11 @@ it('offers a recovery action when a query has no matching service', () => {
   expect(screen.getByRole('heading', { name: '沒有符合的服務' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '查看所有服務' }));
   expandDirectory();
-  expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
+  expect(screen.getAllByRole('link')).toHaveLength(49);
+  const recoveredRoutes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+  for (const href of ROLE_ONLY_HREFS) {
+    expect(recoveredRoutes).not.toContain(href);
+  }
 });
 
 it('matches search aliases without case or surrounding-space sensitivity', () => {
@@ -341,16 +364,24 @@ it('finds tasks using separated words and full-width Latin characters', () => {
 it('makes management and school qualifications discoverable without implying authorization', () => {
   render(<SearchPage />);
   expandDirectory();
-  const admin = screen.getByRole('link', { name: /^平台管理/ });
-  expect(admin.getAttribute('href')).toBe('/admin');
-  expect(document.getElementById(admin.getAttribute('aria-describedby')!)?.textContent).toMatch(
-    /需平台管理權限/,
-  );
+  const defaultRoutes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+  for (const href of ROLE_ONLY_HREFS) {
+    expect(defaultRoutes).not.toContain(href);
+  }
+  expect(screen.queryByRole('link', { name: /^平台管理/ })).toBeNull();
   const schoolAccount = screen.getByRole('link', { name: /^學校資格/ });
   expect(schoolAccount.getAttribute('href')).toBe('/classroom/account');
   expect(
     document.getElementById(schoolAccount.getAttribute('aria-describedby')!)?.textContent,
   ).toMatch(/nuni 帳號/);
+  fireEvent.change(screen.getByRole('searchbox', { name: '想找什麼？' }), {
+    target: { value: '管理員' },
+  });
+  const admin = screen.getByRole('link', { name: /^平台管理/ });
+  expect(admin.getAttribute('href')).toBe('/admin');
+  expect(document.getElementById(admin.getAttribute('aria-describedby')!)?.textContent).toMatch(
+    /需平台管理權限/,
+  );
 });
 it('restores directory filters after returning from a service without the query in the address', () => {
   const view = render(<SearchPage />);
