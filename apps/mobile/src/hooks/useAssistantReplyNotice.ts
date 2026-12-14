@@ -115,16 +115,25 @@ export function useAssistantReplyNotice({
       AppState.currentState === 'background';
     if (!stillAway()) return;
     const { uid: currentUid, schoolId: currentSchool } = latest.current;
+    // The switches are read again after every wait, not kept from the first read: turning 助理回覆
+    // or all notifications off, or changing quiet hours, while the OS is busy still counts. A read
+    // that fails counts as no.
+    const stillWanted = async () => {
+      if (!stillAway()) return false;
+      try {
+        const preferences = currentUid
+          ? ((await cachedNotificationPreferences(currentUid, currentSchool)) ?? defaultNotificationPreferences)
+          : defaultNotificationPreferences;
+        return stillAway() && notificationPopupAllowed(preferences, 'assistantReplies', Date.now());
+      } catch {
+        return false;
+      }
+    };
     void (async () => {
       if ((await agentNotificationPermission()) !== 'granted' || !stillAway()) return;
-      const preferences = currentUid
-        ? ((await cachedNotificationPreferences(currentUid, currentSchool)) ?? defaultNotificationPreferences)
-        : defaultNotificationPreferences;
-      const stillWanted = () =>
-        stillAway() && notificationPopupAllowed(preferences, 'assistantReplies', Date.now());
-      if (!stillWanted()) return;
+      if (!(await stillWanted())) return;
       await ensureAgentNotificationChannel();
-      if (!stillWanted()) return;
+      if (!(await stillWanted())) return;
       const identifier = await Notifications.scheduleNotificationAsync({
         content: {
           title: ASSISTANT_REPLY_POPUP_TITLE,
@@ -135,7 +144,7 @@ export function useAssistantReplyNotice({
         } as Notifications.NotificationContentInput,
         trigger: null,
       });
-      if (!stillWanted() && identifier) {
+      if (identifier && !(await stillWanted())) {
         await Notifications.dismissNotificationAsync?.(identifier);
       }
     })().catch(() => {

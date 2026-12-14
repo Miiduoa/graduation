@@ -233,10 +233,18 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
     if (!ids.size) return;
     const pick = pickAgentNudge({ ...next, insights: next.insights.filter((record) => ids.has(record.id)) }, now, 'system');
     if (!pick) return;
+    // Asking the other tabs and finding the service worker both wait: a class pop-up looks at the
+    // switches and quiet hours again after each wait, so turning 上課提醒 off meanwhile still counts.
+    const pickIsClass = isClassReminderKind(pick.kind);
+    const stillWanted = () =>
+      !disposed &&
+      (!pickIsClass || notificationPopupAllowed(readNotificationPopupPrefs(scope.owner), 'classReminders', clock()));
     // The in-app nudge already covers a tab the user is looking at.
     anotherAgentTabIsVisible()
       .then((seen) => {
-        if (!seen && !disposed) return showAgentNotification({ id: pick.id, title: pick.title, body: pick.body, href: pick.href });
+        if (!seen && stillWanted()) {
+          return showAgentNotification({ id: pick.id, title: pick.title, body: pick.body, href: pick.href }, stillWanted);
+        }
       })
       .catch(() => {
         // A closed channel or a refused notification is not worth an unhandled rejection.

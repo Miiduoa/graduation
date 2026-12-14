@@ -271,6 +271,68 @@ describe('each wait is followed by a fresh look', () => {
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ['the 助理回覆 switch turned off', { assistantReplies: false }],
+    ['all notifications turned off', { enabled: false }],
+    ['quiet hours changed to cover now', { quietHoursEnabled: true, quietHoursStart: '11:00', quietHoursEnd: '13:00' }],
+  ])('%s during the channel wait drops the pop-up and keeps the notice', async (_name, change) => {
+    const channel = deferred<void>();
+    jest.mocked(ensureAgentNotificationChannel).mockReturnValue(channel.promise);
+    jest.mocked(cachedNotificationPreferences).mockResolvedValue({ ...defaultNotificationPreferences });
+    const view = mount();
+    AppState.currentState = 'background';
+    view.reply();
+    await flush();
+    expect(ensureAgentNotificationChannel).toHaveBeenCalledTimes(1);
+    jest.mocked(cachedNotificationPreferences).mockResolvedValue({ ...defaultNotificationPreferences, ...change });
+    channel.resolve();
+    await flush();
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect(readAssistantReplyNotices('firebase:alice')).toEqual([expect.objectContaining({ read: false })]);
+  });
+
+  test('the switch turned off while the OS shows the pop-up takes it back and keeps the notice', async () => {
+    const scheduled = deferred<string>();
+    jest.mocked(Notifications.scheduleNotificationAsync).mockReturnValue(scheduled.promise);
+    jest.mocked(cachedNotificationPreferences).mockResolvedValue({ ...defaultNotificationPreferences });
+    const view = mount();
+    AppState.currentState = 'background';
+    view.reply();
+    await flush();
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    jest.mocked(cachedNotificationPreferences).mockResolvedValue({ ...defaultNotificationPreferences, enabled: false });
+    scheduled.resolve('popup-1');
+    await flush();
+    expect(Notifications.dismissNotificationAsync).toHaveBeenCalledWith('popup-1');
+    expect(readAssistantReplyNotices('firebase:alice')).toEqual([expect.objectContaining({ read: false })]);
+  });
+
+  test('a switches read that fails after a wait counts as no', async () => {
+    const channel = deferred<void>();
+    jest.mocked(ensureAgentNotificationChannel).mockReturnValue(channel.promise);
+    jest.mocked(cachedNotificationPreferences).mockResolvedValue({ ...defaultNotificationPreferences });
+    const view = mount();
+    AppState.currentState = 'background';
+    view.reply();
+    await flush();
+    jest.mocked(cachedNotificationPreferences).mockRejectedValue(new Error('storage unavailable'));
+    channel.resolve();
+    await flush();
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  test('switches that stay on still pop up once, read again after each wait', async () => {
+    jest.mocked(cachedNotificationPreferences).mockResolvedValue({ ...defaultNotificationPreferences });
+    const view = mount();
+    AppState.currentState = 'background';
+    view.reply();
+    await flush();
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(Notifications.dismissNotificationAsync).not.toHaveBeenCalled();
+    expect(cachedNotificationPreferences).toHaveBeenCalledTimes(3);
+    expect(cachedNotificationPreferences).toHaveBeenCalledWith('alice', 'pu');
+  });
+
   test('leaving the conversation screen drops a pop-up still waiting', async () => {
     const permission = deferred<'granted'>();
     jest.mocked(agentNotificationPermission).mockReturnValue(permission.promise);
