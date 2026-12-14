@@ -166,13 +166,13 @@ export function ConnectHome() {
       <div className={styles.footerActions}>
         <Link
           href={composeHref}
-          className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+          className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
         >
           發布貼文
         </Link>
         <Link
           href={href('/connect/services')}
-          className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+          className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
         >
           限時動態與社群服務
         </Link>

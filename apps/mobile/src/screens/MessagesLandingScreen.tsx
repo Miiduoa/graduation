@@ -174,13 +174,13 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
         <View style={s.footerActions}>
           <ActionButton
             label={crossCampus ? '跨校發表（網頁）' : '發布貼文'}
-            variant="secondary"
+            variant="ghost"
             onPress={compose}
             testID="community-compose"
           />
           <ActionButton
             label="限時動態與社群服務"
-            variant="secondary"
+            variant="ghost"
             onPress={() => {
               safeNavigate(navigation, 'ConnectServices');
             }}
