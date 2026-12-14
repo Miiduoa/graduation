@@ -5,7 +5,12 @@ import DmChatPage from '@/app/dms/[conversationId]/page';
 import MessagesPage from '@/app/messages/page';
 import { MessagingShell, PrivateConversationView } from './Messaging';
 import { AgentPerceptionContext, type AgentPerceptionValue } from '@/components/agentPerception/AgentPerceptionContext';
-import { readAssistantReplyNotices, recordAssistantReply } from '@/lib/notificationCenterStore';
+import {
+  readAssistantReplyNotices,
+  readCourseworkNoticesRead,
+  recordAssistantReply,
+} from '@/lib/notificationCenterStore';
+import { agentSignal, buildAgentWorld, type AgentSignal } from '@campus/shared/src/agentPerception';
 import { confirmDmPhoto, readDmPhoto, uploadDmPhoto } from '@/lib/dmPhotos';
 vi.mock('@/lib/dmPhotos', async (original) => ({
   ...await original<typeof import('@/lib/dmPhotos')>(),
@@ -1481,4 +1486,66 @@ it('shows device notices above the platform inbox for platform-only accounts', a
   );
   expect(await screen.findByText('今天 23:59 截止：報告')).toBeTruthy();
   expect(screen.getByTestId('platform-inbox').textContent).toBe('平台通知');
+});
+
+it('lists open coursework the device read, even work overdue for weeks, and remembers it was read', async () => {
+  localStorage.clear();
+  const now = Date.now();
+  const DAY = 86_400_000;
+  const signals = [
+    agentSignal({
+      domain: 'coursework', key: 'talk5', kind: 'assignment', title: '演講五(11/05)心得', context: '通識講座',
+      href: '/school-lms', state: 'open', dueAt: now - 38 * DAY,
+    }),
+    agentSignal({
+      domain: 'coursework', key: 'quiz', kind: 'quiz', title: '小考', context: '資料結構',
+      href: '/school-lms', state: 'open', dueAt: now + 2 * 3_600_000,
+    }),
+  ].filter((signal): signal is AgentSignal => !!signal);
+  const world = buildAgentWorld({
+    schoolId: 'pu', now, parts: [{ domain: 'coursework', status: 'ready', checkedAt: now, signals }],
+  });
+  const perception = {
+    enabled: true,
+    now,
+    state: { world },
+    // The quiz due in two hours is already raised; its own row speaks for it.
+    active: [noticedInsight('deadline', 'deadline:coursework:quiz', '2 小時後截止：小考', { signalIds: ['coursework:quiz'] })],
+    markSeen: vi.fn(),
+    open: vi.fn(),
+  } as unknown as AgentPerceptionValue;
+  render(
+    <AgentPerceptionContext.Provider value={perception}>
+      <MessagesPage />
+    </AgentPerceptionContext.Provider>,
+  );
+  await screen.findByText('成績已公布');
+  fireEvent.click(screen.getByRole('tab', { name: '課務' }));
+  const card = screen.getByText('已過截止：演講五(11/05)心得').closest('article')!;
+  expect(screen.getAllByText(/小考/)).toHaveLength(1);
+  fireEvent.click(within(card).getByRole('button', { name: '標記已讀' }));
+  await waitFor(() => expect(within(card).queryByRole('button', { name: '標記已讀' })).toBeNull());
+  expect([...readCourseworkNoticesRead({ owner: 'school:alice' })]).toEqual(['coursework:talk5:overdue']);
+});
+
+it('leaves coursework out while the user has the attention layer switched off', async () => {
+  const now = Date.now();
+  const signal = agentSignal({
+    domain: 'coursework', key: 'talk5', kind: 'assignment', title: '演講五心得', state: 'open', dueAt: now - 86_400_000,
+  })!;
+  const perception = {
+    enabled: false,
+    now,
+    state: { world: buildAgentWorld({ schoolId: 'pu', now, parts: [{ domain: 'coursework', status: 'ready', signals: [signal] }] }) },
+    active: [],
+    markSeen: vi.fn(),
+    open: vi.fn(),
+  } as unknown as AgentPerceptionValue;
+  render(
+    <AgentPerceptionContext.Provider value={perception}>
+      <MessagesPage />
+    </AgentPerceptionContext.Provider>,
+  );
+  await screen.findByText('成績已公布');
+  expect(screen.queryByText('已過截止：演講五心得')).toBeNull();
 });

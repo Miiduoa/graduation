@@ -1,20 +1,22 @@
 import type { AgentInsightKind, AgentInsightRecord } from './agentInsights';
+import { agentWhen, readAgentNow, type AgentWorld } from './agentPerception';
 import type { NotificationPreferences } from './notifications';
 
 /**
- * The notification page lists three sources side by side: the account inbox the server writes,
- * what this device itself noticed (classes, coursework, orders…), and replies nuni finished while
- * nobody was looking. This file holds the pure parts shared by Web and the app: which noticed
- * things count as notifications, how a finished reply becomes one, and when a pop-up may show.
+ * The notification page lists four sources side by side: the account inbox the server writes,
+ * what this device itself noticed (classes, coursework, orders…), the coursework this device read
+ * that is still open, and nuni's finished replies. This file holds the pure parts shared by Web and
+ * the app: which noticed things count as notifications, how open coursework and a finished reply
+ * become one, and when a pop-up may show.
  */
 
-export type NotificationCenterSource = 'device' | 'assistant';
+export type NotificationCenterSource = 'device' | 'coursework' | 'assistant';
 
 export type NotificationCenterRow = {
-  /** Unique across sources: `device:<insight id>` or `assistant:<conversation id>`. */
+  /** Unique across sources: `device:<insight id>`, `work:<notice id>` or `assistant:<conversation id>`. */
   id: string;
   source: NotificationCenterSource;
-  /** The insight id or the conversation id, for marking it read. */
+  /** The insight id, the coursework notice id or the conversation id, for marking it read. */
   sourceId: string;
   /** One of the inbox notification types, so filters, labels and segments apply unchanged. */
   type: string;
@@ -90,6 +92,72 @@ export function deviceNotificationBadgeCount(insights: readonly AgentInsightReco
   return insights.filter(
     (record) => record.state === 'new' && record.level !== 'fyi' && !!DEVICE_NOTIFICATION_TYPES[record.kind],
   ).length;
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+/** Open coursework due within this window is listed, even before it is close enough to be noticed. */
+export const COURSEWORK_NOTICE_AHEAD_MS = 7 * DAY_MS;
+/**
+ * Overdue work the source still lists as open is listed for about a semester. Anything older is
+ * left over from a past term, not something the user can still act on.
+ */
+export const COURSEWORK_NOTICE_OVERDUE_MAX_MS = 120 * DAY_MS;
+/** Noticed kinds that already speak for one piece of coursework's deadline. */
+const DEADLINE_KINDS: ReadonlySet<AgentInsightKind> = new Set(['deadline', 'deadline_overdue', 'deadline_cluster']);
+
+/**
+ * Open coursework read on this device as notification rows: everything overdue that the source still
+ * lists, and everything due within a week. The attention layer only raises a deadline three days
+ * ahead and an overdue item for a week, so without these rows a 38-day-old open assignment that the
+ * homepage shows would be missing from the notification page. Work already raised by a deadline
+ * insight is left to that insight's row. A notice moves from "due" to "overdue" once, so it comes
+ * back unread when its deadline passes.
+ */
+export function courseworkNotificationRows(
+  world: AgentWorld | null | undefined,
+  now: number,
+  options: {
+    /** Notice ids (`sourceId`) the user has read on this device. */
+    read?: ReadonlySet<string>;
+    /** Active noticed things; work they already raise a deadline for is skipped. */
+    insights?: readonly AgentInsightRecord[];
+  } = {},
+): NotificationCenterRow[] {
+  if (!world || !Number.isFinite(now) || now <= 0) return [];
+  const covered = new Set<string>();
+  for (const insight of options.insights ?? []) {
+    if (DEADLINE_KINDS.has(insight.kind)) for (const id of insight.signalIds) covered.add(id);
+  }
+  const rows: NotificationCenterRow[] = [];
+  for (const signal of readAgentNow(world, now).openWork) {
+    const due = signal.dueAt;
+    if (due === null || covered.has(signal.id)) continue;
+    const overdue = due <= now;
+    if (overdue ? now - due > COURSEWORK_NOTICE_OVERDUE_MAX_MS : due - now > COURSEWORK_NOTICE_AHEAD_MS) continue;
+    // "不可補交" (late work not accepted) must not read as "可補交".
+    const late = /(?:^|[^不])可補交/u.test(signal.detail);
+    const when = agentWhen(due, now);
+    const sourceId = `${signal.id}:${overdue ? 'overdue' : 'due'}`;
+    rows.push({
+      id: `work:${sourceId}`,
+      source: 'coursework',
+      sourceId,
+      type: 'assignment_due',
+      title: overdue ? `已過截止：${signal.title}` : `${when} 截止：${signal.title}`,
+      body: [
+        signal.context,
+        overdue ? `${when} 截止` : '',
+        overdue ? (late ? '仍可補交' : '還列在待繳，請確認能否補交') : late ? '可補交' : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      read: options.read?.has(sourceId) ?? false,
+      // An overdue notice dates from the deadline; an upcoming one from when it came within a week.
+      createdAt: isoAt(overdue ? due : due - COURSEWORK_NOTICE_AHEAD_MS),
+      href: signal.href,
+    });
+  }
+  return rows;
 }
 
 export type AssistantReplyNotice = {
