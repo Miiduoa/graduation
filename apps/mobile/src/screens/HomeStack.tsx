@@ -6,7 +6,7 @@
  * - TodayHome: RoleAwareTodayScreen（今天）
  * - 公告/活動詳情
  * - 校園社群（舊連結相容入口，主要入口在交流）
- * - 智慧行事曆
+ * - 行事曆三個範圍（校園行事曆、個人行事曆、我的課表）與匯入：在今天開啟就留在今天切換
  *
  * 校園問答走 AIChat 畫面，不再用全域覆蓋層。
  *
@@ -38,6 +38,9 @@ import { PostDetailScreen } from './social/PostDetailScreen';
 import { StoryComposeScreen } from './social/StoryComposeScreen';
 import { CreatorProfileScreen } from './social/CreatorProfileScreen';
 import { UnifiedCalendarScreen } from './UnifiedCalendarScreen';
+import PersonalCalendarScreen from './PersonalCalendarScreen';
+import PersonalTimetableScreen from './PersonalTimetableScreen';
+import PersonalImportScreen from './PersonalImportScreen';
 
 import { useThemeMode } from '../state/theme';
 import { useAppStackChrome } from '../components/AppTopBar';
@@ -97,7 +100,7 @@ export function HomeStack() {
       <Stack.Screen
         name="AIChat"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="活動詳情"
@@ -138,10 +141,26 @@ export function HomeStack() {
         component={UnifiedCalendarScreen}
         options={{ title: '行事曆', headerShown: false }}
       />
+      {/* 行事曆的「個人」「課表」在今天分頁內切換，返回回到上一個範圍（課務分頁也註冊同一組畫面）。 */}
+      <Stack.Screen
+        name="PersonalCalendar"
+        component={PersonalCalendarScreen}
+        options={{ title: '行事曆', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PersonalTimetable"
+        component={PersonalTimetableScreen}
+        options={{ title: '我的課表', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PersonalImport"
+        component={PersonalImportScreen}
+        options={{ title: '匯入我的資料', headerShown: false }}
+      />
       <Stack.Screen
         name="AIAgentConsole"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
     </Stack.Navigator>
   );

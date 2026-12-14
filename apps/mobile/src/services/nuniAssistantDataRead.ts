@@ -2,12 +2,14 @@ import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { createCourseAccess } from '@campus/shared/src/courseAccessClient';
 import { createNuniClasses, NuniError, type NuniWorkspace } from '@campus/shared/src/nuni';
 import { loadNuniStudyAgenda, studyTaskStatus } from '@campus/shared/src/nuniStudyAgenda';
+import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { readAssistantTimetable } from './assistantTimetableSource';
 import { outsideAssignmentNames, parseAssignmentDeadlineWindow, type AssignmentDeadlineWindow } from './assignmentDeadlineWindow';
 import { scheduledClassTimeLabel, taipeiDayNumber } from './campusStudyAgenda';
 import { scheduledSavedClasses } from './nextSavedClasses';
 import type { buildNuniCampusPlan } from './nuniCampusPlanner';
 import { isAssignmentDeadlineQuestion, queryAssignmentDeadlines } from './queryAssignmentDeadlines';
+import { isNuniReceiptQuestion, queryNuniReceipts, type NuniReceiptRow } from './nuniReceiptQuery';
 import type { NuniPlanAssignmentSource } from './nuniPlanAssignmentTarget';
 
 /** Exact displayed results for a local follow-up; they are locators, never write authority. */
@@ -19,7 +21,7 @@ export type CourseworkListRead = {
 };
 
 type ReadInput = Parameters<typeof buildNuniCampusPlan>[0];
-type DataIntent = 'timetable' | 'assignments' | 'quizzes';
+type DataIntent = 'timetable' | 'assignments' | 'quizzes' | 'receipts';
 type DataReply = { content: string; tool: 'platform-data'; courseworkList?: CourseworkListRead };
 const DAY = 86_400_000;
 const TIMETABLE_PERIOD = /今天|今日|明天|明日|後天|昨天|昨日|(?:接下來|未來)[七7]天|[上下本這]?(?:週|周|星期|禮拜)[一二三四五六日天末]?/g;
@@ -57,6 +59,8 @@ export function nuniAssistantDataIntent(question: string): DataIntent | null {
     return request && /^(?:測驗(?:有哪些|有什麼|何時截止|什麼時候截止|哪天截止|幾點截止|截止(?:時間|日期)?(?:是什麼)?|期限(?:是什麼)?)?|(?:有|還有)?(?:哪些|什麼|幾(?:個|份|項))(?:待答|未作答|尚未作答)?測驗|(?:待答|未作答|尚未作答)的?測驗(?:有哪些|有什麼)?|(?:有|還有)測驗(?:要作答)?)$/u.test(request.text)
       ? 'quizzes' : null;
   }
+  // "交了嗎" is a question about this account's submission records, read from the same courses.
+  if (isNuniReceiptQuestion(question)) return 'receipts';
   if (isAssignmentDeadlineQuestion(question)) return 'assignments';
   return supportedTimetableWindow(question, Date.now()) ? 'timetable' : null;
 }
@@ -109,13 +113,16 @@ async function readTimetable(input: ReadInput, now: number): Promise<DataReply |
   ].join('\n'));
 }
 
-/** Read joined student courses without requiring an unrelated timetable import first. */
-async function readCoursework(input: ReadInput, now: number, intent: 'assignments' | 'quizzes'): Promise<DataReply | null> {
-  const quiz = intent === 'quizzes';
-  const name = quiz ? '測驗' : '作業';
-  const pendingName = quiz ? '待作答測驗' : '待交作業';
-  const timing = quiz ? '參考期限' : '截止';
-  const unavailable = () => reply(`目前無法取得這個帳號在所選校園的${name}，還不能判定是否有${pendingName}。`);
+type StudentAgenda = {
+  agenda: Exclude<Awaited<ReturnType<typeof loadNuniStudyAgenda>>, 'cancelled'>;
+  sourceScopes: Map<string, Pick<NuniPlanAssignmentSource, 'schoolId' | 'academicYear' | 'semester'>>;
+  unchecked: number;
+};
+
+/** Load this account's reviewed student courses; a reply means nothing could be read. */
+async function loadStudentAgenda(
+  input: ReadInput, unavailable: () => DataReply, emptyName: string,
+): Promise<StudentAgenda | DataReply | null> {
   if (!input.request || !input.bffRequest) return unavailable();
   const assertCurrent = () => { if (!current(input)) throw new NuniError(409, 'SESSION_CHANGED'); };
   const request = async (path: string, body?: Record<string, unknown>) => {
@@ -155,7 +162,7 @@ async function readCoursework(input: ReadInput, now: number, intent: 'assignment
       }
     }
     if (!eligible.length) return memberships.length ? unavailable()
-      : reply(`目前帳號沒有可讀取的學生課程。加入 nuni 課程後，就能直接查各課${pendingName}，不必先匯入課表。`);
+      : reply(`目前帳號沒有可讀取的學生課程。加入 nuni 課程後，就能直接查各課${emptyName}，不必先匯入課表。`);
     const loaded = await loadNuniStudyAgenda(classes, eligible, { cancelled: () => !current(input) });
     assertCurrent();
     if (loaded === 'cancelled') return null;
@@ -163,6 +170,20 @@ async function readCoursework(input: ReadInput, now: number, intent: 'assignment
   } catch {
     return current(input) ? unavailable() : null;
   }
+  return { agenda, sourceScopes, unchecked };
+}
+
+/** Read joined student courses without requiring an unrelated timetable import first. */
+async function readCoursework(input: ReadInput, now: number, intent: 'assignments' | 'quizzes'): Promise<DataReply | null> {
+  const quiz = intent === 'quizzes';
+  const name = quiz ? '測驗' : '作業';
+  const pendingName = quiz ? '待作答測驗' : '待交作業';
+  const timing = quiz ? '參考期限' : '截止';
+  const unavailable = () => reply(`目前無法取得這個帳號在所選校園的${name}，還不能判定是否有${pendingName}。`);
+  const loaded = await loadStudentAgenda(input, unavailable, pendingName);
+  if (!loaded) return null;
+  if ('content' in loaded) return loaded;
+  const { agenda, sourceScopes, unchecked } = loaded;
   const tasks = agenda.tasks.filter((item) => item.kind === (quiz ? 'quiz' : 'assignment'));
   if (!tasks.length && agenda.failedCourseIds.length === agenda.studiedCourseCount) return unavailable();
   // The shared parser verifies each receipt belongs to the current account.
@@ -204,5 +225,41 @@ async function readCoursework(input: ReadInput, now: number, intent: 'assignment
 export async function readNuniAssistantData(input: ReadInput, intent: DataIntent): Promise<DataReply | null> {
   if (!current(input)) return null;
   const now = input.now ?? Date.now();
-  return intent === 'timetable' ? readTimetable(input, now) : readCoursework(input, now, intent);
+  if (intent === 'timetable') return readTimetable(input, now);
+  if (intent === 'receipts') return readReceipts(input, now);
+  return readCoursework(input, now, intent);
+}
+
+const RECEIPT_STATUS: Record<NuniReceiptRow['receiptStatus'], string> = {
+  feedback: '已交，老師已回饋',
+  submitted: '已交',
+  closed: '已停止收件，這次沒看到繳交紀錄',
+  pending: '這次沒看到繳交紀錄，請到作業頁核對',
+};
+
+/** "我交了嗎": this account's own submission records, never permission to submit. */
+async function readReceipts(input: ReadInput, now: number): Promise<DataReply | null> {
+  const unavailable = () => reply('目前無法取得這個帳號在所選校園的繳交紀錄，還不能判定交了沒有。');
+  const loaded = await loadStudentAgenda(input, unavailable, '作業繳交紀錄');
+  if (!loaded) return null;
+  if ('content' in loaded) return loaded;
+  const { agenda, unchecked } = loaded;
+  const result = queryNuniReceipts(agenda, input.question, input.question, undefined, undefined, now);
+  if (result.kind === 'clarify') return reply(result.message);
+  const incomplete = unchecked + agenda.failedCourseIds.length + agenda.limitedCourseIds.length > 0;
+  if (!result.rows.length) {
+    return reply((incomplete ? '在本次成功讀取的課程中，' : '') + '沒有符合這個問題的作業。');
+  }
+  const lines = result.rows.slice(0, 30).map((row, index) => {
+    const at = row.submittedAt ? parseTaipeiInstant(row.submittedAt) : null;
+    const submitted = at !== null && Number.isFinite(at) ? `，${dateTime.format(new Date(at))} 交` : '';
+    const due = Number.isFinite(row.due) ? `｜截止 ${dateTime.format(new Date(row.due))}` : '';
+    return `${index + 1}. ${row.item.title}（${row.item.groupName}）｜${RECEIPT_STATUS[row.receiptStatus]}${submitted}${due}`;
+  });
+  if (result.rows.length > lines.length) lines.push(`已列出前 ${lines.length} 筆；可以指定課程或截止日期，縮小其餘 ${result.rows.length - lines.length} 筆的範圍。`);
+  if (result.undatedOutsideWindow) lines.push(`另有 ${result.undatedOutsideWindow} 筆沒有截止時間，未列入這段日期。`);
+  lines.push(incomplete
+    ? '部分課程還沒讀到，這次只列出成功讀取的作業。'
+    : '沒看到繳交紀錄不代表一定沒交，以作業頁為準。');
+  return reply([`找到 ${result.rows.length} 份作業的繳交狀態：`, ...lines].join('\n'));
 }

@@ -1,11 +1,12 @@
 import React from 'react';
-import { Alert, Text } from 'react-native';
+import { Text, View } from 'react-native';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { UnifiedCalendarScreen } from '../screens/UnifiedCalendarScreen';
 import { PersonalImportSummary } from '../components/PersonalImportSummary';
+import { CalendarScopeSwitch } from '../components/CalendarScopeSwitch';
 import type { RootTabParamList } from '../app/rootNavigation';
 
 jest.unmock('@react-navigation/native');
@@ -34,14 +35,28 @@ const Home = createNativeStackNavigator();
 const Learn = createNativeStackNavigator();
 const LearnHome = () => <Text>課務首頁</Text>;
 const CourseDestination = () => <Text>原本的公開查課內容</Text>;
-const PersonalDestination = () => <Text>個人行事曆內容</Text>;
-const TimetableDestination = () => <Text>我的課表內容</Text>;
+// Destinations carry the same switch as the real pages, so a test can switch back.
+const PersonalDestination = () => (
+  <View>
+    <Text>個人行事曆內容</Text>
+    <CalendarScopeSwitch scope="personal" />
+  </View>
+);
+const TimetableDestination = () => (
+  <View>
+    <Text>我的課表內容</Text>
+    <CalendarScopeSwitch scope="timetable" />
+  </View>
+);
 const ImportDestination = () => <Text>匯入行程內容</Text>;
 
 function HomeRoutes() {
   return (
     <Home.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
       <Home.Screen name="SmartCalendarScreen" component={UnifiedCalendarScreen} />
+      <Home.Screen name="PersonalCalendar" component={PersonalDestination} />
+      <Home.Screen name="PersonalTimetable" component={TimetableDestination} />
+      <Home.Screen name="PersonalImport" component={ImportDestination} />
     </Home.Navigator>
   );
 }
@@ -74,6 +89,16 @@ function renderCalendar(HomeComponent = HomeRoutes) {
   );
   return { ...view, ref };
 }
+function tabRoutes(ref: ReturnType<typeof renderCalendar>['ref'], tab: string) {
+  return ref
+    .getRootState()
+    .routes.find((item) => item.name === tab)
+    ?.state?.routes.map((item) => item.name);
+}
+function currentTab(ref: ReturnType<typeof renderCalendar>['ref']) {
+  const state = ref.getRootState();
+  return state.routes[state.index].name;
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -82,94 +107,133 @@ const nextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 
 const selectedDayLabel = `${nextMonth.getFullYear()} 年 ${nextMonth.getMonth() + 1} 月 15 日`;
 const selectedDayHeading = `${nextMonth.getMonth() + 1}/15 的事件`;
 
-test('頁首與既有匯入入口都在可捲動內容中，並標示目前資料範圍', async () => {
+async function pickNextMonthDay(view: ReturnType<typeof renderCalendar>) {
+  await view.findByText('這天沒有校園活動或作業截止。');
+  fireEvent.press(view.getByRole('button', { name: '下一個月' }));
+  fireEvent.press(view.getByRole('button', { name: selectedDayLabel }));
+  expect(view.getByText(selectedDayHeading)).toBeTruthy();
+}
+
+function expectSameCampusDay(view: ReturnType<typeof renderCalendar>) {
+  expect(view.getByRole('button', { name: selectedDayLabel, selected: true })).toBeTruthy();
+  expect(view.getByText(selectedDayHeading)).toBeTruthy();
+  expect(mockSource.listEvents).toHaveBeenCalledTimes(1);
+}
+
+test('頁首的範圍切換與匯入入口都在可捲動內容中，目前範圍為校園', async () => {
   const view = renderCalendar();
   await view.findByText('這天沒有校園活動或作業截止。');
   const scroll = within(view.getByTestId('campus-calendar-scroll'));
-  expect(
-    scroll.queryByText('校園活動、作業截止，以及在這裡匯入的 iCal。個人行程與每週課表分開查看。'),
-  ).toBeNull();
-  expect(scroll.queryByText('另外查看個人行程')).toBeNull();
-  expect(
-    scroll.getByRole('button', { name: '校園行事曆', selected: true, disabled: true }),
-  ).toBeTruthy();
-  expect(scroll.getByRole('button', { name: '個人行程' }).props.accessibilityHint).toContain(
+  const scopes = scroll.getByTestId('calendar-scope-switch');
+  expect(scopes.props).toMatchObject({ accessibilityRole: 'tablist', accessibilityLabel: '行事曆範圍' });
+  expect(scroll.getByRole('tab', { name: '校園行事曆', selected: true })).toBeTruthy();
+  expect(scroll.getByRole('tab', { name: '個人行事曆' }).props.accessibilityHint).toContain(
     '自己新增或匯入',
   );
-  expect(scroll.getByRole('button', { name: '我的課表' }).props.accessibilityHint).toContain(
+  expect(scroll.getByRole('tab', { name: '我的課表' }).props.accessibilityHint).toContain(
     '每週上課時間',
   );
+  // An in-place switch: short names, no arrow or 「目前頁面」 suffix that reads as leaving.
+  expect(scroll.getByText('校園')).toBeTruthy();
+  expect(scroll.getByText('個人')).toBeTruthy();
+  expect(scroll.getByText('課表')).toBeTruthy();
+  expect(scroll.queryByText(/目前頁面|→/)).toBeNull();
+  // The import row names the personal calendar, not a bare 「行事曆」.
+  expect(scroll.getByText('個人行事曆')).toBeTruthy();
   expect(scroll.getByRole('button', { name: '開啟個人行事曆' })).toBeTruthy();
   expect(scroll.getByRole('button', { name: '從截圖或檔案匯入行程' })).toBeTruthy();
 });
 
 const personalDestinations = [
-  ['個人行程', 'PersonalCalendar', '個人行事曆內容'],
-  ['我的課表', 'PersonalTimetable', '我的課表內容'],
-  ['開啟個人行事曆', 'PersonalCalendar', '個人行事曆內容'],
-  ['從截圖或檔案匯入行程', 'PersonalImport', '匯入行程內容'],
+  ['tab', '個人行事曆', 'PersonalCalendar', '個人行事曆內容'],
+  ['tab', '我的課表', 'PersonalTimetable', '我的課表內容'],
+  ['button', '開啟個人行事曆', 'PersonalCalendar', '個人行事曆內容'],
+  ['button', '從截圖或檔案匯入行程', 'PersonalImport', '匯入行程內容'],
 ] as const;
 
 test.each(personalDestinations)(
-  '點一次%s開啟既有頁面，返回後月份與選日不變',
-  async (label, route, content) => {
+  '點 %s「%s」留在今天分頁開啟，返回後月份與選日不變',
+  async (role, label, route, content) => {
     const view = renderCalendar();
-    await view.findByText('這天沒有校園活動或作業截止。');
-    fireEvent.press(view.getByRole('button', { name: '下一個月' }));
-    fireEvent.press(view.getByRole('button', { name: selectedDayLabel }));
-    expect(view.getByText(selectedDayHeading)).toBeTruthy();
-    fireEvent.press(view.getByRole('button', { name: label }));
+    await pickNextMonthDay(view);
+    fireEvent.press(view.getByRole(role, { name: label }));
     await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe(route));
     expect(view.getByText(content)).toBeTruthy();
-    const state = view.ref.getRootState();
-    expect(state.routes[state.index].name).toBe('學習');
+    expect(currentTab(view.ref)).toBe('Today');
+    expect(tabRoutes(view.ref, 'Today')).toEqual(['SmartCalendarScreen', route]);
+    expect(tabRoutes(view.ref, '學習')).toBeUndefined();
     act(() => view.ref.goBack());
     await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe('SmartCalendarScreen'));
-    expect(view.getByRole('button', { name: selectedDayLabel, selected: true })).toBeTruthy();
-    expect(view.getByText(selectedDayHeading)).toBeTruthy();
-    expect(mockSource.listEvents).toHaveBeenCalledTimes(1);
+    expectSameCampusDay(view);
   },
 );
 
-test.each(personalDestinations)(
-  '已開過課務時%s保留既有路由與參數，沿原返回路徑回校園日期',
-  async (label, route, content) => {
-    const view = renderCalendar();
-    await view.findByText('這天沒有校園活動或作業截止。');
-    fireEvent.press(view.getByRole('button', { name: '下一個月' }));
-    fireEvent.press(view.getByRole('button', { name: selectedDayLabel }));
-    const courseParams = { publicSchoolId: 'nthu', filter: { keyword: '資料庫', credits: 3 } };
-    act(() =>
-      view.ref.navigate('學習', {
-        screen: 'CourseCatalog',
-        params: courseParams,
-        initial: false,
-      }),
+test('在個人行事曆按「校園」回到原本的校園行事曆，不多推一層', async () => {
+  const view = renderCalendar();
+  await pickNextMonthDay(view);
+  fireEvent.press(view.getByRole('tab', { name: '個人行事曆' }));
+  await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe('PersonalCalendar'));
+  expect(view.getByRole('tab', { name: '個人行事曆', selected: true })).toBeTruthy();
+  fireEvent.press(view.getByRole('tab', { name: '校園行事曆' }));
+  await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe('SmartCalendarScreen'));
+  expect(tabRoutes(view.ref, 'Today')).toEqual(['SmartCalendarScreen']);
+  expectSameCampusDay(view);
+});
+
+test('連續切換三個範圍時堆疊最多兩層，返回先回校園再離開行事曆', async () => {
+  const view = renderCalendar();
+  await pickNextMonthDay(view);
+  fireEvent.press(view.getByRole('tab', { name: '個人行事曆' }));
+  await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe('PersonalCalendar'));
+  fireEvent.press(view.getByRole('tab', { name: '我的課表' }));
+  await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe('PersonalTimetable'));
+  expect(tabRoutes(view.ref, 'Today')).toEqual(['SmartCalendarScreen', 'PersonalTimetable']);
+  fireEvent.press(view.getByRole('tab', { name: '個人行事曆' }));
+  await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe('PersonalCalendar'));
+  expect(tabRoutes(view.ref, 'Today')).toEqual(['SmartCalendarScreen', 'PersonalCalendar']);
+  act(() => view.ref.goBack());
+  await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe('SmartCalendarScreen'));
+  expectSameCampusDay(view);
+});
+
+test('課務分頁的個人行事曆切到校園也留在課務', async () => {
+  const LearnWithCampus = createNativeStackNavigator();
+  function LearnCalendarRoutes() {
+    return (
+      <LearnWithCampus.Navigator
+        initialRouteName="LearnHome"
+        screenOptions={{ headerShown: false, animation: 'none' }}
+      >
+        <LearnWithCampus.Screen name="LearnHome" component={LearnHome} />
+        <LearnWithCampus.Screen name="PersonalCalendar" component={PersonalDestination} />
+        <LearnWithCampus.Screen name="PersonalTimetable" component={TimetableDestination} />
+        <LearnWithCampus.Screen name="SmartCalendarScreen" component={UnifiedCalendarScreen} />
+      </LearnWithCampus.Navigator>
     );
-    const previousRoutes = view.ref.getRootState().routes.find((item) => item.name === '學習')
-      ?.state?.routes;
-    expect(previousRoutes?.map((item) => item.name)).toEqual(['LearnHome', 'CourseCatalog']);
-    act(() => view.ref.navigate('Today'));
-    fireEvent.press(view.getByRole('button', { name: label }));
-    await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe(route));
-    expect(view.getByText(content)).toBeTruthy();
-    const routes = view.ref.getRootState().routes.find((item) => item.name === '學習')
-      ?.state?.routes;
-    expect(routes?.slice(0, -1)).toEqual(previousRoutes);
-    act(() => view.ref.goBack());
-    expect(view.ref.getCurrentRoute()).toMatchObject({
-      name: 'CourseCatalog',
-      params: courseParams,
-    });
-    act(() => view.ref.goBack());
-    expect(view.ref.getCurrentRoute()?.name).toBe('LearnHome');
-    act(() => view.ref.goBack());
-    expect(view.ref.getCurrentRoute()?.name).toBe('SmartCalendarScreen');
-    expect(view.getByRole('button', { name: selectedDayLabel, selected: true })).toBeTruthy();
-    expect(view.getByText(selectedDayHeading)).toBeTruthy();
-    expect(mockSource.listEvents).toHaveBeenCalledTimes(1);
-  },
-);
+  }
+  const ref = createNavigationContainerRef<RootTabParamList>();
+  const view = render(
+    <NavigationContainer ref={ref}>
+      <Tabs.Navigator
+        initialRouteName="學習"
+        screenOptions={{ headerShown: false, animation: 'none' }}
+      >
+        <Tabs.Screen name="Today" component={HomeRoutes} />
+        <Tabs.Screen name="學習" component={LearnCalendarRoutes} />
+      </Tabs.Navigator>
+    </NavigationContainer>,
+  );
+  await waitFor(() => expect(ref.isReady()).toBe(true));
+  act(() => ref.navigate('學習', { screen: 'PersonalCalendar' }));
+  fireEvent.press(view.getByRole('tab', { name: '校園行事曆' }));
+  await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe('SmartCalendarScreen'));
+  expect(currentTab(ref)).toBe('學習');
+  expect(tabRoutes(ref, '學習')).toEqual(['LearnHome', 'PersonalCalendar', 'SmartCalendarScreen']);
+  act(() => ref.goBack());
+  expect(ref.getCurrentRoute()?.name).toBe('PersonalCalendar');
+  act(() => ref.goBack());
+  expect(ref.getCurrentRoute()?.name).toBe('LearnHome');
+});
 
 test.each([
   ['開啟個人行事曆', 'PersonalCalendar'],
@@ -179,21 +243,12 @@ test.each([
   const view = renderCalendar(SummaryEntry);
   fireEvent.press(view.getByRole('button', { name: label }));
   await waitFor(() => expect(view.ref.getCurrentRoute()?.name).toBe(route));
-  expect(
-    view.ref
-      .getRootState()
-      .routes.find((item) => item.name === '學習')
-      ?.state?.routes.map((item) => item.name),
-  ).toEqual(['LearnHome', route]);
+  expect(tabRoutes(view.ref, '學習')).toEqual(['LearnHome', route]);
   act(() => view.ref.goBack());
   expect(view.ref.getCurrentRoute()?.name).toBe('LearnHome');
 });
 
-test('無法跳轉時有明確下一步，保留目前選日', async () => {
-  const notice = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  const view = renderCalendar();
-  await view.findByText('這天沒有校園活動或作業截止。');
-  view.unmount();
+test('沒有導覽堆疊時不顯示無法就地開啟的範圍，選日不變', async () => {
   const direct = render(
     <NavigationContainer>
       <UnifiedCalendarScreen />
@@ -202,8 +257,7 @@ test('無法跳轉時有明確下一步，保留目前選日', async () => {
   await direct.findByText('這天沒有校園活動或作業截止。');
   fireEvent.press(direct.getByRole('button', { name: '下一個月' }));
   fireEvent.press(direct.getByRole('button', { name: selectedDayLabel }));
-  fireEvent.press(direct.getByRole('button', { name: '個人行程' }));
-  expect(notice).toHaveBeenCalledWith('無法開啟', '「個人行程」目前無法開啟，請返回後再試一次。');
+  expect(direct.queryByTestId('calendar-scope-switch')).toBeNull();
+  expect(direct.queryByRole('tab', { name: '個人行事曆' })).toBeNull();
   expect(direct.getByRole('button', { name: selectedDayLabel, selected: true })).toBeTruthy();
-  notice.mockRestore();
 });

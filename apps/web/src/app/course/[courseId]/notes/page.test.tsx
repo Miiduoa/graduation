@@ -9,6 +9,7 @@ const session = vi.hoisted(() => ({
   school: 'pu' as string | null,
   stop: vi.fn(),
   push: vi.fn(),
+  replace: vi.fn(),
   lock: vi.fn(async (_key: string, work: () => unknown) => await work()),
 }));
 
@@ -17,7 +18,7 @@ vi.mock('@/components/SiteShell', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: session.push }),
+  useRouter: () => ({ push: session.push, replace: session.replace }),
 }));
 vi.mock('@/components/AuthGuard', () => ({
   useAuth: () => ({ user: session.uid ? { uid: session.uid } : null, loading: false }),
@@ -66,7 +67,8 @@ it('opens only after verified membership, routes back in school scope and rechec
   });
   await screen.findByRole('button', { name: '新增第一則筆記' });
   fireEvent.click(screen.getByRole('button', { name: '返回課程' }));
-  expect(session.push).toHaveBeenCalledWith('/course/db?campus=pu');
+  expect(session.replace).toHaveBeenCalledWith('/course/db?campus=pu');
+  expect(session.push).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole('button', { name: '新增第一則筆記' }));
   fireEvent.change(screen.getByLabelText('筆記內容'), { target: { value: '自己的草稿' } });
   act(() => {

@@ -1,11 +1,11 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../ui/theme';
 import { useThemeMode } from '../state/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
-import { safeNavigate } from '../utils/safeNavigate';
-import { calendarScopes, calendarScopeDestination } from '../features/calendarScope';
+import type { safeNavigate } from '../utils/safeNavigate';
+import { CalendarScopeSwitch } from '../components/CalendarScopeSwitch';
 import { PersonalImportSummary } from '../components/PersonalImportSummary';
 import { CalendarPanel } from './unifiedCalendar/CalendarPanel';
 
@@ -27,44 +27,8 @@ export function UnifiedCalendarScreen(props: CalendarScreenProps) {
             <Text accessibilityRole="header" style={styles.title}>
               校園行事曆
             </Text>
-            <View style={styles.options}>
-              {calendarScopes.map((scope) => {
-                const selected = scope.id === 'campus';
-                return (
-                  <Pressable
-                    key={scope.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={scope.label}
-                    accessibilityHint={scope.hint}
-                    accessibilityState={{ selected, disabled: selected }}
-                    disabled={selected}
-                    onPress={() => {
-                      const destination = calendarScopeDestination('campus', scope.id);
-                      if (destination) {
-                        safeNavigate(props.navigation, destination, undefined, {
-                          crossTabInitialRoute: 'destination',
-                          fallbackMessage: `「${scope.label}」目前無法開啟，請返回後再試一次。`,
-                        });
-                      }
-                    }}
-                    style={({ pressed }) => [
-                      styles.option,
-                      selected && styles.selectedOption,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={[styles.optionText, selected && styles.selectedText]}>
-                      {scope.label}
-                      {selected ? ' · 目前頁面' : ' →'}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <PersonalImportSummary
-              kind="events"
-              navigationOptions={{ crossTabInitialRoute: 'destination' }}
-            />
+            <CalendarScopeSwitch scope="campus" />
+            <PersonalImportSummary kind="events" />
           </View>
         }
       />
@@ -77,24 +41,6 @@ const createStyles = () =>
     screen: { flex: 1, backgroundColor: theme.colors.bg },
     header: { gap: 12 },
     title: { fontSize: 22, fontWeight: '700', color: theme.colors.text },
-    options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    option: {
-      minHeight: 48,
-      minWidth: 48,
-      maxWidth: '100%',
-      flexShrink: 1,
-      paddingHorizontal: 12,
-      paddingVertical: 12,
-      justifyContent: 'center',
-      borderRadius: theme.radius.md,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    selectedOption: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentSoft },
-    optionText: { fontSize: 14, color: theme.colors.accent, flexShrink: 1 },
-    selectedText: { fontWeight: '700' },
-    pressed: { opacity: 0.7 },
   });
 
 export default UnifiedCalendarScreen;

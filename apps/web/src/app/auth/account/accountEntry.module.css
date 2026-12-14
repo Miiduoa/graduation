@@ -17,6 +17,39 @@
   gap: 16px;
 }
 
+/* 放在 SiteShell 裡的帳號頁：只排版內容，外框由 SiteShell 提供。 */
+.content {
+  display: flex;
+  flex-direction: column;
+  width: min(28rem, 100%);
+  gap: 16px;
+}
+
+/* 跟 /login 的「離開登入」一樣：登入頁一定留一條回去的路。 */
+.leave {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.leave a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.leave a:active {
+  opacity: 0.7;
+}
+
 .title {
   margin: 0;
   padding-top: 18px;

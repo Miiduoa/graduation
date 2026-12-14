@@ -93,14 +93,12 @@ function unavailable(): never { throw new NuniError(503, 'TRONCLASS_UNAVAILABLE'
 function changed(): never { throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED'); }
 function reconnect(): never { throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'); }
 
-function sameBoundAccount(row: StoredBinding | null, account: string, userId?: number): boolean {
-  if (row?.state !== 'connected' || (userId !== undefined && row.userId !== userId)) return false;
-  if (row.account === account) return true;
-  // A student may enter the same school identity as digits, s-prefixed digits,
-  // or a school email on another device. Keep the verified LMS userId and
-  // revision/time checks at commit; do not infer equivalence for teacher aliases.
-  const studentId = canonicalizePuStudentId(account);
-  return studentId !== null && canonicalizePuStudentId(row.account) === studentId;
+function sameBoundAccount(row: StoredBinding | null, userId?: number): boolean {
+  if (row?.state !== 'connected') return false;
+  // 同一個人可能在不同裝置用學號、帳號或信箱登入。TronClass 驗證過的使用者編號相同就是同一個人；
+  // 不解析或比對輸入的帳號字串。登入前還不知道編號，讓這次登入進行，登入後再比對編號；
+  // revision 與時間檢查仍在提交時進行。
+  return userId === undefined || row.userId === userId;
 }
 
 function isControlCharacter(character: string): boolean {
@@ -361,7 +359,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       check();
       const currentBinding = stored(binding, ownerKey);
       if ((currentBinding?.revision ?? null) !== expectedRevision &&
-        !sameBoundAccount(currentBinding, account)) changed();
+        !sameBoundAccount(currentBinding)) changed();
       const timestamp = now();
       const attemptsByBudget = budgets.map(({ limit }, index) => {
         const attempts = recentAttempts(snapshots[index], timestamp, limit);
@@ -429,7 +427,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       // abort before this write must not replace or establish a connection.
       check();
       if ((current?.revision ?? null) !== expectedRevision) {
-        if (!sameBoundAccount(current, account, session.userId ?? undefined)) changed();
+        if (!sameBoundAccount(current, session.userId!)) changed();
         // A same-account reconnect may use a stale CAS token, but it cannot
         // replace credentials that landed after this attempt started.
         if ((current?.updatedAt ?? 0) >= attemptStartedAt) changed();

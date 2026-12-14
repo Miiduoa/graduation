@@ -183,7 +183,7 @@ async def check_coursework(page, report):
     journey['steps'].append('enter task')
     await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role('button', name='送出', exact=True).click()
     journey['steps'].append('open task')
-    panel = page.get_by_role('region', name='校園助理', exact=True)
+    panel = page.get_by_role('region', name='nuni 對話', exact=True)
     await expect(panel.get_by_role('textbox', name='問題', exact=True)).to_have_value('幫我規劃資料模型的準備時間')
     unconsented = await snapshot('draft-before-consent')
     assert actions(unconsented).count('ask') == 0 and not unconsented['coursework']['writes'], unconsented
@@ -297,7 +297,7 @@ async def check_workspace_confirmation(page, report):
     """The real pending card survives expansion; its confirm remains reachable."""
     await page.get_by_role('textbox', name='想完成的事', exact=True).fill('幫我規劃資料模型的準備時間')
     await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role('button', name='送出', exact=True).click()
-    panel = page.get_by_role('region', name='校園助理', exact=True)
+    panel = page.get_by_role('region', name='nuni 對話', exact=True)
     await panel.get_by_role('checkbox').check()
     await panel.get_by_role('button', name='送出', exact=True).click()
     confirm = panel.get_by_role('button', name='確認', exact=True)
@@ -307,7 +307,7 @@ async def check_workspace_confirmation(page, report):
     }''')
     before = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
     assert not before['coursework']['writes'], before
-    await panel.get_by_role("link", name=link_name('展開助理工作區')).click()
+    await panel.get_by_role("link", name=link_name('展開對話')).click()
     await expect(panel).to_have_attribute('data-assistant-presentation', 'workspace')
     await expect(confirm).to_be_enabled()
     assert await page.evaluate('window.__pendingWorkspacePanel === document.getElementById("campus-assistant-workspace")')
@@ -335,7 +335,7 @@ async def check_workspace_confirmation(page, report):
     await panel.get_by_role("link", name=link_name('回到剛才頁面')).click()
     tracked = page.get_by_role('group', name='「合成資料模型作業」的安排追蹤', exact=True)
     await expect(tracked).to_contain_text('已安排')
-    await page.get_by_role('button', name='開啟校園助理', exact=True).click()
+    await page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True).click()
     # Home answers in place: the same panel opens inline under the home composer.
     await expect(panel).to_have_attribute('data-assistant-presentation', 'inline')
     await expect(panel.get_by_role('button', name='確認', exact=True)).to_have_count(0)
@@ -432,8 +432,8 @@ async def check_guest_mixed_shortcuts(page, report, config):
     composer = page.get_by_role('form', name='開始校園任務', exact=True)
     await composer.get_by_role('button', name='送出', exact=True).click()
     journey['steps'].append('open campus guide answer')
-    panel = page.get_by_role('region', name='校園助理', exact=True)
-    field = panel.get_by_role('textbox', name='問校園助理', exact=True)
+    panel = page.get_by_role('region', name='nuni 對話', exact=True)
+    field = panel.get_by_role('textbox', name='問 nuni', exact=True)
     await expect(field).to_have_value('')
     # The panel keeps earlier guest turns (the library-catalog handoff above).
     # Only this sentence's answer may decide which service pages are offered.
@@ -477,7 +477,7 @@ async def check_awareness_settings(page, report):
     assert all(row['method'] == 'GET' for row in initial['requests']), initial
     await page.get_by_role('textbox', name='想完成的事', exact=True).fill('記住偏好：我喜歡早上讀書')
     await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role('button', name='送出', exact=True).click()
-    panel = page.get_by_role('region', name='校園助理', exact=True)
+    panel = page.get_by_role('region', name='nuni 對話', exact=True)
     field = panel.get_by_role('textbox', name='問題', exact=True)
     await expect(panel.get_by_role('checkbox')).not_to_be_checked()
     # A memory phrase needs no consent, so the home question is sent once by itself.
@@ -662,7 +662,7 @@ async def run_scenario(browser, origin, config):
         prompt = '幫我整理讀書方法'
         await home_input.fill(prompt)
         await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role('button', name='送出', exact=True).click()
-        panel = page.get_by_role('region', name='校園助理', exact=True)
+        panel = page.get_by_role('region', name='nuni 對話', exact=True)
         field = panel.get_by_role('textbox', name='問題', exact=True)
         await expect(field).to_have_value(prompt)
         await expect(panel.get_by_role('button', name='送出', exact=True)).to_be_disabled()
@@ -683,11 +683,11 @@ async def run_scenario(browser, origin, config):
           window.__workspacePanel = document.getElementById('campus-assistant-workspace');
           window.__workspaceField = window.__workspacePanel.querySelector('form[aria-label="傳送問題"] textarea');
         }''')
-        await panel.get_by_role("link", name=link_name('展開助理工作區')).click()
+        await panel.get_by_role("link", name=link_name('展開對話')).click()
         await expect(panel).to_have_attribute('data-assistant-presentation', 'workspace')
         await expect(page.locator('[data-assistant-workspace-stage] #campus-assistant-workspace')).to_be_visible()
-        await expect(page.get_by_role('heading', level=1, name='校園助理', exact=True)).to_have_count(1)
-        await expect(page.get_by_role('button', name='開啟目前任務', exact=True)).to_have_count(0)
+        await expect(page.get_by_role('heading', level=1, name='問 nuni', exact=True)).to_have_count(1)
+        await expect(page.get_by_role('button', name=re.compile('^(開始|繼續)對話$'))).to_have_count(0)
         await expect(field).to_have_value('接著保留這個草稿')
         await expect(panel.get_by_role('checkbox')).to_be_checked()
         assert await page.evaluate('''() => window.__workspacePanel === document.getElementById('campus-assistant-workspace') &&
@@ -709,7 +709,7 @@ async def run_scenario(browser, origin, config):
         await inspect_layout(page, report, 'full-workspace')
         await panel.get_by_role("link", name=link_name('回到剛才頁面')).click()
         await expect(home_input).to_have_value('接著保留這個草稿')
-        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
+        await page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True).click()
         # Home answers in place: the same panel opens inline under the home composer.
         await expect(panel).to_have_attribute('data-assistant-presentation', 'inline')
         await expect(field).to_have_value('接著保留這個草稿')
@@ -722,12 +722,12 @@ async def run_scenario(browser, origin, config):
         await expect(home_input).to_have_value('接著保留這個草稿')
         await page.get_by_role('link').filter(has_text='合成課務待辦').first.click()
         await expect(page.get_by_role('region', name='合成目的地頁面')).to_be_visible()
-        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
+        await page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True).click()
         await expect(panel.get_by_text(answer, exact=True)).to_be_visible()
         await expect(field).to_have_value('接著保留這個草稿')
         await panel.get_by_role('button', name='收合', exact=True).click()
         await page.get_by_role("link", name=link_name('前往校園地圖')).click()
-        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
+        await page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True).click()
         await expect(panel.get_by_text(answer, exact=True)).to_be_visible()
         await expect(field).to_have_value('接著保留這個草稿')
         await inspect_layout(page, report, 'map-resume')
@@ -736,7 +736,7 @@ async def run_scenario(browser, origin, config):
         await expect(home_input).to_have_value('接著保留這個草稿')
         report['checks'].append('Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft')
 
-        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
+        await page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True).click()
         await page.evaluate('window.__aiWorkspaceQA.setChecking(true)')
         await expect(panel.get_by_text('正在確認登入與校園狀態，完成後會接續原本的任務。', exact=True)).to_be_visible()
         await expect(field).not_to_be_visible()
@@ -760,7 +760,7 @@ async def run_scenario(browser, origin, config):
         await page.evaluate('window.__aiWorkspaceQA.setGuest(true)')
         await home_input.fill('library catalog')
         await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role('button', name='送出', exact=True).click()
-        guide = panel.get_by_role('textbox', name='問校園助理', exact=True)
+        guide = panel.get_by_role('textbox', name='問 nuni', exact=True)
         await expect(guide).to_have_value('')
         await expect(panel.get_by_role('link').filter(has_text='圖書館').first).to_be_visible()
         await inspect_layout(page, report, 'guest-search')
@@ -821,6 +821,9 @@ async def main():
                 report = await run_scenario(browser, origin, config)
                 reports.append(report)
                 print(config['name'] + ': ' + report['status'], flush=True)
+                if report['status'] != 'passed':
+                    # Synthetic fixture data only; the locator text is what a fix needs.
+                    print('error: ' + str(report.get('error', ''))[:800], flush=True)
                 for journey in report.get('journeys', []):
                     # Report only test metadata, never account identifiers or task contents.
                     print('fixture journey: ' + json.dumps({

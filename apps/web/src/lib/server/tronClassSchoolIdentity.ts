@@ -24,7 +24,12 @@ export type TronClassSchoolIdentity = Readonly<{
   subject: string;
   account: string;
   role: 'student' | 'teacher' | 'unknown';
+  /** 學生的學號，只取 TronClass 個人資料的 `user_no`；不是學生或學校沒給時為 null。 */
   studentId: string | null;
+  /** TronClass 個人資料的 `user_no`，用來找回 TronClass 前就登入過的舊帳號；不參與身分判斷。 */
+  schoolNumber?: string | null;
+  /** TronClass 個人資料的信箱；只用來顯示與聯絡。 */
+  email?: string | null;
   displayName: string | null;
   /**
    * 系所、年級、班級、學程，取自同一份 `/api/profile`（`department`、`grade`、`klass`、`program` 的 name）。
@@ -252,18 +257,45 @@ function profileAffiliation(sources: Record<string, unknown>[]): TronClassSchool
   return Object.values(affiliation).some(Boolean) ? Object.freeze(affiliation) : null;
 }
 
+const EMAIL = /^[^\s@<>"'`\\,;:()[\]]{1,64}@[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)+$/;
+
+/** TronClass 個人資料的 `user_no`（上層或 `user` 裡）。兩處不一致時不取任何一個。 */
+function profileUserNo(sources: Record<string, unknown>[]): string | null {
+  const values = new Set<string>();
+  for (const source of sources) {
+    if (!Object.hasOwn(source, 'user_no')) continue;
+    const value = source.user_no;
+    if (value === null || value === undefined || value === '') continue;
+    const text = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value)
+      : typeof value === 'string' ? value.trim() : '';
+    if (!text || text.length > 128) return null;
+    values.add(text.toLowerCase());
+  }
+  return values.size === 1 ? [...values][0]! : null;
+}
+
+function profileEmail(sources: Record<string, unknown>[]): string | null {
+  for (const source of sources) {
+    const value = typeof source.email === 'string' ? source.email.trim().toLowerCase() : '';
+    if (value.length <= 254 && EMAIL.test(value)) return value;
+  }
+  return null;
+}
+
 function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClassSchoolIdentity {
   const profile = record(body);
   // Same rule as login: the person is TronClass's own profile id for this
-  // bound session. Profile student numbers or emails are never compared with
-  // the typed account.
+  // bound session. The typed account is never parsed into a student number
+  // or compared with profile fields; the student number is TronClass's own
+  // `user_no` for this same authenticated profile.
   const evidence = parseTronClassProfileIdentity(body);
   if (!profile || !evidence || evidence.subject !== String(bound.userId)) return unverified();
   const nested = record(profile.user);
   const sources = nested ? [profile, nested] : [profile];
   const account = canonicalizePuCampusAccount(bound.account);
   if (!account) return unverified();
-  const candidateStudentId = canonicalizePuStudentId(account);
+  const userNo = profileUserNo(sources);
+  const schoolNumber = userNo ? canonicalizePuCampusAccount(userNo) : null;
   const role = profileRole(sources);
   const name = sources.flatMap(source => [source.name, source.display_name, source.displayName])
     .find(value => typeof value === 'string' && value.trim());
@@ -271,7 +303,8 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
   const affiliation = profileAffiliation(sources);
   return Object.freeze({
     schoolId: 'pu', issuer: TRONCLASS_IDENTITY_ORIGIN, subject: evidence.subject, account, role,
-    studentId: role === 'student' ? candidateStudentId : null, displayName,
+    studentId: role === 'student' && userNo ? canonicalizePuStudentId(userNo) : null,
+    schoolNumber, email: profileEmail(sources), displayName,
     ...(affiliation ? { affiliation } : {}),
   });
 }

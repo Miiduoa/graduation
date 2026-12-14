@@ -142,7 +142,8 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
       if (keep) await keepPostDraft(window.localStorage, scope, { boardId, title, content, tagsRaw, anonymous });
       else await removePostDraft(window.localStorage, scope, restored);
       if (!current.current) return;
-      router.push(communityHref);
+      // Leaving the composer replaces it, so Back does not reopen the cancelled draft.
+      router.replace(communityHref);
     } catch {
       if (current.current) setLeaveError('無法更新這台裝置的草稿，內容仍在編輯器中。');
     } finally {
@@ -584,7 +585,7 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
         <button type="button" className="btn" disabled={sending} onClick={() => {
           if (locked.current) return;
           if (dirty) { setLeaveError(''); setConfirmLeave(true); }
-          else router.push(communityHref);
+          else router.replace(communityHref);
         }}>取消</button>
         <button
           type="button"

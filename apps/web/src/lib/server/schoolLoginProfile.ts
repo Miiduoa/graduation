@@ -48,6 +48,7 @@ export type SchoolLoginFirestore = {
 };
 
 export type SchoolLoginProfileInput = {
+  /** 空字串表示來源沒給，保留既有值。 */
   email: string;
   displayName: string;
   studentId?: string;
@@ -144,7 +145,8 @@ export async function writeSchoolLoginProfile({
     tx.set(
       userRef,
       {
-        email: profile.email,
+        // 來源沒給信箱時（例如 TronClass 沒回傳的教師）保留原本的值，不寫空字串。
+        ...(profile.email ? { email: profile.email } : {}),
         displayName: profile.displayName,
         ...(profile.studentId ? { studentId: profile.studentId } : {}),
         ...(typeof profile.department === 'string' ? { department: profile.department }

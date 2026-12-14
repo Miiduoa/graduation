@@ -54,6 +54,7 @@ import {
 import { shareICalContent } from '../services/ical';
 import type { CampusEventCalendarDraft } from '../services/campusEventCalendarDraft';
 import { safeNavigate } from '../utils/safeNavigate';
+import { CalendarScopeSwitch } from '../components/CalendarScopeSwitch';
 import {
   ALL_DAY_REMINDER_HOUR,
   ALL_DAY_REMINDER_MINUTE,
@@ -1210,6 +1211,7 @@ function PersonalCalendarWorkspace({
     <Screen>
       <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 40 }}>
         {stackTitled ? null : <PageTitle title="行事曆" />}
+        <CalendarScopeSwitch scope="personal" />
         <SegmentedTabs<CalendarView>
           accessibilityLabel="行事曆檢視"
           tabs={[

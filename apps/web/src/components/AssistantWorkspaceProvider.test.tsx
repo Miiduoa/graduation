@@ -309,7 +309,7 @@ it('loads one nonmodal workspace on demand and shares the entry draft without su
   const field = await openWorkspace();
   expect((field as HTMLInputElement).value).toBe('明天的課在哪？');
   await waitFor(() => expect(document.activeElement).toBe(field));
-  expect(screen.getByRole('region', { name: '校園助理' }).getAttribute('aria-modal')).toBeNull();
+  expect(screen.getByRole('region', { name: 'nuni 對話' }).getAttribute('aria-modal')).toBeNull();
   expect(state.resolveReplies).toHaveLength(0);
   expect(state.mounts).toBe(1);
   fireEvent.change(field, { target: { value: '幫我找圖書館' } });
@@ -480,10 +480,10 @@ it('moves one mounted conversation into the main page and back while its read is
   state.search = 'campus=pu&tab=assignments';
   const view = render(workspaceTree());
   const field = await openWorkspace();
-  const panel = screen.getByRole('region', { name: '校園助理' });
+  const panel = screen.getByRole('region', { name: 'nuni 對話' });
   fireEvent.change(field, { target: { value: '保留這一份草稿' } });
   fireEvent.click(screen.getByRole('button', { name: '開始模擬查詢' }));
-  const expand = screen.getByRole('link', { name: '展開助理工作區' });
+  const expand = screen.getByRole('link', { name: '展開對話' });
   expect(expand.getAttribute('href')).toBe('/ai-assistant?campus=pu');
 
   state.pathname = '/ai-assistant';
@@ -523,7 +523,7 @@ it('keeps the page presentation during a same-owner pause and clears the old eng
   const view = render(workspaceTree());
   const field = await screen.findByRole('textbox', { name: '助理輸入' });
   fireEvent.change(field, { target: { value: '原帳號的私人草稿' } });
-  const panel = screen.getByRole('region', { name: '校園助理' });
+  const panel = screen.getByRole('region', { name: 'nuni 對話' });
   state.nuniLoading = true;
   view.rerender(workspaceTree());
   expect(state.workspace?.presentation).toBe('workspace');
@@ -546,7 +546,7 @@ it('removes the retained portal and engine when the page provider unmounts', asy
   state.pathname = '/ai-assistant';
   const view = render(workspaceTree());
   await screen.findByRole('textbox', { name: '助理輸入' });
-  const panel = screen.getByRole('region', { name: '校園助理' });
+  const panel = screen.getByRole('region', { name: 'nuni 對話' });
   expect(screen.getByTestId('workspace-stage').contains(panel)).toBe(true);
   view.unmount();
   expect(panel.isConnected).toBe(false);
@@ -1144,10 +1144,9 @@ describe('what nuni noticed on this device', () => {
     vi.unstubAllGlobals();
   });
 
-  it('offers the resume pill as 「nuni 注意到 N 件事」 when that is the only reason to come back', () => {
+  it('floats no resume pill over the page when things were noticed', () => {
     render(noticedTree(perception({ badgeCount: 2 })));
-    const pill = screen.getByRole('button', { name: 'nuni 注意到 2 件事' });
-    expect(pill.getAttribute('aria-controls')).toBe(ASSISTANT_WORKSPACE_ID);
+    expect(screen.queryByRole('button', { name: /nuni 注意到|接續任務|件事需留意/ })).toBeNull();
     expect(state.mounts).toBe(0);
   });
 
@@ -1156,12 +1155,11 @@ describe('what nuni noticed on this device', () => {
     expect(screen.queryByRole('button', { name: /nuni 注意到|接續任務|件事需留意/ })).toBeNull();
   });
 
-  it('opens the workspace from the noticed pill and hides the pill while open', async () => {
+  it('opens the same workspace from the single entry and floats nothing while open', async () => {
     render(noticedTree(perception({ badgeCount: 1 })));
-    fireEvent.click(screen.getByRole('button', { name: 'nuni 注意到 1 件事' }));
-    await screen.findByRole('textbox', { name: '助理輸入' });
+    await openWorkspace();
     expect(state.workspace?.open).toBe(true);
-    expect(screen.queryByRole('button', { name: 'nuni 注意到 1 件事' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /nuni 注意到|接續任務/ })).toBeNull();
   });
 
   it('lets a verified followthrough label win over the noticed count', async () => {
@@ -1182,14 +1180,14 @@ describe('what nuni noticed on this device', () => {
       source: { title: '資料庫報告', courseName: '資料庫', dueAt: '2099-12-06T15:59:00Z', state: 'open', submitted: false },
     }), { headers: { 'Content-Type': 'application/json' } })));
     render(noticedTree(perception({ badgeCount: 3 })));
-    expect(await screen.findByRole('button', { name: '1 件事需留意' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'nuni 注意到 3 件事' })).toBeNull();
+    await waitFor(() => expect(state.workspace?.attentionCount).toBe(1));
+    expect(screen.queryByRole('button', { name: /nuni 注意到|接續任務|件事需留意/ })).toBeNull();
   });
 
   it('shows 「nuni 注意到」 inside the open panel, first, before the briefing and the conversation', async () => {
     render(noticedTree(perception()));
     const field = await openWorkspace();
-    const panel = screen.getByRole('region', { name: '校園助理' });
+    const panel = screen.getByRole('region', { name: 'nuni 對話' });
     const noticed = screen.getByRole('region', { name: 'nuni 注意到' });
     expect(panel.contains(noticed)).toBe(true);
     // It is the first thing in the panel body, so the awareness briefing and followthrough come after it.
@@ -1203,34 +1201,16 @@ describe('what nuni noticed on this device', () => {
     expect(screen.queryByRole('region', { name: 'nuni 注意到' })).toBeNull();
   });
 
-  it('shows a fresh nudge while the panel is closed and suppresses it while the panel is open', async () => {
+  it('floats no nudge over the page, open or closed', async () => {
     const value = perception({ badgeCount: 1, nudge: nudge() });
     render(noticedTree(value));
-    expect(screen.getByText('「線代作業 5」今天 23:59 截止')).toBeTruthy();
-    await openWorkspace();
     expect(screen.queryByRole('button', { name: '看看' })).toBeNull();
     expect(screen.queryByText('「線代作業 5」今天 23:59 截止')).toBeNull();
+    await openWorkspace();
     fireEvent.click(screen.getByRole('button', { name: '收合' }));
     expect(state.workspace?.open).toBe(false);
-    expect(screen.getByRole('button', { name: '看看' })).toBeTruthy();
-    // Opening and closing the panel is not a decision about the item.
-    expect(value.act).not.toHaveBeenCalled();
-  });
-
-  it('「看看」 on the nudge opens the workspace and closes the note', async () => {
-    const value = perception({ badgeCount: 1, nudge: nudge() });
-    render(noticedTree(value));
-    fireEvent.click(screen.getByRole('button', { name: '看看' }));
-    await screen.findByRole('textbox', { name: '助理輸入' });
-    expect(state.workspace?.open).toBe(true);
-    expect(value.dismissNudge).toHaveBeenCalledTimes(1);
-  });
-
-  it('suppresses the nudge while identity checking pauses the workspace', () => {
-    state.nuniLoading = true;
-    render(noticedTree(perception({ badgeCount: 1, nudge: nudge() })));
-    expect(state.workspace?.paused).toBe(true);
     expect(screen.queryByRole('button', { name: '看看' })).toBeNull();
+    expect(value.act).not.toHaveBeenCalled();
   });
 
   it('adds no status role of its own, so the page keeps one', () => {
@@ -1241,55 +1221,28 @@ describe('what nuni noticed on this device', () => {
   it('writes nothing to browser storage when a nudge and a badge are showing', async () => {
     const storageWrite = vi.spyOn(Storage.prototype, 'setItem');
     render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
-    const field = await openWorkspace('看看');
+    const field = await openWorkspace();
     fireEvent.change(field, { target: { value: '不儲存到瀏覽器資料庫' } });
     fireEvent.click(screen.getByRole('button', { name: '收合' }));
-    await openWorkspace('接續任務');
+    await openWorkspace();
     expect(storageWrite).not.toHaveBeenCalled();
   });
 
-  describe('the count is said once', () => {
-    it('leaves the count to the nudge while one is showing', () => {
+  describe('one entry, nothing floating', () => {
+    it('shows no pill and no nudge beside the page', () => {
       render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
-      expect(screen.getByRole('button', { name: '看看' })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'nuni 注意到 2 件事' })).toBeNull();
-      expect(screen.queryByRole('button', { name: '接續任務' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '看看' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /nuni 注意到|接續任務|件事需留意/ })).toBeNull();
     });
 
-    it('brings the count back to the pill once the nudge is gone', () => {
-      const view = render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
-      view.rerender(noticedTree(perception({ badgeCount: 2, nudge: null })));
-      expect(screen.getByRole('button', { name: 'nuni 注意到 2 件事' })).toBeTruthy();
-    });
-
-    it('keeps the way back to a started task beside the nudge, without repeating the count', async () => {
+    it('keeps the way back in the single entry after closing a started task', async () => {
       render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
-      await openWorkspace();
+      const field = await openWorkspace();
+      fireEvent.change(field, { target: { value: '還沒問完的問題' } });
       fireEvent.click(screen.getByRole('button', { name: '收合' }));
-      expect(screen.getByRole('button', { name: '看看' })).toBeTruthy();
-      expect(screen.getByRole('button', { name: '接續任務' })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'nuni 注意到 2 件事' })).toBeNull();
-    });
-
-    it('still says a verified followthrough beside the nudge: that is a different thing to come back for', async () => {
-      state.context = 'a'.repeat(43);
-      const event = { title: '準備資料庫報告', date: '2099-12-05', allDay: false, startTime: '18:00', endTime: '18:30' };
-      const scope = { owner: 'platform:' + state.accountId, schoolId: 'pu' };
-      const checkedAt = new Date(NOW).toISOString();
-      localStorage.setItem(todayAgentFollowupStorageKey(scope), JSON.stringify({ version: 1, ...scope, entries: [{
-        issuedContext: state.context, conversationId: 'original-conversation', verifiedAt: checkedAt,
-        card: { tool: 'propose_personal_event', args: event, schoolId: 'pu', mutationId: 'tracked-calendar-001',
-          token: 'signed-tracking-token', destination: '個人行事曆' },
-      }] }));
-      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-        version: 1, operation: 'coursework.followup', schoolId: 'pu', mutationId: 'tracked-calendar-001',
-        checkedAt, status: 'source_changed', calendar: 'matching', event,
-        task: { workspaceId: 'cw_12345678-1234-1234-1234-123456789abc', taskId: 'assignment-one', kind: 'assignment' },
-        source: { title: '資料庫報告', courseName: '資料庫', dueAt: '2099-12-06T15:59:00Z', state: 'open', submitted: false },
-      }), { headers: { 'Content-Type': 'application/json' } })));
-      render(noticedTree(perception({ badgeCount: 3, nudge: nudge() })));
-      expect(await screen.findByRole('button', { name: '1 件事需留意' })).toBeTruthy();
-      expect(screen.getByRole('button', { name: '看看' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /看看|接續任務/ })).toBeNull();
+      expect((await openWorkspace() as HTMLTextAreaElement).value).toBe('還沒問完的問題');
+      expect(state.workspace?.open).toBe(true);
     });
   });
 
@@ -1305,7 +1258,7 @@ describe('what nuni noticed on this device', () => {
         removeListener() {},
       }));
     }
-    const panel = () => screen.getByRole('region', { name: '校園助理' });
+    const panel = () => screen.getByRole('region', { name: 'nuni 對話' });
     const scrollRoot = () => panel().querySelector<HTMLElement>('[data-assistant-scroll-root]')!;
 
     it('focuses the typing field without scrolling to it, so the list stays in view', async () => {
@@ -1396,7 +1349,10 @@ describe('what nuni noticed on this device', () => {
       fireEvent.change(composer, { target: { value: '這週有哪些作業？' } });
       fireEvent.click(screen.getByRole('button', { name: '送出' }));
       const field = await screen.findByRole('textbox', { name: '助理輸入' });
-      const today = screen.getByRole('heading', { name: '問 nuni' }).closest('section')!;
+      const headings = screen.getAllByRole('heading', { name: '問 nuni' });
+      // One heading names the conversation: the panel on Today adds none of its own.
+      expect(headings).toHaveLength(1);
+      const today = headings[0].closest('section')!;
       expect(today.contains(panel())).toBe(true);
       expect(panel().getAttribute('data-assistant-presentation')).toBe('inline');
       expect((field as HTMLInputElement).value).toBe('這週有哪些作業？');

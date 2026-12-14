@@ -1,19 +1,20 @@
 import type { MenuItem } from '@/lib/firebase';
 import type { CatalogCafeteria } from '@/lib/cafeteriaCatalog';
 import { CAFETERIA_REVIEW_STATUS_DEFAULT } from '@campus/shared/src/cafeteriaCatalog';
+import { compareDiningForLunch } from '@campus/shared/src/diningSort';
 
 export type DiningFilters = {
   search: string;
   category: string;
   budget: 'all' | '100' | '150';
-  sort: 'name' | 'price';
+  sort: 'open' | 'name' | 'price';
 };
 
 export const DEFAULT_DINING_FILTERS: DiningFilters = {
   search: '',
   category: '',
   budget: 'all',
-  sort: 'name',
+  sort: 'open',
 };
 
 export type DiningSection = {
@@ -78,6 +79,7 @@ export function buildDiningSections(
 export function filterDiningSections(
   sections: DiningSection[],
   filters: DiningFilters,
+  now: Date = new Date(),
 ): DiningSection[] {
   const terms = normalizeDiningSearch(filters.search).split(/\s+/).filter(Boolean);
   const constrained = Boolean(filters.category || filters.budget !== 'all');
@@ -118,6 +120,10 @@ export function filterDiningSections(
     ];
   });
   return results.sort((a, b) => {
+    if (filters.sort === 'open') {
+      // Lunch default: open now first, then nearest known distance.
+      return compareDiningForLunch(a.cafeteria, b.cafeteria, now);
+    }
     if (filters.sort === 'price') {
       const priceOrder = (a.minimumPrice ?? Infinity) - (b.minimumPrice ?? Infinity);
       if (Number.isFinite(priceOrder) && priceOrder !== 0) return priceOrder;
@@ -139,7 +145,7 @@ export function readDiningFilters(schoolId: string): DiningFilters {
       search: typeof saved.search === 'string' ? saved.search.slice(0, 120) : '',
       category: typeof saved.category === 'string' ? saved.category.slice(0, 80) : '',
       budget: saved.budget === '100' || saved.budget === '150' ? saved.budget : 'all',
-      sort: saved.sort === 'price' ? 'price' : 'name',
+      sort: saved.sort === 'price' || saved.sort === 'name' ? saved.sort : 'open',
     };
   } catch {
     return { ...DEFAULT_DINING_FILTERS };

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SUPPORT_EMAIL } from '@/lib/legal';
 import { publicPageMetadata } from '@/lib/publicPageMetadata';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export const metadata: Metadata = publicPageMetadata({
   title: '素材與授權',
@@ -27,7 +28,10 @@ const sections: PolicySection[] = [
       <p>
         使用 OpenStreetMap 的地圖與校園建築資料保留來源署名：© OpenStreetMap
         貢獻者。資料授權與使用條件見{' '}
-        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 著作權與授權說明</a>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+          OpenStreetMap 著作權與授權說明
+          <ExternalMark />
+        </a>
         。地圖來源不等於校方實地測量或官方認證。
       </p>
     ),

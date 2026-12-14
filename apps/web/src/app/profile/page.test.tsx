@@ -159,7 +159,7 @@ it('preserves the browsing campus on every entry without copying unrelated param
   expect(screen.getByText('靜宜大學・資訊管理・四年級')).toBeTruthy();
   const destinations: Array<[string | RegExp, string, Record<string, string>]> = [
     ['學生證', '/student-card', {}],
-    ['我的收藏', '/community/me', { tab: 'saved' }],
+    ['我的收藏', '/saved', {}],
     ['朋友', '/friends', {}],
     ['任務與申請紀錄', '/records', {}],
     ['設定', '/settings', {}],

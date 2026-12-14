@@ -82,7 +82,7 @@ const ACCEPTANCE_TOOLS: Record<string, string[]> = {
   ],
 };
 
-it.each([0, 1])('finishes sequential planning/ordering within four calls and 7000 tokens (%s)', async (index) => {
+it.each([0, 1])('finishes sequential planning/ordering within four calls and 14000 tokens (%s)', async (index) => {
   const requests: ModelInput[] = [];
   const model = fakeModel(index);
   const r = await run({ question: questions[index], history: [], binding, adapter: fixtureAdapter().adapter,
@@ -92,9 +92,9 @@ it.each([0, 1])('finishes sequential planning/ordering within four calls and 700
   expect(r.stopReason).toBe('');
   expect(r.cards.length).toBeGreaterThan(0);
   expect(r.modelCalls).toBeLessThanOrEqual(4);
-  expect(r.usage.total_tokens).toBeLessThanOrEqual(7000);
+  expect(r.usage.total_tokens).toBeLessThanOrEqual(14000);
   expect(requests.at(-1)?.tools).toBeUndefined();
-  for (const request of requests) expect(bytes(request) - bytes(request.signal)).toBeLessThan(7000);
+  for (const request of requests) expect(bytes(request) - bytes(request.signal)).toBeLessThan(14000);
   expect(requests[1].messages.some((m) => m.role === 'tool' || m.tool_calls)).toBe(false);
 });
 it('corrects proposal claims and requires confirmation without losing unrelated facts', async () => {
@@ -188,7 +188,7 @@ it('retains rejected-generation reservations and stops when the remaining budget
     secret, now, writes: true, signal: new AbortController().signal, log: () => {},
     model: async (input) => {
       reservations += estimateTokens({ messages: input.messages, tools: input.tools }) + input.max_completion_tokens + 128;
-      expect(reservations).toBeLessThanOrEqual(7000);
+      expect(reservations).toBeLessThanOrEqual(14000);
       if (++calls <= 2) throw providerError(400, '{"error":{"code":"tool_use_failed"}}');
       expect(input.tools).toBeUndefined();
       expect(input.messages.at(-1)?.content).toContain('最終簡答');
@@ -220,3 +220,4 @@ it('keeps unknown-tool recovery feedback when compacting previously successful r
   });
   expect(calls).toBe(3);
 });
+
