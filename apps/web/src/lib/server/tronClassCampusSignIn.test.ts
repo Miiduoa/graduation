@@ -769,7 +769,7 @@ describe('one-time e-campus course times at login', () => {
     const f = fixture();
     f.login.mockImplementation(async () => withUserNo());
     const campus = {
-      loginStudent: vi.fn(async () => ({
+      loginStudent: vi.fn(async (..._args: Parameters<PuCampusGateway['loginStudent']>) => ({
         cookies: { PHPSESSID: 'never-kept' },
         studentId: '411012345',
         coursePage: `
