@@ -2085,7 +2085,8 @@ it('offers optional Google linking from the coursework workspace and preserves t
     expect(screen.queryByText('TronClass 登入已失效，請重新連接後繼續。')).toBeNull();
     expect(body(calls('connect')[0][1])).toMatchObject({ account: 'student-a', expectedRevision: revision });
     expect(sessionStorage.length).toBe(0);
-    expect(localStorage.length).toBe(0);
+    // 校方課表的保存與拒絕標記（只含雜湊）由課表自己管理；其餘作業與草稿不得寫進本機儲存。
+    expect(Object.keys(localStorage).filter(key => !key.startsWith('nuni-tronclass-timetable'))).toEqual([]);
   });
 
   it.each([401, 403])('keeps a replacement login locked and recoverable when an old sync returns %i', async (status) => {
@@ -2954,7 +2955,8 @@ describe('TronClass page-memory draft recovery', () => {
     await expire(flags);
     expect(screen.getByText(/本頁暫時保留了作業文字與附件/)).toBeTruthy();
     expect(sessionStorage.length).toBe(0);
-    expect(localStorage.length).toBe(0);
+    // 校方課表的保存與拒絕標記（只含雜湊）由課表自己管理；其餘作業與草稿不得寫進本機儲存。
+    expect(Object.keys(localStorage).filter(key => !key.startsWith('nuni-tronclass-timetable'))).toEqual([]);
     await reconnect();
     const reads = calls('sync').length;
     fireEvent.click(screen.getByRole('button', { name: '繼續編輯保留的草稿' }));
@@ -2973,7 +2975,7 @@ describe('TronClass page-memory draft recovery', () => {
     expect(calls('submit')).toHaveLength(0);
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0);
     expect(sessionStorage.length).toBe(0);
-    expect(localStorage.length).toBe(0);
+    expect(Object.keys(localStorage).filter(key => !key.startsWith('nuni-tronclass-timetable'))).toEqual([]);
   });
 
   it.each([undefined, null, 'f'.repeat(64)])(

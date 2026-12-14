@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
+import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { TodaySchoolCoursework } from './TodaySchoolCoursework';
 import {
@@ -16,6 +17,10 @@ vi.mock('@/lib/tronClassIntegrationClient', async (original) => ({
   createTronClassClient: vi.fn(() => api),
 }));
 const revision = 'a'.repeat(32);
+// 登入後的課表讀取只在這次登入的修訂版本存在時才進行。
+vi.mock('@/features/nuni/Session', () => ({
+  useOptionalNuniSession: () => ({ session: { courseworkRevision: revision }, refresh: vi.fn() }),
+}));
 const session = { accountId: 'pa_alice', context: 'a'.repeat(43) };
 const now = Date.parse('2026-12-01T11:00:00.000Z');
 function connection(overrides: Partial<TronClassConnection> = {}): TronClassConnection {
@@ -46,6 +51,7 @@ async function read() {
 }
 beforeEach(() => {
   clearTronClassSnapshotContinuity();
+  clearTronClassTimetableSnapshots();
   vi.spyOn(Date, 'now').mockReturnValue(now);
   api.courses.mockReset();
   api.status.mockReset().mockImplementation(() => Promise.resolve(connection()));
@@ -56,12 +62,14 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 it('loads course meeting times and homework together after sign-in when the workspace is enabled', async () => {
   api.courses.mockResolvedValue({
-    courses: [{ ...snapshot().courses[0], scheduleText: '週五 第 2 節' }], errors: [], partial: false,
+    kind: 'course-index', revision, fetchedAt: '2026-12-01T11:00:00.000Z',
+    courses: [{ ...snapshot().courses[0], href: 'https://tronclass.pu.edu.tw/course/12/content', scheduleText: '週五 第 2 節' }], errors: [], partial: false,
   });
   render(<TronClassConnectProvider enabled={true}>{element()}</TronClassConnectProvider>);
   expect(await screen.findByText('週五 第 2 節')).toBeTruthy();
   expect(await screen.findByRole('link', { name: '在 TronClass 查看原作業：待交報告（另開分頁）' })).toBeTruthy();
-  expect(api.status).toHaveBeenCalledTimes(1);
+  // 待辦與共用課表各自確認一次綁定。
+  expect(api.status).toHaveBeenCalledTimes(2);
   expect(api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision, true);
   expect(api.sync).toHaveBeenCalledTimes(1);
   fireEvent.focus(window);
@@ -103,9 +111,11 @@ it('cancels automatic directory and homework reads when the active account chang
   const courseSignal = api.courses.mock.calls[0][0] as AbortSignal;
   const workSignal = api.sync.mock.calls[0][1] as AbortSignal;
   result.rerender(<TronClassConnectProvider enabled={true}>{element({ session: null })}</TronClassConnectProvider>);
+  // 卸載只是換頁；登出或換帳號時由工作階段清掉校方課表讀取。
+  act(() => clearTronClassTimetableSnapshots());
   expect(courseSignal.aborted).toBe(true);
   expect(workSignal.aborted).toBe(true);
-  await act(async () => finish({ courses: snapshot().courses, errors: [], partial: false }));
+  await act(async () => finish({ kind: 'course-index', revision, fetchedAt: '2026-12-01T11:00:00.000Z', courses: snapshot().courses, errors: [], partial: false }));
   expect(screen.queryByText('資料庫')).toBeNull();
 });
 

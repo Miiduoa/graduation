@@ -1586,8 +1586,8 @@ it('renders 玩課雲課表 once from the shared school read', async () => {
   expect(screen.getAllByRole('heading', { name: '玩課雲課表' })).toHaveLength(1);
   expect(vi.mocked(LinkedSchoolTimetable).mock.calls.at(-1)![0]).toMatchObject({
     connectWhenDisconnected: false,
-    coursework: state.coursework,
   });
+  expect(vi.mocked(LinkedSchoolTimetable).mock.calls.at(-1)![0]).not.toHaveProperty('coursework');
   expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0]).toMatchObject({
     integrated: true,
     coursework: state.coursework,
