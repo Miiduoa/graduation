@@ -99,7 +99,8 @@ it('keeps account actions in one disclosure and removes privileged links while r
   const account = within(disclosure as HTMLElement);
   expect(account.getByRole('link', { name: '平台管理' }).closest('details')).toBe(disclosure);
   fireEvent.click(screen.getByLabelText('帳號'));
-  expect(screen.getByRole('link', { name: '我的帳號' }).getAttribute('href')).toBe('/profile');
+  expect(screen.getByRole('link', { name: '我的帳號' }).getAttribute('href')).toBe('/profile?schoolId=pu');
+  expect(account.getByRole('link', { name: '設定' }).getAttribute('href')).toBe('/settings?schoolId=pu');
   expect(account.getByRole('link', { name: '平台管理' }).getAttribute('href')).toBe('/admin');
   expect(screen.getByRole('button', { name: '登出' })).toBeTruthy();
 
@@ -107,6 +108,7 @@ it('keeps account actions in one disclosure and removes privileged links while r
   view.rerender(<AppHeader />);
   expect(screen.queryByRole('link', { name: '平台管理', hidden: true })).toBeNull();
   expect(screen.queryByRole('link', { name: '我的帳號', hidden: true })).toBeNull();
+  expect(account.getByRole('link', { name: '設定' })).toBeTruthy();
   expect(screen.getByRole('status').textContent).toContain('確認帳號中');
   expect((screen.getByRole('button', { name: '登出' }) as HTMLButtonElement).disabled).toBe(true);
 });

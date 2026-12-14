@@ -157,8 +157,8 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: '作業',
-    text: '依截止時間查看各門課待完成與已繳交的作業',
-    href: '/assignments',
+    text: '依截止時間查看學校與 nuni 課程待完成及已繳交的作業',
+    href: '/classroom?workspace=tasks&task=all',
     access: 'platform',
     keywords: '作業 待繳 待完成 已繳交 截止 繳交 assignment homework',
     category: 'study',
@@ -723,7 +723,7 @@ export function searchCampusServices(
   const terms = expanded ?? normalized.split(/\s+/).filter(Boolean);
   const all = flattenCampusServices(lmsMode, tronClassConnectEnabled);
   const pool = terms.length ? all : directoryCampusServices(lmsMode, tronClassConnectEnabled);
-  return pool.map(presentCampusService).filter((service) => {
+  const matches = pool.map(presentCampusService).filter((service) => {
     const childText = terms.length
       ? ''
       : all
@@ -739,6 +739,21 @@ export function searchCampusServices(
       (expanded ? terms.some((term) => content.includes(term)) : terms.every((term) => content.includes(term)))
     );
   });
+  if (!terms.length) return matches;
+
+  // Rank against the typed query. Synonym expansion is only for recall, so
+  // 「課表」 still prefers the service named 課表 over 行事曆 in its keywords.
+  const rankTerms = expanded ? [normalized] : terms;
+  const phrase = rankTerms.join(' ');
+  const relevance = (service: CampusService) => {
+    const name = service.name.normalize('NFKC').toLocaleLowerCase('zh-TW');
+    if (name === phrase) return 4;
+    if (name.startsWith(phrase)) return 3;
+    if (rankTerms.every((term) => name.includes(term))) return 2;
+    const keywords = service.keywords.normalize('NFKC').toLocaleLowerCase('zh-TW');
+    return rankTerms.every((term) => keywords.includes(term)) ? 1 : 0;
+  };
+  return matches.sort((first, second) => relevance(second) - relevance(first));
 }
 
 type ServiceSignInOptions = { loading: boolean; error?: boolean; studentId: boolean; campusAccountLogin?: boolean };

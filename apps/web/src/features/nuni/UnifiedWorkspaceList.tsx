@@ -6,6 +6,7 @@ import { importedTimetableCourses } from '@campus/shared/src/importedCourseSched
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
+import { useEcampusCourseTimes } from '@/lib/ecampusCourseTimes';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { WorkspaceList } from './WorkspaceList';
 
@@ -25,6 +26,8 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
     () => matchesOwner ? importedTimetableCourses(imported.records, { schoolId: scope.schoolId }) : [],
     [imported.records, matchesOwner, scope.schoolId],
   );
+  // 登入時讀一次的 E校園上課時間，只存在這個瀏覽器、這個帳號名下。
+  const ecampusTimetable = useEcampusCourseTimes(scope.owner, !loading && matchesOwner);
   const selectedPu = school && !school.loading && school.catalogStatus === 'ready' &&
     isProvidenceSchoolId(school.selectedSchoolId);
   const importPu = isProvidenceSchoolId(scope.schoolId) || scope.schoolId === 'pu';
@@ -74,5 +77,6 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   return <WorkspaceList key={JSON.stringify([session.platformAccountId, session.context, schoolId, scope.schoolId])}
     sidebarFooter={sidebarFooter}
     importedTimetable={importedTimetable}
+    ecampusTimetable={ecampusTimetable}
     schoolCoursework={schoolId && matchesOwner && !paused ? { ...overview, view } : undefined} />;
 }

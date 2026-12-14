@@ -154,16 +154,43 @@ it('opens weekly planning only for the signed-in nuni workspace and keeps the ca
   expect(screen.getByRole('link', { name: /準備作業/ }).getAttribute('href')).toBe(nuni.href);
   expect(within(screen.getByTestId('today-work-list')).getByText('待作答')).toBeTruthy();
   page.rerender(todayElement({ platformSession, todos: [{ ...nuni, source: 'school' }] }));
-  // School work is not in the nuni task workspace: planning goes through 問 nuni instead.
+  // Weekly planning keeps its existing entry; all coursework shares the task workspace.
   expect(
     new URL(screen.getByRole('link', { name: '安排這週' }).getAttribute('href')!, 'https://campus.local')
       .pathname,
   ).toBe('/ai-assistant');
   expect(screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')).toBe(
-    '/classroom?campus=pu',
+    '/classroom?workspace=tasks&task=all&campus=pu',
   );
   expect(screen.queryByRole('link', { name: '全部待辦' })).toBeNull();
   expect(screen.queryByRole('link', { name: '查看行事曆' })).toBeNull();
+});
+
+it.each([
+  { label: 'nuni coursework', sources: ['nuni'] },
+  { label: 'school coursework', sources: ['school'] },
+  { label: 'mixed coursework', sources: ['school', 'nuni'] },
+] as const)('opens all tasks directly for $label without losing the campus', ({ sources }) => {
+  view({
+    platformSession: { accountId: 'student', context: 'test' },
+    campusSearch: 'school=PU&schoolId=pu&campus=pu',
+    todos: sources.map((source, index) => ({ ...todo({ id: `task-${index}` }), source })),
+  });
+  const destination = new URL(
+    screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')!,
+    'https://campus.local',
+  );
+  expect(destination.pathname).toBe('/classroom');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({
+    workspace: 'tasks', task: 'all', school: 'PU', schoolId: 'pu', campus: 'pu',
+  });
+});
+
+it('keeps the course entry when a platform workspace has not been confirmed', () => {
+  view({ todos: [{ ...todo(), source: 'school' }] });
+  expect(screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')).toBe(
+    '/classroom?campus=pu',
+  );
 });
 
 it('keeps quiz details separate from assignments and requires confirmation for a late submission', () => {
@@ -522,6 +549,48 @@ it('orders the unified flow as next action, due work, classes, then notification
   expect(within(flow).getByTestId('today-work-list').querySelector('a')?.getAttribute('href')).toBe(
     '/course/cs-db#assignment-hw-3',
   );
+});
+
+it('moves a guest timetable out of the side column after the last class ends', () => {
+  const props = { unsigned: true, classes: [klass()] };
+  const page = view(props);
+  expect(screen.getByTestId('today-unified-flow').classList.contains(styles.boardColumns)).toBe(true);
+  expect(screen.getByTestId('next-action')).toBeTruthy();
+
+  page.rerender(todayElement({ ...props, now: new Date('2026-10-25T13:00:00+08:00') }));
+  const flow = screen.getByTestId('today-unified-flow');
+  expect(flow.classList.contains(styles.boardColumns)).toBe(false);
+  expect(within(flow).queryByTestId('next-action')).toBeNull();
+  expect(within(flow).queryByTestId('today-work')).toBeNull();
+  expect(within(flow).getByText('已結束')).toBeTruthy();
+  expect(flow.querySelector(`.${styles.slotTime}`)).toBe(flow.firstElementChild);
+});
+
+it('keeps the signed-in work and timetable columns when there are no due assignments', () => {
+  view({ classes: [klass()], inProgress: <section>進行中的行程</section> });
+  const flow = screen.getByTestId('today-unified-flow');
+  expect(flow.classList.contains(styles.boardColumns)).toBe(true);
+  expect(within(flow).getByTestId('today-work')).toBeTruthy();
+  expect(within(flow).getByTestId('today-classes')).toBeTruthy();
+  expect(within(flow).getByText('進行中的行程')).toBeTruthy();
+});
+
+it('does not reserve empty columns for setup with only work or only progress', () => {
+  const page = view({ timetableStatus: 'empty' });
+  let flow = screen.getByTestId('today-unified-flow');
+  expect(flow.classList.contains(styles.boardColumns)).toBe(false);
+  expect(within(flow).getByTestId('today-work')).toBeTruthy();
+  expect(within(flow).queryByTestId('today-classes')).toBeNull();
+
+  page.rerender(todayElement({
+    timetableStatus: 'empty',
+    lmsUnconnected: true,
+    inProgress: <section>進行中的行程</section>,
+  }));
+  flow = screen.getByTestId('today-unified-flow');
+  expect(flow.classList.contains(styles.boardColumns)).toBe(false);
+  expect(flow.querySelector(`.${styles.slotWork}`)).toBeNull();
+  expect(within(flow).getByText('進行中的行程')).toBeTruthy();
 });
 
 it('puts the due-work row before later classes and keeps one task with separate detail and submit links', () => {

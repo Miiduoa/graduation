@@ -32,7 +32,6 @@ import {
   campusServiceMatches,
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
-import { primaryNavigationSection } from '@/lib/primaryNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 
@@ -276,13 +275,11 @@ export function CampusServiceMenu() {
             className={styles.related}
             data-directory-section={`service:${service.href}`}
             open={
-              restoredExpanded.includes(`service:${service.href}`) ||
-              children.some((child) => child.href === currentService) ||
-              undefined
+              restoredExpanded.includes(`service:${service.href}`) || undefined
             }
           >
             <summary aria-label={`${service.name}的相關服務`}>
-              相關服務 <span>{children.length}</span>
+              相關服務
             </summary>
             {children.map((child) => (
               <ServiceMenuLink
@@ -348,7 +345,7 @@ export function CampusServiceMenu() {
         aria-label="搜尋與所有服務"
         aria-controls={`${id}-services`}
         aria-keyshortcuts="Control+k Meta+k"
-        aria-current={primaryNavigationSection(pathname) === 'more' ? 'page' : undefined}
+        aria-current={pathname === '/search' ? 'page' : undefined}
         onPointerDown={(event) => { openingPointer.current = event.pointerType; }}
         onPointerCancel={() => { openingPointer.current = null; }}
         onKeyDown={(event) => {
@@ -372,9 +369,9 @@ export function CampusServiceMenu() {
           {shortcut}
         </kbd>
       </summary>
-      <div className={styles.menuPanel} id={`${id}-services`} ref={sheet}>
+      <div className={styles.menuPanel} id={`${id}-services`} ref={sheet} role="region" aria-labelledby={`${id}-title`}>
         <div className={styles.menuHead} ref={head}>
-          <h2>校園服務</h2>
+          <h2 id={`${id}-title`}>找服務</h2>
           <button
             type="button"
             className={styles.closeButton}
@@ -397,7 +394,7 @@ export function CampusServiceMenu() {
           </button>
         </div>
         <div className={styles.menuControls}>
-          <label htmlFor={`${id}-query`} className={styles.searchLabel}>
+          <label htmlFor={`${id}-query`} className={styles.srOnly}>
             搜尋服務
           </label>
           <form
@@ -470,11 +467,7 @@ export function CampusServiceMenu() {
                 >
                   清除
                 </button>
-              ) : (
-                <kbd className={styles.shortcut} aria-hidden="true">
-                  {shortcut}
-                </kbd>
-              )}
+              ) : null}
             </div>
             <button type="submit" className={styles.submitSearch}>
               查看結果
@@ -483,7 +476,7 @@ export function CampusServiceMenu() {
           <p id={`${id}-search-help`} className={styles.srOnly}>
             輸入服務名稱或想做的事，按 Enter 查看結果。
           </p>
-          <div className={styles.filters} role="group" aria-label="快速篩選服務" data-scroll-row="">
+          <div className={styles.filters} role="group" aria-label="快速篩選服務">
             <button
               type="button"
               aria-pressed={category === 'all'}
@@ -554,30 +547,19 @@ export function CampusServiceMenu() {
             }
           }}
         >
-          <Link
-            ref={directoryLink}
-            href={directoryHref}
-            className={styles.menuOverview}
-            aria-current={pathname === '/search' ? 'page' : undefined}
-            onClick={(event) => {
-              if (isCurrentTabNavigationClick(event, event.currentTarget)) {
-                persistAndClose(directoryHref);
-              }
-            }}
-          >
-            尋找校園服務 <span aria-hidden="true">→</span>
-          </Link>
-          {SERVICE_CATEGORIES.map((group) => {
+          {!browsing && matches.length > 0 && (
+            <section className={styles.menuGroup} aria-label="搜尋結果">
+              {matches.map(renderService)}
+            </section>
+          )}
+          {browsing && SERVICE_CATEGORIES.map((group) => {
             const services = matches.filter((service) => service.category === group.id);
             if (!services.length) return null;
-            const entries = groupCampusServiceEntries(services, group.id, !filtering);
-            const currentInMore = entries.more.some(
-              (service) =>
-                service.href === currentService ||
-                secondaryCampusServices(service.href, lmsMode, tronClassConnectEnabled).some(
-                  (child) => child.href === currentService,
-                ),
-            );
+            const grouped = groupCampusServiceEntries(services, group.id, !filtering);
+            const entries = filtering ? grouped : {
+              primary: grouped.primary.slice(0, 2),
+              more: [...grouped.primary.slice(2), ...grouped.more],
+            };
             return (
               <section key={group.id} className={styles.menuGroup} aria-label={group.label}>
                 <h2>{group.label}</h2>
@@ -587,11 +569,11 @@ export function CampusServiceMenu() {
                     className={styles.moreServices}
                     data-directory-section={`group:${group.id}`}
                     open={
-                      restoredExpanded.includes(`group:${group.id}`) || currentInMore || undefined
+                      restoredExpanded.includes(`group:${group.id}`) || undefined
                     }
                   >
                     <summary>
-                      更多{categoryLabels[group.id]}服務 <span>{entries.more.length}</span>
+                      更多{categoryLabels[group.id]}服務
                     </summary>
                     {entries.more.map(renderService)}
                   </details>
@@ -643,10 +625,23 @@ export function CampusServiceMenu() {
                 <span className={styles.askText}>問 nuni「{question}」</span>
                 <span aria-hidden="true">→</span>
               </Link>
-              <p id={`${id}-ask-note`}>會放進助理的問題欄，不會自動送出。</p>
+              <p id={`${id}-ask-note`} className={styles.srOnly}>會放進助理的問題欄，不會自動送出。</p>
             </div>
           )}
         </div>
+        <Link
+          ref={directoryLink}
+          href={directoryHref}
+          className={styles.menuOverview}
+          aria-current={pathname === '/search' ? 'page' : undefined}
+          onClick={(event) => {
+            if (isCurrentTabNavigationClick(event, event.currentTarget)) {
+              persistAndClose(directoryHref);
+            }
+          }}
+        >
+          尋找校園服務 <span aria-hidden="true">→</span>
+        </Link>
       </div>
     </details>
   );

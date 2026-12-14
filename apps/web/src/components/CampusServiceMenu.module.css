@@ -70,7 +70,7 @@
   background: var(--accent-soft);
 }
 
-.menu :is(summary, a, button, input):focus-visible {
+.menu :is(summary, a, button):focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
@@ -84,10 +84,10 @@
   z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
-  width: min(680px, calc(100vw - 48px));
+  width: min(620px, calc(100vw - 48px));
   max-height: max(
     0px,
-    min(76dvh, 760px, calc(100dvh - var(--navigation-header-bottom, 84px) - 24px))
+    min(76dvh, 700px, calc(100dvh - var(--navigation-header-bottom, 84px) - 24px))
   );
   overflow: hidden;
   border: 1px solid var(--border);
@@ -120,9 +120,8 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 20px 14px 28px;
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  padding: 12px 16px 4px 24px;
 }
 
 .menuHead h2 {
@@ -136,14 +135,8 @@
   display: grid;
   flex-shrink: 0;
   gap: 10px;
-  padding: 18px 28px 12px;
+  padding: 8px 24px 0;
   border-bottom: 1px solid var(--border);
-}
-
-.searchLabel {
-  color: var(--muted);
-  font-size: var(--font-label-size);
-  font-weight: 500;
 }
 
 .searchForm {
@@ -168,6 +161,8 @@
 
 .searchField:focus-within {
   border-color: var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .searchField > svg {
@@ -190,6 +185,11 @@
 
 .searchField input::-webkit-search-cancel-button {
   -webkit-appearance: none;
+}
+
+/* The compound field owns the focus ring, including the clear control. */
+.searchField input:focus-visible {
+  outline: none;
 }
 
 .submitSearch {
@@ -221,24 +221,6 @@
   font: inherit;
   font-size: var(--font-body-sm-size);
   cursor: pointer;
-}
-
-.shortcut {
-  flex-shrink: 0;
-  padding: 3px 5px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: var(--font-label-sm-size);
-  white-space: nowrap;
-}
-
-.searchHint {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.65;
 }
 
 .srOnly {
@@ -310,10 +292,10 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
   color: var(--muted);
-  background: var(--bg);
+  background: transparent;
   cursor: pointer;
 }
 
@@ -321,9 +303,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   flex: 1 1 auto;
-  gap: 24px 28px;
+  gap: 20px 24px;
   min-height: 0;
-  padding: 16px 28px 28px;
+  padding: 20px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -357,15 +339,16 @@
   text-decoration: none;
 }
 
-.menuOverview {
-  grid-column: 1 / -1;
+.menuPanel .menuOverview {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;
-  padding-block: 12px;
-  border-bottom: 1px solid var(--border-strong);
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--surface2);
   color: var(--brand);
   font-size: var(--font-body-sm-size);
   font-weight: 600;
@@ -399,13 +382,11 @@
 
 .menuGroup h2 {
   margin: 0 10px 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
   color: var(--muted);
   font-size: var(--font-label-size);
   font-weight: 600;
   line-height: 1.5;
-  letter-spacing: 0.02em;
 }
 
 .menuGroup a {
@@ -437,14 +418,6 @@
   gap: 2px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-}
-
-.askNuni p {
-  margin: 0;
-  padding-inline: 10px;
-  color: var(--muted);
-  font-size: var(--font-label-size);
-  line-height: 1.5;
 }
 
 .menuPanel a.askLink {
@@ -539,10 +512,6 @@
   .searchForm {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .shortcut {
-    display: none;
-  }
 }
 
 @media (max-width: 1150px) {
@@ -562,7 +531,7 @@
 
   .menuPanel {
     right: var(--page-padding-inline);
-    width: min(680px, calc(100vw - 40px));
+    width: min(620px, calc(100vw - 40px));
   }
 }
 
@@ -608,28 +577,23 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    padding: 10px 12px 10px 20px;
+    padding: 8px 12px 4px 16px;
     background: var(--surface);
   }
 
   .menuControls {
     gap: 6px;
-    padding: 12px 16px 8px;
-  }
-
-  .shortcut {
-    display: none;
+    padding: 8px 16px 0;
   }
 
   .menuContents {
     min-height: min(7.5rem, 100%);
     gap: 20px 12px;
-    padding: 16px 20px 20px;
+    padding: 16px;
   }
 
   .menuGroup h2 {
-    font-size: var(--font-label-sm-size);
-    letter-spacing: 0.02em;
+    font-size: var(--font-label-size);
   }
 
   .menuGroup a {
@@ -733,13 +697,6 @@
   min-width: 0;
 }
 
-.serviceName small {
-  color: var(--muted);
-  font-size: var(--font-label-sm-size);
-  font-weight: 400;
-  line-height: 1.5;
-}
-
 .related,
 .moreServices {
   min-width: 0;
@@ -776,12 +733,6 @@
 
 .menuPanel :is(.related, .moreServices)[open] > summary::after {
   content: '−';
-}
-
-.menuPanel :is(.related, .moreServices) > summary span {
-  margin-left: auto;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .related {
