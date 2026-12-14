@@ -95,7 +95,7 @@ export type ProviderQuota = {
   dailyRequests: number;
   dailyTokens: number;
 };
-/** Per-provider local budgets. Groq keeps the process-wide limits;
+/** Per-provider local budgets. Groq keeps the process-wide limits (the minute budget holds several whole questions, so one cross-domain answer does not lock out the next question);
  * Gemini and Cloudflare Workers AI use conservative free-tier defaults. */
 export function assistantProviderQuota(kind: ProviderKind): ProviderQuota {
   switch (kind) {
@@ -126,10 +126,8 @@ export function assistantProviderQuota(kind: ProviderKind): ProviderQuota {
     }
   }
 }
-/** Provider and budgets. The minute budget must hold several whole questions:
- * when it equalled one request's budget, a single cross-domain answer spent
- * the minute and the next question was refused. An operator can still tune
- * every limit to the provider plan without a code change. */
+/** Provider and budgets. An operator can tune every limit to the provider
+ * plan without a code change. */
 export function assistantModelConfig() {
   const effort = process.env.CAMPUS_ASSISTANT_V2_REASONING_EFFORT;
   const model = process.env.CAMPUS_ASSISTANT_V2_MODEL?.trim();
