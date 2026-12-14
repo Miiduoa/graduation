@@ -110,8 +110,7 @@ it('shows the connect copy when an enabled workspace is not connected', async ()
     connected: false, revision: null, account: null, userName: null, expiresAt: null,
   }));
   render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
-  expect(await screen.findByRole('link', { name: '登入 TronClass' })).toBeTruthy();
-  expect(screen.getAllByRole('link', { name: /TronClass|玩課雲/ })).toHaveLength(1);
+  expect(await screen.findByRole('link', { name: '連接靜宜玩課雲' })).toBeTruthy();
   expect(screen.getByText('連接 TronClass 後，可在這裡查看校方作業。')).toBeTruthy();
   expect(screen.queryByText('尚未讀取玩課雲期限')).toBeNull();
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();

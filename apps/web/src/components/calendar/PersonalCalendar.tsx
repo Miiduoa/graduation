@@ -385,9 +385,14 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
         {coverage.undated > 0 && <p role="status">另有 {coverage.undated} 份作業的截止日期尚未確認，可到課堂查看。</p>}
       </>}
       {view.phase === 'disconnected' && (
-        <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
-          {view.reconnect ? '重新登入 TronClass' : '登入 TronClass'}
-        </Link>
+        <>
+          <Link className="btn" href="/tronclass">
+            {view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}
+          </Link>
+          <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
+            {view.reconnect ? '重新登入 TronClass' : '登入 TronClass'}
+          </Link>
+        </>
       )}
     </div>
   );
