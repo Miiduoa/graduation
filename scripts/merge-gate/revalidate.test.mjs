@@ -203,19 +203,32 @@ test('runtime accepts trusted default-branch reruns and rejects fork/PR executio
   assert.throws(() => validateRuntime(env, { ...event, workflow_run: { ...event.workflow_run, name: 'unknown' } }));
 });
 
-test('a requested workflow_run with a same-head queued replacement withdraws the published GO', async t => {
-  const state = fixture(t);
-  const requested = { ...event, action: 'requested' };
-  assert.equal(await publishedEvidenceIsValid(readToken, state.check), true);
-  state.runs.push({ ...state.runs[0], id: 200, status: 'queued', conclusion: null });
-  assert.doesNotThrow(() => validateRuntime(env, requested));
-  assert.deepEqual(await affectedHeads(readToken, env, requested), [head]);
-  const invalid = await invalidPublishedChecks(readToken, [head]);
-  assert.deepEqual(invalid.map(check => check.id), [777]);
-  assert.equal(await revokeIfStillInvalid(readToken, appToken, invalid[0]), true);
-  assert.equal(state.writes.length, 1);
-  assert.equal(state.writes[0].body.conclusion, 'failure');
-});
+for (const [reason, action, invalidate] of [
+  ['new run queued', 'requested',
+    state => state.runs.push({ ...state.runs[0], id: 200, status: 'queued', conclusion: null, run_attempt: 1 })],
+  ['new run started', 'in_progress',
+    state => state.runs.push({ ...state.runs[0], id: 200, status: 'in_progress', conclusion: null, run_attempt: 1 })],
+  ['same-head rerun started', 'in_progress',
+    state => state.runs.push({ ...state.runs[0], run_attempt: 2, status: 'in_progress', conclusion: null })],
+  ['run completed with failure', 'completed',
+    state => state.runs.push({ ...state.runs[0], run_attempt: 2, status: 'completed', conclusion: 'failure' })],
+]) {
+  test(reason + ' remains a subscribed workflow_run and withdraws the same-head GO', async t => {
+    const withdrawal = readFileSync(new URL('../../.github/workflows/nuni-merge-gate-revalidate.yml', import.meta.url), 'utf8');
+    assert.match(withdrawal, /types: \[requested, in_progress, completed\]/);
+    const ev = { ...event, action };
+    assert.doesNotThrow(() => validateRuntime(env, ev));
+    const state = fixture(t);
+    assert.equal(await publishedEvidenceIsValid(readToken, state.check), true);
+    invalidate(state);
+    assert.deepEqual(await affectedHeads(readToken, env, ev), [head]);
+    const invalid = await invalidPublishedChecks(readToken, [head]);
+    assert.deepEqual(invalid.map(check => check.id), [777]);
+    assert.equal(await revokeIfStillInvalid(readToken, appToken, invalid[0]), true);
+    assert.equal(state.writes.length, 1);
+    assert.equal(state.writes[0].body.conclusion, 'failure');
+  });
+}
 
 test('trusted events limit revalidation to actual heads; schedule scans current open PRs', async t => {
   fixture(t);
