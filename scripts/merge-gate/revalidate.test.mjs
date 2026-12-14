@@ -194,6 +194,8 @@ const event = { action: 'in_progress', repository: { id: gate.repositoryId }, wo
 
 test('runtime accepts trusted default-branch reruns and rejects fork/PR execution', () => {
   assert.doesNotThrow(() => validateRuntime(env, event));
+  assert.doesNotThrow(() => validateRuntime(env, { ...event, action: 'completed' }));
+  assert.throws(() => validateRuntime(env, { ...event, action: 'requested' }));
   for (const override of [{ GITHUB_REF: 'refs/pull/42/merge' }, { GITHUB_REPOSITORY_ID: '1' },
     { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_EVENT_NAME: 'workflow_dispatch' }])
     assert.throws(() => validateRuntime({ ...env, ...override }, event));
@@ -213,7 +215,8 @@ test('the review relay has no source or credentials and only inspection can be s
   assert.match(relay, /permissions: \{\}/);
   assert.doesNotMatch(relay, /uses:|secrets\.|github\.token|checkout --|git fetch/);
   const withdrawal = readFileSync(new URL('../../.github/workflows/nuni-merge-gate-revalidate.yml', import.meta.url), 'utf8');
-  assert.match(withdrawal, /types: \[requested, in_progress, completed\]/);
+  assert.match(withdrawal, /types: \[in_progress, completed\]/);
+  assert.doesNotMatch(withdrawal, /types: \[[^\]]*requested/);
   assert.doesNotMatch(withdrawal, /^concurrency:/m, 'Workflow cancellation could discard an approved or waiting withdrawal');
   const inspection = withdrawal.split('\n  inspect:\n')[1].split('\n  revoke:\n')[0];
   const revocation = withdrawal.split('\n  revoke:\n')[1];
