@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   deleteReply: vi.fn(),
   deletePost: vi.fn(),
   push: vi.fn(),
+  replace: vi.fn(),
 }));
 
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => mocks.auth }));
@@ -37,7 +38,7 @@ vi.mock('@/components/SiteShell', () => ({
 vi.mock('@/components/SchoolScopePlaceholder', () => ({ SchoolScopePlaceholder: () => null }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ postId: mocks.postId }),
-  useRouter: () => ({ replace: vi.fn(), push: mocks.push }),
+  useRouter: () => ({ replace: mocks.replace, push: mocks.push }),
 }));
 vi.mock('@/lib/community/firestore', () => ({
   getCampusPostById: mocks.getPost,
@@ -102,6 +103,7 @@ beforeEach(() => {
   mocks.deleteReply.mockReset().mockResolvedValue(undefined);
   mocks.deletePost.mockReset().mockResolvedValue(undefined);
   mocks.push.mockReset();
+  mocks.replace.mockReset();
   mocks.updatePost.mockReset().mockResolvedValue(undefined);
 });
 
@@ -703,7 +705,8 @@ it('removes post actions after deletion even while navigation has not changed th
     fireEvent.click(remove);
   });
   expect(mocks.deletePost).toHaveBeenCalledExactlyOnceWith('pu', 'p-1');
-  expect(mocks.push).toHaveBeenCalledOnce();
+  expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/connect?schoolId=pu&tab=campus');
+  expect(mocks.push).not.toHaveBeenCalled();
   expect(alert).toHaveBeenCalledExactlyOnceWith('已刪除');
   expect(screen.getByText('找不到貼文，可能已被刪除。')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /🗑 刪除/ })).toBeNull();

@@ -526,11 +526,23 @@ describe('LMS binding ownership and partial availability', () => {
     expect(f.request.mock.calls.some(([path]) => path === 'logout' || path === 'campus-login/cancel')).toBe(false);
   });
 
-  it('preserves a different existing LMS account instead of silently replacing it at login', async () => {
+  it('preserves a different existing TronClass user instead of silently replacing it at login', async () => {
     const f = fixture();
     f.binding.getStatus.mockResolvedValue({ ...status(true), account: 's7654321' });
+    f.binding.requireBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: 's7654321', userId: 58,
+      userName: '他人', cookies: {}, expiresAt: new Date(NOW + 3600_000).toISOString() });
     await expect(f.signIn(input())).resolves.toMatchObject({ lms: { status: 'needs-connection', reason: 'TRONCLASS_ACCOUNT_CONFLICT' } });
     expect(f.binding.connect).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same TronClass user connected when the account was typed another way', async () => {
+    const f = fixture();
+    // The earlier connection was typed as a student number; this login used another account spelling.
+    f.binding.getStatus.mockResolvedValue({ ...status(true), account: '410123456' });
+    f.binding.requireBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: '410123456', userId: 57,
+      userName: '校園使用者', cookies: {}, expiresAt: new Date(NOW + 3600_000).toISOString() });
+    await expect(f.signIn(input())).resolves.toMatchObject({ lms: { status: 'connected' } });
+    expect(f.binding.connect).toHaveBeenCalledOnce();
   });
 
   it('also detects a different school subject behind the same spelling of a connected account', async () => {

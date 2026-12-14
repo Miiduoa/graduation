@@ -720,13 +720,27 @@ describe('independent TronClass binding', () => {
     expect(await service.getStatus(OWNER)).toEqual(disconnected);
   });
 
-  it('still rejects reconnecting a different school account with a stale revision', async () => {
+  it('still rejects reconnecting a different TronClass user with a stale revision', async () => {
     const { service, login } = setup();
-    await service.connect(OWNER, input());
+    const first = await service.connect(OWNER, input());
+    login.mockResolvedValueOnce({ ...loginResult(), userId: 999 });
     await expect(service.connect(OWNER, input(null, '410999999'))).rejects.toMatchObject({
       status: 409, code: 'TRONCLASS_BINDING_CHANGED',
     });
-    expect(login).toHaveBeenCalledOnce();
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(await service.getStatus(OWNER)).toEqual(first);
+  });
+
+  it('decides a stale reconnect by the TronClass user id, never by how the account was typed', async () => {
+    const { service, login, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    clock.value += 1;
+    // Another school's account format, or a CAS account beside the student number: same TronClass user.
+    const recovered = await service.connect(OWNER, input('0'.repeat(32), '1098765'));
+    expect(recovered).toMatchObject({ connected: true });
+    expect(recovered.revision).not.toBe(first.revision);
+    expect(login).toHaveBeenCalledTimes(2);
+    await expect(service.requireBinding(OWNER)).resolves.toMatchObject({ revision: recovered.revision, userId: 123 });
   });
 
   it('does not consume quota or contact school for an already cancelled connection', async () => {

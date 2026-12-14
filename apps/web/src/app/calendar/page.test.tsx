@@ -59,6 +59,30 @@ vi.mock('@/components/SiteShell', () => ({
   ),
 }));
 
+vi.mock('@/components/events/CampusEventsWorkspace', () => ({
+  CampusEventsWorkspace: ({
+    host,
+    schoolId,
+    initialFilters,
+  }: {
+    host?: string;
+    schoolId: string;
+    initialFilters?: { q: string; view: string; page?: number };
+  }) => (
+    <section
+      aria-label="校園活動清單"
+      data-host={host}
+      data-school={schoolId}
+      data-q={initialFilters?.q}
+      data-page={initialFilters?.page ?? 1}
+    />
+  ),
+}));
+
+vi.mock('@/components/SchoolQuickPicker', () => ({
+  SchoolQuickPicker: ({ label }: { label: string }) => <button type="button">{label}</button>,
+}));
+
 vi.mock('@/lib/usePersonalImports', () => ({
   usePersonalImportScope: () => ({
     scope: { owner: 'guest', schoolId: 'pu' },
@@ -87,7 +111,7 @@ function navigationLinks() {
   return within(screen.getByRole('navigation', { name: '行事曆類型' }));
 }
 
-it('只區分公開活動與個人行程，不重複課表與今天的入口', () => {
+it('只區分校園活動與個人行程，兩者都留在行事曆頁面', () => {
   render(<CalendarPage />);
   expect(screen.getByRole('heading', { name: '行事曆', level: 1 })).toBeTruthy();
   const links = navigationLinks().getAllByRole('link');
@@ -96,12 +120,55 @@ it('只區分公開活動與個人行程，不重複課表與今天的入口', (
   expect(current.getAttribute('aria-current')).toBe('page');
   expect(current.textContent).toBe('個人行程');
   expect(navigationLinks().queryByRole('link', { name: /個人行程/ })).toBeNull();
-  expect(
-    links.map((link) => new URL(link.getAttribute('href')!, 'https://campus.local').pathname),
-  ).toEqual(['/events']);
+  const destination = new URL(links[0].getAttribute('href')!, 'https://campus.local');
+  expect(destination.pathname).toBe('/calendar');
+  expect(destination.searchParams.get('scope')).toBe('campus');
   for (const link of links) {
     expect(link.getAttribute('target')).toBeNull();
   }
+  expect(screen.queryByRole('region', { name: '校園活動清單' })).toBeNull();
+});
+
+it('校園活動在行事曆頁面裡顯示，隨時可以切回個人行程', () => {
+  context.search = 'schoolId=pu&campus=pu&scope=campus&q=音樂&page=2';
+  render(<CalendarPage />);
+  const current = navigationLinks().getByText('校園活動').parentElement!;
+  expect(current.getAttribute('aria-current')).toBe('page');
+  const personal = navigationLinks().getByRole('link', { name: '個人行程' });
+  const destination = new URL(personal.getAttribute('href')!, 'https://campus.local');
+  expect(destination.pathname).toBe('/calendar');
+  expect(destination.searchParams.has('scope')).toBe(false);
+  expect(destination.searchParams.get('schoolId')).toBe('pu');
+  const list = screen.getByRole('region', { name: '校園活動清單' });
+  expect(list.getAttribute('data-host')).toBe('calendar');
+  expect(list.getAttribute('data-school')).toBe('pu');
+  expect(list.getAttribute('data-q')).toBe('音樂');
+  expect(list.getAttribute('data-page')).toBe('2');
+  expect(screen.queryByRole('button', { name: '新增行程' })).toBeNull();
+});
+
+it('從個人行程切回校園活動時帶回上次的搜尋與頁數', () => {
+  context.search = 'schoolId=pu&campus=pu&scope=campus&q=音樂&page=2';
+  const view = render(<CalendarPage />);
+  context.search = 'schoolId=pu&campus=pu';
+  view.rerender(<CalendarPage />);
+  expect(screen.queryByRole('region', { name: '校園活動清單' })).toBeNull();
+  const campus = navigationLinks().getByRole('link', { name: '校園活動' });
+  const destination = new URL(campus.getAttribute('href')!, 'https://campus.local');
+  expect(destination.pathname).toBe('/calendar');
+  expect(destination.searchParams.get('scope')).toBe('campus');
+  expect(destination.searchParams.get('q')).toBe('音樂');
+  expect(destination.searchParams.get('page')).toBe('2');
+  expect(destination.searchParams.get('schoolId')).toBe('pu');
+});
+
+it('尚未選校時校園活動提示先選學校，個人行程的切換仍在', () => {
+  context.schoolId = null;
+  context.search = 'campus=all&scope=campus';
+  render(<CalendarPage />);
+  expect(screen.getByRole('heading', { name: '先選擇一所學校' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '選擇學校' })).toBeTruthy();
+  expect(navigationLinks().getByRole('link', { name: '個人行程' })).toBeTruthy();
 });
 
 it('沿用目前所選校園，跳轉時不帶其他頁面的篩選條件', () => {
@@ -135,6 +202,10 @@ it('沒有個人行程時仍可新增或前往其他資料頁，並說明作業�
   );
   expect(navigationLinks().getAllByRole('link')).toHaveLength(1);
   expect(screen.getByTestId('calendar-due').textContent).toContain('登入後');
+  const login = within(screen.getByTestId('calendar-due')).getByRole('link', { name: '登入' });
+  const destination = new URL(login.getAttribute('href')!, 'https://campus.local');
+  expect(destination.pathname).toBe('/login');
+  expect(destination.searchParams.get('returnUrl')).toMatch(/^\/calendar/);
   fireEvent.click(screen.getByRole('button', { name: '新增行程' }));
   expect(screen.getByRole('region', { name: '新增行程' })).toBeTruthy();
 });
@@ -151,18 +222,24 @@ it('個人紀錄讀取失敗時仍保留其他入口與資料範圍說明', () =
   );
 });
 
-it('同頁導向其他入口時保留月份、檢視與日期選擇', () => {
+it('在個人行程與校園活動之間切換時保留月份、檢視與日期選擇', () => {
   const view = render(<CalendarPage />);
   fireEvent.change(screen.getByLabelText('查看月份'), { target: { value: '2026-10' } });
   fireEvent.click(screen.getByRole('button', { name: '列表' }));
-  fireEvent.click(navigationLinks().getByRole('link', { name: /校園活動/ }));
+  context.search = 'schoolId=pu&campus=pu&scope=campus';
+  view.rerender(<CalendarPage />);
+  expect(screen.getByRole('region', { name: '校園活動清單' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '列表' })).toBeNull();
+  context.search = 'schoolId=pu&campus=pu';
   view.rerender(<CalendarPage />);
   expect((screen.getByLabelText('查看月份') as HTMLInputElement).value).toBe('2026-10');
   expect(screen.getByRole('button', { name: '列表' }).getAttribute('aria-pressed')).toBe('true');
 
   fireEvent.click(screen.getByRole('button', { name: '月格' }));
   fireEvent.click(screen.getByRole('button', { name: '2026-10-20' }));
-  fireEvent.click(navigationLinks().getByRole('link', { name: /校園活動/ }));
+  context.search = 'schoolId=pu&campus=pu&scope=campus';
+  view.rerender(<CalendarPage />);
+  context.search = 'schoolId=pu&campus=pu';
   view.rerender(<CalendarPage />);
   expect((screen.getByLabelText('查看月份') as HTMLInputElement).value).toBe('2026-10');
   expect(screen.getByRole('button', { name: '月格' }).getAttribute('aria-pressed')).toBe('true');

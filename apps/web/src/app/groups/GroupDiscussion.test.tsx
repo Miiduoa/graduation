@@ -1,6 +1,6 @@
 import { privateFilesEnabled, uploadPrivateFile } from '@/lib/privateFiles';
 import { Suspense } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import GroupDiscussionPage from './[groupId]/page';
 import {
@@ -103,6 +103,22 @@ beforeEach(() => {
     title: '新貼文',
     body: '內容',
   });
+});
+
+it('keeps 我的群組 and 我的社團 as plain related links instead of a tab pair', async () => {
+  await act(async () => {
+    renderPage();
+  });
+  const related = await screen.findByRole('navigation', { name: '相關頁面' });
+  expect(
+    within(related)
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')]),
+  ).toEqual([
+    ['我的群組', '/groups?schoolId=pu'],
+    ['我的社團', '/clubs?schoolId=pu'],
+  ]);
+  expect(screen.queryByRole('navigation', { name: '校園群組' })).toBeNull();
 });
 
 it('requires school Firebase account and does not invent posts while loading', async () => {

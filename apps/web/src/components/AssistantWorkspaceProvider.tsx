@@ -32,7 +32,6 @@ import { AgentAwarenessContext } from './AgentAwarenessContext';
 import { AwarenessBriefing } from './AwarenessBriefing';
 import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionContext';
 import { AgentNoticed } from './agentPerception/AgentNoticed';
-import { AgentNudge } from './agentPerception/AgentNudge';
 import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
@@ -638,8 +637,11 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     minimize,
   ]);
 
-  const nudgeHidden = state.open || pagePresentation || paused;
   const asked = sendRequest.scopeKey === scopeKey && sendRequest.asked;
+  // One conversation, one way in: the header trigger (and Today's composer,
+  // which is the same conversation inline). Nothing floats over the page to
+  // resume a task or announce what was noticed; counts ride on the header
+  // trigger, and the noticed list waits inside the opened panel.
 
   const value = useMemo<AssistantWorkspace>(
     () => ({
@@ -912,7 +914,6 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                 </section>,
                 portalHost,
               )}
-            <AgentNudge suppressed={nudgeHidden} onOpen={() => openWorkspace()} />
           </AssistantWorkspacePageHostContext.Provider>
         </AssistantFollowthroughContext.Provider>
       </AgentAwarenessContext.Provider>

@@ -24,6 +24,7 @@ import {
 } from '@campus/shared/src/nuni';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { ExternalMark } from '@/components/ExternalMark';
 import { PhotoPdfEditor } from './PhotoPdfEditor';
 import { useClasses } from './CourseUI';
 import shared from './NuniApp.module.css';
@@ -320,7 +321,10 @@ export function SubmittedFileList({ files }: { files: NuniSubmissionFile[] }) {
                 {file.kind === 'image' ? '照片' : '檔案'}
               </small>
               <span className={styles.fileEdit}>
-                <a href={view}>查看</a>
+                <a href={view} target="_blank" rel="noopener noreferrer">
+                  查看
+                  <ExternalMark glyph={false} />
+                </a>
                 <a href={download}>下載</a>
               </span>
             </span>
