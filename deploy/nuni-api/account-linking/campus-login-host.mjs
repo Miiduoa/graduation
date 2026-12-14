@@ -10,7 +10,7 @@ export const CAMPUS_LOGIN_RETENTION_FRESH_MS = 5 * 60_000;
 const systemTimers = { setTimeout, clearTimeout };
 
 export function installCampusLoginHost(app, {
-  enabled = false, db, accounts, publicKey, keyId, rateLimit,
+  enabled = false, db, accounts, publicKey, keyId, rateLimit, schoolIds,
   now = Date.now, timers = systemTimers,
 } = {}) {
   if (enabled !== true) return false;
@@ -19,7 +19,7 @@ export function installCampusLoginHost(app, {
       typeof db?.transaction !== "function" || typeof now !== "function" ||
       typeof timers?.setTimeout !== "function" || typeof timers?.clearTimeout !== "function")
     throw new Error("Campus login host dependencies missing");
-  const verifier = createCampusAssertionVerifier({ publicKey, keyId });
+  const verifier = createCampusAssertionVerifier({ publicKey, keyId, ...(schoolIds === undefined ? {} : { schoolIds }) });
   const service = createCampusLoginService({ db, verifier });
   let started = false, stopped = false, healthy = false, lastSuccessAt = null, timer = null, inFlight = null;
   function isReady() {

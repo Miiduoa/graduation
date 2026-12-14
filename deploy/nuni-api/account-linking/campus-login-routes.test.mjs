@@ -122,3 +122,15 @@ test("owner verification requires a current bearer and rejects all authority sel
   assert.equal(f.calls[1][1].platformAccountId, "server-account");
   assert.deepEqual(f.calls[1][2], body);
 });
+
+test("owner verification may name the school; nothing else rides along", async () => {
+  const f = fixture(), body = { subject: "12345", schoolId: "thu" };
+  assert.equal((await f.invoke("verify-owner", { ...body, platformAccountId: "other" }, authorization)).status, 422);
+  assert.equal((await f.invoke("verify-owner", { schoolId: "thu" }, authorization)).status, 422);
+  assert.equal((await f.invoke("cancel", { transactionId: "cl_" + "a".repeat(43), nonce: "b".repeat(43), schoolId: "thu" }, authorization)).status, 422);
+  assert.deepEqual(f.calls, []);
+  const result = await f.invoke("verify-owner", body, authorization);
+  assert.equal(result.status, 200);
+  assert.equal(f.calls[1][0], "verifyOwner");
+  assert.deepEqual(f.calls[1][2], body);
+});
