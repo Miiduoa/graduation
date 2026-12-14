@@ -547,7 +547,7 @@ it('does not send local service questions into later cloud conversation history'
 it('does not send campus-specific requests before a campus is selected', () => {
   state.query = 'campus=all&schoolId=pu';
   render(<AssistantPage />);
-  expect(screen.getByText('請先選擇一所學校，再使用校園助理。')).toBeTruthy();
+  expect(screen.getByText('請先選擇一所學校，再問 nuni。')).toBeTruthy();
   expect(screen.queryByRole('form', { name: '傳送問題' })).toBeNull();
   expect(callCampusAssistant).not.toHaveBeenCalled();
 });

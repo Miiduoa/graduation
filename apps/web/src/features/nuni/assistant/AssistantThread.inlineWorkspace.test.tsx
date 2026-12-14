@@ -62,7 +62,7 @@ const field = () => screen.getByLabelText('問題') as HTMLTextAreaElement;
 const send = () => screen.getByRole('button', { name: '送出' }) as HTMLButtonElement;
 const context = () => screen.getByRole('combobox', { name: '目前處理的工作' }) as HTMLSelectElement;
 const checkbox = () =>
-  screen.getByRole('checkbox', { name: '同意在本次對話使用 Groq 雲端回答' }) as HTMLInputElement;
+  screen.getByRole('checkbox', { name: '同意使用 Groq 雲端回答' }) as HTMLInputElement;
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -81,9 +81,9 @@ it('puts the editable task before settings and presents one working context cont
   ).toBeTruthy();
   expect(checkbox().checked).toBe(false);
   expect(send().disabled).toBe(true);
-  const settings = screen.getByText('本次對話的資料使用設定').closest('details')!;
+  const settings = screen.getByText('資料使用設定').closest('details')!;
   expect(settings.open).toBe(false);
-  fireEvent.click(screen.getByText('本次對話的資料使用設定'));
+  fireEvent.click(screen.getByText('資料使用設定'));
   expect(settings.open).toBe(true);
   expect(settings.textContent).toContain('匯入紀錄摘要（成績欄位會遮罩）');
   expect(settings.textContent).toContain('Cloudflare Workers AI');

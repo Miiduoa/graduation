@@ -382,7 +382,7 @@ export function AssistantConversation({
   return (
     <section
       className={inline ? `${styles.conversation} ${styles.inline}` : styles.conversation}
-      aria-label="校園助理對話"
+      aria-label="問 nuni 對話"
     >
       {!inline && functionsReady && taskProfile === 'student' && (
         <CampusSensePanel
@@ -450,7 +450,7 @@ export function AssistantConversation({
         {messages.map((message, index) => (
           <article
             key={index}
-            aria-label={message.role === 'user' ? '你' : '校園助理'}
+            aria-label={message.role === 'user' ? '你' : 'nuni'}
             className={message.role === 'user' ? styles.question : styles.answer}
           >
             {!message.publicCourse?.read && <p className={styles.content}>{visibleMessage(message)}</p>}
@@ -658,7 +658,7 @@ function AssistantEntryRecovery({ state, initialDraft, profile, campus, navigati
         : state === 'guest' ? '準備好問題，接著選擇服務'
           : '正在準備你的助理';
   const note = state === 'campus-error' ? '尚未取得校園目錄，無法確認目前可用的學校。你可以重新讀取，或先開啟服務查看連線狀態。'
-    : state === 'campus-unselected' ? '請先選擇一所學校，再使用校園助理。'
+    : state === 'campus-unselected' ? '請先選擇一所學校，再問 nuni。'
       : state === 'auth-error' ? '這次沒有取得帳號確認結果。重新載入後再試，或先開啟公開服務。'
         : state === 'guest' ? '校園資訊可先從地圖、公車和公開公告查。個人或工作資料會在對應服務確認登入資格。'
           : state === 'campus-loading' ? '正在確認校園…' : '正在確認登入狀態…';
