@@ -8,6 +8,7 @@ import asyncio
 import json
 import os
 import re
+import traceback
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -2782,6 +2783,10 @@ async def main():
             assert not errors, errors
             await signed.close()
         except Exception:
+            # Surface the failure as a check annotation: job logs need sign-in,
+            # annotations are readable from the API and the PR checks page.
+            print('::error::campus-visual-smoke failed: '
+                  + traceback.format_exc().replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')[-3000:])
             diagnostic_page = page if active_page.is_closed() else active_page
             (OUT / 'failure-url.txt').write_text(diagnostic_page.url, encoding='utf-8')
             await diagnostic_page.screenshot(path=str(OUT / 'failure.png'), full_page=True, animations='disabled')

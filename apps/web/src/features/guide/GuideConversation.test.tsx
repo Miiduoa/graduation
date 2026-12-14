@@ -39,7 +39,12 @@ vi.mock('@/lib/campusNavigation', () => ({
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('campus=pu') }));
 vi.mock('@/lib/cafeteriaCatalog', () => ({ fetchCafeteriaCatalog: vi.fn() }));
-vi.mock('@/lib/transit', () => ({ queryTransit: vi.fn() }));
+// Answers now check which campuses have bus data, so keep the real helpers and
+// only stub the network call.
+vi.mock('@/lib/transit', async (original) => ({
+  ...(await original<typeof import('@/lib/transit')>()),
+  queryTransit: vi.fn(),
+}));
 vi.mock('@/components/VoiceDictationButton', () => ({ VoiceDictationButton: () => null }));
 vi.mock('@/components/SchoolQuickPicker', () => ({ SchoolQuickPicker: () => null }));
 vi.mock('@/components/PublicCourseAssistantResult', () => ({ PublicCourseAssistantResult: () => null }));

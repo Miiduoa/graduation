@@ -83,6 +83,25 @@ it.each(['Google', '公開 貼文', '跨校'])(
   },
 );
 
+it.each([
+  ['午餐訂餐', '/food'],
+  ['訂餐', '/food'],
+  ['吃飯', '/cafeteria'],
+  ['用餐', '/food'],
+  ['借書', '/library'],
+  ['點名', '/tronclass?tab=attendance'],
+])('finds %s through everyday synonyms', (query, href) => {
+  expect(searchCampusServices(query, 'all', false, true).some((entry) => entry.href === href)).toBe(true);
+});
+
+it.each(['constructor', '__proto__', 'ＣＯＮＳＴＲＵＣＴＯＲ', 'toString'])(
+  'searches %s as plain text instead of reading the object prototype',
+  (query) => {
+    expect(() => searchCampusServices(query, 'all', false, true)).not.toThrow();
+    expect(Array.isArray(searchCampusServices(query, 'all', false, true))).toBe(true);
+  },
+);
+
 it.each(['WOW Class', 'TronClass', 'LMS', '玩課雲'])(
   'finds the school course secondary through %s under 課程與作業',
   (query) => {

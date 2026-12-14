@@ -363,7 +363,7 @@ export const CAMPUS_SERVICES = [
     text: '搜尋館藏，前往本人借閱帳號',
     href: '/library',
     access: 'public',
-    keywords: '書籍 借書 續借 還書 找書 閱讀 book library',
+    keywords: '書籍 借書 續借 還書 找書 閱讀 館藏 預約書 book library',
     category: 'campus',
   },
   {
@@ -700,12 +700,27 @@ export function searchCampusServices(
   tronClassConnectEnabled = false,
   localizedTerms?: (service: CampusService) => string,
 ) {
-  const terms = query
-    .normalize('NFKC')
-    .trim()
-    .toLocaleLowerCase('zh-TW')
-    .split(/\s+/)
-    .filter(Boolean);
+  const normalized = query.normalize('NFKC').trim().toLocaleLowerCase('zh-TW');
+  // 日常說法對照：學生打「午餐訂餐」「借書」「點名」要找得到服務，
+  // 不能要求整串出現在關鍵字裡。展開成同義詞群，任一命中即可。
+  const SYNONYMS: Record<string, string[]> = {
+    午餐訂餐: ['午餐', '訂餐', '點餐'],
+    訂餐: ['訂餐', '點餐', '午餐'],
+    吃飯: ['午餐', '餐廳', '點餐'],
+    用餐: ['午餐', '餐廳', '點餐'],
+    借書: ['借書', '圖書館', '館藏'],
+    還書: ['還書', '圖書館'],
+    續借: ['續借', '圖書館'],
+    點名: ['點名', '簽到', '出席'],
+    簽到: ['簽到', '點名'],
+    課表: ['課表', '上課', '行事曆'],
+    成績: ['成績', '分數'],
+    公告: ['公告', '消息'],
+    請假: ['請假', '假單'],
+  };
+  // 只認表內自己的詞；constructor、__proto__ 這類輸入不能取到物件原型上的值。
+  const expanded = Object.hasOwn(SYNONYMS, normalized) ? SYNONYMS[normalized] : undefined;
+  const terms = expanded ?? normalized.split(/\s+/).filter(Boolean);
   const all = flattenCampusServices(lmsMode, tronClassConnectEnabled);
   const pool = terms.length ? all : directoryCampusServices(lmsMode, tronClassConnectEnabled);
   return pool.map(presentCampusService).filter((service) => {
@@ -721,7 +736,7 @@ export function searchCampusServices(
         .toLocaleLowerCase('zh-TW');
     return (
       (category === 'all' || service.category === category) &&
-      terms.every((term) => content.includes(term))
+      (expanded ? terms.some((term) => content.includes(term)) : terms.every((term) => content.includes(term)))
     );
   });
 }

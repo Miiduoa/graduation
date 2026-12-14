@@ -415,7 +415,7 @@ it('takes thanks as the end of an exchange, not as a question it cannot answer',
 it('understands the same questions asked in English', async () => {
   expect(texts(await answerGuideQuestion('where can I eat', context()))).toContain('靜宜大學校內有 4 家餐飲');
   expect(texts(await answerGuideQuestion('where can I get lunch', context()))).toContain('午餐可以先看這 1 家');
-  expect(texts(await answerGuideQuestion('library hours', context()))).toContain('開館時間會隨學期與假日調整');
+  expect(texts(await answerGuideQuestion('library hours', context()))).toContain('沒有蓋夏圖書館的開館時間資料');
 });
 
 it('says plainly when shop data cannot be read instead of showing an empty list', async () => {
@@ -632,6 +632,20 @@ it('does not suggest the question that was just asked', async () => {
   const answer = await answerGuideQuestion('100 元以內吃什麼', context());
   expect(answer.followups).not.toContain('100 元以內吃什麼');
   expect(answer.followups).toContain('哪裡有咖啡');
+});
+
+it('says plainly when it has no library hours, and does not re-suggest the same question', async () => {
+  const answer = await answerGuideQuestion('圖書館幾點關門？', context());
+  expect(texts(answer)).toContain('沒有');
+  expect(texts(answer)).toContain('開館時間資料');
+  expect(texts(answer)).not.toContain('為準');
+  expect(answer.followups).not.toContain('圖書館開到幾點');
+});
+
+it('gives a signed-out private question one next step, not sign-in plus choose-school', async () => {
+  const answer = await answerGuideQuestion('我的作業有哪些，圖書館在哪', context({ schoolId: null }));
+  expect(kinds(answer)).toEqual(['signin']);
+  expect(answer.needsSchool).toBe(false);
 });
 
 it('answers English help and waits for a campus before looking up an English starter', async () => {
