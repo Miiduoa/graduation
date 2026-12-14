@@ -119,7 +119,7 @@ test('unidentified courses and signed-out accounts never acquire default course 
   mockUser = null;
   view.rerender(<CourseHub route={route} />);
   expect(view.getByText('登入後查看課程')).toBeTruthy();
-  // No source eyebrow on the page (AGENTS.md: name only).
+  // No source eyebrow on the page (DEVELOPMENT.md: name only).
   expect(view.queryByText('nuni 課程')).toBeNull();
   expect(loadCourseHub).not.toHaveBeenCalled();
 });

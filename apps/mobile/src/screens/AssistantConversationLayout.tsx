@@ -22,7 +22,7 @@ export type AssistantPanel = 'chat' | 'tools';
 type Props = {
   /** In-content page title (Figma M15: 「問 nuni」). The shared AppTopBar sits above it. */
   title: string;
-  /** @deprecated No longer shown: the page has no subtitle line (AGENTS.md). */
+  /** @deprecated No longer shown: the page has no subtitle line (DEVELOPMENT.md). */
   subtitle?: string;
   /**
    * Draws an in-content back control. Defaults to whether the shared AppTopBar is

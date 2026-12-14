@@ -238,7 +238,7 @@ test('an empty university map can search that university externally without inve
   expect(url.origin).toBe('https://www.google.com');
   expect(url.pathname).toBe('/maps/search/');
   expect(url.searchParams.get('query')).toBe('國立清華大學 校園');
-  // The standing third-party disclaimer is gone (AGENTS.md).
+  // The standing third-party disclaimer is gone (DEVELOPMENT.md).
   expect(view.queryByText(/第三方地圖搜尋結果尚未由校方核對/)).toBeNull();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
 });

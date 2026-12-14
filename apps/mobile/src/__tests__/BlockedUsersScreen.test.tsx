@@ -81,7 +81,7 @@ test('lists the people I blocked with who they are and when, each opening its ow
   expect(view.getByText('小林')).toBeTruthy();
   expect(view.getByText('學生 · 資訊工程學系 · 封鎖日期：2026/12/1')).toBeTruthy();
   expect(view.getByText('小陳')).toBeTruthy();
-  // 區塊說明已移除（AGENTS.md：不放 section blurb）
+  // 區塊說明已移除（DEVELOPMENT.md：不放 section blurb）
   expect(view.queryByText('被你封鎖的人不能再送好友邀請給你。')).toBeNull();
   expect(view.getByRole('button', { name: '移除對「小林」的封鎖' })).toBeTruthy();
   expect(view.getByRole('button', { name: '移除對「小陳」的封鎖' })).toBeTruthy();

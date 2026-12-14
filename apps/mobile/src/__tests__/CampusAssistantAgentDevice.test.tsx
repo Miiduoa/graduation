@@ -164,7 +164,7 @@ test('a phone answer is shown as 「nuni 注意到」 with its provenance and li
       suggestions: [], basis: '只記在這支手機', saved: [] } });
   await sendQuestion(view, '提醒我明天早上八點交報告');
   expect(view.getByText('nuni 注意到')).toBeTruthy();
-  // No standing provenance caption under the reply (AGENTS.md).
+  // No standing provenance caption under the reply (DEVELOPMENT.md).
   expect(view.queryByText(/只用這支手機上的資料/)).toBeNull();
   expect(view.getByText('查看課表')).toBeTruthy();
   // This navigation (not signed in to a school) has no Today page: no button that would lead elsewhere.

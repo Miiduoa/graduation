@@ -10,7 +10,7 @@ import {
   StatusPill,
 } from '../ui/kit';
 
-/** Read by screen readers on each joined club (AGENTS.md: no standing disclaimer on screen). */
+/** Read by screen readers on each joined club (DEVELOPMENT.md: no standing disclaimer on screen). */
 const JOINED_HINT = '已加入的群組；正式社團資格由課外組確認';
 
 export function ClubDirectory({
