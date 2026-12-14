@@ -14,10 +14,11 @@ const scraper = vi.hoisted(() => ({
   tcFetchActivitiesRaw: vi.fn(),
   tcFetchCourseAnnouncementsStrict: vi.fn(),
   tcFetchAnnouncementsStrict: vi.fn(),
+  runWithTronClassOrigin: vi.fn(),
 }));
 vi.mock('../../../../../backend/functions/tronClassScraper.js', () => scraper);
 
-import { tronClassLmsReadonlySource } from './tronClassLmsSource';
+import { tronClassLmsReadonlySource, tronClassLmsReadonlySourceFor } from './tronClassLmsSource';
 
 const cookies = { session: 'synthetic-session' };
 beforeEach(() => vi.resetAllMocks());
@@ -127,5 +128,29 @@ describe('real read-only source cancellation bridge', () => {
     scraper.tcFetchStudentHomeworkSubmissionList.mockRejectedValue(new Error('private raw response and cookie'));
     expect(await tronClassLmsReadonlySource.fetchStudentSubmissionList!(cookies, 202, 303, { signal: controller.signal }))
       .toEqual({ ok: false, status: null });
+  });
+});
+
+describe('per-school read-only source', () => {
+  it('keeps PU on the original source and runs another school only under its listed TronClass origin', async () => {
+    expect(tronClassLmsReadonlySourceFor('pu')).toBe(tronClassLmsReadonlySource);
+    const origins: string[] = [];
+    scraper.runWithTronClassOrigin.mockImplementation((origin: string, run: () => unknown) => {
+      origins.push(origin);
+      return run();
+    });
+    scraper.tcFetchCourses.mockResolvedValue([{ id: 7, name: '合成課程' }]);
+    const thu = tronClassLmsReadonlySourceFor('thu');
+    expect(tronClassLmsReadonlySourceFor('thu')).toBe(thu);
+    await expect(thu.fetchCourses(cookies, { userId: 3, status: 'ongoing' })).resolves.toEqual([{ id: 7, name: '合成課程' }]);
+    scraper.tcFetchAnnouncementsStrict.mockRejectedValueOnce(new Error('TronClass session 已失效，請重新登入'));
+    await expect(thu.fetchSiteAnnouncements(cookies)).rejects.toThrow('session 已失效');
+    expect(origins).toEqual(['https://ilearn.thu.edu.tw', 'https://ilearn.thu.edu.tw']);
+    expect(scraper.tcFetchCourses).toHaveBeenCalledExactlyOnceWith(cookies, { userId: 3, status: 'ongoing' }, undefined);
+  });
+
+  it.each(['', 'tw-pu', 'THU', 'example', '__proto__'])('refuses an unlisted school id %j', schoolId => {
+    expect(() => tronClassLmsReadonlySourceFor(schoolId)).toThrow('TronClass school is not listed');
+    expect(scraper.runWithTronClassOrigin).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { tronClassListedOriginOf } from './tronClassLoginSchools';
 import { consistentTronClassStudentGrant, isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
 
 /** A course picker can load before any homework, announcement or material feed. */
@@ -51,6 +52,13 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
     typeof value.partial !== 'boolean' || value.partial !== (value.errors.length > 0)) return null;
   const courses: TronClassCourseSummary[] = [];
   const seen = new Set<number>();
+  // One index comes from one school's TronClass: every course link uses the same listed school origin.
+  let origin: string | null = null;
+  const sameOrigin = (found: string | null): boolean => {
+    if (!found || (origin !== null && found !== origin)) return false;
+    origin = found;
+    return true;
+  };
   for (const row of value.courses) {
     if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'schedule', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
       typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id) ||
@@ -62,7 +70,7 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       (Object.hasOwn(row, 'courseRole') && !isTronClassCourseRole(row.courseRole)) ||
       (Object.hasOwn(row, 'studentAuthorized') && typeof row.studentAuthorized !== 'boolean') ||
       !consistentTronClassStudentGrant(row) ||
-      row.href !== `https://tronclass.pu.edu.tw/course/${row.id}/content`) return null;
+      typeof row.href !== 'string' || !sameOrigin(tronClassListedOriginOf(row.href, `/course/${row.id}/content`))) return null;
     const teachers: string[] = [];
     for (const name of row.teachers) {
       if (!text(name, 100) || !name.trim()) return null;

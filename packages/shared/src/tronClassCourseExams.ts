@@ -1,3 +1,5 @@
+import { tronClassListedOriginOf } from './tronClassLoginSchools';
+
 /** School-confirmed receipt metadata only; never questions, answers or hidden grades. */
 export type TronClassExamReceipt = {
   id: number;
@@ -64,6 +66,13 @@ export function decodeTronClassCourseExams(value: unknown, courseId: number): Tr
     !Array.isArray(value.exams) || value.exams.length > 500 || typeof value.partial !== 'boolean') return null;
   const exams: TronClassExamItem[] = [];
   const seen = new Set<number>();
+  // One payload comes from one school's TronClass: every link uses the same listed school origin.
+  let origin: string | null = null;
+  const sameOrigin = (found: string | null): boolean => {
+    if (!found || (origin !== null && found !== origin)) return false;
+    origin = found;
+    return true;
+  };
   for (const row of value.exams) {
     if (!record(row) || !only(row, ['id', 'courseId', 'courseName', 'title', 'kind', 'opensAt', 'closesAt', 'window',
       'attempted', 'attempts', 'score', 'scoreStatus', 'href', 'receipts']) ||
@@ -79,7 +88,7 @@ export function decodeTronClassCourseExams(value: unknown, courseId: number): Tr
       !(row.scoreStatus === 'available'
         ? typeof row.score === 'string' && /^\d{1,6}(?:\.\d{1,2})?$/.test(row.score)
         : row.score === null) ||
-      row.href !== `https://tronclass.pu.edu.tw/course/${courseId}/content`) return null;
+      typeof row.href !== 'string' || !sameOrigin(tronClassListedOriginOf(row.href, `/course/${courseId}/content`))) return null;
     let receipts: TronClassExamReceipt[] | null | undefined;
     if (row.receipts === null) receipts = null;
     else if (row.receipts !== undefined) {

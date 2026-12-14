@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { currentReturnPath } from '@/lib/navigation';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { CourseAnnouncement } from './CourseAnnouncement';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { schoolCourseHref, type SchoolCourseDestination } from '@/lib/schoolCourseRoutes';
 import {
   createTronClassBindingConsent,
@@ -95,9 +94,33 @@ import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLo
 import { CourseNotes } from '@/features/nuni/CourseNotes';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import {
+  enabledTronClassLoginSchoolIds,
+  getTronClassLoginSchool,
+  PU_TRONCLASS_LOGIN_SCHOOL,
+  tronClassListedOriginOf,
+  type TronClassLoginSchool,
+} from '@campus/shared/src/tronClassLoginSchools';
 import styles from './tronclass.module.css';
 
 type WorkspaceTab = 'homework' | 'grades' | TronClassCourseView;
+
+function workspaceConnectSchool(
+  connection: TronClassConnection | null,
+  pageSchoolId: string | null | undefined,
+  enabledIds: readonly string[],
+): TronClassLoginSchool | null {
+  const bound = connection && (connection.connected || connection.account || connection.revision)
+    ? getTronClassLoginSchool(connection.schoolId)
+    : null;
+  const page = getTronClassLoginSchool(pageSchoolId);
+  const school = bound ?? page;
+  if (!school) {
+    return enabledIds.includes(PU_TRONCLASS_LOGIN_SCHOOL.schoolId) ? PU_TRONCLASS_LOGIN_SCHOOL : null;
+  }
+  return enabledIds.includes(school.schoolId) ? school : null;
+}
 
 type WorkspaceNavigation = {
   initialView: WorkspaceTab;
@@ -223,6 +246,8 @@ export function TronClassWorkspace({
   onNavigate,
   initialTab,
   courseTab,
+  workspaceSchoolId = null,
+  tronClassLoginSchoolIds = enabledTronClassLoginSchoolIds(undefined),
 }: {
   campusLoginAvailable?: boolean;
   googleManagementEnabled?: boolean;
@@ -234,6 +259,10 @@ export function TronClassWorkspace({
   /** Direct attendance entry from /tronclass?tab=attendance; does not name a course or student. */
   initialTab?: 'homework' | 'attendance';
   courseTab?: WorkspaceTab;
+  /** 這個工作區所屬學校；沒帶時改看網址上的 schoolId／school／campus。 */
+  workspaceSchoolId?: string | null;
+  /** 目前開放 TronClass 登入的學校；沒帶時只有靜宜。 */
+  tronClassLoginSchoolIds?: readonly string[];
 }) {
   const search = useSearchParams();
   const campusSearch = useCampusNavigationSearch(search);
@@ -496,6 +525,12 @@ export function TronClassWorkspace({
             navigation={navigation}
             workLanding={workLanding}
             lockToDestination={typeof destination === 'object' && !!destination && !onNavigate}
+            pageSchoolId={workspaceSchoolId
+              ?? search?.get('schoolId')
+              ?? search?.get('school')
+              ?? search?.get('campus')
+              ?? null}
+            tronClassLoginSchoolIds={tronClassLoginSchoolIds}
             schoolAccountLink={schoolAccountLink}
             schoolAccountRestricted={schoolAccountRestricted}
           />
@@ -559,6 +594,8 @@ function AccountDraftRetention({
   navigation,
   workLanding,
   lockToDestination,
+  pageSchoolId,
+  tronClassLoginSchoolIds,
   schoolAccountLink,
   schoolAccountRestricted,
 }: {
@@ -572,6 +609,8 @@ function AccountDraftRetention({
   active: boolean;
   bindingConsent: TronClassBindingConsent;
   snapshotScope: TronClassSnapshotScope;
+  pageSchoolId: string | null;
+  tronClassLoginSchoolIds: readonly string[];
 }) {
   const [recoveryDrafts, setRecoveryDrafts] = useState<SchoolDraft[]>([]);
   // No hidden editor/DOM remains during verification. Remounting the account
@@ -588,6 +627,8 @@ function AccountDraftRetention({
       navigation={navigation}
       workLanding={workLanding}
       lockToDestination={lockToDestination}
+      pageSchoolId={pageSchoolId}
+      tronClassLoginSchoolIds={tronClassLoginSchoolIds}
       schoolAccountLink={schoolAccountLink}
       schoolAccountRestricted={schoolAccountRestricted}
     />
@@ -604,6 +645,8 @@ function AccountWorkspace({
   navigation,
   workLanding,
   lockToDestination,
+  pageSchoolId,
+  tronClassLoginSchoolIds,
   schoolAccountLink,
   schoolAccountRestricted,
 }: {
@@ -618,10 +661,14 @@ function AccountWorkspace({
   setRecoveryDrafts: Dispatch<SetStateAction<SchoolDraft[]>>;
   bindingConsent: TronClassBindingConsent;
   snapshotScope: TronClassSnapshotScope;
+  pageSchoolId: string | null;
+  tronClassLoginSchoolIds: readonly string[];
 }) {
   const client = useMemo(() => createTronClassClient(identity), [identity]);
   const agentClient = useMemo(() => createTronClassAgentClient(identity), [identity]);
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
+  const connectSchool = workspaceConnectSchool(connection, pageSchoolId, tronClassLoginSchoolIds);
+  const connectionSchool = connection ? getTronClassLoginSchool(connection.schoolId) : null;
   const [historyRevision, setHistoryRevision] = useState<string | null>(null);
   const coursePeriod = connection?.revision && historyRevision === connection.revision ? 'ended' : undefined;
   const [loading, setLoading] = useState(true);
@@ -631,6 +678,10 @@ function AccountWorkspace({
   const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
   const [editing, setEditing] = useState(false);
+  const showDisabledSchoolNotice = Boolean(
+    connection && editing && !connectSchool && connectionSchool
+      && !tronClassLoginSchoolIds.includes(connectionSchool.schoolId),
+  );
   const [disconnecting, setDisconnecting] = useState(false);
   const connectionControls = useRef<HTMLDetailsElement | null>(null);
   const restoreConnectionControls = useRef(false);
@@ -679,7 +730,7 @@ function AccountWorkspace({
       setAwaitingBindingConsent(false);
       setConnection(value);
     },
-    [bindingConsent, owner, setRecoveryDrafts, snapshotScope],
+    [bindingConsent, owner, setAwaitingBindingConsent, setRecoveryDrafts, snapshotScope],
   );
   useEffect(() => {
     alive.current = true;
@@ -867,7 +918,7 @@ function AccountWorkspace({
 
   async function connect(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (schoolAccountLink || schoolAccountRestricted || lock.current || submissionBusy || !account.trim() || !password || !connection) return;
+    if (schoolAccountLink || schoolAccountRestricted || lock.current || submissionBusy || !account.trim() || !password || !connection || !connectSchool) return;
     lock.current = true;
     const request = ++connectionRequest.current;
     const controller = new AbortController();
@@ -893,6 +944,7 @@ function AccountWorkspace({
         suppliedAccount,
         suppliedPassword,
         expectedRevision,
+        connectSchool.schoolId,
         controller.signal,
       );
       if (!alive.current || controller.signal.aborted || request !== connectionRequest.current)
@@ -1104,6 +1156,11 @@ function AccountWorkspace({
             繼續讀取目前帳號的課程
           </button>
         )}
+        {showDisabledSchoolNotice && connectionSchool && (
+          <p className={styles.muted} role="status">
+            這個連接來自{connectionSchool.name}的 TronClass 登入。要更新連接，請登出 nuni 後再用 TronClass 登入一次。
+          </p>
+        )}
         {schoolAccountLink && !loading && !disconnecting && !busy && !submissionBusy && (
           <Link
             className="btn primary"
@@ -1129,10 +1186,10 @@ function AccountWorkspace({
             </Link>
           </div>
         )}
-        {connection && editing && !schoolAccountLink && !schoolAccountRestricted && (
+        {connection && editing && connectSchool && !schoolAccountLink && !schoolAccountRestricted && (
           <form onSubmit={(event) => void connect(event)} className={styles.form}>
             <p className={styles.muted}>
-              使用靜宜 E 校園服務網的帳號與密碼連接。nuni
+              使用{connectSchool.name}的 TronClass 帳號與密碼連接。nuni
               會先讀取課程清單，再依你的選擇讀取作業、公告與教材。你可以隨時解除連接。
             </p>
             <p className={styles.muted}>
@@ -1156,7 +1213,7 @@ function AccountWorkspace({
                   />
                 </label>
                 <label htmlFor="tronclass-password">
-                  學校密碼
+                  TronClass 密碼
                   <input
                     id="tronclass-password"
                     type="password"
@@ -1860,6 +1917,11 @@ function ConnectedWorkspace({
 
   const courses = courseIndex?.courses ?? snapshot?.courses ?? [];
   const selectedCourse = courses.find((item) => String(item.id) === course);
+  // The course index names one school's TronClass; teaching links go back to that school.
+  const courseSchoolOrigin = (courseId: number): string => {
+    const found = courses.find((item) => item.id === courseId);
+    return (found && tronClassListedOriginOf(found.href, `/course/${courseId}/content`)) ?? PU_TRONCLASS_LOGIN_SCHOOL.lmsOrigin;
+  };
   const CourseHeading = navigation.fixedDestination ? 'h1' : 'h2';
   const showingDirectory = course === 'all' && (tab === 'attendance' || (!snapshot && !loading));
   const showCourseList = showingDirectory || (campusOverview && course === 'all');
@@ -2580,7 +2642,7 @@ function ConnectedWorkspace({
       {tab === 'attendance' && selectedCourse && (coursePeriod || selectedCourse.courseRole === 'teacher') && (
         <section aria-labelledby="tronclass-attendance-school-heading">
           <h3 id="tronclass-attendance-school-heading">{selectedCourse.courseRole === 'teacher' ? '教師點名' : '歷年點名紀錄'}</h3>
-          <SourceLink href={`https://tronclass.pu.edu.tw/course/${selectedCourse.id}/content`}>
+          <SourceLink href={selectedCourse.href}>
             {selectedCourse.courseRole === 'teacher' ? '到校方課程管理點名' : '查看校方點名紀錄'}
           </SourceLink>
         </section>
@@ -2612,6 +2674,7 @@ function ConnectedWorkspace({
           client={client}
           courseId={selectedCourse.id}
           courseName={selectedCourse.name}
+          courseHref={selectedCourse.href}
           coursePeriod={coursePeriod}
           courseRole={selectedCourse.courseRole}
           revision={revision}
@@ -2710,7 +2773,7 @@ function ConnectedWorkspace({
                         {homeworkLabels[homeworkState(item)]}
                       </span>
                       {coursePeriod ? <SourceLink href={item.href}>查看原作業</SourceLink> : homeworkState(item) === 'teaching' ? (
-                        <SourceLink href={tronClassActivityHref(item.courseId, item.id)}>
+                        <SourceLink href={tronClassActivityHref(item.courseId, item.id, courseSchoolOrigin(item.courseId))}>
                           前往校方查看授課作業
                         </SourceLink>
                       ) : (
