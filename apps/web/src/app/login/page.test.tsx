@@ -377,7 +377,7 @@ it.each([
   const platform = screen.getByTestId('platform-sign-in');
   const school = container.querySelector('section[aria-label="TronClass 登入"]')!;
   expect(platform.getAttribute('data-return-url')).toBe(destination);
-  // No page intro under the title (AGENTS.md).
+  // No page intro under the title (DEVELOPMENT.md).
   expect(screen.queryByText('登入後會返回原本的頁面。')).toBeNull();
   // Figma M02 order: the school account card first, then 使用 Google 登入.
   expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -917,7 +917,7 @@ it('still offers Google for ordinary platform tasks when student ID is unavailab
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/social');
   const notOpen = notOpenState()!;
-  // Only the fact is the title; the explanation after it is no longer shown (AGENTS.md).
+  // Only the fact is the title; the explanation after it is no longer shown (DEVELOPMENT.md).
   expect(notOpen.closest('[role="status"]')?.textContent).toBe(`${NOT_OPEN_TITLE}匯入課表或成績`);
   expect(notOpen.closest('[data-kind]')?.getAttribute('data-kind')).toBe('unavailable');
   expect(replace).not.toHaveBeenCalled();
