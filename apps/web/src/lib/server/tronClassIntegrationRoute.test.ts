@@ -380,8 +380,8 @@ it('loads only the authenticated course index and forwards cancellation without 
 it.each(['before binding load', 'after binding load'])('rejects a course index after rebinding %s without calling the school', async (stage) => {
   const { request, dependencies, bindings } = setup();
   const { createTronClassCourseIndexReader } = await vi.importActual<typeof import('./tronClassIntegrationSource')>('./tronClassIntegrationSource');
-  const original = { revision, userId: 12, cookies: { session: 'session-a-fixture' } };
-  const replacement = { revision: 'b'.repeat(32), userId: 34, cookies: { session: 'session-b-fixture' } };
+  const original = { schoolId: 'pu', revision, userId: 12, cookies: { session: 'session-a-fixture' } };
+  const replacement = { schoolId: 'pu', revision: 'b'.repeat(32), userId: 34, cookies: { session: 'session-b-fixture' } };
   let current = original;
   bindings.requireBinding.mockImplementation(async () => {
     if (stage === 'before binding load') current = replacement;
