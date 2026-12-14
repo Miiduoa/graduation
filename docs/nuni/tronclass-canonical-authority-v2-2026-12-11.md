@@ -80,7 +80,7 @@ Storage emulator 初次受到本環境 HTTP proxy 干擾。本機模擬器程序
 1. 取得上述正式 API 完整來源，核對 migration/checksum manifest、實際 runtime ACL、limiter、來源驗證 key pair 及回滾。
 2. 先部署／驗證 canonical owner API，接完並驗證持續撤權事件。此 API 不存在時，新 Web 的平台校園 token 交換會回 503；不得用舊 first-writer 規則補放行。
 3. 確認所有 Web instance 能核發 v2，再協調 Functions/shared runtime、Firestore/Storage、Web/App admission 及學生證的版本限制。rolling 期間舊橋接登入需要重新確認；普通獨立學校登入維持。
-4. 核對精確 head 的完整 CI、CodeQL、相關裝置測試與指定來源的 merge gate。依 `.github/copilot-instructions.md` 與 `docs/security/merge-governance.md`，authentication/security 變更仍需獨立人工審查；本機或代理審查不能替代。
+4. 核對精確 head 的完整 CI、CodeQL、相關裝置測試與指定來源的 merge gate。依 `docs/security/code-review.md` 與 `docs/security/merge-governance.md`，authentication/security 變更仍需獨立人工審查；本機或代理審查不能替代。
 5. 以授權測試帳號驗證學生／教師官方角色、TronClass 和 Google 共用平台帳號、獨立學校登入、跨裝置、unlink、停權、撤銷及刪帳；確認已發 token、QR 與舊裝置的拒絕結果。
 
 本次未修改正式 flags、schema、金鑰或部署。必要的安全回滾是關閉未完成的 bridge 並保留獨立學校登入，不是重新接受 v1 或略過 canonical owner 檢查。

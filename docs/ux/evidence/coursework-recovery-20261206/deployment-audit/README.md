@@ -29,4 +29,4 @@ ruleset 26004626 active、strict、bypass actors=[]、current_user_can_bypass=ne
 
 ## 來源與重讀方式
 
-GitHub 資料透過 `mcp__codex_apps__github_fetch({url})`；review threads 透過專用唯讀工具。每個精確 endpoint 與可保留時間都在 `manifest.json`。所有檔案均為公開 repo metadata、公開健康狀態或其摘要，未包含授權標頭或私人課務內容。
+GitHub 資料透過 GitHub API 唯讀取得。每個精確 endpoint 與可保留時間都在 `manifest.json`。所有檔案均為公開 repo metadata、公開健康狀態或其摘要，未包含授權標頭或私人課務內容。

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.NUNI_PLAYWRIGHT_MODULE ??
-  '/opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+  'playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const output = path.join(root, 'artifacts/tronclass-draft-handoff');
 const server = createServer(async (request, response) => {

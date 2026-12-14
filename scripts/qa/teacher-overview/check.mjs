@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.NUNI_PLAYWRIGHT_MODULE ?? '/opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { chromium } = require(process.env.NUNI_PLAYWRIGHT_MODULE ?? 'playwright');
 const output = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../artifacts/teacher-overview');
 const server = createServer(async (request, response) => {
   try {

@@ -12,7 +12,7 @@
 ## 防止再加回來
 
 - `scripts/ui-design-gate.mjs` 會掃描 Web／App 新增的介面文案，遇到逐列帳號小字、「不代表…」「以…為準」等免責句、AI 標題與 emoji 圖示就讓 CI 失敗。
-- 規則寫在 [介面規範](../design/CAMPUS_ONE_INTERFACE.md)，並由根目錄的 `AGENTS.md`、`CLAUDE.md` 指向它。
+- 規則寫在 [介面規範](../design/CAMPUS_ONE_INTERFACE.md)，並由根目錄的 `DEVELOPMENT.md` 指向它。
 
 ## 驗證
 
