@@ -192,6 +192,7 @@ describe('campus account browser entry', () => {
     f.deps.signIn.mockResolvedValueOnce({ session: session(), platformAccountId: accountId, created: true,
       lms: { status: 'connected', revision: courseworkRevision }, courseTimes } as TronClassCampusSignInResult);
     const start = await f.start(request('start', body()));
+    expect(f.deps.signIn).toHaveBeenCalledTimes(1);
     expect(f.deps.signIn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ readCourseTimes: true }));
     // The browser keeps them only for the platform account this sign-in delivers.
     expect(await start.json()).toEqual({ next: CAMPUS_ACCOUNT_PAGE + '/complete', state, mode: 'sign-in',

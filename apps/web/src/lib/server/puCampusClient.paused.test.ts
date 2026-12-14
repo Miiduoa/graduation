@@ -93,9 +93,11 @@ it('lets only the one-time course read at TronClass login reach the e-campus por
     return new Response('unexpected', { status: 500 });
   });
   const reader = createPuCampusGateway({ fetch, ecampusLoginCourseRead: true });
+  const timetable = vi.spyOn(reader, 'loginStudentTimetable');
   const login = await reader.loginStudent('411012345', 'typed', { coursePage: true });
   expect(login).toMatchObject({ studentId: '411012345' });
   expect(login.coursePage).toContain('選課代號');
+  expect(timetable).not.toHaveBeenCalled();
   expect(fetch.mock.calls.every(([url]) => String(url).startsWith('https://alcat.pu.edu.tw/'))).toBe(true);
 
   // The same gateway still keeps every other e-campus read paused.

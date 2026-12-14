@@ -7,6 +7,7 @@ import {
   type TronClassCampusSignInDependencies, type TronClassCampusSignInInput,
 } from './tronClassCampusSignIn';
 import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
+import { createEcampusLoginCourseRead } from './ecampusLoginCourseTimes';
 import { createTronClassBindingService, type TronClassBindingStore } from './tronClassBinding';
 vi.mock('server-only', () => ({}));
 
@@ -762,6 +763,39 @@ describe('one-time e-campus course times at login', () => {
     });
     // The platform never sees the password, the student number or the times.
     expect(JSON.stringify(f.request.mock.calls)).not.toMatch(/411012345|資料庫系統|fixture-school-password/);
+  });
+
+  it('does not start the timetable connection while reading course times at login', async () => {
+    const f = fixture();
+    f.login.mockImplementation(async () => withUserNo());
+    const campus = {
+      loginStudent: vi.fn(async () => ({
+        cookies: { PHPSESSID: 'never-kept' },
+        studentId: '411012345',
+        coursePage: `
+<html><body>
+<div>班級(Class)：資管三A&#12288;學號(Student No.)：411012345&#12288;姓名(Student Name)：王小明</div>
+<div>114學年度 第1學期 選課資料</div>
+<table><tr><td>導覽</td></tr></table>
+<table>
+  <tr><th>選課代號<br>Course Code</th><th>開課班級</th><th>科目名稱 Course</th><th>選別</th><th>學分 Credits</th><th>上課時間/地點</th><th>授課教師</th></tr>
+  <tr><td>1234</td><td>資管三A</td><td>資料庫系統Database Systems</td><td>必</td><td>3</td><td>五(Fri)3,4:主顧樓306</td><td>wang@pu.edu.tw</td></tr>
+</table>
+</body></html>`,
+      })),
+      loginStudentTimetable: vi.fn(async () => {
+        throw new Error('login must not open the timetable connection');
+      }),
+    };
+    const result = await createTronClassCampusSignIn({
+      ...f.dependencies,
+      readCourseTimes: createEcampusLoginCourseRead({ gateway: campus }),
+    })(input(), { readCourseTimes: true });
+    expect(f.login).toHaveBeenCalledTimes(1);
+    expect(campus.loginStudent).toHaveBeenCalledTimes(1);
+    expect(campus.loginStudent.mock.calls[0]?.[2]).toMatchObject({ coursePage: true });
+    expect(campus.loginStudentTimetable).not.toHaveBeenCalled();
+    expect(result.courseTimes?.courses).toHaveLength(1);
   });
 
   it('never reads e-campus unless asked, for another school, or without a TronClass student number', async () => {
