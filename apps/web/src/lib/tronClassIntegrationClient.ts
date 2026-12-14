@@ -12,6 +12,7 @@ import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOthe
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { isTronClassLoginSchoolId, isTronClassLoginSchoolOrigin } from '@campus/shared/src/tronClassLoginSchools';
 import { retryAfterMsFromFailure } from '@campus/shared/src/tronClassSchoolSession';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
@@ -54,7 +55,7 @@ export function safeTronClassHref(value: string | null | undefined): string | nu
   if (!value) return null;
   try {
     const url = new URL(value);
-    return url.origin === 'https://tronclass.pu.edu.tw' && !url.username && !url.password
+    return isTronClassLoginSchoolOrigin(url.origin) && !url.username && !url.password
       ? url.href
       : null;
   } catch {
@@ -227,7 +228,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
   }
   if (['status', 'connect', 'disconnect'].includes(action)) {
     if (
-      value.schoolId !== 'pu' ||
+      !isTronClassLoginSchoolId(value.schoolId) ||
       typeof value.connected !== 'boolean' ||
       !(value.revision === null || isRevision(value.revision)) ||
       !isNullableText(value.account) ||

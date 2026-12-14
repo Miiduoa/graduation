@@ -22,6 +22,7 @@ const {
   tcFetchMyHomeworkGroup,
   tcFetchGroupHomeworkSubmissionList,
   setCampusHttpFetch,
+  runWithTronClassOrigin,
 } = require('./tronClassScraper');
 
 function mockHttpsResponse({ status = 200, headers = {}, body = '{}', delayMs, afterEnd }) {
@@ -68,6 +69,26 @@ describe('tronClassScraper', () => {
     jest.restoreAllMocks();
     jest.useRealTimers();
     setCampusHttpFetch(null);
+  });
+
+  test('reads another school only inside its own TronClass origin and keeps PU as the default', async () => {
+    const cookies = { session: 'fixture' };
+    mockHttpsResponse({ body: JSON.stringify({ exams: [{ id: 11 }], total: 1 }) });
+    await expect(runWithTronClassOrigin('https://ilearn.thu.edu.tw',
+      () => tcFetchExamsStrict(cookies, 101))).resolves.toEqual([{ id: 11 }]);
+    expect(https.request.mock.calls[0][0].hostname).toBe('ilearn.thu.edu.tw');
+    expect(https.request.mock.calls[0][0].path).toBe('/api/courses/101/exams');
+
+    // The origin does not leak past the read that asked for it.
+    mockHttpsResponse({ body: JSON.stringify({ exams: [], total: 0 }) });
+    await expect(tcFetchExamsStrict(cookies, 101)).resolves.toEqual([]);
+    expect(https.request.mock.calls[1][0].hostname).toBe('tronclass.pu.edu.tw');
+
+    for (const origin of ['http://ilearn.thu.edu.tw', 'https://ilearn.thu.edu.tw/', 'https://user@ilearn.thu.edu.tw',
+      'https://ilearn.thu.edu.tw:8443', 'https://ilearn.thu.edu.tw/api', 'localhost', '', null]) {
+      expect(() => runWithTronClassOrigin(origin, () => tcFetchExamsStrict(cookies, 101))).toThrow('TronClass origin is invalid');
+    }
+    expect(https.request).toHaveBeenCalledTimes(2);
   });
 
   test('reads exams only for a numeric course and rejects incomplete school responses', async () => {

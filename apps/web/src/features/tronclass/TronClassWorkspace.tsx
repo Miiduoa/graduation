@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { currentReturnPath } from '@/lib/navigation';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { CourseAnnouncement } from './CourseAnnouncement';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { schoolCourseHref, type SchoolCourseDestination } from '@/lib/schoolCourseRoutes';
 import {
   createTronClassBindingConsent,
@@ -94,6 +93,8 @@ import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLo
 import { CourseNotes } from '@/features/nuni/CourseNotes';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { getTronClassLoginSchool, PU_TRONCLASS_LOGIN_SCHOOL, tronClassListedOriginOf } from '@campus/shared/src/tronClassLoginSchools';
 import styles from './tronclass.module.css';
 
 type WorkspaceTab = 'homework' | 'grades' | TronClassCourseView;
@@ -1068,10 +1069,15 @@ function AccountWorkspace({
             繼續讀取目前帳號的課程
           </button>
         )}
-        {connection && editing && (
+        {connection && editing && connection.schoolId !== PU_TRONCLASS_LOGIN_SCHOOL.schoolId && (
+          <p className={styles.muted} role="status">
+            這個連接來自{getTronClassLoginSchool(connection.schoolId)?.name ?? '其他學校'}的 TronClass 登入。要更新連接，請登出 nuni 後再用 TronClass 登入一次。
+          </p>
+        )}
+        {connection && editing && connection.schoolId === PU_TRONCLASS_LOGIN_SCHOOL.schoolId && (
           <form onSubmit={(event) => void connect(event)} className={styles.form}>
             <p className={styles.muted}>
-              使用靜宜 E 校園服務網的帳號與密碼連接。nuni
+              使用 TronClass 帳號與密碼連接。nuni
               會先讀取課程清單，再依你的選擇讀取作業、公告與教材。你可以隨時解除連接。
             </p>
             <p className={styles.muted}>
@@ -1095,7 +1101,7 @@ function AccountWorkspace({
                   />
                 </label>
                 <label htmlFor="tronclass-password">
-                  學校密碼
+                  TronClass 密碼
                   <input
                     id="tronclass-password"
                     type="password"
@@ -1797,6 +1803,11 @@ function ConnectedWorkspace({
 
   const courses = courseIndex?.courses ?? snapshot?.courses ?? [];
   const selectedCourse = courses.find((item) => String(item.id) === course);
+  // The course index names one school's TronClass; teaching links go back to that school.
+  const courseSchoolOrigin = (courseId: number): string => {
+    const found = courses.find((item) => item.id === courseId);
+    return (found && tronClassListedOriginOf(found.href, `/course/${courseId}/content`)) ?? PU_TRONCLASS_LOGIN_SCHOOL.lmsOrigin;
+  };
   const CourseHeading = navigation.fixedDestination ? 'h1' : 'h2';
   const showingDirectory = course === 'all' && (tab === 'attendance' || (!snapshot && !loading));
   const showCourseList = showingDirectory || (campusOverview && course === 'all');
@@ -2517,7 +2528,7 @@ function ConnectedWorkspace({
       {tab === 'attendance' && selectedCourse && (coursePeriod || selectedCourse.courseRole === 'teacher') && (
         <section aria-labelledby="tronclass-attendance-school-heading">
           <h3 id="tronclass-attendance-school-heading">{selectedCourse.courseRole === 'teacher' ? '教師點名' : '歷年點名紀錄'}</h3>
-          <SourceLink href={`https://tronclass.pu.edu.tw/course/${selectedCourse.id}/content`}>
+          <SourceLink href={selectedCourse.href}>
             {selectedCourse.courseRole === 'teacher' ? '到校方課程管理點名' : '查看校方點名紀錄'}
           </SourceLink>
         </section>
@@ -2549,6 +2560,7 @@ function ConnectedWorkspace({
           client={client}
           courseId={selectedCourse.id}
           courseName={selectedCourse.name}
+          courseHref={selectedCourse.href}
           coursePeriod={coursePeriod}
           courseRole={selectedCourse.courseRole}
           revision={revision}
@@ -2647,7 +2659,7 @@ function ConnectedWorkspace({
                         {homeworkLabels[homeworkState(item)]}
                       </span>
                       {coursePeriod ? <SourceLink href={item.href}>查看原作業</SourceLink> : homeworkState(item) === 'teaching' ? (
-                        <SourceLink href={tronClassActivityHref(item.courseId, item.id)}>
+                        <SourceLink href={tronClassActivityHref(item.courseId, item.id, courseSchoolOrigin(item.courseId))}>
                           前往校方查看授課作業
                         </SourceLink>
                       ) : (

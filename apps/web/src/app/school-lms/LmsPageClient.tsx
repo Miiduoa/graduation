@@ -37,6 +37,7 @@ import {
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from './schoolLms.module.css';
 import { ExternalMark } from '@/components/ExternalMark';
+import { isTronClassLoginSchoolId } from '@campus/shared/src/tronClassLoginSchools';
 const VIEW_LABELS: Record<SchoolLmsView, string> = {
   axis: '今天／七天內', homework: '全部作業', announcements: '公告', materials: '教材',
 };
@@ -364,7 +365,7 @@ export default function SchoolLmsPage({ integrationEnabled = false }: { integrat
   const returnUrl = schoolLmsHref(path, browse.schoolSearch, readSchoolLmsNavigation(params));
   return (
     <SiteShell title="校方作業與教材">
-      {integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && <TronClassWorkspaceEntry />}
+      {integrationEnabled && browse.status === 'ready' && isTronClassLoginSchoolId(browse.schoolId) && <TronClassWorkspaceEntry />}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>
       ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (

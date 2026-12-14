@@ -236,6 +236,18 @@ describe('independent TronClass binding', () => {
     expect(rows.some((row) => row.scope === 'account')).toBe(false);
   });
 
+  it('lets read-only work use another listed school while keeping PU-only writes', async () => {
+    const { service, docs } = setup();
+    const status = await service.connect(OWNER, input());
+    docs.set(bindingPath(), { ...docs.get(bindingPath())!, schoolId: 'thu' });
+    expect(await service.requireReadBinding(OWNER, status.revision!)).toMatchObject({
+      schoolId: 'thu', revision: status.revision, userId: 123, cookies: SOURCE_COOKIES });
+    await expect(service.requireBinding(OWNER, status.revision!)).rejects.toMatchObject({ code: 'TRONCLASS_SCHOOL_NOT_SUPPORTED' });
+    docs.set(bindingPath(), { ...docs.get(bindingPath())!, schoolId: 'example' });
+    await expect(service.requireReadBinding(OWNER)).rejects.toMatchObject({ status: expect.any(Number) });
+    await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ status: expect.any(Number) });
+  });
+
   it('includes the remaining login window on TRONCLASS_LOGIN_RATE_LIMITED', async () => {
     const f = setup();
     let revision: string | null = null;
