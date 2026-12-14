@@ -837,6 +837,20 @@ summary {
       height var(--duration-move) var(--ease-move),
       content-visibility 0s allow-discrete;
   }
+
+  /* Programmatic reveal (Back restore) must not clip the focused node to
+     height 0 while the unfold interpolates. */
+  details[data-disclosure-instant]::details-content {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+
+  /* A modal that is still interpolating disclosure height can drop Tab onto
+     the document body because the next field is clipped to a 0×0 box. */
+  dialog details::details-content {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
 }
 
 /* Checkboxes and radios carry the brand instead of the browser blue, and
