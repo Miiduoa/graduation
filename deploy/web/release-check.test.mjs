@@ -280,6 +280,44 @@ test('rollback puts back the previous write setting, whichever it was', () => {
   for (const bad of [[], undefined, [{ assistant: { reads: true } }]]) assert.throws(() => rollbackAssistantWrites(bad));
 });
 
+test('rollback follows a release that changed the write switch, in either direction', () => {
+  const withWrites = (rows, writes) => rows.map((row) => ({ ...row, assistant: { reads: true, writes } }));
+  for (const [from, to] of [[false, true], [true, false], [false, false], [true, true]]) {
+    const before = withWrites(rollbackRows(), from);
+    const current = withWrites(rollbackRows(failedRollbackImage), to);
+    assert.deepEqual(planRollback(before, current, failedRollbackImage, { reads: true, writes: to }),
+      { image: previousRollbackImage, needed: true }, `${from}->${to}`);
+    assert.deepEqual(rollbackDeployArgs(previousRollbackImage, rollbackAssistantWrites(before)).slice(7, 9),
+      ['--env', `CAMPUS_ASSISTANT_V2_WRITES_ENABLED=${from}`]);
+    // Without the manifest value only an unchanged switch is accepted.
+    if (from !== to) assert.throws(() => planRollback(before, current, failedRollbackImage), /Production changed/);
+  }
+});
+
+test('rollback still rejects unexpected drift when the write switch changed', () => {
+  const withWrites = (rows, writes) => rows.map((row) => ({ ...row, assistant: { reads: true, writes } }));
+  const before = withWrites(rollbackRows(), false);
+  const expected = { reads: true, writes: true };
+  const mixed = withWrites(rollbackRows(failedRollbackImage), true);
+  mixed[1].assistant = { reads: true, writes: false };
+  const notManifest = withWrites(rollbackRows(failedRollbackImage), false);
+  const readsOff = withWrites(rollbackRows(failedRollbackImage), true);
+  readsOff[0].assistant = { reads: false, writes: true };
+  const moved = withWrites(rollbackRows(failedRollbackImage), true);
+  moved[0].region = 'sin';
+  const resized = withWrites(rollbackRows(failedRollbackImage), true);
+  resized[1].size = { ...resized[1].size, memory_mb: 1024 };
+  for (const current of [mixed, notManifest, readsOff, moved, resized]) {
+    assert.throws(() => planRollback(before, current, failedRollbackImage, expected), /Production changed/);
+  }
+  for (const bad of [{ reads: true }, { reads: false, writes: true }, { reads: true, writes: 'true' }]) {
+    assert.throws(() => planRollback(before, withWrites(rollbackRows(failedRollbackImage), true), failedRollbackImage, bad), /manifest assistant/);
+  }
+  const mixedBefore = withWrites(rollbackRows(), false);
+  mixedBefore[1].assistant = { reads: true, writes: true };
+  assert.throws(() => planRollback(mixedBefore, withWrites(rollbackRows(failedRollbackImage), true), failedRollbackImage, expected), /manual reconciliation/);
+});
+
 test('rollback rejects mixed or unknown images and missing or repeated identity', () => {
   const mixed = rollbackRows(failedRollbackImage);
   mixed[0].image = previousRollbackImage;

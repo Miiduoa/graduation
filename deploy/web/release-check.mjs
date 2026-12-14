@@ -81,7 +81,9 @@ export function rollbackImage(before, currentImage) {
   return images[0];
 }
 
-export function planRollback(before, current, candidateImage) {
+// `expected` is the assistant setting the failed release's manifest declares.
+// Without it, the release is assumed not to have changed the write switch.
+export function planRollback(before, current, candidateImage, expected) {
   const image = rollbackImage(before, candidateImage);
   requireRollbackRows(current);
   if (current.every((row) => row.image === image)) {
@@ -93,9 +95,15 @@ export function planRollback(before, current, candidateImage) {
   }
   // Rollback restores the previous assistant write switch explicitly (see
   // rollbackDeployArgs). Any other drift cannot be restored from the manifest.
-  rollbackAssistantWrites(before);
-  // Only the immutable image may differ from the pre-rollout snapshot.
-  requireStable(before, current.map((row) => ({ ...row, image })));
+  const writes = rollbackAssistantWrites(before);
+  const target = expected ?? { reads: true, writes };
+  if (target?.reads !== true || typeof target.writes !== 'boolean') fail('Rollback needs the release manifest assistant setting.');
+  // The failed release may only have moved writes to the manifest value, the same on every machine.
+  if (!current.every((row) => row.assistant?.reads === true && row.assistant?.writes === target.writes)) {
+    fail('Production changed during build; refusing to overwrite another release.');
+  }
+  // Only the immutable image and the authorized write switch may differ from the pre-rollout snapshot.
+  requireStable(before, current.map((row) => ({ ...row, image, assistant: { ...row.assistant, writes } })));
   return { image, needed: true };
 }
 
@@ -334,7 +342,8 @@ async function main() {
     // Refuse to overwrite a different deployment or an ambiguous partial rollout.
     const current = listMachines();
     await save('release-evidence/rollback-before.json', current);
-    const { image, needed } = planRollback(before, current, env.RELEASE_IMAGE);
+    const expected = manifestAssistant(await readFile('deploy/web/fly.nuni.toml', 'utf8'));
+    const { image, needed } = planRollback(before, current, env.RELEASE_IMAGE, expected);
     if (needed) {
       try {
         execFileSync('flyctl', rollbackDeployArgs(image, rollbackAssistantWrites(before)), { timeout: 600_000, stdio: 'inherit' });
