@@ -9,6 +9,7 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { SummaryCard, type SummaryItem } from '@/components/ui/Summary';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import styles from './signInMethods.module.css';
+import { useTronClassLinked } from '@/components/SchoolSessionNotice';
 
 function maskAccount(value: string | null | undefined): string | null {
   const account = value?.split('@')[0]?.trim();
@@ -20,7 +21,10 @@ function maskAccount(value: string | null | undefined): string | null {
 export default function SignInMethodsPage() {
   const { user, loading: authLoading } = useAuth();
   const nuni = useOptionalNuniSession();
-  const schoolLinked = Boolean(user);
+  const tronClass = useTronClassLinked(
+    nuni?.session && !nuni.loading && !nuni.error && !nuni.pendingLogout ? nuni.session : null,
+  );
+  const schoolLinked = Boolean(user) || tronClass.linked;
   const platformSignedIn = Boolean(nuni?.session) && !nuni?.loading && !nuni?.error && !nuni?.pendingLogout;
   const platformUnknown = Boolean(nuni?.loading || nuni?.error || nuni?.pendingLogout);
 

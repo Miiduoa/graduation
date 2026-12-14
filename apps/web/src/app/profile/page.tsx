@@ -247,7 +247,7 @@ export default function ProfilePage() {
       <div className={styles.card}>
         <Identity name="nuni 帳號" />
         {optionsFailure ?? <div className={styles.statusBlock}>
-          <p className={styles.status}>尚未確認校園身分</p>
+          <p className={styles.status}>{nuni.session?.courseworkRevision ? 'TronClass 已登入，校園身分同步中' : '尚未確認校園身分'}</p>
           <Link
             className={buttonClassName({ variant: 'default', size: 'action' })}
             href={
