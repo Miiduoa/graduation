@@ -2,7 +2,6 @@ import {
   personalImportDeadlineSources,
   type StudyDeadlineSource,
 } from '@campus/shared/src/studyDeadlineConflicts';
-import { StudyAssignmentAssistant } from './StudyAssignmentAssistant';
 import { StudyDeadlineExport } from './StudyDeadlineExport';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -255,9 +254,6 @@ export function StudyAgenda({
               ))}
             </ScrollView>
           </View>
-          {scopedData && !loading && !error && studentCourses.length > 0 ? (
-            <StudyAssignmentAssistant key={filter} data={scopedData} open={open} />
-          ) : null}
           {visible.length ? (
             visible.slice(0, limit).map((task, index) => {
               const nextUp = filter === 'pending' && index === 0;

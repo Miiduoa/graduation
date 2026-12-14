@@ -602,13 +602,13 @@ async function answerBus(question: string, ctx: GuideContext, schoolId: string):
             text(`${ctx.schoolName}站牌接下來的班次：`),
             {
               kind: 'cards',
+              layout: 'rows',
               cards: rows.slice(0, 5).map((row, index) => ({
                 id: `next-${index}`,
                 title: `${row.route} 路`,
                 meta: campusHeadingText(row) || undefined,
                 lines: [campusEtaView(row.arrival, now).text],
               })),
-              note: '到站時間來自公車動態系統，可能有 1–2 分鐘誤差。',
             },
             { kind: 'links', links: [busLink] },
           ];

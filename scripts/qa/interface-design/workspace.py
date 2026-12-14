@@ -48,7 +48,7 @@ async def check_workspace_navigation(page, config, report, capture):
     await expect(shell).to_have_count(1)
     header = shell.locator(':scope > header[data-campus-navigation="true"]')
     trigger = header.locator('summary[aria-label="搜尋與所有服務"]')
-    assistant = header.get_by_role('button', name='開啟校園助理', exact=True)
+    assistant = header.get_by_role('button', name='問 nuni', exact=True)
     await expect(trigger).to_have_count(1)
     await expect(assistant).to_have_count(1)
     await expect(trigger).to_be_visible()
@@ -64,13 +64,13 @@ async def check_workspace_navigation(page, config, report, capture):
         # impersonate authenticated assistant data. That engine has its own
         # integration suite with explicit request/response boundaries.
         await assistant.click()
-        panel = page.get_by_role('dialog', name='校園助理', exact=True)
+        panel = page.get_by_role('dialog', name='問 nuni', exact=True)
         await expect(panel).to_be_visible()
-        fallback = panel.get_by_role("link", name=link_name('助理工作區'))
+        fallback = panel.get_by_role("link", name=link_name('展開對話'))
         await expect(fallback).to_have_count(1)
         fallback_scope = parse_qs(urlsplit(await fallback.get_attribute('href')).query)
         assert fallback_scope.get('campus') == ['pu'], fallback_scope
-        await panel.get_by_role('button', name='關閉校園助理', exact=True).click()
+        await panel.get_by_role('button', name='關閉 nuni', exact=True).click()
         await expect(panel).not_to_be_visible()
         await expect(assistant).to_be_focused()
         report['checks'].append('The standalone disclosure retains its campus-scoped full-page fallback and restores focus')
@@ -83,7 +83,7 @@ async def check_workspace_navigation(page, config, report, capture):
       const header = shell.querySelector(':scope > header');
       const nav = header.querySelector('nav[aria-label="主要導覽"]');
       const trigger = header.querySelector('summary[aria-label="搜尋與所有服務"]');
-      const assistant = header.querySelector('button[aria-label="開啟校園助理"]');
+      const assistant = header.querySelector('button[aria-label="問 nuni"]');
       return {
         viewport:{width:innerWidth,height:innerHeight}, documentWidth:document.documentElement.scrollWidth,
         header:rect(header), nav:rect(nav), rail:rect(nav.parentElement),

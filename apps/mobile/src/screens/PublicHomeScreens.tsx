@@ -336,7 +336,7 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
           <View style={s.notice} testID="public-today-account">
             <Text
               style={s.rowTitle}
-              accessibilityHint="登入後，課程與作業、課表助理會出現在「課務」。"
+              accessibilityHint="登入後，課程與作業會出現在「課務」，也能直接問 nuni。"
             >
               {ACCOUNT_TERMS.platformAccount}與學校帳號都在「我的」
             </Text>
@@ -421,7 +421,7 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
   );
 }
 
-/** 「課務」包含 TronClass 課程、nuni 課程工作區、課表助理和個人課表。 */
+/** 「課務」包含 TronClass 課程、nuni 課程工作區、問 nuni 和個人課表。 */
 export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome'>) {
   const s = useThemeStyleSheet(createStyles);
   const { platform, ready: platformReady } = usePlatformReady();
@@ -455,7 +455,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
             {platformReady ? (
               <Row
                 testID="public-learn-assistant"
-                title="課業助理"
+                title="問 nuni"
                 detail="問今天的課與作業"
                 divider
                 onPress={() => safeNavigate(navigation, 'NuniTimetableAssistant')}

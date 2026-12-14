@@ -348,7 +348,7 @@ export function buildSchoolScopedEmergencyFallback(
 
   if (/你好|嗨|哈囉|hello|hi|hey|早安|午安|晚安/.test(text)) {
     return {
-      content: `你好！我是${name}的校園助理。\n\n可以問我已載入的校園資料；沒有來源時我會明白說無法確認，並導向地圖、公車或公告。`,
+      content: `你好！我是 nuni。\n\n可以問我${name}已載入的校園資料；沒有來源時我會明白說無法確認，並導向地圖、公車或公告。`,
       suggestions: ['開啟校園地圖', '查看公告', '查看校園公車'],
     };
   }

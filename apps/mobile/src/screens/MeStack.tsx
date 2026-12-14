@@ -49,11 +49,9 @@ import { PostLoginDebugScreen } from './PostLoginDebugScreen';
 import { CreditAuditStack } from './CreditAuditStack';
 import { MessagesStack } from './MessagesStack';
 import { useThemeMode } from '../state/theme';
-import { useOptionalNuniSession } from '../state/nuniSession';
 import { useAppStackChrome } from '../components/AppTopBar';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
-import { AIButton } from '../ui/aiFirst';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
@@ -172,9 +170,6 @@ export function MeStack({ navigation }: {
 } = {}) {
   useThemeMode();
   const { screenOptions, screenLayout } = useAppStackChrome();
-  const platform = useOptionalNuniSession();
-  const platformReady =
-    !!platform?.session && !platform.loading && !platform.error && !platform.pendingLogout;
 
   return (
     <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions} screenLayout={screenLayout}>
@@ -209,7 +204,7 @@ export function MeStack({ navigation }: {
       <Stack.Screen
         name="NuniTimetableAssistant"
         component={NuniTimetableAssistantScreen}
-        options={{ title: '課表助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="PersonalImport"
@@ -224,19 +219,8 @@ export function MeStack({ navigation }: {
       <Stack.Screen
         name="NuniWorkspace"
         component={NuniWorkspaceScreen}
-        options={({ navigation }) => ({
-          title: 'nuni',
-          headerRight: platformReady
-            ? () => (
-                <AIButton
-                  label="問課表"
-                  variant="ghost"
-                  style={{ minHeight: 44 }}
-                  onPress={() => navigation.navigate('NuniTimetableAssistant')}
-                />
-              )
-            : undefined,
-        })}
+        // The top bar's 「問 nuni」 already opens the one assistant; no second button here.
+        options={{ title: 'nuni' }}
       />
       <Stack.Screen name="Saved" component={SavedScreen} options={{ title: '收藏', headerShown: false }} />
       <Stack.Screen

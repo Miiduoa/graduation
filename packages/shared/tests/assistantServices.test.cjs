@@ -375,6 +375,7 @@ describe('assistant service command routing', () => {
     ['開啟點餐與取餐', 'food'],
     ['打開學校資格', 'school-account'],
     ['打開校園助理', 'assistant'],
+    ['打開問 nuni', 'assistant'],
     ['開啟刪除帳號頁', 'account-deletion'],
     ['打開刪除帳號說明', 'account-deletion'],
     ['open account deletion page', 'account-deletion'],

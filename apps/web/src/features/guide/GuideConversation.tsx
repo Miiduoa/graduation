@@ -140,6 +140,23 @@ function GuideBlockView({ block, returnPath }: { block: GuideBlock; returnPath: 
         </div>
       );
     case 'cards':
+      if (block.layout === 'rows')
+        return (
+          <div className={styles.cardGroup}>
+            {block.title && <h3>{block.title}</h3>}
+            <ul className={styles.rows}>
+              {block.cards.map((card) => (
+                <li key={card.id} className={styles.row}>
+                  <strong className={styles.rowRoute}>{card.title}</strong>
+                  {card.meta && <span className={styles.rowHeading}>{card.meta}</span>}
+                  {!!card.lines?.length && (
+                    <span className={styles.rowTime}>{card.lines.join(' · ')}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
       return (
         <div className={styles.cardGroup}>
           {block.title && <h3>{block.title}</h3>}
@@ -297,7 +314,7 @@ export function GuideConversation({
   const empty = session.turns.length === 0;
 
   return (
-    <section className={styles.guide} aria-label={t("校園助理對話入口","Campus guide")}>
+    <section className={styles.guide}>
       {empty && (
         <div className={styles.welcome}>
           <h3>{t("想知道什麼，直接問","What would you like to know?")}</h3>
@@ -347,7 +364,7 @@ export function GuideConversation({
           </article>
         ))}
       </div>
-      <div className={styles.dock}>
+      <div className={styles.dock} data-assistant-pinned-dock>
       <form
         className={styles.composer}
         aria-label={t("傳送問題","Ask a question")}
@@ -356,7 +373,7 @@ export function GuideConversation({
           if (!composing.current) submit();
         }}
       >
-        <label className={styles.srOnly} htmlFor={`${id}-question`}>{t("問校園助理","Ask the campus guide")}</label>
+        <label className={styles.srOnly} htmlFor={`${id}-question`}>{t("問 nuni","Ask Nuni")}</label>
         <textarea
           id={`${id}-question`}
           rows={1}

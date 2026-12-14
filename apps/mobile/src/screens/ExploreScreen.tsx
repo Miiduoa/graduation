@@ -97,7 +97,11 @@ function WorkContextExamples({
   workContext: AssistantWorkContext;
   platform: boolean;
 }) {
-  const assistantRoute = platform ? 'NuniTimetableAssistant' : 'AIChat';
+  // The public shell keeps its own 問 nuni page. Signed in, the examples open the
+  // same conversation as the top bar's 問 nuni (the assistant tab), not a second
+  // assistant page under 我的.
+  const assistantRoute =
+    platform && isRouteRegistered(navigation, 'NuniTimetableAssistant') ? 'NuniTimetableAssistant' : 'AIChat';
   const examples = filterAssistantExperiences({ workContext }).map((experience) =>
     mobileWorkspaceExperience(experience, platform),
   );
