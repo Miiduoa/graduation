@@ -450,7 +450,14 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 }
               />
             ) : location.section === 'store-staff' ? (
-              foodCounter ? <AdminStoreStaff context={context} suspended={suspended} /> : null
+              foodCounter ? (
+                <AdminStoreStaff context={context} suspended={suspended} />
+              ) : (
+                <section className={common.stateCard}>
+                  <h2>店員管理尚未開通</h2>
+                  <p>這個功能目前未啟用，請從左側選單選擇其他管理項目。</p>
+                </section>
+              )
             ) : location.section === 'affiliation' ? (
               !suspended && (
                 <AdminAffiliationReview

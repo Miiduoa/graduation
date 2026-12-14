@@ -3,6 +3,7 @@ import {
   ACCOUNT_TERMS,
   TEACHING_ROLE_LABEL,
   loadAccountWorkEvidence,
+  openMerchantApplications,
   merchantLocationOpen,
   type AccountMerchantLocation,
   type AccountMerchantNextStep,
@@ -97,7 +98,12 @@ export async function loadAccountIdentity(
       evidence.applications.status === 'ok'
         ? {
             status: 'ok',
-            items: evidence.applications.items.map((item) => ({
+            // 與 App 共用同一份篩選：已結案申請不算店家工作，
+            // 已核准且門市已列出的申請不重複計算。
+            items: openMerchantApplications(
+              evidence.applications.items,
+              evidence.stores.status === 'ok' ? evidence.stores.items : [],
+            ).map((item) => ({
               id: `${item.tenantId}:${item.applicationId}`,
               brand: item.brandName,
               location: item.locationName,
