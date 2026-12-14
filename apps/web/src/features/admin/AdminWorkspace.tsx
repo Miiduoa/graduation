@@ -24,7 +24,6 @@ import { AdminSchoolReviewResult } from './AdminSchoolReviewResult';
 import { AdminReports } from './AdminReports';
 import { AdminSchoolReview } from './AdminSchoolReview';
 import { AdminSchools } from './AdminSchools';
-import { SCHOOL_ADMIN_PATH } from './AdminSchoolPeople';
 import { AdminMerchants } from './AdminMerchants';
 import { merchantProgramLoader } from './AdminMerchantGuide';
 import { AdminStoreStaff } from './AdminStoreStaff';
@@ -71,11 +70,6 @@ export function AdminWorkspace() {
               <Link className={styles.link} href={adminLoginHref(currentPageReturnPath('/admin'))}>
                 前往管理員登入
               </Link>
-              {auth.session && (
-                <Link className={styles.link} href={SCHOOL_ADMIN_PATH}>
-                  前往學校管理頁
-                </Link>
-              )}
               {auth.error && <Button onClick={() => void auth.refresh()}>重新確認</Button>}
             </div>
           </section>
@@ -450,7 +444,14 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 }
               />
             ) : location.section === 'store-staff' ? (
-              foodCounter ? <AdminStoreStaff context={context} suspended={suspended} /> : null
+              foodCounter ? (
+                <AdminStoreStaff context={context} suspended={suspended} />
+              ) : (
+                <section className={common.stateCard}>
+                  <h2>店員管理尚未開通</h2>
+                  <p>這個功能目前未啟用，請從左側選單選擇其他管理項目。</p>
+                </section>
+              )
             ) : location.section === 'affiliation' ? (
               !suspended && (
                 <AdminAffiliationReview

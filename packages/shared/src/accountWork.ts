@@ -151,6 +151,26 @@ const OPEN_APPLICATION_STATES: ReadonlySet<MerchantApplicationState> = new Set([
   'approved',
 ]);
 
+/**
+ * 仍算店家工作的申請：進行中，且不是已核准並已列在門市清單上的同一間。
+ * 網頁與 App 共用同一份篩選，避免已結案申請在一端消失、另一端永久顯示。
+ */
+export function openMerchantApplications(
+  applications: readonly AccountMerchantApplication[],
+  stores: readonly AccountMerchantLocation[],
+): AccountMerchantApplication[] {
+  const listed = new Set(stores.map((store) => `${store.tenantId}:${store.locationId}`));
+  return applications.filter(
+    (item) =>
+      OPEN_APPLICATION_STATES.has(item.state) &&
+      !(
+        item.state === 'approved' &&
+        item.locationId !== undefined &&
+        listed.has(`${item.tenantId}:${item.locationId}`)
+      ),
+  );
+}
+
 async function settle<T>(load: () => Promise<T>): Promise<AccountWorkLookup<T>> {
   try {
     return { status: 'ok', items: await load() };
@@ -178,7 +198,12 @@ export async function loadAccountWorkEvidence(
               (course): AccountTeachingCourse => ({
                 courseId: course.id,
                 title: course.title,
-                role: course.memberRole === 'owner-teacher' ? 'owner-teacher' : 'co-teacher',
+                role:
+                course.memberRole === 'owner-teacher'
+                  ? 'owner-teacher'
+                  : course.memberRole === 'moderator'
+                    ? 'moderator'
+                    : 'co-teacher',
               }),
             ),
         )
@@ -319,20 +344,9 @@ export function resolveAccountWork({
   }
 
   const stores = evidence?.stores.status === 'ok' ? evidence.stores.items : [];
-  // 已核准且門市已在清單上的申請，就是那間門市本身，不再另算一筆申請。
-  // 只用 tenant＋location 對應；申請沒有 locationId 時照樣列出，不猜是哪一間。
-  const listedLocations = new Set(stores.map((store) => `${store.tenantId}:${store.locationId}`));
   const applications =
     evidence?.applications.status === 'ok'
-      ? evidence.applications.items.filter(
-          (item) =>
-            OPEN_APPLICATION_STATES.has(item.state) &&
-            !(
-              item.state === 'approved' &&
-              item.locationId !== undefined &&
-              listedLocations.has(`${item.tenantId}:${item.locationId}`)
-            ),
-        )
+      ? openMerchantApplications(evidence.applications.items, stores)
       : [];
   if (stores.length || applications.length) {
     const summary = [
