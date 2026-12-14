@@ -37,6 +37,12 @@
   line-height: 1.6;
 }
 
+.reply {
+  margin: 0;
+  font-size: var(--font-body-size);
+  line-height: 1.5;
+}
+
 .rows,
 .places {
   display: grid;
