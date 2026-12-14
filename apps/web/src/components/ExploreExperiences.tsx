@@ -212,6 +212,7 @@ export function ExploreExperiences() {
   }, [showMoreRoles]);
 
   // '/' focuses the search, except while typing or while the assistant is open.
+  // No visible badge: a lone '/' in the field read as an unexplained symbol.
   const assistantOpen = Boolean(workspace?.open);
   useEffect(() => {
     if (assistantOpen) return;
@@ -345,9 +346,6 @@ export function ExploreExperiences() {
               updateFilters({ ...filters, query: event.target.value });
             }}
           />
-          <kbd className={styles.slash} aria-hidden="true">
-            /
-          </kbd>
         </label>
         <div className={styles.resultsSummary}>
           <p role="status">
