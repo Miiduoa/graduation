@@ -12,6 +12,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import {
   canEditPost,
   createGroupDiscussionPost,
@@ -749,16 +750,18 @@ export function GroupDiscussion({
           正在確認帳號…
         </p>
       ) : !user ? (
-        <section className={styles.status}>
-          <h2>登入 TronClass 後開啟討論</h2>
-          <p>請先登入已開通的 TronClass 帳號。{ACCOUNT_TERMS.platformAccount}仍需另外取得學校與群組資格。</p>
-          <Link
-            className="btn primary"
-            href={`/login?returnUrl=${encodeURIComponent(`/groups/${encodeURIComponent(groupId)}?schoolId=${school.id}`)}`}
-          >
-            登入 TronClass
-          </Link>
-        </section>
+        <SignInPrompt>
+          <section className={styles.status}>
+            <h2>登入 TronClass 後開啟討論</h2>
+            <p>請先登入已開通的 TronClass 帳號。{ACCOUNT_TERMS.platformAccount}仍需另外取得學校與群組資格。</p>
+            <Link
+              className="btn primary"
+              href={`/login?returnUrl=${encodeURIComponent(`/groups/${encodeURIComponent(groupId)}?schoolId=${school.id}`)}`}
+            >
+              登入 TronClass
+            </Link>
+          </section>
+        </SignInPrompt>
       ) : (
         <DiscussionBoard
           key={JSON.stringify([user.uid, school.id, groupId])}

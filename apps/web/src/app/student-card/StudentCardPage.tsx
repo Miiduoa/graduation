@@ -6,6 +6,7 @@ import type { User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import QRCode from 'qrcode';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useTronClassIntegrationEnabled } from '@/components/SchoolLmsReadonlyProvider';
 import { SiteShell } from '@/components/SiteShell';
@@ -175,7 +176,7 @@ export function StudentCardPage() {
   const card = !user || user.isAnonymous ? (
     <section className={styles.message}>
       {awaitingStudentRole ? <h2>TronClass 帳號已驗證，校方尚未確認學生身分。</h2> : (
-        <>
+        <SignInPrompt>
           <h2>登入查看數位學生證</h2>
           <p>使用 TronClass 登入後，可查看個人資料並取得學號驗證碼。</p>
           {canConnectTronClass ? (
@@ -183,7 +184,7 @@ export function StudentCardPage() {
               連接 TronClass
             </Link>
           ) : schoolId && <SchoolIdentityActions key={schoolId} schoolId={schoolId} />}
-        </>
+        </SignInPrompt>
       )}
     </section>
   ) : schoolId ? (

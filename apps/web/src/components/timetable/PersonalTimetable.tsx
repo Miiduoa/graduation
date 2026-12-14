@@ -38,6 +38,7 @@ import {
   shareCopiedCopy,
 } from '@campus/shared';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt, useTronClassSignIn } from '@/components/TronClassSignedIn';
 import styles from '@/components/academic/academic.module.css';
 import {
   createMeetup,
@@ -117,22 +118,25 @@ function FriendTimetableAccessNotice({
 }) {
   const options = useSignInOptions(schoolId, true, 'school');
   const schoolLogin = options.studentId || options.campusAccountLogin;
+  const tronClassSignedIn = useTronClassSignIn().linked;
   return (
     <>
-      <p
-        className={styles.notice}
-        role={options.loading ? 'status' : options.error ? 'alert' : undefined}
-      >
-        {options.loading
-          ? '正在確認 TronClass 登入狀態…'
-          : options.error
-            ? '暫時無法確認 TronClass 登入方式，自己的課表與空堂仍可使用。'
-            : schoolLogin
-              ? '登入 TronClass，並與好友互相開放課表後，就能比較共同空堂。'
-              : '目前尚未開放 TronClass 登入，暫時無法讀取好友課表。'}
-      </p>
+      <SignInPrompt headingLevel={3}>
+        <p
+          className={styles.notice}
+          role={options.loading ? 'status' : options.error ? 'alert' : undefined}
+        >
+          {options.loading
+            ? '正在確認 TronClass 登入狀態…'
+            : options.error
+              ? '暫時無法確認 TronClass 登入方式，自己的課表與空堂仍可使用。'
+              : schoolLogin
+                ? '登入 TronClass，並與好友互相開放課表後，就能比較共同空堂。'
+                : '目前尚未開放 TronClass 登入，暫時無法讀取好友課表。'}
+        </p>
+      </SignInPrompt>
       <div className={`${styles.toolbar} ${movement.toolbar}`}>
-        {options.error ? (
+        {tronClassSignedIn ? null : options.error ? (
           <button type="button" className="btn" onClick={options.retry}>
             重新確認
           </button>
@@ -1104,7 +1108,11 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
           {savesToManual ? ' 新增課程會儲存至手動課表，儲存後會自動切換。' : ''}
         </p>
       )}
-      {!uid && <ShareNeedsSchoolAccountNotice schoolId={schoolId} />}
+      {!uid && (
+        <SignInPrompt compact>
+          <ShareNeedsSchoolAccountNotice schoolId={schoolId} />
+        </SignInPrompt>
+      )}
       {courseAction && (
         <Modal
           isOpen

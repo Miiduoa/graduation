@@ -12,6 +12,7 @@ import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useNuniSession } from '@/features/nuni/Session';
 import { loginHref } from '@/lib/navigation';
 import { useAppealReviewAssignment, useSchoolRole } from '@/lib/useSchoolRole';
@@ -67,7 +68,9 @@ function SchoolAccountWork() {
       {!schoolConnectionLoading && !uid && (
         <section aria-labelledby="school-account-connection">
           <h2 id="school-account-connection" className={styles.school}>校方工作</h2>
-          <Link className="btn" href={SCHOOL_STAFF_SIGN_IN_PATH}>校方人員登入</Link>
+          <SignInPrompt compact>
+            <Link className="btn" href={SCHOOL_STAFF_SIGN_IN_PATH}>校方人員登入</Link>
+          </SignInPrompt>
         </section>
       )}
       <section aria-labelledby="school-account-nuni">

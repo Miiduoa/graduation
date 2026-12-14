@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
 import { LoginLink } from '@/components/LoginLink';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { Button } from '@/components/ui/Button';
 import { CourseNotes } from '@/features/nuni/CourseNotes';
 import { watchCourseAccess } from '@/lib/courseDiscussion';
@@ -86,9 +87,11 @@ export default function CourseNotesPage({ params }: { params: Promise<{ courseId
       {loading || campus.status === 'loading' ? (
         <p role="status">正在確認帳號與校園…</p>
       ) : !uid ? (
-        <LoginLink className="btn primary" returnPath={base + '/notes' + campus.schoolSearch}>
-          登入後查看課程筆記
-        </LoginLink>
+        <SignInPrompt>
+          <LoginLink className="btn primary" returnPath={base + '/notes' + campus.schoolSearch}>
+            登入後查看課程筆記
+          </LoginLink>
+        </SignInPrompt>
       ) : !scope ? (
         <p role="status">請先選擇這門課所屬的校園。</p>
       ) : (
