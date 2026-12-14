@@ -359,6 +359,13 @@ it('offers Google for course feedback while retaining the requested campus and t
 
 it.each([
   '/orders?campus=pu',
+  '/profile/work?schoolId=pu&campus=pu',
+  '/profile/saved?campus=pu',
+  '/me/workspaces?campus=pu',
+  '/school/admin/members?tenantId=school-one',
+  '/school/admin/review?tenantId=school-one',
+  '/school/admin/records?tenantId=school-two',
+  '/school/admin/settings?tenantId=school-two',
   '/student-card?campus=pu',
   '/ai-assistant?campus=pu',
   '/timetable?schoolId=ntu#today',
@@ -385,6 +392,19 @@ it.each([
   // Figma M02 order: the school account card first, then 使用 Google 登入.
   expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByRole('textbox', { name: '帳號' })).toBeNull();
+  expect(signIn).not.toHaveBeenCalled();
+  expect(replace).not.toHaveBeenCalled();
+});
+it('keeps Google available when switching work from a campus that also offers TronClass', () => {
+  state.user = null;
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  const destination = '/profile/work?schoolId=pu&campus=pu';
+  state.params = new URL(loginHref(destination), 'https://nuni.test').searchParams;
+  render(<LoginPage />);
+  expect(screen.getByRole('button', { name: '使用 Google 帳號繼續' })).toBeTruthy();
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
+  expect(screen.queryByRole('link', { name: '改用一般登入' })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
   expect(replace).not.toHaveBeenCalled();
 });

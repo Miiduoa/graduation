@@ -1,4 +1,5 @@
 import { installCampusLoginHost } from "./campus-login-host.mjs";
+import { enabledCampusLoginSchools } from "./campus-login-schools.mjs";
 import { isCampusLoginRoute } from "./campus-login-routes.mjs";
 import { isGoogleLinkRoute, registerGoogleLinkRoutes } from "./google-link-routes.mjs";
 import { createGoogleLinkService } from "./google-link-service.mjs";
@@ -17,6 +18,8 @@ export function registerPlatformEntry(app, db, accounts, verifier, env = process
       accounts,
       publicKey: env.NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY,
       keyId: env.NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID,
+      // PU only unless this lists more schools; the Web side has its own TRONCLASS_LOGIN_SCHOOLS.
+      schoolIds: enabledCampusLoginSchools(env.NUNI_CAMPUS_LOGIN_SCHOOLS),
       rateLimit: app.rateLimit({ max: 10, timeWindow: "1 minute" }),
     });
   }

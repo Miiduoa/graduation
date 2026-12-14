@@ -245,7 +245,18 @@ async function defaultFetch(url: string, init?: RequestInit): Promise<Response> 
   }
   // A configured relay reports its own transport URL. It was requested with the
   // signed fixed school target and no redirect; do not treat that URL as identity data.
-  return new Response(response.body, { status: response.status, headers: response.headers });
+  const headers = new Headers(response.headers);
+  if (relayUrl && response.status === 200 && /^(gzip|deflate|br)$/i.test(headers.get('content-encoding')?.trim() ?? '')) {
+    // Only this relay path uses native Fetch, which has already decoded these
+    // encodings but retains their wire headers. Direct https.request returns raw
+    // bytes and must keep its encoding checks. Bound both the original length
+    // here and the decoded stream in the verifier below; never buffer it here.
+    try { checkLength(headers); }
+    catch (error) { void response.body?.cancel().catch(() => {}); throw error; }
+    headers.delete('content-encoding');
+    headers.delete('content-length');
+  }
+  return new Response(response.body, { status: response.status, headers });
 }
 
 function profileRole(sources: Record<string, unknown>[]): TronClassSchoolIdentity['role'] {

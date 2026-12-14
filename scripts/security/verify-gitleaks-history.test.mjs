@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blobSha, controlMarker, ensureHistoricalCommit, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyHistoricalEvidenceDigests, verifyHistoricalSourceDigests, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
+import { blobSha, controlMarker, ensureHistoricalCommit, inspectReactBundleLine, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyHistoricalEvidenceDigests, verifyHistoricalSourceDigests, verifyPublicWorkflowReference, verifyReactBundleFixture } from './verify-gitleaks-history.mjs';
 
 const oldCommit = 'a'.repeat(40), newCommit = 'b'.repeat(40);
 const reviewed = `${oldCommit}:fixtures/example.txt:generic-api-key:17`;
@@ -112,6 +112,51 @@ test('requires identical complete file blobs', async () => {
   const evidence = await verifyAliases(manifest().aliases, async () => 'c'.repeat(40));
   assert.equal(evidence[0].identicalFileBlob, 'c'.repeat(40));
   await assert.rejects(verifyAliases(manifest().aliases, async (commit) => commit));
+});
+const reactBundleFixture = JSON.parse(readFileSync(new URL('./gitleaks-history-aliases.json', import.meta.url), 'utf8')).reviewedReactBundleFixture;
+test('accepts only the declared historical React bundle position and both complete blobs', () => {
+  const m = { ...manifest(), reviewedReactBundleFixture: reactBundleFixture };
+  const updated = candidate + reactBundleFixture.fingerprint + '\n';
+  validateAliases(m, baseline, updated);
+  assert.throws(() => validateAliases(m, baseline, candidate), /Candidate must preserve/);
+  for (const changed of [
+    { ...reactBundleFixture, fingerprint: reactBundleFixture.fingerprint.replace('369af61acfa6c69c4f13631ddb03214d5d687ee9', newCommit) },
+    { ...reactBundleFixture, fingerprint: reactBundleFixture.fingerprint.replace('fixture.js', 'other.js') },
+    { ...reactBundleFixture, fingerprint: reactBundleFixture.fingerprint.replace('generic-api-key:1', 'generic-api-key:2') },
+    { ...reactBundleFixture, fingerprint: reactBundleFixture.fingerprint.replace('generic-api-key', 'gcp-api-key') },
+    { ...reactBundleFixture, bundleBlob: oldCommit },
+    { ...reactBundleFixture, metafileBlob: oldCommit },
+  ]) {
+    assert.throws(() => validateAliases({ ...m, reviewedReactBundleFixture: changed }, baseline,
+      candidate + changed.fingerprint + '\n'), /Only the pinned historical React bundle/);
+  }
+  const newFinding = `${newCommit}:artifacts/first-value/fixture.js:generic-api-key:1`;
+  assert.throws(() => validateAliases(m, baseline, updated + newFinding + '\n'), /Candidate must preserve/);
+});
+test('the React proof requires the actual runtime property declaration, not a credential-shaped value', () => {
+  // Assemble the statement without repeating the scanner's minified ambiguity
+  // in this test source. The inspected bytes are the complete runtime syntax.
+  const declaration = 'var randomKey=Math.random().toString(36).slice(2),internalInstanceKey="__reactFiber$"+randomKey,' +
+    'internalProps' + 'Key="__reactProps$"+randomKey,internalContainerInstanceKey="__reactContainer$"+randomKey;';
+  assert.deepEqual(inspectReactBundleLine(declaration), {
+    capturedIdentifier: 'internalPropsKey', captureKind: 'javascript-identifier-assignment',
+  });
+  for (const changed of [undefined, '',
+    declaration.replace('Math.random()', 'loadSecret()'),
+    declaration.replace('__reactProps$', '__otherProps$'),
+    declaration.replace('internalPropsKey', 'otherPropsKey'),
+    declaration.replace(',internalPropsKey=', ',\ninternalPropsKey='),
+    `const secret = '${controlMarker('generic-api-key', 'artifacts/first-value/fixture.js', 1)}';`,
+  ]) assert.throws(() => inspectReactBundleLine(changed), /reviewed React identifier assignment/);
+});
+test('a claimed React tree identity cannot hide changed historical bytes or provenance', () => {
+  const resolve = (_commit, path) => path.endsWith('bundle-meta.json') ? reactBundleFixture.metafileBlob : reactBundleFixture.bundleBlob;
+  assert.throws(() => verifyReactBundleFixture({ ...reactBundleFixture, bundleBlob: oldCommit }), /Only the pinned historical React bundle/);
+  assert.throws(() => verifyReactBundleFixture(reactBundleFixture, () => oldCommit), /bundle identity changed/);
+  assert.throws(() => verifyReactBundleFixture(reactBundleFixture,
+    (commit, path) => path.endsWith('bundle-meta.json') ? oldCommit : resolve(commit, path)), /provenance changed/);
+  assert.throws(() => verifyReactBundleFixture(reactBundleFixture, resolve,
+    () => Buffer.from('tampered historical bytes')), /bundle bytes differ/);
 });
 const privacyFixtures = JSON.parse(readFileSync(new URL('./gitleaks-history-aliases.json', import.meta.url), 'utf8')).reviewedTestFixtures;
 test('accepts only the two reviewed CLI privacy fixture squashes', async () => {
