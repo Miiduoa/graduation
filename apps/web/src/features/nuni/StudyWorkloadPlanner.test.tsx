@@ -102,6 +102,7 @@ function schoolCoursework(revision = schoolRevision) {
           semester: null,
           status: 'ongoing',
           courseRole: 'student',
+          studentAuthorized: true,
           href: 'https://tronclass.pu.edu.tw/course/101/content',
         },
       ],

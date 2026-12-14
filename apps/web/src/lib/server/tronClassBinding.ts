@@ -363,7 +363,11 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       const timestamp = now();
       const attemptsByBudget = budgets.map(({ limit }, index) => {
         const attempts = recentAttempts(snapshots[index], timestamp, limit);
-        if (attempts.length >= limit) throw new NuniError(429, 'TRONCLASS_LOGIN_RATE_LIMITED');
+        if (attempts.length >= limit) {
+          const oldest = Math.min(...attempts.map(tronClassLoginAttemptTimestamp));
+          const remaining = Math.max(1, oldest + TRONCLASS_LOGIN_WINDOW_MS - timestamp);
+          throw new NuniError(429, 'TRONCLASS_LOGIN_RATE_LIMITED', remaining);
+        }
         return attempts;
       });
       budgets.forEach(({ ref, scope }, index) => {

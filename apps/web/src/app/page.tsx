@@ -297,7 +297,7 @@ export default function HomePage() {
           agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
-            ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
+            ? <LinkedSchoolTimetable connectWhenDisconnected={false} coursework={schoolCoursework} /> : null}
           schoolCoursework={
             platformSession && schoolCourseworkCampusId ? (
               <TodaySchoolCoursework

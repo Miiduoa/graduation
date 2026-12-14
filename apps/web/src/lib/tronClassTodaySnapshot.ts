@@ -1,3 +1,4 @@
+import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
 import type { HomeData } from './homeOverview';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { schoolCourseHref } from './schoolCourseRoutes';
@@ -34,7 +35,8 @@ export function tronClassHomeData(snapshot: TronClassSnapshot): HomeData {
   if (invalid) return { courses: [], tasks: [], unreadCount: 0,
     tasksError: '學校課程來源無法核對，請重新讀取。' };
   const courses = new Map(snapshot.courses.map(course => [course.id, course]));
-  const homework = snapshot.homework.filter(item => courses.get(item.courseId)?.courseRole === 'student');
+  const homework = snapshot.homework.filter(item =>
+    authorizedTronClassStudentCourse(courses.get(item.courseId)));
   const unknownRoles = snapshot.courses.some(course => course.courseRole !== 'student' && course.courseRole !== 'teacher');
   const issues = [
     ...(snapshot.partial || snapshot.errors.length > 0 ? ['部分學校課程資料尚未取得。'] : []),

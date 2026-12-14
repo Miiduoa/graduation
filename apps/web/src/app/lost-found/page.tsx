@@ -26,6 +26,7 @@ import { useServiceListQuery } from '@/lib/useServiceListQuery';
 import { isPermissionDeniedError } from '@campus/shared/src/signedInSocialReads';
 import { LostFoundItemTag } from '@/components/lost-found/LostFoundItemTag';
 import { LostFoundCategoryFilter } from '@/components/lost-found/LostFoundCategoryFilter';
+import { OfficialLostFound } from '@/components/lost-found/OfficialLostFound';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '@/components/lost-found/LostFound.module.css';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
@@ -160,6 +161,7 @@ function LostFoundPageContent({
       schoolName={context.schoolName}
     >
       <div className={styles.stack}>
+        <OfficialLostFound schoolId={context.schoolId} />
         <p>
           <Link className={styles.link} href={platformLostFoundHref(context.schoolId)}>
             平台刊登

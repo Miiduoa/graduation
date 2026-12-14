@@ -298,17 +298,26 @@ export function TronClassCourseList({ accountId, context, revision }: { accountI
   </section>;
 }
 
-export function LinkedSchoolTimetable({ connectWhenDisconnected = true }: { connectWhenDisconnected?: boolean } = {}) {
+export function LinkedSchoolTimetable({
+  connectWhenDisconnected = true,
+  coursework,
+}: {
+  connectWhenDisconnected?: boolean;
+  coursework?: ReturnType<typeof useTronClassCoursework>;
+} = {}) {
   const enabled = useTronClassConnectEnabled();
   const nuni = useOptionalNuniSession();
   const school = useOptionalSelectedSchool();
   const schoolId = school?.catalogStatus === 'ready' && !school.loading ? school.selectedSchoolId : null;
   const session = nuni?.session && !nuni.error && !nuni.loading && !nuni.pendingLogout
     ? { accountId: nuni.session.platformAccountId, context: nuni.session.context } : null;
-  const { view, load } = useTronClassCoursework({
-    session, schoolId: schoolId ?? null, paused: !enabled,
+  const own = useTronClassCoursework({
+    session: coursework ? null : session,
+    schoolId: coursework ? null : (schoolId ?? null),
+    paused: !enabled || !!coursework,
     onSessionInvalidated: () => { void nuni?.refresh(); },
   });
+  const { view, load } = coursework ?? own;
   if (view.phase === 'disabled') return null;
   if (session && view.connection?.revision) {
     return <TronClassCourseList key={JSON.stringify([session.accountId, session.context, view.connection.revision])}

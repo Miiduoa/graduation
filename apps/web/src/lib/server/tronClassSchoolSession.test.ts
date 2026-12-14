@@ -671,6 +671,24 @@ describe('TronClass verified school session', () => {
     expect(test.authenticate).not.toHaveBeenCalled();
     expect(test.verifyIdentity).not.toHaveBeenCalled();
   });
+
+  it('returns 429 TRONCLASS_RATE_LIMITED with Retry-After and retryAfterMs', async () => {
+    const test = setup();
+    Object.assign(test.dependencies, {
+      rateLimit: () => {
+        throw Object.assign(new Error('Too many requests'), {
+          code: 'resource-exhausted',
+          details: { retryAfterMs: 45_000 },
+        });
+      },
+    });
+    const response = await test.request();
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('45');
+    expect(await response.json()).toEqual({ error: 'TRONCLASS_RATE_LIMITED', retryAfterMs: 45_000 });
+    expect(test.requireBinding).not.toHaveBeenCalled();
+    expect(test.mint).not.toHaveBeenCalled();
+  });
 });
 
 describe('TronClass school session when the connection expires during the write', () => {

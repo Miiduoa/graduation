@@ -33,7 +33,7 @@ function connection(): TronClassConnection {
 function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot {
   return { revision: state.revision, fetchedAt: new Date().toISOString(),
     courses: [{ id: 12, name: '資料庫', code: '', teachers: [], semester: null, courseRole: 'student',
-      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content' }],
+      studentAuthorized: true, status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content' }],
     homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '期末報告',
       deadline: '2099-12-12T12:00:00Z', deadlineLabel: '', submitted: false, description: '',
       href: 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51' }],
@@ -76,7 +76,7 @@ it('keeps unknown and partial school work unresolved alongside known nuni work',
 
 it.each([undefined, 'unknown'] as const)('does not turn a %s school course role into personal pending work or an all-done result', async courseRole => {
   const data = snapshot();
-  state.sync.mockResolvedValue(snapshot({ courses: [{ ...data.courses[0], courseRole }] }));
+  state.sync.mockResolvedValue(snapshot({ courses: [{ ...data.courses[0], courseRole, studentAuthorized: undefined }] }));
   const { result } = renderHook(useTodaySnapshot);
   await waitFor(() => expect(result.current.sourceRows.tronclass?.data).toBeDefined());
   expect(result.current.snapshot.tasks).toEqual([]);

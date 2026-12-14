@@ -9,6 +9,7 @@ import { useThemeMode } from '../state/theme';
 import type { LostFoundCategory, LostFoundItem } from '../data/types';
 import { formatDateTime } from '../utils/format';
 import { LoginRequiredLostFoundComments } from '../components/LoginRequiredLostFoundComments';
+import { OfficialLostFoundCard } from '../components/OfficialLostFoundCard';
 import {
   LOST_FOUND_CATEGORIES,
   statusLabel,
@@ -58,6 +59,7 @@ export function LostFoundScreen({ navigation }: Props) {
   if (!uid || state.status === 'login-required') {
     return (
       <Screen>
+        <OfficialLostFoundCard schoolId={schoolId} />
         <AnimatedCard>
           <LoginRequiredLostFoundComments onLogin={openLogin} />
         </AnimatedCard>

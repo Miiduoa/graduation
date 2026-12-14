@@ -1,5 +1,5 @@
 import { NuniError, nuniId, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
-import { TronClassSchoolSessionError } from '@campus/shared/src/tronClassSchoolSession';
+import { retryAfterMsFromFailure, TronClassSchoolSessionError } from '@campus/shared/src/tronClassSchoolSession';
 import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeAwareRequest';
 import { canWakeRetryNuniRequest } from '@campus/shared/src/nuniRetryPolicy';
 
@@ -139,17 +139,26 @@ export async function nuniPublicRequest(path: string, signal?: AbortSignal): Pro
   );
 }
 
-function nuniBffFailure(value: unknown, status: number, schoolSession: boolean): never {
+function nuniBffFailure(
+  value: unknown,
+  status: number,
+  schoolSession: boolean,
+  retryAfterHeader?: string | null,
+): never {
   const record = nuniRecord(value);
   const failure = typeof record.error === 'object' && record.error ? record.error : record;
   const code = typeof record.error === 'string' ? record.error : nuniRecord(failure).code;
   const safeCode = typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code) ? code : 'REQUEST_FAILED';
+  const retryAfterMs = retryAfterMsFromFailure(value, retryAfterHeader);
   throw schoolSession
-    ? new TronClassSchoolSessionError(status, safeCode, record.schoolVerified)
-    : new NuniError(status, safeCode);
+    ? new TronClassSchoolSessionError(status, safeCode, record.schoolVerified, retryAfterMs)
+    : new NuniError(status, safeCode, retryAfterMs);
 }
 
-async function parseNuniBffJson(response: Pick<Response, 'ok' | 'status' | 'text'>, schoolSession = false): Promise<unknown> {
+async function parseNuniBffJson(
+  response: Pick<Response, 'ok' | 'status' | 'text'> & { headers?: { get(name: string): string | null } },
+  schoolSession = false,
+): Promise<unknown> {
   const text = await response.text();
   if (text.length > 2_000_000) throw new NuniError(502, 'INVALID_RESPONSE');
   let value: unknown;
@@ -158,7 +167,7 @@ async function parseNuniBffJson(response: Pick<Response, 'ok' | 'status' | 'text
   } catch {
     throw new NuniError(response.ok ? 502 : response.status, 'INVALID_RESPONSE');
   }
-  if (!response.ok) nuniBffFailure(value, response.status, schoolSession);
+  if (!response.ok) nuniBffFailure(value, response.status, schoolSession, response.headers?.get('Retry-After'));
   return value;
 }
 

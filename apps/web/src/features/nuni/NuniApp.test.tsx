@@ -242,7 +242,7 @@ it('upgrades a homework-only home snapshot for material search and refreshes the
   const cached = {
     revision, fetchedAt: new Date(Date.now() - 1_000).toISOString(), partial: false, errors: [],
     courses: [{ id: 101, name: '資料庫設計', teachers: [], code: '', status: 'ongoing', semester: null,
-      href: '', courseRole: 'student' as const }],
+      href: '', courseRole: 'student' as const, studentAuthorized: true }],
     homework: [], materials: [], announcements: [],
   };
   expect(publishTronClassSnapshot(scope, revision, cached, 'all')).toBe(true);

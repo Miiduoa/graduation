@@ -234,6 +234,21 @@ describe('independent TronClass binding', () => {
     expect(rows.some((row) => row.scope === 'account')).toBe(false);
   });
 
+  it('includes the remaining login window on TRONCLASS_LOGIN_RATE_LIMITED', async () => {
+    const f = setup();
+    let revision: string | null = null;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const status = await f.service.connect(OWNER, input(revision));
+      revision = status.revision;
+      if (attempt < 4) f.clock.value += 1_000;
+    }
+    await expect(f.service.connect(OWNER, input(revision))).rejects.toMatchObject({
+      status: 429,
+      code: 'TRONCLASS_LOGIN_RATE_LIMITED',
+      retryAfterMs: TRONCLASS_LOGIN_WINDOW_MS - 4_000,
+    });
+  });
+
   it('keeps provider owners isolated even when their account id text is the same', async () => {
     const { service } = setup();
     const linked = await service.connect(OWNER, input());
