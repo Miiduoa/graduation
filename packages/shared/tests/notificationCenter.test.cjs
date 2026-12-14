@@ -11,6 +11,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 const C = require('../src/notificationCenter.ts');
 const F = require('../src/notificationListFilter.ts');
 const N = require('../src/notifications.ts');
+const P = require('../src/agentPerception.ts');
 require.extensions['.ts'] = previous;
 
 const T = (local) => Date.parse(`${local}+08:00`);
@@ -170,4 +171,84 @@ test('new switches default on and survive pick and confirm', () => {
   const patch = N.notificationPreferencePatch(picked, false);
   assert.equal(N.confirmsNotificationPreferences({ ...picked, updatedAt: 1 }, patch), true);
   assert.equal(N.confirmsNotificationPreferences({ ...picked, classReminders: true }, patch), false);
+});
+
+function work(key, title, dueAt, extra = {}) {
+  return P.agentSignal({
+    domain: 'coursework',
+    key,
+    kind: 'assignment',
+    title,
+    context: '通識講座',
+    href: `/school-lms?work=${key}`,
+    state: 'open',
+    dueAt,
+    ...extra,
+  });
+}
+
+function world(now, signals) {
+  return P.buildAgentWorld({
+    schoolId: 'pu',
+    now,
+    parts: [{ domain: 'coursework', status: 'ready', checkedAt: now, signals }],
+  });
+}
+
+test('open coursework is listed: old overdue work the source still lists, and work due within a week', () => {
+  const now = T('2026-12-14T20:00');
+  const rows = C.courseworkNotificationRows(
+    world(now, [
+      work('talk5', '演講五(11/05)心得', T('2026-11-06T23:59')),
+      work('lab', '實驗報告', T('2026-12-18T23:59'), { detail: '可補交' }),
+      work('far', '期末報告', T('2027-01-10T23:59')),
+      work('ancient', '上學期作業', T('2026-06-01T23:59')),
+      work('done', '已交的作業', T('2026-12-15T23:59'), { state: 'done' }),
+      work('undated', '沒有截止日', null),
+    ]),
+    now,
+  );
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.title, row.body, row.type, row.read, row.source]),
+    [
+      ['work:coursework:talk5:overdue', '已過截止：演講五(11/05)心得', '通識講座 · 11/6（週五）23:59 截止 · 還列在待繳，請確認能否補交', 'assignment_due', false, 'coursework'],
+      ['work:coursework:lab:due', '週五 23:59 截止：實驗報告', '通識講座 · 可補交', 'assignment_due', false, 'coursework'],
+    ],
+  );
+  // An overdue notice dates from its deadline; an upcoming one from when it came within a week.
+  assert.equal(rows[0].createdAt, new Date(T('2026-11-06T23:59')).toISOString());
+  assert.equal(rows[1].createdAt, new Date(T('2026-12-11T23:59')).toISOString());
+  assert.equal(rows[0].href, '/school-lms?work=talk5');
+  // 課務 lists them.
+  assert.ok(rows.every((row) => F.matchesNotificationSegment(row, 'course')));
+});
+
+test('work a deadline insight already raised is left to that row, and read notices stay read', () => {
+  const now = T('2026-12-14T20:00');
+  const signals = [work('soon', '小考準備', T('2026-12-15T09:00')), work('later', '讀書心得', T('2026-12-19T09:00'))];
+  const covered = insight('deadline', { signalIds: ['coursework:soon'] });
+  const rows = C.courseworkNotificationRows(world(now, signals), now, {
+    insights: [covered, insight('new_work', { id: 'new_work:2', signalIds: ['coursework:later'] })],
+    read: new Set(['coursework:later:due']),
+  });
+  assert.deepEqual(rows.map((row) => [row.sourceId, row.read]), [['coursework:later:due', true]]);
+  // Once its deadline passes, the same work comes back as a new, unread overdue notice.
+  const after = T('2026-12-20T09:00');
+  const overdue = C.courseworkNotificationRows(world(after, signals.slice(1)), after, { read: new Set(['coursework:later:due']) });
+  assert.deepEqual(overdue.map((row) => [row.sourceId, row.read]), [['coursework:later:overdue', false]]);
+});
+
+test('"不可補交" never reads as late work accepted', () => {
+  const now = T('2026-12-14T20:00');
+  const [row] = C.courseworkNotificationRows(
+    world(now, [work('strict', '期中報告', T('2026-12-10T23:59'), { detail: '不可補交' })]),
+    now,
+  );
+  assert.equal(row.body, '通識講座 · 12/10（週四）23:59 截止 · 還列在待繳，請確認能否補交');
+});
+
+test('no world or no clock lists nothing', () => {
+  assert.deepEqual(C.courseworkNotificationRows(null, T('2026-12-14T20:00')), []);
+  const now = T('2026-12-14T20:00');
+  assert.deepEqual(C.courseworkNotificationRows(world(now, [work('a', 'A', now + 60_000)]), 0), []);
 });
