@@ -793,7 +793,7 @@ describe('one-time e-campus course times at login', () => {
     })(input(), { readCourseTimes: true });
     expect(f.login).toHaveBeenCalledTimes(1);
     expect(campus.loginStudent).toHaveBeenCalledTimes(1);
-    expect(campus.loginStudent.mock.calls[0]?.[2]).toMatchObject({ coursePage: true });
+    expect((campus.loginStudent.mock.calls[0] as unknown[] | undefined)?.[2]).toMatchObject({ coursePage: true });
     expect(campus.loginStudentTimetable).not.toHaveBeenCalled();
     expect(result.courseTimes?.courses).toHaveLength(1);
   });
