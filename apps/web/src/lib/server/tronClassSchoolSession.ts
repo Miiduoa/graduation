@@ -481,7 +481,7 @@ export async function handleTronClassSchoolSession(
       const previous = await previousOwnedIssuance(db, actor, bound);
       cancelled(request.signal);
       try {
-        await verifyOwner(request, actor, identity.subject);
+        await verifyOwner(request, actor, { subject: identity.subject, schoolId: identity.schoolId });
       } catch (error) {
         if (previous && error instanceof NuniError && [401, 403, 409].includes(error.status)) {
           await revokeRejectedIssuance(db, actor, previous, (dependencies.now ?? Date.now)());

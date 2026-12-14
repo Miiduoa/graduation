@@ -42,6 +42,22 @@ describe('canonical platform owner boundary', () => {
     }));
   });
 
+  it('names the school only when it is not PU, so PU checks stay byte-for-byte the same', async () => {
+    const send = vi.fn<typeof fetchJson>(async () => receipt);
+    await assertTronClassPlatformOwner(request(true), actor, { subject: '44', schoolId: 'pu' }, { request: send });
+    await assertTronClassPlatformOwner(request(true), actor, { subject: '44', schoolId: 'thu' }, { request: send });
+    expect(send.mock.calls.map(call => call[1]?.body)).toEqual([
+      JSON.stringify({ subject: '44' }), JSON.stringify({ subject: '44', schoolId: 'thu' }),
+    ]);
+  });
+
+  it.each(['other', 'tw-pu', 'THU', '', undefined])('refuses an unlisted school %s before sending anything', async schoolId => {
+    const send = vi.fn<typeof fetchJson>();
+    await expect(assertTronClassPlatformOwner(request(true), actor, { subject: '44', schoolId: schoolId as string }, { request: send }))
+      .rejects.toMatchObject({ status: 409 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it.each(['', 'Bearer firebase-token', 'Platform invalid', 'Basic bad'])('does not fall back to the cookie for explicit %s credentials', async authorization => {
     const send = vi.fn<typeof fetchJson>();
     const req = request(); req.headers.set('Authorization', authorization);

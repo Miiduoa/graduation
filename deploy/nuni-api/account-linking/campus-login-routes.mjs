@@ -39,7 +39,9 @@ export function registerCampusLoginRoutes(app, { enabled = false, accounts, serv
       onRequest: async (_request, reply) => { reply.header("Cache-Control", "private, no-store"); reply.header("Referrer-Policy", "no-referrer"); }
     }, async (request, reply) => {
       reply.header("Cache-Control", "private, no-store"); reply.header("Referrer-Policy", "no-referrer");
-      if (request.url !== path || !exact(request.body, keys))
+      // Owner checks name a school beside the subject; a bare subject stays a PU check.
+      if (request.url !== path || !(exact(request.body, keys) ||
+          action === "verify-owner" && exact(request.body, [...keys, "schoolId"])))
         return fail(reply, 422, "CAMPUS_LOGIN_INPUT_INVALID", "登入資料不完整，請重新開始。");
       try {
         // An in-flight BFF that receives 503 can still cancel its exact staged

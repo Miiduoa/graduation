@@ -1,10 +1,14 @@
 {
   "schema": "campus.platform-campus-login-source/v1",
-  "adapterSha256": "8304c542a81c1dc17eac97a284ac8c5c14e9bf0e6ee6c49dae7ef35e7f62d413",
+  "adapterSha256": "203a655c1f25917628d9863693a7c49ce3d6062beed062eabeeb9d781c5a3e9a",
   "sourceFiles": {
     "apps/api/src/migrations/288_platform_tronclass_entry_and_google_link.sql": {
       "source": "deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql",
       "sha256": "ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a"
+    },
+    "apps/api/src/migrations/290_platform_tronclass_login_schools.sql": {
+      "source": "deploy/nuni-api/account-linking/290_platform_tronclass_login_schools.sql",
+      "sha256": "0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd"
     },
     "apps/api/src/app.ts": {
       "source": "deploy/nuni-api/account-linking/register-host.patch",
@@ -13,11 +17,11 @@
     },
     "apps/api/src/account-linking/campus-login-assertion.mjs": {
       "source": "deploy/nuni-api/account-linking/campus-login-assertion.mjs",
-      "sha256": "2b580be7ed32c20397f89b2d477e6420eecdffd273db7c6733cece42fe7f99f9"
+      "sha256": "8c87de6fc0a5558ddd599f0d22d48e29d55615d0339bb67d137cbb1803100e35"
     },
     "apps/api/src/account-linking/campus-login-host.mjs": {
       "source": "deploy/nuni-api/account-linking/campus-login-host.mjs",
-      "sha256": "28773e0882cdeb36c77685526d5cf155eb358da60a825f8f297bca02097c00c6"
+      "sha256": "e9c430ba0cff4142c85383252b716851345672ab18ef20260326d5e62611d23f"
     },
     "apps/api/src/account-linking/campus-login-retention.mjs": {
       "source": "deploy/nuni-api/account-linking/campus-login-retention.mjs",
@@ -25,11 +29,15 @@
     },
     "apps/api/src/account-linking/campus-login-routes.mjs": {
       "source": "deploy/nuni-api/account-linking/campus-login-routes.mjs",
-      "sha256": "b86bcb1e0ae51e54ea6565505769c316f3e10e29c2a5bd00dc16657f1d98559e"
+      "sha256": "4d94bad75d08a343c84600915c14d6d3a99c5273d2e949f6f057a24ed1a1b7ad"
+    },
+    "apps/api/src/account-linking/campus-login-schools.mjs": {
+      "source": "deploy/nuni-api/account-linking/campus-login-schools.mjs",
+      "sha256": "670a2be1832edf7c6200a0c92e2a3519538277674e67c043a47e9fd78a71f734"
     },
     "apps/api/src/account-linking/campus-login-service.mjs": {
       "source": "deploy/nuni-api/account-linking/campus-login-service.mjs",
-      "sha256": "b43ce81d690c61d05b30edc74e038521fc393edf0717f234d1959983701f3cf3"
+      "sha256": "96b7913e8c7b014f45d48630d5100191e899fc031769beef4f4fd9b89ccef077"
     },
     "apps/api/src/account-linking/google-link-routes.mjs": {
       "source": "deploy/nuni-api/account-linking/google-link-routes.mjs",
@@ -41,11 +49,11 @@
     },
     "apps/api/src/account-linking/platform-entry-credential.mjs": {
       "source": "deploy/nuni-api/account-linking/platform-entry-credential.mjs",
-      "sha256": "bb9de0961c84097e3182485d127ab4e09b1818a33ec3b22e6d5623a362543beb"
+      "sha256": "3ce4e4f8684b84db3fbfb3024caf43a81dd6732982136c0955cac6437b1a6bf7"
     },
     "apps/api/src/account-linking/platform-entry-host.mjs": {
       "source": "deploy/nuni-api/account-linking/platform-entry-host.mjs",
-      "sha256": "ad159df700da8f5cfe2c476cd60150365c07141b49ba318ca889c9b3cb9f5b94"
+      "sha256": "c2e3fb12f7fd627a9ada6fbf0e8ec65f5047649fe4be52da86819a76412a4c07"
     },
     "apps/api/src/account-linking/platform-entry-host.d.mts": {
       "source": "deploy/nuni-api/account-linking/platform-entry-host.d.mts",
@@ -62,6 +70,9 @@
   "expectedProductionImageDigest": "8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd0af22823ba7",
   "allowsPriorMigrationPrefix": "287_",
   "refusesOwnMigrationPrefix": "288_",
+  "schoolsMigration": "290_platform_tronclass_login_schools",
+  "refusesSchoolsMigrationPrefix": "290_",
+  "schoolsPolicy": "290 only widens the TronClass source issuer check to the schools listed in campus-login-schools.mjs; it changes no rows. Run it as the owner of platform_account_credentials, like 288. New sign-ins from a school other than PU stay closed until NUNI_CAMPUS_LOGIN_SCHOOLS (API) and TRONCLASS_LOGIN_SCHOOLS (Web) both list it. 290 is not 289 (assistant permissions).",
   "preservesOpenAssistantPermissionMigration": "287_platform_assistant_assignment_permission.sql",
   "numberingPolicy": "PR #1137 keeps 287_platform_assistant_assignment_permission. Campus login is 288. The runner applies missing files by id; boot verify compares the on-disk migration set with schema_migrations. A gap is allowed, so 288 may ship before 286 or 287. Extra DB records without a matching file fail boot (\"unexpected migration records\").",
   "reviewOnlyGrantFile": "deploy/nuni-api/account-linking/288_runtime_grants.review-only.sql",

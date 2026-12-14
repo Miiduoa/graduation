@@ -21,6 +21,17 @@ pnpm --filter @campus/api build
 
 `--require-production-tree` / `build.py --campus-login-candidate` refuse any input tree other than `ce60150ace32def36e1565952e4b63313fb05794`. This repository cannot export `a5f9512c`; tests reconstruct the production public-route shape by applying `assistant.patch_app` then `lost-found.patch_app` onto the archived `b0a10ac` fixture. Security patches 0001/0003/0004 and the agent-awareness overlay do not touch `app.ts`.
 
+### Other TronClass schools (290, default off)
+
+`campus-login-schools.mjs` lists the schools whose TronClass sign-in can own a platform account, keyed by the same school IDs as `packages/shared/src/tronClassLoginSchools.ts` (a test keeps the two lists equal). Each school's TronClass origin is its source issuer, so the same TronClass user ID at two schools is two different identities.
+
+- **Opening a school takes two settings.** The API host accepts new sign-ins only from PU plus the schools in `NUNI_CAMPUS_LOGIN_SCHOOLS` (comma-separated IDs; unknown IDs are ignored). The Web side has its own `TRONCLASS_LOGIN_SCHOOLS`. With neither set, behaviour is the same as before: PU only.
+- **One TronClass link per account.** Unchanged from 288. Linking a second school's TronClass to an account that already has one is `CAMPUS_LOGIN_CONFLICT`, not a database error.
+- **Owner checks.** `verify-owner` accepts `{ subject }` (a PU check, as before) or `{ subject, schoolId }`. The Web side sends `schoolId` only for schools other than PU, so a PU check is byte-for-byte unchanged and works against an API without this change.
+- **Migration 290** (`290_platform_tronclass_login_schools.sql`, not 289, which is assistant permissions) only widens `platform_account_credentials_tronclass_source_check` to the listed issuers. It changes no rows and existing PU rows already pass. `prepare.py` packages it beside 288 and refuses an occupied 290. Run it as the owner of `platform_account_credentials`, like 288. `290_platform_tronclass_login_schools.rollback.sql` restores the PU-only check and fails, changing nothing, while any other school's credential exists.
+
+Until 290 is applied and the serving API image carries these modules, sign-ins from other schools fail closed even if the Web side lists them.
+
 ### Assertion keys
 
 | Side | Names |
@@ -391,7 +402,7 @@ These suites pass 51 Node tests locally, including six host lifecycle/retention 
 
 `apps/web/src/lib/server/tronClassCampusContract.test.ts` additionally calls the actual Web `createTronClassCampusSignIn` signer and passes its resulting assertion directly to the real `campus-login-assertion.mjs` verifier imported from this directory. Four tests pass: student and nonstudent account routes verify successfully; a differently configured API key ID and an expired API-side assertion fail closed and cancel before any LMS binding. The same real proof also rejects substituted nonce and transaction ID. Only source login, API transport and binding storage are synthetic; the JWT producer and consumer are the actual implementation modules. Reproduce from `apps/web` with `node ../../node_modules/vitest/vitest.mjs run src/lib/server/tronClassCampusContract.test.ts`.
 
-The existing Security Gates loopback PostgreSQL runner imports `campus-login-postgres.cases.mjs` after its Google cases. It applies the actual campus candidate DDL over the byte-pinned migrations and runs fifteen additional scenarios: the original ten account/proof/delivery boundaries, plus bounded retention of pending/consumed/delivered receipts and unchanged canonical stores, locked-row/parallel-worker cleanup, real Fastify lifecycle admission with cancellation and an executed limiting hook, async/callback limiter error projection, and parser/body-limit redaction. The hook fixture verifies invocation and rejection, not the production limiter plugin or cross-replica limit store. Use the existing isolated CI service and command; never point this test runner at production:
+The existing Security Gates loopback PostgreSQL runner imports `campus-login-postgres.cases.mjs` after its Google cases. It applies the actual campus candidate DDL over the byte-pinned migrations and runs sixteen additional scenarios: the original ten account/proof/delivery boundaries, the 290 listed-school sign-in and one-link-per-account check, plus bounded retention of pending/consumed/delivered receipts and unchanged canonical stores, locked-row/parallel-worker cleanup, real Fastify lifecycle admission with cancellation and an executed limiting hook, async/callback limiter error projection, and parser/body-limit redaction. The hook fixture verifies invocation and rejection, not the production limiter plugin or cross-replica limit store. Use the existing isolated CI service and command; never point this test runner at production:
 
 ```sh
 GOOGLE_LINK_TEST_DATABASE_URL=postgresql://cafeteria_test:cafeteria_test_only@127.0.0.1:5432/cafeteria_test GOOGLE_LINK_TEST_DEPS=/path/to/isolated-test/node_modules node --test deploy/nuni-api/account-linking/google-link-postgres.ci.mjs

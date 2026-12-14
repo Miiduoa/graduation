@@ -109,7 +109,8 @@ describe('TronClass verified school session', () => {
       schoolIdentityAuthorityVersion: '2',
     });
     expect(test.verifyOwner).toHaveBeenCalledTimes(2);
-    expect(test.verifyOwner).toHaveBeenNthCalledWith(1, expect.any(NextRequest), { ownerKey: OWNER, provider: 'platform' }, '44');
+    expect(test.verifyOwner).toHaveBeenNthCalledWith(1, expect.any(NextRequest), { ownerKey: OWNER, provider: 'platform' },
+      { subject: '44', schoolId: 'pu' });
     expect(test.store.docs.get(GRANT_PATH)?.authorityVersion).toBe('2');
     expect((test.store.docs.get(`users/${UID}`)?.tronClassSchoolGrants as Record<string, Record<string, unknown>>)[GRANT].authorityVersion).toBe('2');
     const claims = test.mint.mock.calls[0][1];
