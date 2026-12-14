@@ -1,5 +1,6 @@
 import HomeworkSubmitScreen from './HomeworkSubmitScreen';
 import { MessagesLandingScreen } from './MessagesLandingScreen';
+import { ConnectServicesScreen } from './ConnectServicesScreen';
 /* eslint-disable */
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -59,6 +60,8 @@ export function MessagesStack() {
         component={MessagesLandingScreen}
         options={{ title: '交流', headerShown: false }}
       />
+      {/* Figma M31「限時動態與社群服務」：看板、追蹤、跨校、朋友、社團、私訊。 */}
+      <Stack.Screen name="ConnectServices" component={ConnectServicesScreen} options={{ title: '社群服務' }} />
       {/* 沿用同一組畫面與權限；HomeStack 保留舊程式導覽的路由。 */}
       <Stack.Screen
         name="CampusSocialScreen"

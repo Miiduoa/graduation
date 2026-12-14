@@ -48,7 +48,8 @@ export type CampusStackParamList = {
 };
 
 export type MessagesStackParamList = {
-  ConnectHome: undefined;
+  ConnectHome: Record<string, unknown> | undefined;
+  ConnectServices: undefined;
   CampusSocialScreen: Record<string, unknown> | undefined;
   BoardDetail: Record<string, unknown> | undefined;
   PostCompose: Record<string, unknown> | undefined;

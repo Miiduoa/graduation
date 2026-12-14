@@ -183,6 +183,7 @@ const PATHS: Readonly<Record<string, string>> = {
   Groups: '/groups',
   GroupDetail: '/groups',
   CampusSocialScreen: '/community',
+  ConnectServices: '/connect/services',
   Inbox: '/messages',
   MessagesHome: '/messages',
   Notifications: '/messages',

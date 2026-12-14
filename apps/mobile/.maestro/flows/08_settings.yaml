@@ -47,7 +47,13 @@ tags: [smoke, settings]
     id: settings-screen
 - assertVisible:
     id: settings-current-account
-    text: '^測試學生甲，帳號狀態：學校帳號 已登入$'
+    text: '^測試學生甲，帳號狀態：TronClass 帳號 已登入$'
+# M37: 登入方式 now sits below the main list and the assistant buttons.
+- scrollUntilVisible:
+    element:
+      id: settings-login-methods
+    direction: DOWN
+    timeout: 20000
 - assertVisible:
     id: settings-login-methods
 # Campus browsing stays on this screen; do not center, or the control sits
@@ -85,10 +91,11 @@ tags: [smoke, settings]
 - assertVisible:
     id: school-picker-open
     text: '目前瀏覽靜宜大學，選擇其他學校'
+# M37: 外觀 is in the top list, above the campus browsing control.
 - scrollUntilVisible:
     element:
       id: settings-appearance
-    direction: DOWN
+    direction: UP
     centerElement: true
     timeout: 20000
 - tapOn:
@@ -118,10 +125,11 @@ tags: [smoke, settings]
 - assertVisible: 'VoiceOver 螢幕閱讀器'
 - takeScreenshot: accessibility_settings
 - tapOn: '返回'
+# M37: 語言 is in the top list, above the device rows that 減少動態 returns to.
 - scrollUntilVisible:
     element:
       id: settings-language
-    direction: DOWN
+    direction: UP
     centerElement: true
     timeout: 20000
 # The row is one accessibility element labelled 「語言，<目前語言>」.
@@ -156,7 +164,7 @@ tags: [smoke, settings]
 # The account row is one accessibility element; its label carries the name.
 - assertVisible:
     id: settings-current-account
-    text: '^測試學生甲，帳號狀態：學校帳號 已登入$'
+    text: '^測試學生甲，帳號狀態：TronClass 帳號 已登入$'
 # The account assertion above establishes a known position before export.
 # 匯出我的資料 sits in 設定 › 隱私與資料 › 申請匯出與刪除資料 (M47/M48). From that
 # known position, scroll toward 隱私與資料 with target-aware downward scrolling,
