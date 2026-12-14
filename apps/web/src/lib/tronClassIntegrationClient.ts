@@ -541,7 +541,7 @@ export function createTronClassClient(identity: TronClassIdentity) {
     connect: (account: string, password: string, expectedRevision: string | null, schoolId: string, signal?: AbortSignal) => {
       const school = getTronClassLoginSchool(schoolId);
       if (!school) {
-        return Promise.reject(new TronClassRequestError('INVALID_REQUEST', '請選擇學校後再連接。'));
+        return Promise.reject(new TronClassRequestError('INVALID_REQUEST', '請先選擇要連接的 TronClass。'));
       }
       return request<TronClassConnection>('connect', {
         schoolId: school.schoolId,

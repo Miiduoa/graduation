@@ -71,7 +71,10 @@ describe('TronClass client response boundary', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     await expect(createTronClassClient({ kind: 'platform', context: 'context-a' })
-      .connect('student', 'secret', null, 'example')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+      .connect('student', 'secret', null, 'example')).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+      message: '請先選擇要連接的 TronClass。',
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
