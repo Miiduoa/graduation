@@ -1022,9 +1022,9 @@ it('shows Taipei time, 準時／遲交, and a download link on teacher receipts'
   await openSubmissions();
   expect(screen.getByText('準時')).toBeTruthy();
   expect(screen.getByText('2026/10/22 上午11:49:43')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '查看' }).getAttribute('href')).not.toContain(
-    'download=1',
-  );
+  const view = screen.getByRole('link', { name: '查看（另開分頁）' });
+  expect(view.getAttribute('href')).not.toContain('download=1');
+  expect(view.getAttribute('target')).toBe('_blank');
   expect(screen.getByRole('link', { name: '下載' }).getAttribute('href')).toContain('download=1');
 });
 

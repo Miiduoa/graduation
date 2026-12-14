@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  buildCalendarCampusEventsHref,
   buildCampusEventDetailHref,
   buildCampusEventListHref,
   buildCampusEventLoginHref,
@@ -33,6 +34,17 @@ it('bounds list filters and carries only known navigation data into detail and b
   const href = buildCampusEventDetailHref('talk', 'school-events', '?schoolId=nthu&campus=nthu&token=secret&returnUrl=//outside.example', filters);
   expect(href).toBe('/events/talk?schoolId=nthu&campus=nthu&q=%E8%AC%9B%E5%BA%A7&view=ongoing&source=school-events');
   expect(buildCampusEventListHref('?schoolId=nthu&source=school-events', filters)).toBe('/events?schoolId=nthu&q=%E8%AC%9B%E5%BA%A7&view=ongoing');
+});
+
+it('keeps a list shown inside the calendar on the calendar for detail and back links', () => {
+  const filters = readCampusEventFilters({ q: '講座', page: '2' });
+  expect(
+    buildCampusEventDetailHref('talk', 'school-events', '?schoolId=nthu&campus=nthu', filters, 'calendar'),
+  ).toBe('/events/talk?schoolId=nthu&campus=nthu&q=%E8%AC%9B%E5%BA%A7&page=2&source=school-events&from=calendar');
+  expect(buildCalendarCampusEventsHref('?schoolId=nthu&campus=nthu&token=secret', filters)).toBe(
+    '/calendar?schoolId=nthu&campus=nthu&q=%E8%AC%9B%E5%BA%A7&page=2&scope=campus',
+  );
+  expect(buildCalendarCampusEventsHref('')).toBe('/calendar?scope=campus');
 });
 
 it('does not classify an active multi-day event as past', () => {

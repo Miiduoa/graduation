@@ -348,6 +348,12 @@ function CampusEntryContent({
       cloudEnabled={enabled}
     />
   );
+  if (!account) {
+    // Public visitors should not lose the primary action while account or
+    // browsing-campus state is still settling. The guide has no account scope
+    // and will hand over to the account-aware conversation when one resolves.
+    return <GuideConversation returnPath={returnPath} inlineDraft={inlineDraft} />;
+  }
   if (
     !hydrated ||
     nuni.loading ||
@@ -356,12 +362,6 @@ function CampusEntryContent({
     return <p role="status">正在確認登入狀態…</p>;
   if (nuni.pendingLogout) return <p role="status">正在確認登出狀態…</p>;
   if (campus.status === 'loading') return <p role="status">正在確認瀏覽校園…</p>;
-  if (!account) {
-    // Visitors get real answers from public campus data; nothing is sent to an account.
-    // Keep this import static so the composer exists on the first paint of the
-    // panel: a split chunk leaves the field missing for focus, Escape and a11y.
-    return <GuideConversation returnPath={returnPath} inlineDraft={inlineDraft} />;
-  }
   if (campus.status !== 'ready' || !campus.schoolId) {
     const preparedQuestion = inlineDraft?.text.trim();
     // The draft stays in this document's memory and is handed to the assistant

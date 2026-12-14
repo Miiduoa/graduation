@@ -40,6 +40,15 @@ vi.mock('@/lib/useSchoolRole', () => ({
   },
   useAppealReviewAssignment: () => state.appealsAssigned,
 }));
+// The page lives in the shared shell (header, navigation, breadcrumbs); its own tests cover them.
+vi.mock('@/components/SiteShell', () => ({
+  SiteShell: ({ title, children }: { title?: string; children: React.ReactNode }) => (
+    <main data-testid="site-shell">
+      <h1>{title}</h1>
+      {children}
+    </main>
+  ),
+}));
 // nuni 帳號的授課與店家資格由 AccountIdentity 自己讀取；這裡只核對它收到的帳號與校方角色。
 vi.mock('@/components/AccountIdentity', () => ({
   AccountIdentity: (props: Record<string, unknown>) => (
@@ -67,6 +76,16 @@ beforeEach(() => {
   state.logout.mockClear();
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('opens inside the shared app shell so the header and a way back are always there', async () => {
+  request.mockResolvedValueOnce(answer({ authenticated: false }, 401));
+  render(<SchoolAccountPage />);
+  const shell = screen.getByTestId('site-shell');
+  expect(within(shell).getByRole('heading', { name: '校方帳號', level: 1 })).toBeTruthy();
+  expect(within(shell).getByRole('status').textContent).toBe('正在確認校方帳號…');
+  expect(await within(shell).findByRole('link', { name: '使用校方帳號登入' })).toBeTruthy();
+  expect(screen.getAllByRole('main')).toHaveLength(1);
+});
 
 it.each([
   [401, { authenticated: false }],
