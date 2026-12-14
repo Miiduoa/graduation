@@ -369,9 +369,19 @@ describe('AgentNudge.module.css follows the design rules', () => {
     expect(css).toMatch(/:focus-visible[\s\S]*?outline:[^;]*var\(--focus-ring/);
   });
 
-  it('leaves no floating resume pill in the workspace styles to sit above', () => {
-    // One entry, nothing floating over the page: the resume pill is gone for good.
+  it('keeps clear of the page edge on wide screens, now that no floating pill shares the corner', () => {
+    const note = block(css, '.region');
+    expect(px(note, 'inset-block-end')).toBeGreaterThanOrEqual(16);
+    expect(Number(/z-index:\s*(\d+)/.exec(note)?.[1])).toBeGreaterThan(0);
     expect(resume).not.toContain('.wsResume');
+  });
+
+  it('sits above the mobile navigation on narrow screens', () => {
+    const narrow = css.slice(css.indexOf('@media (max-width: 700px)'));
+    const note = block(narrow, '.region');
+    const offset = /inset-block-end:\s*calc\(var\(--mobile-nav-offset[^)]*\)\s*\+\s*(\d+)px\)/.exec(note);
+    expect(offset).not.toBeNull();
+    expect(Number(offset![1])).toBeGreaterThanOrEqual(8);
   });
 });
 
@@ -434,4 +444,3 @@ describe('attack: focus when the note goes away under it', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '知道了' }));
   });
 });
-

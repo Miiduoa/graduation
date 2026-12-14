@@ -309,7 +309,7 @@ it('loads one nonmodal workspace on demand and shares the entry draft without su
   const field = await openWorkspace();
   expect((field as HTMLInputElement).value).toBe('明天的課在哪？');
   await waitFor(() => expect(document.activeElement).toBe(field));
-  expect(screen.getByRole('region', { name: '校園助理' }).getAttribute('aria-modal')).toBeNull();
+  expect(screen.getByRole('region', { name: 'nuni 對話' }).getAttribute('aria-modal')).toBeNull();
   expect(state.resolveReplies).toHaveLength(0);
   expect(state.mounts).toBe(1);
   fireEvent.change(field, { target: { value: '幫我找圖書館' } });
@@ -480,10 +480,10 @@ it('moves one mounted conversation into the main page and back while its read is
   state.search = 'campus=pu&tab=assignments';
   const view = render(workspaceTree());
   const field = await openWorkspace();
-  const panel = screen.getByRole('region', { name: '校園助理' });
+  const panel = screen.getByRole('region', { name: 'nuni 對話' });
   fireEvent.change(field, { target: { value: '保留這一份草稿' } });
   fireEvent.click(screen.getByRole('button', { name: '開始模擬查詢' }));
-  const expand = screen.getByRole('link', { name: '展開助理工作區' });
+  const expand = screen.getByRole('link', { name: '展開對話' });
   expect(expand.getAttribute('href')).toBe('/ai-assistant?campus=pu');
 
   state.pathname = '/ai-assistant';
@@ -523,7 +523,7 @@ it('keeps the page presentation during a same-owner pause and clears the old eng
   const view = render(workspaceTree());
   const field = await screen.findByRole('textbox', { name: '助理輸入' });
   fireEvent.change(field, { target: { value: '原帳號的私人草稿' } });
-  const panel = screen.getByRole('region', { name: '校園助理' });
+  const panel = screen.getByRole('region', { name: 'nuni 對話' });
   state.nuniLoading = true;
   view.rerender(workspaceTree());
   expect(state.workspace?.presentation).toBe('workspace');
@@ -546,7 +546,7 @@ it('removes the retained portal and engine when the page provider unmounts', asy
   state.pathname = '/ai-assistant';
   const view = render(workspaceTree());
   await screen.findByRole('textbox', { name: '助理輸入' });
-  const panel = screen.getByRole('region', { name: '校園助理' });
+  const panel = screen.getByRole('region', { name: 'nuni 對話' });
   expect(screen.getByTestId('workspace-stage').contains(panel)).toBe(true);
   view.unmount();
   expect(panel.isConnected).toBe(false);
@@ -1187,7 +1187,7 @@ describe('what nuni noticed on this device', () => {
   it('shows 「nuni 注意到」 inside the open panel, first, before the briefing and the conversation', async () => {
     render(noticedTree(perception()));
     const field = await openWorkspace();
-    const panel = screen.getByRole('region', { name: '校園助理' });
+    const panel = screen.getByRole('region', { name: 'nuni 對話' });
     const noticed = screen.getByRole('region', { name: 'nuni 注意到' });
     expect(panel.contains(noticed)).toBe(true);
     // It is the first thing in the panel body, so the awareness briefing and followthrough come after it.
@@ -1237,10 +1237,11 @@ describe('what nuni noticed on this device', () => {
 
     it('keeps the way back in the single entry after closing a started task', async () => {
       render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
-      await openWorkspace();
+      const field = await openWorkspace();
+      fireEvent.change(field, { target: { value: '還沒問完的問題' } });
       fireEvent.click(screen.getByRole('button', { name: '收合' }));
       expect(screen.queryByRole('button', { name: /看看|接續任務/ })).toBeNull();
-      await openWorkspace();
+      expect((await openWorkspace() as HTMLTextAreaElement).value).toBe('還沒問完的問題');
       expect(state.workspace?.open).toBe(true);
     });
   });
@@ -1257,7 +1258,7 @@ describe('what nuni noticed on this device', () => {
         removeListener() {},
       }));
     }
-    const panel = () => screen.getByRole('region', { name: '校園助理' });
+    const panel = () => screen.getByRole('region', { name: 'nuni 對話' });
     const scrollRoot = () => panel().querySelector<HTMLElement>('[data-assistant-scroll-root]')!;
 
     it('focuses the typing field without scrolling to it, so the list stays in view', async () => {
@@ -1348,7 +1349,10 @@ describe('what nuni noticed on this device', () => {
       fireEvent.change(composer, { target: { value: '這週有哪些作業？' } });
       fireEvent.click(screen.getByRole('button', { name: '送出' }));
       const field = await screen.findByRole('textbox', { name: '助理輸入' });
-      const today = screen.getByRole('heading', { name: '問 nuni' }).closest('section')!;
+      const headings = screen.getAllByRole('heading', { name: '問 nuni' });
+      // One heading names the conversation: the panel on Today adds none of its own.
+      expect(headings).toHaveLength(1);
+      const today = headings[0].closest('section')!;
       expect(today.contains(panel())).toBe(true);
       expect(panel().getAttribute('data-assistant-presentation')).toBe('inline');
       expect((field as HTMLInputElement).value).toBe('這週有哪些作業？');

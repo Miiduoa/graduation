@@ -710,7 +710,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                     if (event.target === event.currentTarget) setEntering(false);
                   }}
                   role="region"
-                  aria-labelledby="campus-assistant-workspace-title"
+                  aria-label="nuni 對話"
                   tabIndex={-1}
                   onKeyDown={(event) => {
                     if (
@@ -728,10 +728,11 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                   <header className={styles.wsHeader}>
                     <div className={styles.wsHeading}>
                       <NuniDesignIcon name="markHeader" />
+                      {/* On Today the section's own 「問 nuni」 heading already names this conversation. */}
                       {pagePresentation ? (
-                        <h1 id="campus-assistant-workspace-title">校園助理</h1>
-                      ) : (
-                        <h2 id="campus-assistant-workspace-title">校園助理</h2>
+                        <h1 id="campus-assistant-workspace-title">問 nuni</h1>
+                      ) : inlinePresentation ? null : (
+                        <h2 id="campus-assistant-workspace-title">問 nuni</h2>
                       )}
                       {schoolName && <span className={styles.wsEyebrow}>{schoolName}</span>}
                     </div>
@@ -754,7 +755,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                         <Link
                           className={styles.wsExpand}
                           href={assistantHref}
-                          aria-label="展開助理工作區"
+                          aria-label="展開對話"
                         >
                           <svg
                             viewBox="0 0 24 24"
@@ -884,7 +885,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                       <Suspense
                         fallback={
                           <p className={styles.wsLoading} role="status">
-                            正在開啟校園助理…
+                            正在開啟 nuni…
                           </p>
                         }
                       >

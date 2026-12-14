@@ -205,9 +205,6 @@
   outline-offset: 3px;
 }
 
-
-
-
 @keyframes wsAppear {
   from {
     opacity: 0;
@@ -405,6 +402,8 @@
   height: min(72dvh, 760px);
   max-height: none;
   margin: 0;
+  /* The actions sit above the panel, on Today's heading row. */
+  overflow: visible;
   border-radius: 0;
   box-shadow: none;
   animation: none;
@@ -420,14 +419,26 @@
   white-space: nowrap;
 }
 
+/* No bar of its own: 展開 and 收合 share the row of Today's「問 nuni」heading,
+   so the conversation starts at the panel's top edge. */
 .wsInlinePanel .wsHeader {
-  justify-content: flex-end;
-  padding-block: 8px;
+  position: absolute;
+  inset-block-end: calc(100% + 2px);
+  inset-inline-end: 0;
+  padding: 0;
+  border: 0;
 }
 
 .wsInlinePanel .wsBody {
   flex: 1;
   min-height: 0;
+  border-radius: inherit;
+}
+
+/* A composer pinned to the bottom of this scroller sits on its bottom edge:
+   no strip under it where the end of the answer shows through. */
+.wsBody:has([data-assistant-pinned-dock]) {
+  padding-bottom: 0;
 }
 
 @media (max-width: 760px) {
