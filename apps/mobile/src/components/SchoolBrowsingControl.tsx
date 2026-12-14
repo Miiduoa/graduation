@@ -28,6 +28,7 @@ import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useHaptics } from '../ui/haptics';
 import { StatePanel } from '../ui/kit';
+import { useEffectiveFontScale } from '../ui/useEffectiveFontScale';
 
 export function SchoolBrowsingControl({
   compact = false,
@@ -52,7 +53,8 @@ export function SchoolBrowsingControl({
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
-  const { fontScale, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const compactSearch = searchFocused && (fontScale >= 1.5 || height < 520);
   const searchInput = useRef<TextInput>(null);
   const resultsList = useRef<FlatList<School>>(null);
