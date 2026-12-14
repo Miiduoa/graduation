@@ -92,7 +92,7 @@ it('keeps a notice and pops up when a reply lands in a background tab', async ()
   expect(readAssistantReplyNotices(OWNER)[0].read).toBe(true);
 });
 
-it('stays quiet while the conversation is in front of the user', () => {
+it('lists a reply seen as it finished as read, with no pop-up', async () => {
   let turns: V2Turn[] = [];
   const { rerender } = renderHook(
     () => useAssistantReplyNotice({ accountId: 'acc-1', conversationKey: 'conv-1', turns }),
@@ -100,8 +100,39 @@ it('stays quiet while the conversation is in front of the user', () => {
   );
   turns = [turn('問題', '回答')];
   rerender();
-  expect(readAssistantReplyNotices(OWNER)).toEqual([]);
+  expect(readAssistantReplyNotices(OWNER)).toEqual([
+    expect.objectContaining({ conversationId: 'conv-1', title: '問題', body: '回答', read: true }),
+  ]);
+  await Promise.resolve();
   expect(notify.shown).toEqual([]);
+});
+
+it('lists a reply on the assistant page as read even with the panel closed', () => {
+  window.history.pushState({}, '', '/ai-assistant');
+  try {
+    let turns: V2Turn[] = [];
+    const { rerender } = renderHook(
+      () => useAssistantReplyNotice({ accountId: 'acc-1', conversationKey: 'conv-1', turns }),
+      { wrapper: workspace(false) },
+    );
+    turns = [turn('問題', '回答')];
+    rerender();
+    expect(readAssistantReplyNotices(OWNER)).toEqual([expect.objectContaining({ read: true })]);
+  } finally {
+    window.history.pushState({}, '', '/');
+  }
+});
+
+it('keeps a reply for its own account only', () => {
+  let turns: V2Turn[] = [];
+  const { rerender } = renderHook(
+    () => useAssistantReplyNotice({ accountId: 'acc-1', conversationKey: 'conv-1', turns }),
+    { wrapper: workspace(true) },
+  );
+  turns = [turn('問題', '回答')];
+  rerender();
+  expect(readAssistantReplyNotices(OWNER)).toHaveLength(1);
+  expect(readAssistantReplyNotices({ owner: 'platform:acc-2' })).toEqual([]);
 });
 
 it('keeps a notice without a pop-up when the panel is closed on a visible page', async () => {
@@ -112,7 +143,7 @@ it('keeps a notice without a pop-up when the panel is closed on a visible page',
   );
   turns = [turn('問題', '回答')];
   rerender();
-  expect(readAssistantReplyNotices(OWNER)).toHaveLength(1);
+  expect(readAssistantReplyNotices(OWNER)).toEqual([expect.objectContaining({ read: false })]);
   await Promise.resolve();
   expect(notify.shown).toEqual([]);
 });

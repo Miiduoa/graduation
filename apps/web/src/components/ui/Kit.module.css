@@ -404,10 +404,13 @@
    the shared spring: a touch of overshoot, never a bounce. */
 .tabPill {
   position: absolute;
+  z-index: 0;
   top: 4px;
   bottom: 4px;
   left: 0;
   width: var(--tab-pill-width, 0px);
+  /* A stale measurement must never paint over the whole track. */
+  max-width: calc(100% - 8px);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);

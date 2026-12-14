@@ -259,6 +259,8 @@ async def main():
             results.append('incomplete schedules do not produce planning suggestions')
             assert not errors, errors
         except Exception:
+            print('::error::timetable-browser-smoke failed: '
+                  + traceback.format_exc().replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')[-3000:])
             (OUT / 'failure.txt').write_text(traceback.format_exc(), encoding='utf-8')
             artifact_errors = []
             try:
