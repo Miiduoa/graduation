@@ -141,6 +141,42 @@ test('舊連結的追蹤／跨校仍在交流首頁開啟，並可回到校園�
   expect(view.getByRole('button', { name: '跨校發表（網頁）' })).toBeTruthy();
 });
 
+test.each([
+  ['following', '追蹤的動態', 'feed:following'],
+  ['public', '跨校交流', 'feed:public'],
+] as const)('從 %s 動態按上方「校園」回到校園貼文，選取狀態跟著內容', (tab, heading, feed) => {
+  const navigate = jest.fn();
+  const navigation = {
+    navigate,
+    setParams: jest.fn(),
+    getState: () => ({ routeNames: ['ConnectHome', 'ConnectServices', 'Inbox', 'Dms', 'Clubs', 'PostCompose'] }),
+  };
+  const view = render(
+    <MessagesLandingScreen navigation={navigation} route={{ name: 'ConnectHome', params: { tab } }} />,
+  );
+  expect(view.getByText(feed)).toBeTruthy();
+  expect(view.getByRole('tab', { name: '校園' })).toHaveAccessibilityState({ selected: false });
+  fireEvent.press(view.getByRole('tab', { name: '校園' }));
+  expect(view.getByText('feed:campus')).toBeTruthy();
+  expect(view.queryByRole('header', { name: heading })).toBeNull();
+  expect(view.getByRole('tab', { name: '校園' })).toHaveAccessibilityState({ selected: true });
+  expect(navigate).not.toHaveBeenCalled();
+  fireEvent.press(view.getByRole('tab', { name: '社團' }));
+  expect(navigate).toHaveBeenCalledWith('Clubs', undefined);
+  fireEvent.press(view.getByRole('tab', { name: /^訊息/ }));
+  expect(navigation.setParams).toHaveBeenCalledWith({ tab: undefined });
+  expect(navigate).toHaveBeenCalledWith('Dms', undefined);
+
+  // setParams cleared the link; the same link again opens that feed again.
+  view.rerender(<MessagesLandingScreen navigation={navigation} route={{ name: 'ConnectHome', params: {} }} />);
+  expect(view.getByText('feed:campus')).toBeTruthy();
+  view.rerender(
+    <MessagesLandingScreen navigation={navigation} route={{ name: 'ConnectHome', params: { tab } }} />,
+  );
+  expect(view.getByText(feed)).toBeTruthy();
+  expect(view.getByRole('tab', { name: '校園' })).toHaveAccessibilityState({ selected: false });
+});
+
 test('收件匣只在前一分頁停在我的首頁時顯示跨分頁返回', () => {
   const goBack = jest.fn();
   const fromTab = (previous: string, page: string) =>

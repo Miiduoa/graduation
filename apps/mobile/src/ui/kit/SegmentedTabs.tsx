@@ -18,7 +18,8 @@ export type SegmentedTab<Id extends string> = {
 
 export type SegmentedTabsProps<Id extends string> = {
   tabs: readonly SegmentedTab<Id>[];
-  selected: Id;
+  /** `undefined` when the page shows a view that no segment stands for, so every segment can be pressed. */
+  selected: Id | undefined;
   onSelect: (id: Id) => void;
   /** Accessible name of the tab list, e.g. 「作業狀態」. */
   accessibilityLabel?: string;

@@ -138,8 +138,11 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
             { id: 'clubs', label: '社團' },
             { id: 'messages', label: '訊息', badge: unread > 0 ? unread : undefined, badgeUnit: '則未讀' },
           ]}
-          selected="campus"
+          // 追蹤的動態 and 跨校交流 open here from 社群服務 or old links; while one shows,
+          // 校園 is not selected, so pressing it returns to campus posts.
+          selected={tab === 'campus' ? 'campus' : undefined}
           onSelect={(id) => {
+            if (id === 'campus') setTab('campus');
             if (id === 'clubs') safeNavigate(navigation, 'Clubs');
             if (id === 'messages') safeNavigate(navigation, 'Dms');
           }}
