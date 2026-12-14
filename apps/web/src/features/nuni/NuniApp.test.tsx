@@ -325,7 +325,7 @@ it('shows the current TronClass courses on the signed-in classroom landing page'
   const page = renderEligiblePuStudentApp();
   const timetable = await screen.findByRole('region', { name: '玩課雲課表' });
   expect(await within(timetable).findByText('週二 10:00')).toBeTruthy();
-  const courseLink = within(timetable).getByRole('link', { name: '微積分' });
+  const courseLink = within(timetable).getByRole('link', { name: '微積分 週二 10:00' });
   expect(within(courseLink).getByText('週二 10:00')).toBeTruthy();
   expect(courseLink.getAttribute('href'))
     .toBe('/classroom/school/8?campus=pu');
@@ -339,7 +339,7 @@ it('shows the current TronClass courses on the signed-in classroom landing page'
   await act(async () => { renderEligiblePuStudentApp(); });
   const restored = screen.getByRole('region', { name: '玩課雲課表' });
   expect(within(restored).getByText('週二 10:00')).toBeTruthy();
-  const restoredLink = within(restored).getByRole('link', { name: '微積分' });
+  const restoredLink = within(restored).getByRole('link', { name: '微積分 週二 10:00' });
   expect(within(restoredLink).getByText('週二 10:00')).toBeTruthy();
   expect(restoredLink.getAttribute('href'))
     .toBe('/classroom/school/8?campus=pu');

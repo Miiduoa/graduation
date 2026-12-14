@@ -158,7 +158,7 @@ it.each([
   value.courses = [{ ...value.courses[0], schedule: undefined, scheduleText: undefined, ...schedule }];
   state.api.courses.mockResolvedValue(value);
   render(<TronClassCourseList accountId={session.platformAccountId} context={session.context} revision={revision} />);
-  const row = (await screen.findByText(expected)).closest('a')!;
+  const row = await screen.findByRole('link', { name: `資料庫管理 ${expected}` });
   expect(row.textContent).toContain(expected);
   expect(row.getAttribute('href')).toBe('/classroom/school/12?campus=pu');
   expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
@@ -499,7 +499,7 @@ it('lists this term\'s TronClass courses first and folds older ones still marked
   expect(current.closest('details')).toBeNull();
   const folded = screen.getByText('其他學期的課程').closest('details')!;
   expect(folded.open).toBe(false);
-  expect(within(folded).getByRole('link', { name: '109(1)營養代謝' }).textContent).toContain('星期二 13:10–16:00');
+  expect(within(folded).getByRole('link', { name: '109(1)營養代謝 星期二 13:10–16:00' }).textContent).toContain('星期二 13:10–16:00');
   expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
   expect(screen.queryByText('校方未提供上課時間')).toBeNull();
   expect(state.api.courses).toHaveBeenCalledTimes(1);
