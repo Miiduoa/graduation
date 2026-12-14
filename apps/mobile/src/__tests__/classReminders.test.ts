@@ -34,10 +34,11 @@ beforeEach(async () => {
   jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([]);
   await refreshClassReminders(null);
 });
-test('is opt in and schedules dated occurrences instead of recurring weekly notifications', async () => {
+test('is on until turned off and schedules dated occurrences instead of recurring weekly notifications', async () => {
+  await setClassRemindersEnabled('synthetic', false);
   await refreshClassReminders('synthetic', read, now);
   expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
-  await setClassRemindersEnabled('synthetic', true);
+  await AsyncStorage.clear();
   await refreshClassReminders('synthetic', read, now);
   expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
@@ -145,6 +146,41 @@ describe('reconciling the reminders on the device', () => {
     expect(schedule).toHaveBeenCalledTimes(1);
   });
 
+  test('a reminder whose own time is not allowed is not set, and one already set is taken back', async () => {
+    const morning = new Date('2026-11-02T08:50:00+08:00').getTime();
+    await refreshClassReminders('synthetic', read, now, (remindAt) => remindAt !== morning);
+    expect(schedule).not.toHaveBeenCalled();
+
+    await refreshClassReminders('synthetic', read, now);
+    const [id] = [...inventory.keys()].filter((key) => key !== 'unrelated');
+    expect(id).toBeDefined();
+    schedule.mockClear();
+    const allowed = jest.fn((remindAt: number) => remindAt !== morning);
+    await refreshClassReminders('synthetic', read, now, allowed);
+    expect(allowed).toHaveBeenCalledWith(morning);
+    expect(cancel.mock.calls).toEqual([[id]]);
+    expect(schedule).not.toHaveBeenCalled();
+    expect([...inventory.entries()]).toEqual([['unrelated', unrelated]]);
+  });
+
+  test('a failed read still takes back the reminders no longer allowed and keeps the rest', async () => {
+    const afternoon = { ...row, id: 'afternoon', title: '合成下午課', startTime: '13:10', endTime: '15:00' };
+    await refreshClassReminders('synthetic', async () => ({ records: [row, afternoon], schoolId: 'pu' }), now);
+    const set = [...inventory.entries()].filter(([key]) => key !== 'unrelated');
+    expect(set.map(([, alarm]) => alarm.data?.courseId)).toEqual([row.id, afternoon.id]);
+    schedule.mockClear();
+
+    const morning = new Date('2026-11-02T08:50:00+08:00').getTime();
+    const offline = jest.fn(async () => { throw new Error('offline'); });
+    await expect(
+      refreshClassReminders('synthetic', offline, now, (remindAt) => remindAt !== morning),
+    ).rejects.toThrow('offline');
+    expect(offline).toHaveBeenCalledTimes(1);
+    expect(cancel.mock.calls).toEqual([[set[0][0]]]);
+    expect(schedule).not.toHaveBeenCalled();
+    expect([...inventory.keys()]).toEqual(['unrelated', set[1][0]]);
+  });
+
   test('an unchanged refresh leaves the native request in place and a room change replaces it by ID', async () => {
     await refreshClassReminders('synthetic', read, now);
     const [id] = [...inventory.keys()].filter((key) => key !== 'unrelated');
@@ -207,6 +243,63 @@ describe('reconciling the reminders on the device', () => {
     const id = await schedule.mock.results[0].value;
     expect(cancel.mock.calls).toEqual([[id]]);
     expect([...inventory.entries()]).toEqual([['unrelated', unrelated]]);
+  });
+
+  function deferNextNativeWrite() {
+    const nativeSchedule = schedule.getMockImplementation()!;
+    let started!: () => void;
+    let finish!: () => void;
+    const writing = new Promise<void>((resolve) => { started = resolve; });
+    const release = new Promise<void>((resolve) => { finish = resolve; });
+    schedule.mockImplementationOnce(async (request) => {
+      started();
+      await release;
+      return nativeSchedule(request);
+    });
+    return { writing, finish };
+  }
+
+  test('a new alarm whose run was overtaken by a refresh for the same account is taken back before that refresh looks', async () => {
+    const listed: string[][] = [];
+    const list = jest.mocked(Notifications.getAllScheduledNotificationsAsync);
+    const listInventory = list.getMockImplementation()!;
+    list.mockImplementation(async () => {
+      listed.push([...inventory.keys()].filter((key) => key !== 'unrelated'));
+      return listInventory();
+    });
+    const { writing, finish } = deferNextNativeWrite();
+    const stale = refreshClassReminders('synthetic', read, now);
+    await writing;
+
+    const quiet = refreshClassReminders('synthetic', read, now, () => false);
+    finish();
+    await Promise.all([stale, quiet]);
+
+    const id = await schedule.mock.results[0].value;
+    expect(listed).toEqual([[], []]);
+    expect(cancel.mock.calls).toEqual([[id]]);
+    expect([...inventory.entries()]).toEqual([['unrelated', unrelated]]);
+  });
+
+  test('a replacement overtaken by a refresh for the same account stays for that refresh to judge', async () => {
+    await refreshClassReminders('synthetic', read, now);
+    const [id] = [...inventory.keys()].filter((key) => key !== 'unrelated');
+    schedule.mockClear();
+    cancel.mockClear();
+    const { writing, finish } = deferNextNativeWrite();
+    const moved = refreshClassReminders('synthetic', async () => ({
+      records: [{ ...row, location: '新教室' }], schoolId: 'pu',
+    }), now);
+    await writing;
+
+    const offline = refreshClassReminders('synthetic', async () => { throw new Error('offline'); }, now);
+    finish();
+    await moved;
+    await expect(offline).rejects.toThrow('offline');
+
+    expect(cancel).not.toHaveBeenCalled();
+    expect([...inventory.keys()]).toEqual(['unrelated', id]);
+    expect(inventory.get(id)?.body).toBe('10 分鐘後上課 · 新教室');
   });
 
   test('logout and the next account finish while an earlier timetable read is still pending', async () => {

@@ -151,6 +151,26 @@ const OPEN_APPLICATION_STATES: ReadonlySet<MerchantApplicationState> = new Set([
   'approved',
 ]);
 
+/**
+ * 仍算店家工作的申請：進行中，且不是已核准並已列在門市清單上的同一間。
+ * 網頁與 App 共用同一份篩選，避免已結案申請在一端消失、另一端永久顯示。
+ */
+export function openMerchantApplications(
+  applications: readonly AccountMerchantApplication[],
+  stores: readonly AccountMerchantLocation[],
+): AccountMerchantApplication[] {
+  const listed = new Set(stores.map((store) => `${store.tenantId}:${store.locationId}`));
+  return applications.filter(
+    (item) =>
+      OPEN_APPLICATION_STATES.has(item.state) &&
+      !(
+        item.state === 'approved' &&
+        item.locationId !== undefined &&
+        listed.has(`${item.tenantId}:${item.locationId}`)
+      ),
+  );
+}
+
 async function settle<T>(load: () => Promise<T>): Promise<AccountWorkLookup<T>> {
   try {
     return { status: 'ok', items: await load() };
@@ -173,7 +193,13 @@ export async function loadAccountWorkEvidence(
     readTeaching
       ? settle(async () =>
           (await classes.list())
-            .filter((course) => course.state === 'active' && course.memberRole !== 'student')
+            // nuni 課程成員只有 owner-teacher／co-teacher／student（見 NuniRole）；
+            // moderator 是學校課程的角色，不會出現在這裡，解析器也會拒絕。
+            .filter(
+              (course) =>
+                course.state === 'active' &&
+                (course.memberRole === 'owner-teacher' || course.memberRole === 'co-teacher'),
+            )
             .map(
               (course): AccountTeachingCourse => ({
                 courseId: course.id,
@@ -319,20 +345,9 @@ export function resolveAccountWork({
   }
 
   const stores = evidence?.stores.status === 'ok' ? evidence.stores.items : [];
-  // 已核准且門市已在清單上的申請，就是那間門市本身，不再另算一筆申請。
-  // 只用 tenant＋location 對應；申請沒有 locationId 時照樣列出，不猜是哪一間。
-  const listedLocations = new Set(stores.map((store) => `${store.tenantId}:${store.locationId}`));
   const applications =
     evidence?.applications.status === 'ok'
-      ? evidence.applications.items.filter(
-          (item) =>
-            OPEN_APPLICATION_STATES.has(item.state) &&
-            !(
-              item.state === 'approved' &&
-              item.locationId !== undefined &&
-              listedLocations.has(`${item.tenantId}:${item.locationId}`)
-            ),
-        )
+      ? openMerchantApplications(evidence.applications.items, stores)
       : [];
   if (stores.length || applications.length) {
     const summary = [
@@ -424,8 +439,13 @@ export function assistantWorkContextOptions(
 export function withSchoolWorkAssistantContext(
   options: AssistantWorkContextOptions,
   schoolRole: string | null | undefined,
+  { appealsAssigned = false }: { appealsAssigned?: boolean } = {},
 ): AssistantWorkContextOptions {
-  if (!schoolWorkLinks(schoolRole ?? null).length || options.contexts.includes('staff')) return options;
+  if (
+    !schoolWorkLinks(schoolRole ?? null, { appealsAssigned }).length ||
+    options.contexts.includes('staff')
+  )
+    return options;
   const rest = options.contexts.filter((context) => context !== 'operator');
   const operator = options.contexts.filter((context) => context === 'operator');
   return { contexts: [...rest, 'staff', ...operator], settled: options.settled };

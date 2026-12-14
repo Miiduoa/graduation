@@ -1,5 +1,5 @@
 import { AssistantEnabledProvider } from '@/components/AssistantEnabledProvider';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { browserRequest } from '@/features/nuni/Session';
 import SettingsPage from './page';
@@ -202,13 +202,86 @@ it('moves through settings categories by keyboard and focuses content reached fr
   await waitFor(() => expect(state.read).toHaveBeenCalled());
 });
 
-it('uses the general category for an unknown section without interpreting arbitrary identifiers', async () => {
+it('uses the settings overview for an unknown section without interpreting arbitrary identifiers', async () => {
   window.history.replaceState({}, '', '/settings?section=__proto__&schoolId=nthu');
   render(<SettingsPage />);
-  expect(screen.getByRole('heading', { name: '一般設定' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: '設定' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '一般設定' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '一般' }));
-  expect(window.location.search).toBe('?schoolId=nthu');
+  const search = new URLSearchParams(window.location.search);
+  expect(search.get('section')).toBe('general');
+  expect(search.get('schoolId')).toBe('nthu');
+  expect(screen.getByRole('heading', { name: '一般設定' })).toBeTruthy();
   await waitFor(() => expect(state.read).toHaveBeenCalled());
+});
+
+it('opens the Figma M37 overview with rows, sign-out and assistant buttons that keep the campus', async () => {
+  window.history.replaceState({}, '', '/settings?schoolId=nthu&campus=nthu');
+  render(<SettingsPage />);
+  const list = screen.getByRole('list', { name: '設定' });
+  const rows = within(list).getAllByRole('link');
+  expect(rows.map((row) => row.querySelector('span:not([aria-hidden])')?.textContent)).toEqual([
+    '帳號',
+    '通知偏好',
+    '外觀',
+    '語言',
+    '資料與隱私',
+    '平台權限',
+    '說明與支援',
+  ]);
+  const sectionOf = (link: HTMLElement) => new URL(link.getAttribute('href')!, 'https://nuni.test');
+  expect(sectionOf(rows[1]).searchParams.get('section')).toBe('notifications');
+  expect(sectionOf(rows[6]).pathname).toBe('/support');
+  expect(within(rows[2]).getByText('依裝置設定')).toBeTruthy();
+  expect(within(rows[3]).getByText('繁體中文')).toBeTruthy();
+  await waitFor(() => expect(within(rows[1]).getByText('全部類型')).toBeTruthy());
+  expect(screen.getByRole('button', { name: '登出' })).toBeTruthy();
+  const memory = screen.getByRole('link', { name: '記憶' });
+  expect(sectionOf(memory).searchParams.get('section')).toBe('assistant');
+  expect(sectionOf(memory).hash).toBe('#agent-perception-memory');
+  expect(sectionOf(screen.getByRole('link', { name: '持續留意' })).hash).toBe('#agent-perception-settings');
+  expect(screen.queryByText(/\d+ 項/)).toBeNull();
+
+  fireEvent.click(screen.getByRole('link', { name: '助理權限' }));
+  expect(new URL(window.location.href).searchParams.get('section')).toBe('assistant');
+  expect(new URL(window.location.href).searchParams.get('campus')).toBe('nthu');
+  expect(screen.getByRole('button', { name: '儲存助理權限' })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: '助理權限' }));
+  fireEvent.click(screen.getByRole('link', { name: '返回設定' }));
+  expect(window.location.search).toBe('?schoolId=nthu&campus=nthu');
+  expect(screen.getByRole('list', { name: '設定' })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('link', { name: '記憶' }));
+  expect(new URL(window.location.href).searchParams.get('section')).toBe('assistant');
+  expect(window.location.hash).toBe('#agent-perception-memory');
+});
+
+it('signs out from the overview with the same guarded request', async () => {
+  let finish!: () => void;
+  state.signOut.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  render(<SettingsPage />);
+  const signOut = screen.getByRole('button', { name: '登出' });
+  fireEvent.click(signOut);
+  expect(screen.getByRole('status').textContent).toContain('正在登出');
+  expect(screen.queryByRole('button', { name: '登出' })).toBeNull();
+  expect(state.signOut).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    state.user = null;
+    finish();
+  });
+  expect(state.success).toHaveBeenCalledWith('已登出帳號');
+});
+
+it('hides overview sign-out from guests', () => {
+  state.user = null;
+  render(<SettingsPage />);
+  expect(screen.getByRole('list', { name: '設定' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '登出' })).toBeNull();
 });
 
 it('removes demo seeding and broad storage deletion from the user settings', async () => {
@@ -741,7 +814,8 @@ it('offers useful account and notification next steps for a course-only account'
   state.user = null;
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<SettingsPage />);
-  expect(screen.getByRole('heading', { name: '一般設定' })).toBeTruthy();
+  expect(screen.getByRole('list', { name: '設定' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '登出' })).toBeTruthy();
   expect(screen.queryByText(/不代表你的帳號學籍/)).toBeNull();
   expect(screen.queryByText(/靜宜/)).toBeNull();
   expect(screen.queryByText('目前校園')).toBeNull();
@@ -928,6 +1002,7 @@ it('separates Google actions from school permissions when both identities are si
 it('keeps a voluntary home-screen entry in general settings after an install suggestion was dismissed', async () => {
   state.user = null;
   localStorage.setItem('pwa-install-dismissed', 'true');
+  window.history.replaceState({}, '', '/settings?section=general');
   render(<SettingsPage />);
   const installation = screen.getByRole('region', { name: '把 nuni 放在主畫面' });
   expect(installation).toBeTruthy();

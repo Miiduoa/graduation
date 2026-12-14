@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
 import { type User } from 'firebase/auth';
@@ -39,6 +40,9 @@ import { AccountDemoSettings } from '@/components/AccountDemoSettings';
 import { PWAInstallSettings } from '@/components/PWAInstallSettings';
 import { SiteShell } from '@/components/SiteShell';
 import { StatusView } from '@/components/ui/StatusView';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+import { buttonClassName } from '@/components/ui/Button';
+import { CampusIcon } from '@/components/CampusIcon';
 import { NuniAccountPanel } from '@/components/NuniAccountPanel';
 import { useNuniSession } from '@/features/nuni/Session';
 import { useToast } from '@/components/ui';
@@ -80,6 +84,8 @@ import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AgentMemorySettings } from './AgentMemorySettings';
 import { SaveBar, saveStateOf } from './SaveBar';
 import { AgentPerceptionSettings } from './AgentPerceptionSettings';
+import { BrowserNotificationRow } from './BrowserNotificationRow';
+import { notificationOwner, rememberNotificationPopupPrefs } from '@/lib/notificationCenterStore';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -96,7 +102,9 @@ type NotificationToggleKey =
   | 'assignments'
   | 'grades'
   | 'messages'
-  | 'libraryDueWatch';
+  | 'libraryDueWatch'
+  | 'classReminders'
+  | 'assistantReplies';
 
 const QUIET_HOURS_FIELDS: Record<QuietHoursTimeKey, { label: string; error: string }> = {
   quietHoursStart: { label: '開始時間', error: '請輸入完整的勿擾開始時間，例如 22:30。' },
@@ -122,7 +130,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'privacy', label: '隱私' },
 ];
 
-const englishSections: Record<Section, string> = { general: 'General', account: 'Account', notifications: 'Notifications', assistant: 'Assistant permissions', platform: 'Platform permissions', appearance: 'Appearance', privacy: 'Privacy' };
+const englishSections: Record<Section, string> = { home: 'Settings', general: 'General', account: 'Account', notifications: 'Notifications', assistant: 'Assistant permissions', platform: 'Platform permissions', appearance: 'Appearance', privacy: 'Privacy' };
 
 const THEME_COLORS = [
   { value: '#314D40', label: '森林綠' },
@@ -304,6 +312,8 @@ function SettingsContent({
   const { signOutUser } = useAuth();
   const nuni = useNuniSession();
   const selection = useOptionalSelectedSchool();
+  // The device mirror of the pop-up switches is named the way the attention layer names its owner.
+  const popupOwner = notificationOwner(nuni.session?.platformAccountId, user?.uid);
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params ?? new URLSearchParams(schoolSearch));
   const hash = useLocationHash();
@@ -339,10 +349,9 @@ function SettingsContent({
     currentSettingsSection,
     () => initialSection,
   );
-  const settingsReturn = campusServiceHref(
-    activeSection === 'general' ? '/settings' : `/settings?section=${activeSection}`,
-    campusSearch,
-  ) + hash;
+  const sectionHref = (section: Section, anchor = '') =>
+    campusServiceHref(section === 'home' ? '/settings' : `/settings?section=${section}`, campusSearch) + anchor;
+  const settingsReturn = sectionHref(activeSection, hash);
   const sectionContent = useRef<HTMLDivElement>(null);
   const focusSection = useRef(false);
   useEffect(() => {
@@ -351,9 +360,23 @@ function SettingsContent({
       sectionContent.current?.focus();
     }
   }, [activeSection]);
-  function openSection(section: Section) {
-    focusSection.current = true;
-    navigateSettingsSection(section);
+  /** A panel reached by anchor focuses itself (useSettingsAnchor); otherwise the section content takes focus. */
+  function openSection(section: Section, anchor?: string) {
+    focusSection.current = !anchor;
+    navigateSettingsSection(section, anchor);
+  }
+  /**
+   * Settings links stay real URLs (open in a new tab, copy); a plain click on one switches
+   * the section in place. Runs in the capture phase so the link's own navigation is skipped.
+   */
+  function openSettingsLinkInPlace(event: ReactMouseEvent<HTMLElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = (event.target as Element | null)?.closest?.('a[href]');
+    if (!anchor || anchor.getAttribute('target')) return;
+    const url = new URL(anchor.getAttribute('href') ?? '', window.location.href);
+    if (url.origin !== window.location.origin || url.pathname !== '/settings') return;
+    event.preventDefault();
+    openSection(validSettingsSection(url.searchParams.get('section')), url.hash || undefined);
   }
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -669,6 +692,7 @@ function SettingsContent({
         throw new Error('Notification settings were not confirmed');
       const confirmed = pickNotificationPreferences(receipt);
       notificationBaseline.current = confirmed;
+      rememberNotificationPopupPrefs(popupOwner, confirmed);
       setBaselines((current) => ({ ...current, notifications: confirmed }));
       setNotificationPrefs(confirmed);
       markSaved('notifications');
@@ -816,6 +840,108 @@ function SettingsContent({
     }
   };
 
+  /** Figma M37: one list of settings, then 登出 and the assistant settings as buttons. */
+  function renderHome() {
+    if (signingOut)
+      return (
+        <div className={styles.stack} role="status">
+          <SectionHeading title="正在登出">
+            正在結束此瀏覽器的登入，帳號資料已隱藏。
+          </SectionHeading>
+        </div>
+      );
+    const notificationKinds: Array<[keyof NotificationPreferences, string]> = [
+      ['assignments', '作業'],
+      ['grades', '成績'],
+      ['announcements', '公告'],
+      ['events', '活動'],
+      ['groups', '群組'],
+      ['messages', '訊息'],
+    ];
+    const enabledKinds = notificationKinds.filter(([key]) => notificationPrefs[key]).map(([, label]) => label);
+    const notificationValue = !user || loadingProfile || profileLoadError
+      ? null
+      : !notificationPrefs.enabled
+        ? t('已關閉', 'Off')
+        : enabledKinds.length === notificationKinds.length
+          ? t('全部類型', 'All types')
+          : enabledKinds.length === 0
+            ? t('未選類型', 'No types')
+            : t(`${enabledKinds.slice(0, 2).join('與')}${enabledKinds.length > 2 ? '等' : ''}`, 'On');
+    const themeValue =
+      appearancePrefs.theme === 'light'
+        ? t('淺色', 'Light')
+        : appearancePrefs.theme === 'dark'
+          ? t('深色', 'Dark')
+          : t('依裝置設定', 'Device setting');
+    const languageValue = generalPrefs.language === 'en-US' ? 'English' : '繁體中文';
+    const value = (text: string | null) => (text ? <span className={styles.homeValue}>{text}</span> : null);
+    const canSignOut = Boolean(user || nuni.session || nuni.pendingLogout);
+    const memoryInPlatform = !user || !!nuni.session || nuni.loading || !!nuni.error || nuni.pendingLogout;
+    return (
+      <div className={styles.home} onClickCapture={openSettingsLinkInPlace}>
+        <EntryGroup label={t('設定', 'Settings')}>
+          <EntryRow name={t('帳號', 'Account')} icon={<CampusIcon name="profile" />} href={sectionHref('account')} />
+          <EntryRow
+            name={t('通知偏好', 'Notification preferences')}
+            icon={<CampusIcon name="announcements" />}
+            href={sectionHref('notifications')}
+            trailing={value(notificationValue)}
+          />
+          <EntryRow
+            name={t('外觀', 'Appearance')}
+            icon={<CampusIcon name="settings" />}
+            href={sectionHref('appearance')}
+            trailing={value(themeValue)}
+          />
+          <EntryRow
+            name={t('語言', 'Language')}
+            icon={<CampusIcon name="home" />}
+            href={sectionHref('general')}
+            trailing={value(languageValue)}
+          />
+          <EntryRow name={t('資料與隱私', 'Data and privacy')} icon={<CampusIcon name="services" />} href={sectionHref('privacy')} />
+          <EntryRow name={t('平台權限', 'Platform permissions')} icon={<CampusIcon name="import" />} href={sectionHref('platform')} />
+          <EntryRow
+            name={t('說明與支援', 'Help and support')}
+            icon={<CampusIcon name="support" />}
+            href={campusServiceHref('/support', campusSearch)}
+          />
+        </EntryGroup>
+        <div className={styles.homeActions}>
+          {canSignOut ? (
+            <button
+              type="button"
+              className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
+              onClick={() => void handleSignOut()}
+              disabled={nuni.loading || savingProfile || checkingProfile || savingNotifications}
+            >
+              {t('登出', 'Sign out')}
+            </button>
+          ) : null}
+          <Link
+            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
+            href={sectionHref('assistant')}
+          >
+            {t('助理權限', 'Assistant permissions')}
+          </Link>
+          <Link
+            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
+            href={sectionHref('assistant', '#agent-perception-settings')}
+          >
+            {t('持續留意', 'Keep an eye on')}
+          </Link>
+          <Link
+            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
+            href={sectionHref('assistant', memoryInPlatform ? '#agent-memory-settings' : '#agent-perception-memory')}
+          >
+            {t('記憶', 'Memory')}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   function renderGeneral() {
     return (
       <div className={styles.stack}>
@@ -900,12 +1026,14 @@ function SettingsContent({
       title: string;
       description?: string;
     }> = [
+      { key: 'classReminders', title: '上課提醒' },
+      { key: 'assignments', title: '作業' },
+      { key: 'grades', title: '成績' },
       { key: 'announcements', title: '公告' },
       { key: 'events', title: '活動' },
       { key: 'groups', title: '群組' },
-      { key: 'assignments', title: '作業' },
-      { key: 'grades', title: '成績' },
       { key: 'messages', title: '訊息' },
+      { key: 'assistantReplies', title: '助理回覆' },
       { key: 'libraryDueWatch', title: libraryDueWatchLabel, description: libraryDueWatchDescription },
     ];
     return (
@@ -965,6 +1093,7 @@ function SettingsContent({
                 ))}
               </div>
             </section>
+            <BrowserNotificationRow />
             <section className={styles.group} aria-label="勿擾時段">
               <SettingRow title="勿擾時段">
                 <Toggle
@@ -1522,6 +1651,7 @@ function SettingsContent({
   }
 
   const contentMap: Record<Section, () => ReactNode> = {
+    home: renderHome,
     general: renderGeneral,
     notifications: renderNotifications,
     assistant: renderAssistant,
@@ -1533,7 +1663,7 @@ function SettingsContent({
 
   return (
     <SiteShell title={t('設定', 'Settings')}>
-      <div className={styles.layout}>
+      <div className={styles.layout} data-view={activeSection === 'home' ? 'home' : 'section'}>
         <aside className={styles.sidebar}>
           <nav
             aria-label="設定分類"
@@ -1605,9 +1735,20 @@ function SettingsContent({
           className={styles.content}
           id="settings-section"
           role="region"
-          aria-labelledby={`settings-nav-${activeSection}`}
+          aria-label={activeSection === 'home' ? t('設定', 'Settings') : undefined}
+          aria-labelledby={activeSection === 'home' ? undefined : `settings-nav-${activeSection}`}
           tabIndex={-1}
         >
+          {activeSection !== 'home' && (
+            <Link
+              className={styles.backToSettings}
+              href={sectionHref('home')}
+              onClickCapture={openSettingsLinkInPlace}
+              transitionTypes={['nav-back']}
+            >
+              <span aria-hidden="true">←</span> {t('返回設定', 'Back to settings')}
+            </Link>
+          )}
           {!localPrefsSaved && (
             <p role="alert" className={styles.notice}>
               此瀏覽器無法儲存外觀設定，這次調整只會保留到關閉頁面。

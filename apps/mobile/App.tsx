@@ -42,7 +42,7 @@ import { NuniSessionProvider, useNuniSession } from './src/state/nuniSession';
 import { TronClassSchoolSessionBridge } from './src/components/TronClassSchoolSessionBridge';
 import { TronClassWorkspaceCapabilityProvider } from './src/components/TronClassWorkspaceCapabilityProvider';
 import { ThemeProvider, useThemeMode } from './src/state/theme';
-import { NotificationsProvider, useOptionalNotifications } from './src/state/notifications';
+import { NotificationsProvider } from './src/state/notifications';
 import { SearchHistoryProvider } from './src/state/searchHistory';
 import { GuestCampusHandoffProvider, useGuestCampusHandoff } from './src/app/guestCampusHandoff';
 import { ScheduleProvider } from './src/state/schedule';
@@ -80,6 +80,7 @@ import { AssistantContinuationHost } from './src/components/AssistantContinuatio
 import { AgentNudgeHost } from './src/components/agentPerception/AgentNudgeHost';
 import { AgentNotificationTapBridge } from './src/components/agentPerception/AgentNotificationTapBridge';
 import { AgentPerceptionProvider } from './src/state/agentPerception';
+import { useNotificationBellCount } from './src/hooks/useNotificationBellCount';
 import { publicLinkingForHandoff } from './src/app/preAuthLinking';
 import { LaunchLinkProvider, useLaunchInitialURL } from './src/app/launchLink';
 import { StudentCardLinkHandler } from './src/app/StudentCardLinkHandler';
@@ -322,7 +323,7 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
  * 由頂部列「問 nuni」開啟；backBehavior history 讓返回鍵回到開啟前的畫面。
  */
 function AppTabNavigator() {
-  const unreadCount = useOptionalNotifications()?.unreadCount ?? 0;
+  const unreadCount = useNotificationBellCount();
   const memory = useShellTabMemory();
   // 學校連線就緒前使用者所在的分頁（公開殼層）就是學校殼層的起始分頁。
   const [initialTab] = useState(() => memory.initial());

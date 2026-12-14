@@ -4,12 +4,15 @@ import { buildPersonalToday, classReminderPlan, type PersonalImportRecord } from
 import { PERSONAL_CLASS_REMINDER_CATEGORY } from './personalReminderPayload';
 
 const preferenceKey = (scope: string) => `class-reminders:${scope}`;
+/** How long before class the reminder goes off. */
+export const CLASS_REMINDER_LEAD_MS = 10 * 60000;
 let revision = 0;
 let activeScope: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
+/** On unless turned off on this phone; nothing is scheduled until the OS allows notifications. */
 export async function classRemindersEnabled(scope: string): Promise<boolean> {
-  return (await AsyncStorage.getItem(preferenceKey(scope))) === 'true';
+  return (await AsyncStorage.getItem(preferenceKey(scope))) !== 'false';
 }
 
 export async function setClassRemindersEnabled(scope: string, enabled: boolean) {
@@ -39,16 +42,21 @@ function upcomingReminders(records: PersonalImportRecord[], schoolId: string, no
     if (first !== index) plans[first].conflict ||= entry.conflict;
     return first === index;
   });
-  return classReminderPlan(unique, now.getTime()).slice(0, 48).map((entry) => ({
+  return classReminderPlan(unique, now.getTime(), CLASS_REMINDER_LEAD_MS / 60000).slice(0, 48).map((entry) => ({
     ...entry,
     body: `10 分鐘後上課 · ${entry.location || '教室未填'}${entry.conflict ? ' · 時間重疊，請核對' : ''}`,
   }));
 }
 
+/**
+ * `allowed` is asked for each reminder's own time (the account's switches and quiet hours): a
+ * reminder it refuses is not scheduled, and one already scheduled is taken back.
+ */
 export async function refreshClassReminders(
   scope: string | null,
   read?: () => Promise<{ records: PersonalImportRecord[]; schoolId: string }>,
   now = new Date(),
+  allowed: (remindAt: number) => boolean = () => true,
 ): Promise<void> {
   activeScope = read ? scope : null;
   const run = ++revision;
@@ -72,11 +80,19 @@ export async function refreshClassReminders(
 
   // Timetable I/O must not hold the native queue: logout can revoke alarms while a read is pending.
   let plans: ReturnType<typeof upcomingReminders> = [];
+  // A timetable that cannot be read keeps the reminders already set, except those the switches or
+  // quiet hours no longer allow; the error still reaches the caller.
+  let unread: { error: unknown } | null = null;
   if (await classRemindersEnabled(scope) && current() && (await Notifications.getPermissionsAsync()).granted) {
     if (!current()) return;
-    const { records, schoolId } = await read();
-    if (!current()) return;
-    plans = upcomingReminders(records, schoolId, now);
+    try {
+      const { records, schoolId } = await read();
+      if (!current()) return;
+      plans = upcomingReminders(records, schoolId, now).filter((entry) => allowed(entry.remindAt));
+    } catch (error) {
+      if (!current()) return;
+      unread = { error };
+    }
   }
 
   await withNotificationInventory(async () => {
@@ -84,6 +100,13 @@ export async function refreshClassReminders(
     for (const alarm of existing) {
       if (!current()) return;
       const data = alarm.content.data;
+      if (unread) {
+        const startAt = Number(data.startAt);
+        if (!Number.isFinite(startAt) || !allowed(startAt - CLASS_REMINDER_LEAD_MS)) {
+          await Notifications.cancelScheduledNotificationAsync(alarm.identifier);
+        }
+        continue;
+      }
       const plan = plans.find((entry) => entry.courseId === data.courseId && entry.startAt === data.startAt);
       if (plan && !matched.has(plan)) matched.set(plan, alarm);
       else await Notifications.cancelScheduledNotificationAsync(alarm.identifier);
@@ -106,7 +129,12 @@ export async function refreshClassReminders(
           date: new Date(entry.remindAt),
         },
       });
-      if (activeScope !== scope) await Notifications.cancelScheduledNotificationAsync(identifier);
+      // Logout takes back any write. A newer refresh for the same account takes back only a new
+      // alarm: a replaced one existed before this run, so that refresh still judges it.
+      if (activeScope !== scope || (!alarm && !current())) {
+        await Notifications.cancelScheduledNotificationAsync(identifier);
+      }
     }
   });
+  if (unread) throw unread.error;
 }

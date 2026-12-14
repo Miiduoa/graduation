@@ -46,5 +46,5 @@ tags: [regression, journey]
     timeout: 20000
 - assertVisible:
     id: settings-current-account
-    text: '^測試學生甲，帳號狀態：學校帳號 已登入$'
+    text: '^測試學生甲，帳號狀態：TronClass 帳號 已登入$'
 - takeScreenshot: journey_settings
