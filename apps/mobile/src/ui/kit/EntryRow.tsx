@@ -7,7 +7,7 @@ import { useThemeVersion } from '../useThemeStyleSheet';
 import { kitSize, kitType } from './tokens';
 
 export type EntryRowProps = {
-  /** The entry name. There is deliberately no subtitle/description prop (AGENTS.md). */
+  /** The entry name. There is deliberately no subtitle/description prop (DEVELOPMENT.md). */
   name: string;
   icon?: React.ComponentProps<typeof Ionicons>['name'];
   onPress?: () => void;

@@ -79,7 +79,7 @@ it('does not offer changing the signed-in account role', async () => {
   fireEvent.click(await screen.findByText('我'));
   expect(screen.getByRole('heading', { name: '目前帳號的管理權限' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '檢查權限變更' })).toBeNull();
-  // The reason is for assistive tech only (AGENTS.md: no standing explanation on screen).
+  // The reason is for assistive tech only (DEVELOPMENT.md: no standing explanation on screen).
   expect(screen.getByText(/此處不提供變更自己的角色/).hasAttribute('hidden')).toBe(true);
 });
 

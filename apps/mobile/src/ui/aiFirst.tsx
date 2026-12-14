@@ -544,7 +544,7 @@ export function AIButton({
   disabled?: boolean;
   /** Read instead of the label where the same label repeats on a screen; it should start with the label. */
   accessibilityLabel?: string;
-  /** Spoken condition or consequence that must not be shown as a caption (AGENTS.md). */
+  /** Spoken condition or consequence that must not be shown as a caption (DEVELOPMENT.md). */
   accessibilityHint?: string;
 }) {
   useVisualTheme();

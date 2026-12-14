@@ -6,7 +6,7 @@ import { useThemeVersion } from '../useThemeStyleSheet';
 import { kitSize, kitType } from './tokens';
 
 export type PageTitleProps = {
-  /** Title 30/40 bold. No intro line below it (AGENTS.md). */
+  /** Title 30/40 bold. No intro line below it (DEVELOPMENT.md). */
   title: string;
   /** One trailing control (e.g. a Ghost 「篩選」 icon button or a StatusPill). */
   trailing?: React.ReactNode;

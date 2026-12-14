@@ -221,7 +221,7 @@ function VerifiedGoogleLinkEntry({
               >
                 {busy ? '正在前往 Google…' : '前往 Google 授權'}
               </button>
-              {/* Consequence of starting over, for screen readers; no visible caption (AGENTS.md). */}
+              {/* Consequence of starting over, for screen readers; no visible caption (DEVELOPMENT.md). */}
               <span id="google-link-replaces-pending" className={linkStyles.srOnly}>
                 開始新流程會取代此帳號尚未完成的 Google 綁定
               </span>

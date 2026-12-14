@@ -27,7 +27,7 @@ export type StatePanelProps = {
   title: string;
   /**
    * One line for an error message, a deadline or a place. Not an explanation
-   * paragraph (AGENTS.md: secondary text is for errors, loading, deadlines, places, amounts).
+   * paragraph (DEVELOPMENT.md: secondary text is for errors, loading, deadlines, places, amounts).
    */
   message?: string;
   /** Summary rows such as 狀態 / 錯誤 / 讀取時間. */

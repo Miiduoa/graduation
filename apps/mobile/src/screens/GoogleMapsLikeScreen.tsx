@@ -399,7 +399,7 @@ function CampusMapContent({
   const placeList = (
     <MapBlock
       title={classroom ? '課表教室對應的校園地點' : '地點清單'}
-      // A count only while searching (AGENTS.md).
+      // A count only while searching (DEVELOPMENT.md).
       subtitle={query.trim() ? `找到 ${places.length} 個地點` : undefined}
       list
     >
