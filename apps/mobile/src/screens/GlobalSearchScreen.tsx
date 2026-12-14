@@ -1090,7 +1090,7 @@ function SearchWorkspace({
                     ? pill('查看全部分類', () => chooseCategory('all'))
                     : null}
                   {privateReady && category === 'all' && !pending
-                    ? pill('改問校園助理', () => {
+                    ? pill('改問 nuni', () => {
                         Keyboard.dismiss();
                         safeNavigate(navigation, 'AIChat', { prompt: text.trim() });
                       })

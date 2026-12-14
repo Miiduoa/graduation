@@ -525,7 +525,7 @@ it('carries a typed service search into the school assistant on Today without se
   const view = render(entry(false));
   fireEvent.click(await screen.findByRole('button', { name: '找校園服務' }));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '今天有幾份作業？' } });
-  fireEvent.click(screen.getByRole('button', { name: '詢問校園助理' }));
+  fireEvent.click(screen.getByRole('button', { name: '問 nuni' }));
   expect(
     (await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '你的問題' })).value,
   ).toBe('今天有幾份作業？');
@@ -584,13 +584,13 @@ it('answers signed-out visitors from this device and public data without any ass
   vi.stubGlobal('fetch', fetch);
   render(entry());
   const form = await screen.findByRole('form', { name: '傳送問題' });
-  fireEvent.change(within(form).getByRole('textbox', { name: '問校園助理' }), {
+  fireEvent.change(within(form).getByRole('textbox', { name: '問 nuni' }), {
     target: { value: '今天有什麼課' },
   });
   fireEvent.submit(form);
   // No timetable is saved on this device, so the answer is the way to add one.
   expect(await screen.findByRole('link', { name: '匯入我的課表' })).toBeTruthy();
-  expect(within(form).getByRole('textbox', { name: '問校園助理' })).toHaveProperty('value', '');
+  expect(within(form).getByRole('textbox', { name: '問 nuni' })).toHaveProperty('value', '');
   expect(fetch).not.toHaveBeenCalled();
   expect(callCampusAssistant).not.toHaveBeenCalled();
 });
@@ -667,8 +667,8 @@ it('keeps the public-service picker and local question field usable when cloud f
   expect(await screen.findByRole('button', { name: '公車資訊' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '找校園服務' }));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '我想搭公車' } });
-  expect(screen.queryByRole('button', { name: '詢問校園助理' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '詢問校園助理' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '問 nuni' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '問 nuni' })).toBeNull();
   expect(screen.getByRole('textbox', { name: '問題' })).toBeTruthy();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/nuni/assistant/capability']);
 });
@@ -736,14 +736,14 @@ it('closes the header panel for a same-page answer link opened in the current ta
     '[目前地圖](/map?campus=pu) [其他校園](/map?campus=nthu) [地圖區段](/map?campus=pu#places)',
   ));
   render(<AssistantEnabledProvider enabled><AppHeader /></AssistantEnabledProvider>);
-  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  const trigger = screen.getByRole('button', { name: '問 nuni' });
   fireEvent.click(trigger);
   const field = await screen.findByRole('textbox', { name: '問題' }, { timeout: 5000 });
   fireEvent.click(screen.getByRole('checkbox'));
   fireEvent.change(field, { target: { value: '校園地圖' } });
   fireEvent.click(screen.getByRole('button', { name: /^送出/ }));
   const link = await screen.findByRole('link', { name: '目前地圖' });
-  const panel = screen.getByRole('dialog', { name: '校園助理' });
+  const panel = screen.getByRole('dialog', { name: '問 nuni' });
   link.addEventListener('click', (event) => event.preventDefault(), { once: true });
   fireEvent.click(link);
   expect(panel.hidden).toBe(false);
@@ -774,9 +774,9 @@ it.each(directoryStorageFailures)('closes the header panel on a service click wi
   window.history.replaceState({}, '', '/map?campus=pu');
   mockNuniAsk(() => reply(''));
   render(<AssistantEnabledProvider enabled><AppHeader /></AssistantEnabledProvider>);
-  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  const trigger = screen.getByRole('button', { name: '問 nuni' });
   fireEvent.click(trigger);
-  const panel = screen.getByRole('dialog', { name: '校園助理' });
+  const panel = screen.getByRole('dialog', { name: '問 nuni' });
   fireEvent.click(await within(panel).findByRole('button', { name: '找校園服務' }));
   fireEvent.change(within(panel).getByRole('searchbox'), { target: { value: '借書' } });
   const link = within(panel).getByRole<HTMLAnchorElement>('link', { name: /圖書館/ });
@@ -953,7 +953,7 @@ it('keeps the draft and ignores a late bootstrap after stopping a question and a
   );
   expect(ask).toHaveBeenCalledTimes(2);
   expect(ask.mock.calls[1][0].history).toEqual([]);
-  const settings = screen.getByText('本次對話的資料使用設定').closest('details')!;
+  const settings = screen.getByText('資料使用設定').closest('details')!;
   expect(settings.open).toBe(false);
   settings.open = true;
   fireEvent.click(screen.getByRole('checkbox'));

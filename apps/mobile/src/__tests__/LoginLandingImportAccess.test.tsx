@@ -396,7 +396,7 @@ it('hands only a generic prompt to the existing assistant route for the verified
   }
   expect(safeNavigate).toHaveBeenCalledTimes(2);
   // The general assistant entry is unchanged.
-  await fireEventAsync.press(view.getByRole('button', { name: '開啟課表助理' }));
+  await fireEventAsync.press(view.getByRole('button', { name: '問 nuni' }));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniTimetableAssistant');
   expect(mockAuth.signIn).not.toHaveBeenCalled();
   expectOnlyWorkEvidenceReads('account-a');

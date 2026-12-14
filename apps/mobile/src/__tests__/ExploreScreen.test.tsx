@@ -169,6 +169,19 @@ test('platform teaching starts a supported native work plan instead of claiming 
   expect(navigation.navigate).toHaveBeenCalledWith('NuniTimetableAssistant', expect.objectContaining({ prompt: '安排明天下午一小時備課', taskProfile: 'teacher' }));
 });
 
+test('signed in, a platform example opens the same conversation as the top bar 問 nuni', () => {
+  mockAccount = { platformAccountId: 'account-a', context: 'platform-context' };
+  const signedInNavigation = {
+    navigate: jest.fn(),
+    // The campus stack has no 問 nuni page of its own; the assistant tab holds the conversation.
+    getState: () => ({ routeNames: ['CampusHome', 'Explore', 'MapV2', 'BusSchedule', 'Library'] }),
+  };
+  const view = render(<ExploreScreen navigation={signedInNavigation} route={{ params: { workContext: 'teacher' } }} />);
+  fireEvent.press(view.getByLabelText('試著問 nuni：安排備課時段'));
+  expect(signedInNavigation.navigate).not.toHaveBeenCalledWith('NuniTimetableAssistant', expect.anything());
+  expect(signedInNavigation.navigate).toHaveBeenCalledWith('助理', expect.objectContaining({ screen: 'AIChat' }));
+});
+
 test('without a workspace context the campus tab shows no assistant examples', () => {
   const view = render(<ExploreScreen navigation={navigation} />);
   expect(view.queryByTestId('explore-work-examples')).toBeNull();

@@ -50,7 +50,7 @@ const schoolRouteTitles: Partial<Record<keyof PreAuthStackParamList, string>> = 
   公告詳情: '公告詳情',
   活動詳情: '活動詳情',
   SSOLogin: '學校登入',
-  NuniTimetableAssistant: '課表助理',
+  NuniTimetableAssistant: '問 nuni',
   PersonalImport: '匯入我的資料',
   PersonalTimetable: '我的課表',
   PersonalCalendar: '個人行事曆',

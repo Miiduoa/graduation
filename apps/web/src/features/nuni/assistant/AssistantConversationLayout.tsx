@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import Link from 'next/link';
 import type { AssistantConversationNavigation } from './conversationNavigation';
 import { cardStatus, taskRecords } from './taskHistory';
 import type { V2ActionStates, V2Turn } from './types';
@@ -134,6 +135,11 @@ export function AssistantConversationLayout({
                 </button>
               ))}
             </nav>
+            {/* Operations this browser kept that still need checking: one place
+                with the conversations, not a second entrance inside the chat. */}
+            <Link className={styles.taskLog} href="/ai-assistant/tasks">
+              最近的任務
+            </Link>
           </div>
         </details>
       )}

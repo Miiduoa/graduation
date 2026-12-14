@@ -56,14 +56,12 @@ function destination(label: string) {
 }
 
 const enabledLabels = [
-  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ...ACADEMIC_LMS_SECTIONS.map((section) => section.label),
   '匯入資料',
 ];
 
 const defaultLabels = [
-  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ACADEMIC_LMS_SECTIONS[0].label,
   '匯入資料',
@@ -92,7 +90,7 @@ it.each([
     const links = within(nav).getAllByRole('link');
     // On its own page the workspace stays in the strip and replaces the read-only entrance.
     expect(links.map((link) => link.textContent)).toEqual(pathname === '/tronclass'
-      ? ['課業助理', ...ACADEMIC_SECTIONS.map((section) => section.label), '玩課雲課程',
+      ? [...ACADEMIC_SECTIONS.map((section) => section.label), '玩課雲課程',
         ACADEMIC_LMS_SECTIONS[0].label, '匯入資料']
       : enabledLabels);
     expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([
@@ -298,7 +296,7 @@ describe('academic strip visibility', () => {
     observed: Element[];
     disconnect: ReturnType<typeof vi.fn>;
   }> = [];
-  const linkWidths = [88, 60, 110, 60, 96, 82, 96, 110, 138];
+  const linkWidths = [60, 110, 60, 96, 82, 96, 110, 138];
 
   function bounds(left: number, width: number): DOMRect {
     return {
