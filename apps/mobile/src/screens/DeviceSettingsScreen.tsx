@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AIDetailScreen, AICard, AIRow } from '../ui/aiFirst';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
@@ -9,6 +9,7 @@ import { useI18n, LANGUAGE_OPTIONS, type Language } from '../i18n';
 import { accentOptions, type Accent } from '../state/appearancePreference';
 import { useThemeMode } from '../state/theme';
 import type { PreAuthStackParamList } from './preAuthTypes';
+import { useEffectiveFontScale } from '../ui/useEffectiveFontScale';
 
 // N34 uses the same 14px corner for cards and choices.
 const preferenceRadius = 14;
@@ -25,7 +26,7 @@ function PreferenceChoices<Value extends string>({
   vertical?: boolean;
 }) {
   useThemeVersion();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useEffectiveFontScale();
   const stack = vertical || fontScale > 1.3;
   return (
     <View style={{ flexDirection: stack ? 'column' : 'row', gap: vertical ? 12 : theme.space.sm }}>

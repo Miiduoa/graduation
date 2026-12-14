@@ -91,6 +91,16 @@ describe('webPreferences', () => {
       label: '0.9375rem',
       labelSm: '0.75rem',
     },
+    {
+      fontSize: 'xlarge' as const,
+      body: '1.25rem',
+      bodySm: '1.125rem',
+      h1: '1.75rem',
+      h2: '1.5rem',
+      h3: '1.3125rem',
+      label: '1.0625rem',
+      labelSm: '0.8125rem',
+    },
   ])(
     'writes rem font tokens for $fontSize preserving the saved size steps',
     ({ fontSize, body, bodySm, h1, h2, h3, label, labelSm }) => {

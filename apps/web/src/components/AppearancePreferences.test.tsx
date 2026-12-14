@@ -140,6 +140,7 @@ it.each([
   { fontSize: 'small', body: '0.9375rem', secondary: '0.8125rem' },
   { fontSize: 'medium', body: '1rem', secondary: '0.875rem' },
   { fontSize: 'large', body: '1.125rem', secondary: '1rem' },
+  { fontSize: 'xlarge', body: '1.25rem', secondary: '1.125rem' },
   { fontSize: 'invalid', body: '1rem', secondary: '0.875rem' },
 ])(
   'keeps $fontSize text stable from first paint through hydration',
