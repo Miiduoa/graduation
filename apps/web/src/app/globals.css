@@ -250,9 +250,9 @@ html {
   }
 
   body:has([data-campus-navigation='true']) {
-    /* Clear the fixed tab bar plus breathing room, so the last control on a
-       page never sits half under the translucent bar. */
-    padding-bottom: calc(var(--mobile-nav-offset) + 16px);
+    /* Exactly the fixed tab bar's measured height: page content ends where
+       the bar starts. The breathing room above the bar lives on <main>. */
+    padding-bottom: var(--mobile-nav-offset);
   }
   html:has([data-campus-navigation='true']) {
     scroll-padding-top: 80px;

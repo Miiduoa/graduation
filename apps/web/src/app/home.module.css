@@ -1362,10 +1362,11 @@
   .todayPage .main {
     padding-top: 24px;
   }
-  /* The fixed tab bar overlays the page end; reserve its height inside main
-     as well as on body, so the last row can scroll fully clear of it. */
+  /* Body already reserves the tab bar's exact height. Add a little more room
+     under the last row here, so it never reads as touching the translucent
+     bar, without reserving the bar's height twice. */
   .main {
-    padding-bottom: calc(var(--mobile-nav-offset, 80px) + 24px);
+    padding-bottom: 44px;
   }
 }
 
