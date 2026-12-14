@@ -75,7 +75,7 @@ tags: [smoke, navigation]
 # Verify actual student destination content and the previous screen's exit.
 - tapOn:
     id: tab-學習
-- tapOn: '^作業$'
+- tapOn: '^待辦$'
 - extendedWaitUntil:
     visible: '^搜尋課務$'
     timeout: 30000
