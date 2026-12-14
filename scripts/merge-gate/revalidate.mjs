@@ -54,7 +54,7 @@ export function validateRuntime(env, event) {
     event.repository?.id === gateIdentity.repositoryId, 'Revalidation requires trusted main');
   if (env.GITHUB_EVENT_NAME === 'workflow_run') {
     const run = event.workflow_run;
-    must(['in_progress', 'completed'].includes(event.action) && WORKFLOWS.includes(run?.name) &&
+    must(['requested', 'completed'].includes(event.action) && WORKFLOWS.includes(run?.name) &&
       run.repository?.id === gateIdentity.repositoryId && run.head_repository?.id === gateIdentity.repositoryId &&
       SHA.test(run.head_sha), 'Untrusted workflow event');
   } else if (env.GITHUB_EVENT_NAME === 'issue_comment') {

@@ -187,20 +187,33 @@ test('audit binding rejects another head, unsafe IDs and malformed publication t
 
 const env = { GITHUB_REF: 'refs/heads/main', GITHUB_SHA: base, GITHUB_REPOSITORY: gate.repo,
   GITHUB_REPOSITORY_ID: String(gate.repositoryId), GITHUB_EVENT_NAME: 'workflow_run' };
-const event = { action: 'in_progress', repository: { id: gate.repositoryId }, workflow_run: {
+const event = { action: 'requested', repository: { id: gate.repositoryId }, workflow_run: {
   name: 'CI', repository: { id: gate.repositoryId }, head_repository: { id: gate.repositoryId },
   head_sha: head, pull_requests: [{ head: { sha: head }, base: { ref: 'main' } }],
 } };
 
-test('runtime accepts trusted default-branch reruns and rejects fork/PR execution', () => {
+test('runtime accepts trusted default-branch requested runs and rejects fork/PR execution', () => {
   assert.doesNotThrow(() => validateRuntime(env, event));
   assert.doesNotThrow(() => validateRuntime(env, { ...event, action: 'completed' }));
-  assert.throws(() => validateRuntime(env, { ...event, action: 'requested' }));
+  assert.throws(() => validateRuntime(env, { ...event, action: 'in_progress' }));
   for (const override of [{ GITHUB_REF: 'refs/pull/42/merge' }, { GITHUB_REPOSITORY_ID: '1' },
     { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_EVENT_NAME: 'workflow_dispatch' }])
     assert.throws(() => validateRuntime({ ...env, ...override }, event));
   assert.throws(() => validateRuntime(env, { ...event, workflow_run: { ...event.workflow_run, head_repository: { id: 1 } } }));
   assert.throws(() => validateRuntime(env, { ...event, workflow_run: { ...event.workflow_run, name: 'unknown' } }));
+});
+
+test('a requested workflow_run with a same-head queued replacement withdraws the published GO', async t => {
+  const state = fixture(t);
+  assert.equal(await publishedEvidenceIsValid(readToken, state.check), true);
+  state.runs.push({ ...state.runs[0], id: 200, status: 'queued', conclusion: null });
+  assert.doesNotThrow(() => validateRuntime(env, event));
+  assert.deepEqual(await affectedHeads(readToken, env, event), [head]);
+  const invalid = await invalidPublishedChecks(readToken, [head]);
+  assert.deepEqual(invalid.map(check => check.id), [777]);
+  assert.equal(await revokeIfStillInvalid(readToken, appToken, invalid[0]), true);
+  assert.equal(state.writes.length, 1);
+  assert.equal(state.writes[0].body.conclusion, 'failure');
 });
 
 test('trusted events limit revalidation to actual heads; schedule scans current open PRs', async t => {
@@ -215,8 +228,8 @@ test('the review relay has no source or credentials and only inspection can be s
   assert.match(relay, /permissions: \{\}/);
   assert.doesNotMatch(relay, /uses:|secrets\.|github\.token|checkout --|git fetch/);
   const withdrawal = readFileSync(new URL('../../.github/workflows/nuni-merge-gate-revalidate.yml', import.meta.url), 'utf8');
-  assert.match(withdrawal, /types: \[in_progress, completed\]/);
-  assert.doesNotMatch(withdrawal, /types: \[[^\]]*requested/);
+  assert.match(withdrawal, /types: \[requested, completed\]/);
+  assert.doesNotMatch(withdrawal, /types: \[[^\]]*in_progress/);
   assert.doesNotMatch(withdrawal, /^concurrency:/m, 'Workflow cancellation could discard an approved or waiting withdrawal');
   const inspection = withdrawal.split('\n  inspect:\n')[1].split('\n  revoke:\n')[0];
   const revocation = withdrawal.split('\n  revoke:\n')[1];
