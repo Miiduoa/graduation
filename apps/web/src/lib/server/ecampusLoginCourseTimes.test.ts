@@ -74,6 +74,17 @@ it('keeps the English letters inside a Chinese course name and drops only the En
   expect(ecampusCourseName('English Conversation')).toBe('English Conversation');
 });
 
+it('keeps letters that end a Chinese course name, with or without an English name after them', () => {
+  expect(ecampusCourseName('會計學II')).toBe('會計學II');
+  expect(ecampusCourseName('資料分析SQL')).toBe('資料分析SQL');
+  expect(ecampusCourseName('英文A')).toBe('英文A');
+  expect(ecampusCourseName('程式設計C++')).toBe('程式設計C++');
+  expect(ecampusCourseName('會計學IIAccounting II')).toBe('會計學II');
+  expect(ecampusCourseName('資料分析SQLData Analysis with SQL')).toBe('資料分析SQL');
+  expect(ecampusCourseName('英文AEnglish A')).toBe('英文A');
+  expect(ecampusCourseName('程式設計C++Programming in C++')).toBe('程式設計C++');
+});
+
 it('matches a mixed Chinese and English course by its whole name, not by a cut-off part', () => {
   const page = COURSE_PAGE.replace('資料庫系統Database Systems', '生成式AI應用Applications of Generative AI');
   const timetable = parseEcampusCourseTable(page)!.courses;

@@ -114,7 +114,9 @@ const CJK = /[\u3400-\u9fff\uf900-\ufaff]/g;
 /**
  * 「資料結構Data Structures」：中文名後面直接接英文名。中文名裡也可能有英文字母
  * （「生成式AI應用」「進階Python程式設計」），所以英文名從最後一個中文字之後才開始找；
- * 緊接在後面的括號（「會計學(I)」）還算中文名。沒有中文字或後面沒有英文名就保留原樣。
+ * 緊接在後面的括號（「會計學(I)」）還算中文名。英文名從大寫開頭、後面接小寫的字開始，
+ * 所以中文名結尾的「II」「SQL」「A」「C++」不會被當成英文名切掉。
+ * 沒有中文字或後面沒有英文名就保留原樣。這個名字只用來在課程代號對不上時比對課名。
  */
 export function ecampusCourseName(title: string): string {
   let last = -1;
@@ -122,7 +124,7 @@ export function ecampusCourseName(title: string): string {
   if (last < 0) return clean(title);
   const tail = title.slice(last + 1);
   const kept = /^(?:\s*[(（][^()（）]{0,8}[)）])*/.exec(tail)![0].length;
-  const boundary = tail.slice(kept).search(/[A-Z]/);
+  const boundary = tail.slice(kept).search(/[A-Z][a-z]/);
   return clean(boundary >= 0 ? title.slice(0, last + 1 + kept + boundary) : title);
 }
 
