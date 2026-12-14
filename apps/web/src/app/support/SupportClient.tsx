@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { httpsCallable } from 'firebase/functions';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { SiteShell } from '@/components/SiteShell';
 import { CampusIcon } from '@/components/CampusIcon';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
@@ -147,12 +148,14 @@ export function SupportClient() {
   if (loading) form = <StatusView kind="loading" size="inline" title="正在確認帳號" />;
   else if (!user)
     form = (
-      <StatusView
-        kind="unavailable"
-        size="inline"
-        title="登入後送出支援請求"
-        action={{ label: '登入', href: href('/login?returnUrl=%2Fsupport') }}
-      />
+      <SignInPrompt>
+        <StatusView
+          kind="unavailable"
+          size="inline"
+          title="登入後送出支援請求"
+          action={{ label: '登入', href: href('/login?returnUrl=%2Fsupport') }}
+        />
+      </SignInPrompt>
     );
   else if (outcome?.kind === 'done')
     form = (

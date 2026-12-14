@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { signInWithCustomToken, signOut, type User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { TronClassSchoolSessionController, TronClassSchoolSessionError, retryAfterMsFromFailure, verifyTronClassSchoolSessionMirror, type SchoolSessionBridgeState, type SchoolSessionScope } from '@campus/shared/src/tronClassSchoolSession';
 import { useAuth } from './AuthGuard';
 import { useTronClassIntegrationEnabled } from './SchoolLmsReadonlyProvider';
 import { useSchoolSessionNoticePublisher } from './SchoolSessionNotice';
+import { NO_SCHOOL_SESSION_SIGN_IN, SchoolSessionSignInPublisherContext } from './SchoolSessionSettling';
 import { getAuth, getDb } from '@/lib/firebase';
 import { useNuniSession } from '@/features/nuni/Session';
 import { createTronClassClient } from '@/lib/tronClassIntegrationClient';
@@ -18,6 +19,7 @@ export function TronClassSchoolSessionBridge() {
   const school = useAuth();
   const enabled = useTronClassIntegrationEnabled();
   const publishNotice = useSchoolSessionNoticePublisher();
+  const publishSignIn = useContext(SchoolSessionSignInPublisherContext);
   const latest = useRef({ platform, school });
   useLayoutEffect(() => { latest.current = { platform, school }; }, [platform, school]);
   const [state, setState] = useState<SchoolSessionBridgeState & { noticeScopeKey: string | null }>({
@@ -120,6 +122,21 @@ export function TronClassSchoolSessionBridge() {
       (state.status === 'syncing' && !!state.message));
   const publishable = enabled && !paused && !platform.pendingLogout && !!accountId && !!context &&
     state.noticeScopeKey === JSON.stringify([accountId, context]);
+  // A TronClass sign-in is not "signed out" while its school session is still
+  // being restored: hold readers on loading until the first platform check and
+  // the first school-session check for this account have finished.
+  const scopeKey = accountId && context ? JSON.stringify([accountId, context]) : null;
+  const firstCheckDone = scopeKey !== null && state.noticeScopeKey === scopeKey && state.status !== 'syncing';
+  const settling = enabled && !platform.pendingLogout && !platform.error && (
+    platform.settled === false || (scopeKey !== null && !platform.loading && !firstCheckDone)
+  );
+  // A background platform re-check keeps the previous, verified session.
+  const signedInSession = session && !platform.error && !platform.pendingLogout ? session : null;
+  const bridgeLinked = scopeKey !== null && state.noticeScopeKey === scopeKey &&
+    (state.status === 'error' || state.status === 'unverified' || state.status === 'ready');
+  const tronClass = enabled && !!signedInSession && (!!signedInSession.courseworkRevision || bridgeLinked);
+  useLayoutEffect(() => { publishSignIn({ settling, tronClass }); }, [publishSignIn, settling, tronClass]);
+  useLayoutEffect(() => () => publishSignIn(NO_SCHOOL_SESSION_SIGN_IN), [publishSignIn]);
   useLayoutEffect(() => publishNotice(publishable
     ? {
         message: state.message, retry, busy: state.status === 'syncing',
