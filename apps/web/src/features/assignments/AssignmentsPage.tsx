@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NuniError } from '@campus/shared/src/nuni';
 import { loadNuniStudyAgenda, type NuniStudyAgenda } from '@campus/shared/src/nuniStudyAgenda';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import {
   ASSIGNMENT_SORTS,
   ASSIGNMENT_STATUS_FILTERS,
@@ -14,6 +15,7 @@ import {
   assignmentPill,
   assignmentTab,
   groupAssignmentsByDue,
+  hasConfirmedSubmission,
   matchesAssignmentQuery,
   matchesAssignmentStatus,
   sortAssignments,
@@ -35,9 +37,15 @@ import { StatusView } from '@/components/ui/StatusView';
 import { SummaryCard } from '@/components/ui/Summary';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
+import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useClasses } from '@/features/nuni/CourseUI';
 import { useNuniSession } from '@/features/nuni/Session';
 import { classroomCourseHref } from '@/features/nuni/studyNavigation';
+import { loginHref } from '@/lib/navigation';
+import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
+import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
+import { schoolAssignmentItems, schoolAssignmentsComplete, type AssignmentListItem } from './schoolAssignments';
 import styles from './Assignments.module.css';
 
 const TABS: ReadonlyArray<{ id: AssignmentTab; label: string }> = [
@@ -52,8 +60,8 @@ type LoadState =
   | { status: 'error'; message: string }
   | { status: 'ready'; agenda: NuniStudyAgenda };
 
-function itemKey(item: AssignmentOverviewItem) {
-  return `${item.source}:${item.courseId}:${item.id}`;
+function itemKey(item: AssignmentListItem) {
+  return `${item.source}:${item.href}`;
 }
 
 function readError(error: unknown): string {
@@ -65,6 +73,12 @@ function readError(error: unknown): string {
 
 function studyHref(title: string) {
   return `/ai-assistant?q=${encodeURIComponent(`幫我安排時間準備「${title}」`)}`;
+}
+
+function deadlineLabel(item: AssignmentOverviewItem, now: number) {
+  return item.source === 'tronclass' && !item.dueAt
+    ? '截止時間待確認'
+    : assignmentDeadlineLabel(item.dueAt, now);
 }
 
 function useAgenda(): { state: LoadState; reload: () => void } {
@@ -106,12 +120,10 @@ function useAgenda(): { state: LoadState; reload: () => void } {
 function Detail({
   item,
   now,
-  context,
   onBack,
 }: {
-  item: AssignmentOverviewItem;
+  item: AssignmentListItem;
   now: number;
-  context: string;
   onBack: () => void;
 }) {
   const pill = assignmentPill(item, now);
@@ -125,15 +137,16 @@ function Detail({
         <h2 id="assignment-detail-title">{item.title}</h2>
         <div className={styles.statusRow}>
           {pill ? <StatusPill label={pill.label} tone={pill.tone} icon={false} /> : null}
-          <span>{assignmentDeadlineLabel(item.dueAt, now)}</span>
+          <span>{deadlineLabel(item, now)}</span>
         </div>
         <p className={styles.course}>{item.courseName}</p>
       </SummaryCard>
       <Link
-        href={classroomCourseHref(item.courseId, context, { kind: 'assignment', id: item.id })}
+        href={item.href}
+        prefetch={false}
         className={buttonClassName({ variant: 'primary', size: 'action', fullWidth: true })}
       >
-        {open ? '開啟作業' : '查看已繳內容'}
+        {hasConfirmedSubmission(item) ? '查看已繳內容' : '開啟作業'}
       </Link>
       {open ? (
         <Link href={studyHref(item.title)} className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}>
@@ -149,13 +162,45 @@ function Detail({
   );
 }
 
-/** 作業 (Figma M08 / desktop LA145D): list left, the selected assignment right. */
-export function AssignmentsPage() {
+function AssignmentsWorkspace({
+  schoolId,
+  schoolLoading,
+  schoolUnavailable,
+  tronClassEnabled,
+}: {
+  schoolId: string | null;
+  schoolLoading: boolean;
+  schoolUnavailable: boolean;
+  tronClassEnabled: boolean;
+}) {
   const { state, reload } = useAgenda();
-  const { session } = useNuniSession();
+  const { session, refresh } = useNuniSession();
   const context = session?.context ?? '';
-  const tronClassEnabled = useTronClassConnectEnabled();
-  const now = useClientNow() ?? 0;
+  const clientNow = useClientNow();
+  const now = clientNow ?? 0;
+  const refreshInvalidatedSession = useCallback(() => { void refresh(); }, [refresh]);
+  const schoolRequested = tronClassEnabled && isProvidenceSchoolId(schoolId);
+  const coursework = useTronClassCoursework({
+    session: session ? { accountId: session.platformAccountId, context } : null,
+    schoolId,
+    paused: !tronClassEnabled || schoolLoading,
+    automaticallyRead: tronClassEnabled,
+    loginRevision: session?.courseworkRevision,
+    onSessionInvalidated: refreshInvalidatedSession,
+  });
+  const schoolActive = schoolRequested && !schoolLoading;
+  const schoolSnapshot = schoolActive
+    ? currentTronClassCourseworkSnapshot(coursework.view, clientNow ?? undefined)
+    : null;
+  const schoolBusy = (tronClassEnabled && schoolLoading) || (schoolActive &&
+    (coursework.view.phase === 'checking' || coursework.view.phase === 'reading'));
+  const schoolReadWarning = !!schoolSnapshot && !!coursework.view.message &&
+    coursework.view.message !== '顯示上次讀取的課務，可重新讀取以更新。';
+  const platformIncomplete = state.status === 'ready' &&
+    (state.agenda.failedCourseIds.length > 0 || state.agenda.limitedCourseIds.length > 0);
+  const complete = state.status === 'ready' && !platformIncomplete && !schoolBusy && !schoolUnavailable &&
+    !schoolReadWarning && (!schoolActive || schoolAssignmentsComplete(schoolSnapshot));
+  const retrySchool = () => { void coursework.load(coursework.view.phase === 'ready'); };
   const [tab, setTab] = useState<AssignmentTab>('todo');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<AssignmentStatusFilter>('all');
@@ -165,14 +210,20 @@ export function AssignmentsPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
-  const items = useMemo<AssignmentOverviewItem[]>(
-    () =>
-      state.status === 'ready'
+  const items = useMemo<AssignmentListItem[]>(
+    () => [
+      ...(state.status === 'ready'
         ? state.agenda.tasks
             .map(assignmentFromNuniTask)
             .filter((item): item is AssignmentOverviewItem => item !== null)
-        : [],
-    [state],
+            .map((item) => ({
+              ...item,
+              href: classroomCourseHref(item.courseId, context, { kind: 'assignment', id: item.id }),
+            }))
+        : []),
+      ...schoolAssignmentItems(schoolSnapshot),
+    ],
+    [state, context, schoolSnapshot],
   );
   const filtered = status !== 'all';
   const searching = query.trim().length > 0;
@@ -184,24 +235,25 @@ export function AssignmentsPage() {
   const groups =
     sort === 'course'
       ? Array.from(
-          sortAssignments(visible, 'course').reduce((map, item) => {
+          (sortAssignments(visible, 'course') as AssignmentListItem[]).reduce((map, item) => {
             map.set(item.courseName, [...(map.get(item.courseName) ?? []), item]);
             return map;
-          }, new Map<string, AssignmentOverviewItem[]>()),
+          }, new Map<string, AssignmentListItem[]>()),
         ).map(([label, list]) => ({ key: label, label, items: list }))
       : groupAssignmentsByDue(visible, now).map((group) => ({
           key: group.bucket,
-          label: group.label,
-          items: group.items,
+          label: group.bucket === 'undated' && group.items.some((item) => item.source === 'tronclass')
+            ? '期限待確認' : group.label,
+          items: group.items as AssignmentListItem[],
         }));
-  const selected = items.find((item) => itemKey(item) === selectedKey) ?? null;
+  const selected = visible.find((item) => itemKey(item) === selectedKey) ?? null;
   const firstTodo = sortAssignments(
     items.filter((item) => assignmentTab(item) === 'todo'),
     'due',
   )[0];
 
   let body: React.ReactNode;
-  if (state.status === 'loading') {
+  if (state.status === 'loading' && !items.length && !schoolActive) {
     body = <StatusView kind="loading" size="compact" title="正在讀取作業" />;
   } else if (state.status === 'signed-out') {
     body = (
@@ -209,27 +261,7 @@ export function AssignmentsPage() {
         kind="unavailable"
         size="compact"
         title="登入後查看作業"
-        action={{ label: '登入', href: '/classroom' }}
-      />
-    );
-  } else if (state.status === 'error') {
-    body = (
-      <StatusView
-        kind="error"
-        size="compact"
-        title="無法讀取作業"
-        details={[{ label: '錯誤', value: state.message }]}
-        retryLabel="重新讀取"
-        onRetry={reload}
-      />
-    );
-  } else if (state.agenda.studiedCourseCount === 0) {
-    body = (
-      <StatusView
-        kind="empty"
-        size="compact"
-        title="還沒有加入課程"
-        action={{ label: '加入課程', href: '/classroom' }}
+        action={{ label: '登入', href: loginHref('/assignments') }}
       />
     );
   } else {
@@ -314,8 +346,49 @@ export function AssignmentsPage() {
           ) : (
             <SegmentedTabs tabs={TABS} selected={tab} onSelect={setTab} label="作業狀態" idPrefix={PREFIX} />
           )}
-          {state.agenda.failedCourseIds.length ? (
+          {state.status === 'loading' ? (
+            <StatusView kind="loading" size="inline" title="正在讀取課程作業" />
+          ) : state.status === 'error' ? (
+            <StatusView
+              kind="error"
+              size="inline"
+              title="無法讀取作業"
+              details={[{ label: '錯誤', value: state.message }]}
+              retryLabel="重新讀取"
+              onRetry={reload}
+            />
+          ) : platformIncomplete ? (
             <StatusView kind="error" size="inline" title="部分課程未讀取" retryLabel="重新讀取" onRetry={reload} />
+          ) : null}
+          {schoolBusy ? (
+            <StatusView kind="loading" size="inline" title="正在讀取校方作業" />
+          ) : schoolUnavailable ? (
+            <StatusView kind="unavailable" size="inline" title="校園資料尚未確認"
+              action={{ label: '選擇校園', href: '/explore' }} />
+          ) : schoolActive && coursework.view.phase === 'disabled' ? (
+            <StatusView kind="unavailable" size="inline" title="校方作業目前無法讀取" />
+          ) : schoolActive && coursework.view.phase === 'disconnected' ? (
+            <StatusView
+              kind="unavailable"
+              size="inline"
+              title={coursework.view.reconnect ? '校方連接已失效' : '尚未連接校方作業'}
+              action={{ label: coursework.view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲', href: tronClassWorkspaceHref() }}
+            />
+          ) : schoolActive && (coursework.view.phase === 'error' || !schoolSnapshot) ? (
+            <StatusView
+              kind="error"
+              size="inline"
+              title="校方作業尚未讀取"
+              details={coursework.view.message ? [{ label: '錯誤', value: coursework.view.message }] : undefined}
+              retryLabel="重新讀取校方作業"
+              onRetry={retrySchool}
+            />
+          ) : schoolSnapshot && !schoolAssignmentsComplete(schoolSnapshot) ? (
+            <StatusView kind="error" size="inline" title="部分校方資料尚未確認" retryLabel="重新讀取校方作業" onRetry={retrySchool} />
+          ) : schoolReadWarning ? (
+            <StatusView kind="error" size="inline" title="校方作業尚未更新"
+              details={[{ label: '錯誤', value: coursework.view.message }]}
+              retryLabel="重新讀取校方作業" onRetry={retrySchool} />
           ) : null}
           <div
             className={styles.list}
@@ -339,15 +412,18 @@ export function AssignmentsPage() {
                         key={itemKey(item)}
                         title={item.title}
                         status={pill ? <StatusPill label={pill.label} tone={pill.tone} icon={false} /> : undefined}
-                        meta={assignmentMeta(item, now)}
-                        ariaLabel={assignmentAccessibilityLabel(item, now)}
+                        meta={item.source === 'tronclass' && !item.dueAt
+                          ? `${item.courseName}・${deadlineLabel(item, now)}` : assignmentMeta(item, now)}
+                        ariaLabel={item.source === 'tronclass' && !item.dueAt
+                          ? [item.title, item.courseName, deadlineLabel(item, now), pill?.label].filter(Boolean).join('，')
+                          : assignmentAccessibilityLabel(item, now)}
                         onClick={() => setSelectedKey(itemKey(item))}
                       />
                     );
                   })}
                 </section>
               ))
-            ) : (
+            ) : complete ? (
               <StatusView
                 kind="empty"
                 size="compact"
@@ -359,7 +435,7 @@ export function AssignmentsPage() {
                       : '還沒有繳交紀錄'
                 }
               />
-            )}
+            ) : null}
           </div>
           {!filtered && tab === 'todo' && firstTodo ? (
             <Link
@@ -371,12 +447,41 @@ export function AssignmentsPage() {
           ) : null}
         </div>
         {selected ? (
-          <Detail item={selected} now={now} context={context} onBack={() => setSelectedKey(null)} />
+          <Detail item={selected} now={now} onBack={() => setSelectedKey(null)} />
         ) : null}
       </div>
     );
   }
 
+  return body;
+}
+
+/** Account and campus changes retire rows and pending reads before a new workspace can render. */
+export function AssignmentsPage() {
+  const auth = useNuniSession();
+  const school = useOptionalSelectedSchool();
+  const tronClassEnabled = useTronClassConnectEnabled();
+  const schoolId = school
+    ? school.requestedUnavailable ? null : school.selectedSchoolId
+    : auth.session?.courseworkRevision ? 'pu' : null;
+  let body: React.ReactNode;
+  if (auth.loading || auth.pendingLogout) {
+    body = <StatusView kind="loading" size="compact" title="正在確認登入" />;
+  } else if (auth.error) {
+    body = <StatusView kind="error" size="compact" title="無法確認登入"
+      details={[{ label: '錯誤', value: auth.error }]} retryLabel="重新確認登入" onRetry={() => void auth.refresh()} />;
+  } else if (!auth.session) {
+    body = <StatusView kind="unavailable" size="compact" title="登入後查看作業"
+      action={{ label: '登入', href: loginHref('/assignments') }} />;
+  } else {
+    body = <AssignmentsWorkspace
+      key={JSON.stringify([auth.session.platformAccountId, auth.session.context, schoolId, auth.session.courseworkRevision])}
+      schoolId={schoolId}
+      schoolLoading={!!school?.loading || school?.catalogStatus === 'loading'}
+      schoolUnavailable={tronClassEnabled && (school?.catalogStatus === 'error' || !!school?.requestedUnavailable)}
+      tronClassEnabled={tronClassEnabled}
+    />;
+  }
   return (
     <SiteShell title="作業" compactHeading>
       <div className={styles.page}>
@@ -387,7 +492,7 @@ export function AssignmentsPage() {
             <EntryRow
               name="靜宜玩課雲作業"
               icon={<CampusIcon name="course" />}
-              href="/tronclass"
+              href={tronClassWorkspaceHref()}
               srHint="需連接靜宜玩課雲帳號"
             />
           ) : null}
