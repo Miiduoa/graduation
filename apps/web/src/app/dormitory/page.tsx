@@ -634,7 +634,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
             <h3>雲端報修備忘</h3>
             <p>此應用沒有將備忘送到學校。以下狀態僅是備忘標記，無法據此確認校方收件或設備修復；請依校方正式管道通報並確認。</p>
             {cloud.repairsState === 'loading' && <p role="status">正在讀取報修紀錄…</p>}
-            {cloud.repairsState === 'guest' && <p>登入校園帳號後可讀取自己的雲端報修備忘。</p>}
+            {cloud.repairsState === 'guest' && <p>用 TronClass 登入後可讀取自己的雲端報修備忘。</p>}
             {cloud.repairsState === 'error' && <p role="alert">報修紀錄讀取失敗，請確認帳號及網路。<button type="button" onClick={() => setCloudRetry(n => n + 1)}>重試雲端紀錄</button></p>}
             {cloud.repairsState === 'ready' && !cloud.repairs.length && <p>目前沒有雲端報修備忘。</p>}
             <ul className={styles.repairs}>{cloud.repairs.filter(item => !item.official).map(item => <li key={item.id}>
@@ -747,7 +747,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
           <section className={styles.panel} aria-label="校方登錄包裹">
             <h3>校方登錄包裹</h3>
             {cloud.packagesState === 'loading' && <p role="status">正在讀取包裹…</p>}
-            {cloud.packagesState === 'guest' && <p>登入校園帳號後可讀取自己的包裹。</p>}
+            {cloud.packagesState === 'guest' && <p>用 TronClass 登入後可讀取自己的包裹。</p>}
             {cloud.packagesState === 'error' && <p role="alert">包裹讀取失敗，私有包裹暫時保留上次紀錄，可能尚未更新。請確認帳號及網路。<button type="button" onClick={() => setCloudRetry(n => n + 1)}>重試雲端紀錄</button></p>}
             {cloud.packagesState === 'ready' && !cloud.packages.filter(p => !p.postal).length && <p>{DORM_PACKAGES_EMPTY}</p>}
             <ul className={styles.milestones}>{cloud.packages.filter(p => !p.postal).map(item => <li key={item.id}>

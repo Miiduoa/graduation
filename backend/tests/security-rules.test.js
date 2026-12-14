@@ -138,14 +138,54 @@ describe('TronClass school identity admission', () => {
     return { grantId, claims, grant, binding, mirrors: { [grantId]: mirror } };
   }
 
-  async function seed(f) {
+  async function seed(f, schoolId = 'pu') {
     await seedFirestore(async (db) => {
       await db.doc(`_tronClassSchoolGrants/${f.grantId}`).set(f.grant);
       await db.doc(`_tronClassBindings/${f.grantId}`).set(f.binding);
-      await db.doc('users/alice').set({ ...campusBoundProfile('pu'), role: 'student', tronClassSchoolGrants: f.mirrors });
-      await db.doc('schools/pu/members/alice').set({ ...campusBoundMembership('pu'), role: 'member', tronClassSchoolGrants: f.mirrors });
+      await db.doc('users/alice').set({ ...campusBoundProfile(schoolId), role: 'student', tronClassSchoolGrants: f.mirrors });
+      await db.doc(`schools/${schoolId}/members/alice`).set({ ...campusBoundMembership(schoolId), role: 'member', tronClassSchoolGrants: f.mirrors });
     });
   }
+
+  const loginSchoolCases = [
+    { schoolId: 'thu', studentId: 's11290017', allowed: true },
+    { schoolId: 'ntut', studentId: '112590001', allowed: true },
+    { schoolId: 'thu', studentId: 'S11290017', allowed: false },
+    { schoolId: 'thu', studentId: 'abc', allowed: false },
+    { schoolId: 'pu', studentId: 's11290017', allowed: false },
+    { schoolId: 'ntu', studentId: '112590001', allowed: false },
+  ];
+
+  async function seedLoginSchool({ schoolId, studentId }) {
+    const f = fixture();
+    f.claims = { ...f.claims, schoolId, campusCardStudentId: studentId };
+    f.grant = { ...f.grant, schoolId, studentId };
+    f.binding = { ...f.binding, schoolId };
+    f.mirrors[f.grantId] = { ...f.mirrors[f.grantId], studentId };
+    await seed(f, schoolId);
+    return testEnv.authenticatedContext('alice', f.claims);
+  }
+
+  test('each TronClass login school keeps its own student number rule and unlisted schools stay denied', async () => {
+    for (const item of loginSchoolCases) {
+      await testEnv.clearFirestore();
+      const context = await seedLoginSchool(item);
+      await (item.allowed ? assertSucceeds : assertFails)(context.firestore().doc('users/alice').get());
+    }
+  });
+
+  test('Storage applies the same TronClass login school list and student number rule', async () => {
+    const file = 'temp/alice/authority.pdf';
+    for (const item of loginSchoolCases) {
+      await testEnv.clearFirestore();
+      await testEnv.clearStorage();
+      await testEnv.withSecurityRulesDisabled(async context => context.storage().ref(file).putString('private fixture', 'raw', {
+        contentType: 'application/pdf', customMetadata: { ownerUid: 'alice' },
+      }));
+      const context = await seedLoginSchool(item);
+      await (item.allowed ? assertSucceeds : assertFails)(context.storage().ref(file).getMetadata());
+    }
+  });
 
   test('verified school identity remains usable after coursework cookie expiry and cannot write its authority', async () => {
     const f = fixture();

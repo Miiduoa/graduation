@@ -19,7 +19,7 @@ function fixture() {
   const result = { session: { sessionHandle: handle, expiresAt: now + 180_000 }, platformAccountId: accountId,
     created: false, lms: { status: 'connected' as const, revision: 'a'.repeat(32) } };
   const deps = {
-    capability: vi.fn(async () => ({ schoolId: 'pu' as const, provider: 'tronclass' as const, available: true })),
+    capability: vi.fn(async () => ({ schoolIds: ['pu'], provider: 'tronclass' as const, available: true })),
     signIn: vi.fn(async () => result), rateLimit: vi.fn(async () => {}), revoke: vi.fn(async () => {}),
     now: () => now,
   };
@@ -72,7 +72,7 @@ it('shares the web login rate budget and stops before sending any credentials', 
 });
 it('keeps a disabled primary-login route closed', async () => {
   const f = fixture();
-  f.capability.mockResolvedValue({ schoolId: 'pu', provider: 'tronclass', available: false });
+  f.capability.mockResolvedValue({ schoolIds: ['pu'], provider: 'tronclass', available: false });
   expect((await f.start(request())).status).toBe(503);
   expect(f.signIn).not.toHaveBeenCalled();
 });

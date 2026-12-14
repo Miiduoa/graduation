@@ -6,9 +6,9 @@ import {
 } from '../nuni/server';
 import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
 import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
-import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
+import { normalizeTronClassLoginAccount, type TronClassLoginSchool } from '@campus/shared/src/tronClassLoginSchools';
 import { createTronClassBindingService, type TronClassBindingService } from './tronClassBinding';
-import { TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
+import { enabledTronClassLoginSchool, enabledTronClassLoginSchools } from './tronClassLoginSchoolPolicy';
 import { logCampusLoginFailure } from './campusLoginLog';
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { requireRateLimitSalt } from './loginRateLimit';
@@ -26,12 +26,14 @@ const RANDOM = /^[A-Za-z0-9_-]{43}$/;
 
 export type TronClassCampusLoginCapability = {
   available: boolean;
-  schoolId: 'pu';
+  /** 開放用 TronClass 帳號登入的學校代號。 */
+  schoolIds: readonly string[];
   provider: 'tronclass';
 };
 
 export type TronClassCampusSignInInput = {
-  schoolId: 'pu';
+  /** 學校清單上、而且伺服器有開放的學校。 */
+  schoolId: string;
   account: string;
   password: string;
   consent: true;
@@ -67,9 +69,10 @@ type PlatformRequest = (
   session: PlatformSession | undefined,
   signal: AbortSignal,
 ) => Promise<unknown>;
-type Binding = Pick<TronClassBindingService, 'getStatus' | 'connect' | 'requireBinding' | 'disconnect'>;
+type Binding = Pick<TronClassBindingService, 'getStatus' | 'connect' | 'requireSchoolBinding' | 'disconnect'>;
 
 export type TronClassCampusSignInDependencies = {
+  /** 測試用；沒給時依學校建立該校的 TronClass 登入。 */
   login?: PuCampusGateway['loginTronClass'];
   request?: PlatformRequest;
   /** A private authenticated session is handed only to the existing encrypted binding service. */
@@ -117,14 +120,19 @@ async function readConfiguration(): Promise<Configuration | null> {
 
 /** Public readiness contains no secrets and performs no school or platform API request. */
 export async function getTronClassCampusLoginCapability(): Promise<TronClassCampusLoginCapability> {
-  return { available: (await readConfiguration()) !== null, schoolId: 'pu', provider: 'tronclass' };
+  return {
+    available: (await readConfiguration()) !== null,
+    schoolIds: enabledTronClassLoginSchools().map(school => school.schoolId),
+    provider: 'tronclass',
+  };
 }
 
 function checkedInput(value: TronClassCampusSignInInput, context: TronClassCampusSignInContext, now: number) {
   const input = plainRecord(value);
+  const school = input ? enabledTronClassLoginSchool(input.schoolId) : null;
   if (!input || Object.keys(input).some(key => !['schoolId', 'account', 'password', 'consent', 'mode'].includes(key)) ||
-      input.schoolId !== 'pu' || typeof input.account !== 'string' || input.account.length > 100 ||
-      !canonicalizePuCampusAccount(input.account) || typeof input.password !== 'string' ||
+      !school || typeof input.account !== 'string' || input.account.length > 100 ||
+      !normalizeTronClassLoginAccount(input.account) || typeof input.password !== 'string' ||
       !input.password || input.password.length > 1024 || typeof input.mode !== 'string' ||
       !['sign-in', 'link-existing'].includes(input.mode)) {
     throw new NuniError(422, 'CAMPUS_LOGIN_INPUT_INVALID');
@@ -136,7 +144,8 @@ function checkedInput(value: TronClassCampusSignInInput, context: TronClassCampu
         existing.expiresAt <= now || existing.pendingLogout))) {
     throw new NuniError(401, 'CAMPUS_LOGIN_REAUTH_REQUIRED');
   }
-  return { account: input.account.trim().toLowerCase(), password: input.password,
+  // 帳號只去掉前後空白、原樣送給 TronClass；不轉小寫、不拆解，因為每間學校的帳號格式都不同。
+  return { school, account: normalizeTronClassLoginAccount(input.account)!, password: input.password,
     mode: input.mode as TronClassCampusSignInInput['mode'] };
 }
 
@@ -166,15 +175,15 @@ function checkedSession(value: unknown, now: number) {
     platformAccountId: item.platformAccountId, created: item.created, expiresInSeconds: item.expiresInSeconds };
 }
 
-function checkedSchoolSession(session: TronClassSession): TronClassSession {
+function checkedSchoolSession(session: TronClassSession, school: TronClassLoginSchool): TronClassSession {
   const evidence = plainRecord(session?.identityEvidence);
   const cookies = plainRecord(session?.cookies);
   const hasId = Number.isSafeInteger(session?.userId) && session.userId! > 0;
   const sessionCookieCount = cookies
     ? Object.keys(cookies).filter(key => key.toLowerCase() === 'session').length : 0;
   const evidencePresent = evidence !== null;
-  const loginMatched = evidencePresent && evidence.schoolId === 'pu' &&
-    evidence.source === 'authenticated-profile' && evidence.issuer === TRONCLASS_IDENTITY_ORIGIN &&
+  const loginMatched = evidencePresent && evidence.schoolId === school.schoolId &&
+    evidence.source === 'authenticated-profile' && evidence.issuer === school.lmsOrigin &&
     hasId && evidence.subject === String(session.userId);
   if (!evidence || Object.keys(evidence).some(key => !['schoolId', 'source', 'issuer', 'subject'].includes(key)) ||
       !loginMatched || session.role !== '' || !cookies || sessionCookieCount !== 1 ||
@@ -192,13 +201,15 @@ function checkedSchoolSession(session: TronClassSession): TronClassSession {
   return session;
 }
 
-function assertion(config: Configuration, transaction: Transaction, session: TronClassSession, now: number): string {
+function assertion(
+  config: Configuration, transaction: Transaction, session: TronClassSession, school: TronClassLoginSchool, now: number,
+): string {
   if (transaction.expiresAt <= now) throw new NuniError(401, 'CAMPUS_LOGIN_REAUTH_REQUIRED');
   const iat = Math.floor(now / 1000);
   const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: config.keyId })).toString('base64url');
   const claims = Buffer.from(JSON.stringify({
     iss: ASSERTION_ISSUER, aud: ASSERTION_AUDIENCE, sub: session.identityEvidence!.subject,
-    schoolId: 'pu', sourceIssuer: TRONCLASS_IDENTITY_ORIGIN, source: 'authenticated-profile',
+    schoolId: school.schoolId, sourceIssuer: school.lmsOrigin, source: 'authenticated-profile',
     jti: transaction.transactionId, nonce: transaction.nonce, iat,
     exp: Math.min(iat + MAX_ASSERTION_SECONDS, Math.floor(transaction.expiresAt / 1000)),
   })).toString('base64url');
@@ -294,13 +305,13 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
         return result;
       });
       check();
-      const login = dependencies.login ?? createPuCampusGateway().loginTronClass;
+      const login = dependencies.login ?? createPuCampusGateway({ school: input.school }).loginTronClass;
       let source: TronClassSession;
       try {
+        // 不從輸入的帳號猜學生或老師；身分和角色都等 TronClass 登入後回傳。
         source = checkedSchoolSession(await wait(() => login(input.account, input.password, {
-          route: canonicalizePuStudentId(input.account) ? 'student' : 'teacher',
           requireCampusIdentityEvidence: true, timeoutMs: 25_000, hopTimeoutMs: 10_000, signal,
-        })));
+        })), input.school);
       } catch (error) {
         check();
         if (error instanceof PuCampusError) {
@@ -323,7 +334,7 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       }
       check();
       const currentTransaction = transaction;
-      const proof = assertion(config, currentTransaction, source, now());
+      const proof = assertion(config, currentTransaction, source, input.school, now());
       issued = await wait(async () => {
         const result = checkedSession(await request('campus-login/complete', {
           transactionId: currentTransaction.transactionId, nonce: currentTransaction.nonce, assertion: proof,
@@ -345,7 +356,7 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       // It is not an HTTP import endpoint and never accepts a browser-supplied subject/cookie jar.
       const verifiedLogin: PuCampusGateway['loginTronClass'] = async (account, _password, options) => {
         check();
-        if (options?.signal?.aborted || canonicalizePuCampusAccount(account) !== canonicalizePuCampusAccount(input.account)) {
+        if (options?.signal?.aborted || normalizeTronClassLoginAccount(account) !== input.account) {
           throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
         }
         return source;
@@ -358,12 +369,15 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
         // 同一個人換一種帳號寫法（學號、帳號、信箱）登入時，只比對 TronClass 回傳的使用者編號，
         // 不比對輸入的帳號字串。不同的人仍由編號不符、平台帳號與學校身分的檢查擋下。
         if (previous.connected) {
-          const current = await wait(() => binding!.requireBinding(ownerKey, previous.revision!));
+          const current = await wait(() => binding!.requireSchoolBinding(ownerKey, previous.revision!));
           check();
-          if (current.userId !== source.userId) throw new NuniError(409, 'TRONCLASS_ACCOUNT_CONFLICT');
+          if (current.schoolId !== input.school.schoolId || current.userId !== source.userId) {
+            throw new NuniError(409, 'TRONCLASS_ACCOUNT_CONFLICT');
+          }
         }
         const connected = await wait(() => binding!.connect(ownerKey, {
-          schoolId: 'pu', account: input.account, password: input.password, expectedRevision: previous.revision,
+          schoolId: input.school.schoolId, account: input.account, password: input.password,
+          expectedRevision: previous.revision,
         }, signal));
         if (!connected.connected || !connected.revision) throw new NuniError(503, 'TRONCLASS_CONNECTION_UNAVAILABLE');
         bound = { ownerKey, revision: connected.revision };

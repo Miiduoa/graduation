@@ -411,7 +411,7 @@ it.each([
       ? { studentId: false, campusAccountLogin: true } : { google: true };
   });
   render(<NuniApp />);
-  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const link = await screen.findByRole('link', { name: '使用 TronClass 登入' });
   const target = new URL(link.getAttribute('href')!, window.location.origin);
   expect(target.pathname).toBe('/auth/platform/campus');
   expect(target.searchParams.get('returnUrl')).toBe(destination);

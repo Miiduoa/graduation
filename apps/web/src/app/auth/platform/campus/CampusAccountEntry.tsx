@@ -16,9 +16,11 @@ import { ACCOUNT_LOGIN_LOCK as LOGIN_LOCK, ACCOUNT_LOGIN_FLOW_TOKEN as FLOW_TOKE
 import styles from '@/app/servicePages.module.css';
 import entryStyles from './CampusAccountEntry.module.css';
 
+/** 開放 TronClass 登入的一間學校；returnUrl 是用這間學校登入後要回到的頁面。 */
+export type CampusLoginSchool = { schoolId: string; name: string; returnUrl?: string };
 export type CampusLoginCapability = {
   available: boolean;
-  schoolId: 'pu';
+  schools: readonly CampusLoginSchool[];
   provider: 'tronclass';
 };
 type Mode = 'sign-in' | 'link-existing';
@@ -35,27 +37,27 @@ const COMPLETE_PATH = '/auth/platform/campus/complete';
 // flow after admission checks; complete allows 15 s. A shorter browser wait reports an
 // unknown result while the server can still finish.
 const PHASE_WAIT_MS: Record<Phase, number> = { start: 75_000, complete: 25_000 };
-const BROWSER_REQUIRED = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
-const LOGIN_IN_ANOTHER_WINDOW = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
+const BROWSER_REQUIRED = '目前瀏覽器無法安全處理 TronClass 登入，請改用支援的瀏覽器，或使用其他登入方式。';
+const LOGIN_IN_ANOTHER_WINDOW = '另一個視窗正在處理 TronClass 登入，請等候該操作完成後再試。';
 const UNKNOWN_OUTCOME = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
-const SCHOOL_UNAVAILABLE = '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。';
-const SCHOOL_UNVERIFIED = '目前無法確認校園帳號的回應，請稍後再試。';
+const SCHOOL_UNAVAILABLE = '目前無法使用 TronClass 帳號登入，請稍後再試或使用其他登入方式。';
+const SCHOOL_UNVERIFIED = '目前無法確認 TronClass 的回應，請稍後再試。';
 const messages: Record<string, string> = {
   SESSION_CHANGED: '目前帳號已改變，請重新確認後再繼續。',
   SIGN_IN_REQUIRED: '目前的登入已失效，請重新確認帳號後再繼續。',
-  CAMPUS_IDENTITY_CONFLICT: '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
-  CAMPUS_LOGIN_CONFLICT: '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
-  CAMPUS_LOGIN_DISABLED: '靜宜校園帳號登入尚未開放，請使用其他已開放的登入方式。',
+  CAMPUS_IDENTITY_CONFLICT: '這個 TronClass 帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
+  CAMPUS_LOGIN_CONFLICT: '這個 TronClass 帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
+  CAMPUS_LOGIN_DISABLED: '這間學校的 TronClass 登入尚未開放，請使用其他已開放的登入方式。',
   CAMPUS_LOGIN_UNAVAILABLE: SCHOOL_UNAVAILABLE,
   CAMPUS_SCHOOL_UNAVAILABLE: SCHOOL_UNAVAILABLE,
   SERVICE_UNAVAILABLE: SCHOOL_UNAVAILABLE,
-  CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE: '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
-  ACCOUNT_UNAVAILABLE: '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
+  CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE: '目前帳號無法使用 TronClass 登入，請使用原本的登入方式。',
+  ACCOUNT_UNAVAILABLE: '目前帳號無法使用 TronClass 登入，請使用原本的登入方式。',
   CAMPUS_LOGIN_EXPIRED: '這次登入流程已過期，請重新確認帳號後再開始。',
-  CAMPUS_LOGIN_INPUT_INVALID: '請確認校園帳號與密碼已正確填寫，並重新勾選同意。',
-  CAMPUS_LOGIN_CONSENT_REQUIRED: '請確認這是自己的校園帳號，並勾選同意後再繼續。',
+  CAMPUS_LOGIN_INPUT_INVALID: '請確認 TronClass 帳號與密碼已正確填寫，並重新勾選同意。',
+  CAMPUS_LOGIN_CONSENT_REQUIRED: '請確認這是自己的 TronClass 帳號，並勾選同意後再繼續。',
   ACCOUNT_CONSENT_REQUIRED: '請閱讀目前的隱私權政策與服務條款，並完成登入前確認。',
-  CAMPUS_LOGIN_REAUTH_REQUIRED: '校園帳號需要重新驗證，請重新確認帳號後再試。',
+  CAMPUS_LOGIN_REAUTH_REQUIRED: 'TronClass 帳號需要重新驗證，請重新確認帳號後再試。',
   CAMPUS_IDENTITY_UNVERIFIED: SCHOOL_UNVERIFIED,
   CAMPUS_SCHOOL_IDENTITY_UNVERIFIED: SCHOOL_UNVERIFIED,
   CAMPUS_LOGIN_INVALID_RESPONSE: SCHOOL_UNVERIFIED,
@@ -65,8 +67,8 @@ const messages: Record<string, string> = {
   METHOD_NOT_ALLOWED: '無法送出這次操作，請確認欄位並重新勾選同意。',
   ORIGIN_REJECTED: '無法確認這次請求來源，請重新開啟登入頁後再試。',
   RATE_LIMITED: '嘗試次數過多，請稍後再試。',
-  AUTH_INVALID_CREDENTIALS: '無法確認校園帳號，請檢查帳號和密碼後再試。',
-  CAMPUS_LOGIN_INVALID_CREDENTIALS: '無法確認校園帳號，請檢查帳號和密碼後再試。',
+  AUTH_INVALID_CREDENTIALS: '無法確認 TronClass 帳號，請檢查帳號和密碼後再試。',
+  CAMPUS_LOGIN_INVALID_CREDENTIALS: '無法確認 TronClass 帳號，請檢查帳號和密碼後再試。',
   CONFIGURATION_REQUIRED: SCHOOL_UNAVAILABLE,
   REQUEST_FAILED: SCHOOL_UNAVAILABLE,
   READ_TIMEOUT: SCHOOL_UNAVAILABLE,
@@ -189,14 +191,23 @@ function successfulOutcome(
 function CampusAccountForm({
   mode,
   context,
-  returnUrl,
+  returnUrl: fallbackReturnUrl,
   refresh,
+  schools,
+  initialSchoolId,
 }: {
   mode: Mode;
   context?: string;
   returnUrl: string;
   refresh: () => Promise<void>;
+  schools: readonly CampusLoginSchool[];
+  initialSchoolId?: string;
 }) {
+  const [schoolId, setSchoolId] = useState(
+    schools.some(school => school.schoolId === initialSchoolId) ? initialSchoolId! : schools[0]?.schoolId ?? 'pu',
+  );
+  const school = schools.find(item => item.schoolId === schoolId) ?? schools[0];
+  const returnUrl = school?.returnUrl ? campusLoginDestination(school.returnUrl) : fallbackReturnUrl;
   const [account, setAccount] = useState('');
   const [hasPassword, setHasPassword] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -285,17 +296,17 @@ function CampusAccountForm({
     !requiresCheck &&
     outcome?.status !== 'conflict' &&
     outcome?.status !== 'unsupported';
-  const intent = linking ? '將校園帳號連到目前 nuni 帳號' : '使用校園帳號登入';
+  const intent = linking ? '將 TronClass 帳號連到目前 nuni 帳號' : '使用 TronClass 帳號登入';
   const consentLabel = linking
-    ? '我確認這是自己的校園帳號，並同意將 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。'
-    : '我確認這是自己的校園帳號，並同意用它登入或建立 nuni 帳號，連接我的 TronClass 課務資料。';
+    ? '我確認這是自己的 TronClass 帳號，並同意將 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。'
+    : '我確認這是自己的 TronClass 帳號，並同意用它登入或建立 nuni 帳號，連接我的 TronClass 課務資料。';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit || submitting.current || !passwordInput.current?.value) return;
     if (linking && !context) return;
     let submission: {
-      schoolId: 'pu';
+      schoolId: string;
       account: string;
       password: string;
       consent: true;
@@ -303,7 +314,7 @@ function CampusAccountForm({
       mode: Mode;
       returnUrl: string;
     } | null = {
-      schoolId: 'pu',
+      schoolId: school?.schoolId ?? schoolId,
       account: account.trim(),
       password: passwordInput.current.value,
       consent: true,
@@ -449,7 +460,7 @@ function CampusAccountForm({
       <h2>{outcome?.status === 'conflict' ? '確認帳號歸屬' : requiresCheck ? '暫時無法確認帳號' : intent}</h2>
       {outcome?.status === 'success' ? (
         <p role="status" className={entryStyles.result}>
-          {linking ? '已連結到目前的 nuni 帳號。' : '已使用校園帳號登入 nuni。'}
+          {linking ? '已連結到目前的 nuni 帳號。' : '已使用 TronClass 帳號登入 nuni。'}
           {outcome.courseworkConnected ? '課務資料已連線。' : '課務資料仍需另外連線 TronClass。'}
           正在返回原本的頁面…
         </p>
@@ -485,9 +496,29 @@ function CampusAccountForm({
               aria-busy={busy}
             >
               <fieldset disabled={busy} className={entryStyles.fields}>
-                <legend className={entryStyles.legend}>靜宜大學</legend>
+                {schools.length > 1 ? (
+                  <label className={entryStyles.school}>
+                    <span>學校</span>
+                    <select
+                      name="schoolId"
+                      value={school?.schoolId ?? schoolId}
+                      onChange={(event) => {
+                        setSchoolId(event.target.value);
+                        setConsent(false);
+                        setPolicyConsented(false);
+                        setConsentRevision((value) => value + 1);
+                      }}
+                    >
+                      {schools.map(item => (
+                        <option key={item.schoolId} value={item.schoolId}>{item.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <legend className={entryStyles.legend}>{school?.name ?? 'TronClass'}</legend>
+                )}
                   <Input
-                    label="校園帳號"
+                    label="TronClass 帳號"
                     className={entryStyles.input}
                     name="account"
                     type="text"
@@ -530,16 +561,16 @@ function CampusAccountForm({
                   <span>{consentLabel}</span>
                 </label>
                 <details className={entryStyles.disclosure}>
-                  <summary>學校連線的使用方式</summary>
+                  <summary>TronClass 連線的使用方式</summary>
                   <p>
-                    nuni 會將這次帳密送至靜宜玩課雲驗證，不保存密碼；成功後保存你的課務連線。
+                    nuni 會將這次帳密送至{school?.name ?? '你學校'}的 TronClass 驗證，不保存密碼；成功後保存你的課務連線。
                     你可以在 TronClass 工作區解除連線。
                   </p>
                 </details>
               </fieldset>
               <div className={entryStyles.actions}>
                 <Button type="submit" variant="primary" disabled={!canSubmit}>
-                  {busy ? '正在確認校園帳號…' : intent}
+                  {busy ? '正在確認 TronClass 帳號…' : intent}
                 </Button>
                 {busy && (
                   <Button type="button" onClick={cancel}>
@@ -560,22 +591,24 @@ export function CampusAccountEntry({
   capability,
   returnUrl,
   linkExistingOnly = false,
+  initialSchoolId,
 }: {
   capability: CampusLoginCapability;
   returnUrl: string;
   linkExistingOnly?: boolean;
+  initialSchoolId?: string;
 }) {
   const { session, loading, pendingLogout, error, refresh } = useNuniSession();
   const destination = campusLoginDestination(returnUrl);
   const available =
     capability.available === true &&
-    capability.schoolId === 'pu' &&
+    capability.schools.length > 0 &&
     capability.provider === 'tronclass';
   const otherLogin = loginHref(destination);
   return (
-    <section className={`${styles.stateCard} ${entryStyles.card}`} aria-label="靜宜校園帳號">
+    <section className={`${styles.stateCard} ${entryStyles.card}`} aria-label="TronClass 登入">
       {!available ? (
-        <p role="status">靜宜校園帳號登入尚未開放，請使用其他已開放的登入方式。</p>
+        <p role="status">TronClass 登入尚未開放，請使用其他已開放的登入方式。</p>
       ) : loading ? (
         <p role="status">正在確認目前帳號…</p>
       ) : pendingLogout || error ? (
@@ -595,6 +628,8 @@ export function CampusAccountEntry({
           context={session?.context}
           returnUrl={destination}
           refresh={refresh}
+          schools={capability.schools}
+          {...(initialSchoolId ? { initialSchoolId } : {})}
         />
       )}
       <div className={entryStyles.actions}>
