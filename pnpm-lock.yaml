@@ -69,6 +69,7 @@ overrides:
   cross-spawn: 7.1.2
   firebase-admin@13.10.0>@fastify/busboy: 3.2.2
   firebase-admin@14.5.1>@fastify/busboy: 3.2.2
+  firebase-admin@14.6.0>@fastify/busboy: 3.2.2
   firebase-functions@6.6.0>protobufjs: 7.6.6
   firebase-functions@7.4.0>protobufjs: 7.6.6
   '@google-cloud/firestore@7.11.6>protobufjs': 7.6.6
@@ -452,14 +453,14 @@ importers:
   backend/functions:
     dependencies:
       firebase-admin:
-        specifier: 14.5.1
-        version: 14.5.1(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7)
+        specifier: 14.6.0
+        version: 14.6.0(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7)
       firebase-functions:
         specifier: ^7.4.0
-        version: 7.4.0(firebase-admin@14.5.1(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7))
+        version: 7.4.0(firebase-admin@14.6.0(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7))
       jose:
-        specifier: ^6.2.19
-        version: 6.3.0
+        specifier: ^6.3.1
+        version: 6.3.1
       node-fetch:
         specifier: ^3.3.2
         version: 3.3.2
@@ -5716,6 +5717,10 @@ packages:
     resolution: {integrity: sha512-3NSWRREeFCET2tyiOd0ENvRFdagi9voBRGCiNbGSIRbwuMJh2Eh/dcmItNWd82rcqd+fyW5/77/oZOZxC27/sA==}
     engines: {node: '>=22'}
 
+  firebase-admin@14.6.0:
+    resolution: {integrity: sha512-ebV0K7ElEqfFzFylxLKOmWSW+a6uf/pw2nFApMn0rBt3UepC2sQ+HK+WDkkHk78kW8p2gdTa8DtEWSNgHMGebQ==}
+    engines: {node: '>=22'}
+
   firebase-functions@7.4.0:
     resolution: {integrity: sha512-jR+c16q1E07dPVqU/sdbIEVEQJYSxjY6BFI+QR5/AvrnII8C6UkJv6fR8LJ+GKmcGUBe7SjO/MnEWLAeOiHWMw==}
     engines: {node: '>=18.0.0'}
@@ -6780,8 +6785,8 @@ packages:
   jose@5.10.0:
     resolution: {integrity: sha512-s+3Al/p9g32Iq+oqXxkW//7jk2Vig6FF1CFqzVXoTUXt2qz89YWbL+OwS17NFYEvxC35n0FKeGO2LGYSxeM2Gg==}
 
-  jose@6.3.0:
-    resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   js-sha256@0.11.1:
     resolution: {integrity: sha512-o6WSo/LUvY2uC4j7mO50a2ms7E/EAdbP0swigLV+nzHKTTaYnaLIWJ02VdXrsJX0vGedDESQnLsOekr94ryfjg==}
@@ -12252,7 +12257,7 @@ snapshots:
       express: 5.2.1
       express-rate-limit: 8.7.1(express@5.2.1)
       hono: 4.13.16
-      jose: 6.3.0
+      jose: 6.3.1
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
       raw-body: 3.0.2
@@ -15912,6 +15917,23 @@ snapshots:
       - '@firebase/app-compat'
       - supports-color
 
+  firebase-admin@14.6.0(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7):
+    dependencies:
+      '@fastify/busboy': 3.2.2
+      '@firebase/database-compat': 2.1.7(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7)
+      '@firebase/database-types': 1.0.22
+      fast-deep-equal: 3.1.3
+      google-auth-library: 11.3.1
+      jsonwebtoken: 9.0.3
+      jwks-rsa: 4.1.0
+    optionalDependencies:
+      '@google-cloud/firestore': 9.4.0
+      '@google-cloud/storage': 8.4.0
+    transitivePeerDependencies:
+      - '@firebase/app'
+      - '@firebase/app-compat'
+      - supports-color
+
   firebase-functions@7.4.0(firebase-admin@14.5.1(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7)):
     dependencies:
       '@types/cors': 2.8.19
@@ -15919,6 +15941,17 @@ snapshots:
       cors: 2.8.6
       express: 5.2.1
       firebase-admin: 14.5.1(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7)
+      protobufjs: 7.6.6
+    transitivePeerDependencies:
+      - supports-color
+
+  firebase-functions@7.4.0(firebase-admin@14.6.0(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7)):
+    dependencies:
+      '@types/cors': 2.8.19
+      '@types/express': 5.0.6
+      cors: 2.8.6
+      express: 5.2.1
+      firebase-admin: 14.6.0(@firebase/app-compat@0.5.7)(@firebase/app@0.14.7)
       protobufjs: 7.6.6
     transitivePeerDependencies:
       - supports-color
@@ -17587,7 +17620,7 @@ snapshots:
 
   jose@5.10.0: {}
 
-  jose@6.3.0: {}
+  jose@6.3.1: {}
 
   js-sha256@0.11.1: {}
 
@@ -17733,7 +17766,7 @@ snapshots:
     dependencies:
       '@types/jsonwebtoken': 9.0.10
       debug: 4.4.3
-      jose: 6.3.0
+      jose: 6.3.1
       limiter: 1.1.5
       lru-cache: 11.2.7
       lru-memoizer: 3.0.0
