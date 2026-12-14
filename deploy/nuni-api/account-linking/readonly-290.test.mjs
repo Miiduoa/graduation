@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  INITIAL_SCHEMA_MIGRATION_ID,
   MIGRATION_CHECKSUM,
   MIGRATION_ID,
   SCHOOLS_MIGRATION_CHECKSUM,
@@ -104,6 +105,31 @@ test('reports records missing from the image and checksum drift', () => {
   ]);
   assert.deepEqual(report.unexpected, [PERMISSION_ID]);
   assert.deepEqual(report.checksumDrift, [OLD_ID]);
+});
+
+test('001_initial is the API schema.sql baseline and is not unexpected', () => {
+  assert.equal(INITIAL_SCHEMA_MIGRATION_ID, '001_initial');
+  const report = compareMigrations(candidateImage(), [
+    { id: INITIAL_SCHEMA_MIGRATION_ID, checksum: 'd'.repeat(64) },
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+  ]);
+  assert.deepEqual(report.unexpected, []);
+  assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
+  assert.deepEqual(report.checksumDrift, []);
+  assert.equal(report.registeredCount, 3);
+});
+
+test('another unknown record is still unexpected next to 001_initial', () => {
+  const report = compareMigrations(candidateImage(), [
+    { id: INITIAL_SCHEMA_MIGRATION_ID, checksum: 'd'.repeat(64) },
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: PERMISSION_ID, checksum: 'b'.repeat(64) },
+    { id: '001_not_the_baseline', checksum: 'e'.repeat(64) },
+  ]);
+  assert.deepEqual(report.unexpected, ['001_not_the_baseline', PERMISSION_ID]);
+  assert.deepEqual(report.checksumDrift, []);
 });
 
 test('reports a registered 290 and whether its checksum matches', () => {

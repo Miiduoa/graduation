@@ -10,8 +10,10 @@
  *   - 288 registered with checksum ee03d488…
  *   - 290 not registered, and the image's 290 file hashes to 0f920ad8…
  *   - the only pending migration in the image is 290 (no 289 or any other)
- *   - no registered migration is missing from the image, and no registered
- *     checksum differs from the image file (the API refuses to boot otherwise)
+ *   - no registered migration is missing from the image except the API's
+ *     known schema.sql baseline id 001_initial (initialSchemaMigrationId),
+ *     and no registered checksum differs from the image file (the API
+ *     refuses to boot otherwise)
  *
  * Never prints secrets or connection strings, and prints no row besides
  * migration ids and checksums.
@@ -37,6 +39,10 @@ export const IMAGE_MIGRATIONS_DIR = '/app/apps/api/dist/migrations';
 // Only forward migration files count. Rollback and review-only SQL carry a
 // second dot (`290_….rollback.sql`) and never match.
 export const MIGRATION_FILE_RE = /^(\d{3,}_[A-Za-z0-9_]+)\.sql$/;
+// apps/api database.ts initialSchemaMigrationId. Boot verify expects this
+// record from schema.sql; listRuntimeMigrationIds forbids 001_*.sql under
+// migrations/, so it is never a file in dist/migrations.
+export const INITIAL_SCHEMA_MIGRATION_ID = '001_initial';
 
 function redact(value) {
   return String(value)
@@ -85,7 +91,9 @@ export function compareMigrations(image, rows) {
     registered.set(row.id, typeof row.checksum === 'string' ? row.checksum : null);
   }
   const pending = [...image.keys()].filter(id => !registered.has(id)).sort(byId);
-  const unexpected = [...registered.keys()].filter(id => !image.has(id)).sort(byId);
+  const unexpected = [...registered.keys()]
+    .filter(id => !image.has(id) && id !== INITIAL_SCHEMA_MIGRATION_ID)
+    .sort(byId);
   const checksumDrift = [...registered.entries()]
     .filter(([id, checksum]) => image.has(id) && image.get(id) !== checksum)
     .map(([id]) => id)

@@ -20,15 +20,18 @@ Modes:
   readonly290 — candidate-image machine running readonly-290.mjs (BEGIN READ ONLY):
                288/290 registration and checksums, plus the image's
                dist/migrations files compared with every schema_migrations row
-               (pending, unexpected records, checksum drift). Read-only.
+               (pending, unexpected records, checksum drift). The API's
+               schema.sql baseline id 001_initial is not unexpected.
+               Read-only.
   migrate290 — apply only 290 when 288 is already registered. Sequence is
                readonly290, gate, Neon restore point (neonctl branches create
                pre-290-prod-<Taipei time>), timeout-preflight, migrate,
                readonly290 again. The gate refuses unless 288 is registered with
                ee03d488…, 290 is unregistered, the image's 290 file is 0f920ad8…,
                290 is the only pending migration (no 289 or other), no
-               registered migration is missing from the image and no registered
-               checksum drifted. No restore point, no migrate. Needs a probe-root
+               registered migration is missing from the image (except the
+               API's known 001_initial baseline) and no registered checksum
+               drifted. No restore point, no migrate. Needs a probe-root
                record for the same image and --confirm=run-290-oneoff. Success
                needs 290 registered with 0f920ad8… afterwards. Never switches
                images or sets env: those stay manual (README).
@@ -39,7 +42,8 @@ Modes:
                time>, timeout-preflight, migrate, readonly290 again. The gate
                refuses unless 288 and 290 are registered with ee03d488… /
                0f920ad8…, pending is exactly 287 then 289 (no 286 or other),
-               unexpected and checksumDrift are empty. Needs a probe-root
+               unexpected is empty after dropping the API's known 001_initial
+               baseline, and checksumDrift is empty. Needs a probe-root
                record and --confirm=run-287289-oneoff. --mode=migrate and
                --mode=migrate290 both refuse this pending set.
 
@@ -143,6 +147,10 @@ ASSIGNMENT_MIGRATION_CHECKSUM = 'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b
 TRONCLASS_PERMISSION_ID = '289_platform_assistant_tronclass_permission'
 TRONCLASS_PERMISSION_CHECKSUM = 'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75'
 PENDING_287_289 = (ASSIGNMENT_MIGRATION_ID, TRONCLASS_PERMISSION_ID)
+# apps/api database.ts initialSchemaMigrationId. schema.sql bootstrap, not a
+# file under dist/migrations. Boot verify expects this one id; any other
+# registered id without a matching file still fails.
+INITIAL_SCHEMA_MIGRATION_ID = '001_initial'
 RESTORE_POINT_290_PREFIX = 'pre-290-prod'
 RESTORE_POINT_290_RECORD = 'restore-point-290.json'
 RESTORE_POINT_287289_PREFIX = 'pre-287289-prod'
@@ -1138,6 +1146,19 @@ def parse_readonly290_logs(text, machine_id=None):
     return report
 
 
+def blocking_unexpected(report):
+    """Registered ids missing from the image, excluding the API's known baseline.
+
+    dist/migrate.js / database.ts boot verify expects 001_initial from
+    schema.sql. Any other id without a matching dist/migrations file still
+    blocks. probe-root does not read schema_migrations.
+    """
+    return [
+        item for item in (report.get('unexpected') or [])
+        if item != INITIAL_SCHEMA_MIGRATION_ID
+    ]
+
+
 def migrate290_refusals(report):
     """Every reason 290 must not run now. Empty list means the gate is open."""
     reasons = []
@@ -1157,7 +1178,7 @@ def migrate290_refusals(report):
         reasons.append('image-290-checksum-mismatch')
     if list(report.get('pending') or []) != [SCHOOLS_MIGRATION_ID]:
         reasons.append('other-pending-migrations')
-    if report.get('unexpected'):
+    if blocking_unexpected(report):
         reasons.append('unexpected-migration-records')
     if report.get('checksumDrift'):
         reasons.append('registered-checksum-drift')
@@ -1188,7 +1209,7 @@ def migrate287289_refusals(report):
         reasons.append('includes-286')
     if pending != list(PENDING_287_289):
         reasons.append('pending-not-287-289')
-    if report.get('unexpected'):
+    if blocking_unexpected(report):
         reasons.append('unexpected-migration-records')
     if report.get('checksumDrift'):
         reasons.append('registered-checksum-drift')
@@ -1210,7 +1231,7 @@ def migrate290_verified(report):
         and bool(m288.get('registered'))
         and m288.get('checksum') == MIGRATION_CHECKSUM
         and not report.get('pending')
-        and not report.get('unexpected')
+        and not blocking_unexpected(report)
         and not report.get('checksumDrift')
     )
 

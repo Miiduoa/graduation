@@ -290,6 +290,38 @@ class Oneoff290Tests(unittest.TestCase):
         ready = oneoff.parse_readonly290_logs(readonly290_logs())
         self.assertEqual(oneoff.migrate290_refusals(ready), [])
 
+    def test_gate_allows_the_api_schema_sql_baseline_and_refuses_any_other_unexpected(self):
+        self.assertEqual(oneoff.INITIAL_SCHEMA_MIGRATION_ID, '001_initial')
+        baseline = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_initial']))
+        self.assertEqual(oneoff.migrate290_refusals(baseline), [])
+        other = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_initial', ID_289]))
+        self.assertEqual(oneoff.migrate290_refusals(other), ['unexpected-migration-records'])
+        unknown = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_not_the_baseline']))
+        self.assertEqual(oneoff.migrate290_refusals(unknown), ['unexpected-migration-records'])
+        applied = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            unexpected=['001_initial']))
+        self.assertTrue(oneoff.migrate290_verified(applied))
+        drifted = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            unexpected=['001_initial', ID_289]))
+        self.assertFalse(oneoff.migrate290_verified(drifted))
+
+    def test_live_migrate290_allows_001_initial(self):
+        runner = Runner(FakeFly(sequence_logs(readonly=[
+            readonly290_logs(unexpected=['001_initial']),
+            readonly290_logs(
+                registered290=True, checksum290=CHECKSUM_290, pending=[],
+                unexpected=['001_initial']),
+        ])))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate290(runner, directory)
+            self.assertEqual(code, oneoff.EXIT_OK, output)
+            self.assertTrue((record / oneoff.RESTORE_POINT_290_RECORD).exists())
+
     def test_live_migrate290_runs_restore_point_then_preflight_then_migrate_then_verifies(self):
         runner = Runner(FakeFly(sequence_logs()))
         with tempfile.TemporaryDirectory() as directory:
@@ -429,7 +461,9 @@ class Oneoff290Tests(unittest.TestCase):
     def test_live_readonly290_reports_the_gate_without_writing(self):
         for logs, gate_open in (
             (readonly290_logs(), True),
+            (readonly290_logs(unexpected=['001_initial']), True),
             (readonly290_logs(pending=[ID_289, ID_290]), False),
+            (readonly290_logs(unexpected=['001_not_the_baseline']), False),
         ):
             with self.subTest(gate_open=gate_open):
                 runner = Runner(FakeFly({'readonly': logs}))
