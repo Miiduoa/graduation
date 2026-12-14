@@ -56,16 +56,17 @@ export function isAnnouncementActivityType(type: unknown): boolean {
   return value === 'announcement' || value === 'notification';
 }
 
-export function tronClassCourseHref(courseId: number): string {
-  return `${TRONCLASS_ORIGIN}/course/${courseId}/content`;
+/** `origin` 是連線學校的 TronClass 網址（來自學校清單）；沒給就是靜宜。 */
+export function tronClassCourseHref(courseId: number, origin: string = TRONCLASS_ORIGIN): string {
+  return `${origin}/course/${courseId}/content`;
 }
 
-export function tronClassActivityHref(courseId: number, activityId: number): string {
-  return `${TRONCLASS_ORIGIN}/course/${courseId}/content#/activity/${activityId}`;
+export function tronClassActivityHref(courseId: number, activityId: number, origin: string = TRONCLASS_ORIGIN): string {
+  return `${origin}/course/${courseId}/content#/activity/${activityId}`;
 }
 
-export function tronClassUploadHref(uploadKey: string): string {
-  return `${TRONCLASS_ORIGIN}/api/uploads/${encodeURIComponent(uploadKey)}/blob`;
+export function tronClassUploadHref(uploadKey: string, origin: string = TRONCLASS_ORIGIN): string {
+  return `${origin}/api/uploads/${encodeURIComponent(uploadKey)}/blob`;
 }
 
 export function homeworkPageAdvance(input: {
