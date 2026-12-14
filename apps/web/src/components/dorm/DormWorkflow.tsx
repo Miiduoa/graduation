@@ -233,6 +233,9 @@ export function DormWorkflow({
   const [rowsError, setRowsError] = useState(false);
   const [readDenied, setReadDenied] = useState(false);
   const [rowsLoaded, setRowsLoaded] = useState(false);
+  // Initial staff scope must be established before an independent full-ID lookup.
+  // Unlike rowsLoaded, this stays true during a refresh so lookup denials still revoke access.
+  const [staffRosterReady, setStaffRosterReady] = useState(false);
   const summaryReady = rowsLoaded && !Object.values(rows.nextCursors || {}).some(Boolean);
   const [ownLeaves, setOwnLeaves] = useState<DormLeave[]>([]);
   const [staffMode, setStaffMode] = useState(false);
@@ -279,6 +282,7 @@ export function DormWorkflow({
     setRows({ repairs: [], leaves: [], packages: [], residents: [] });
     setReadDenied(true);
     setRowsLoaded(false);
+    setStaffRosterReady(false);
     setResidentSearch(null);
     setQuery('');
     setOwnLeaves([]);
@@ -320,8 +324,11 @@ export function DormWorkflow({
         if (token === generation.current && rowToken === rowGeneration.current) {
           setRows({ repairs: [], leaves: [], packages: [], residents: [], ...result });
           if (staff) {
-            // An independent full-ID lookup cannot outlive the roster it was opened against.
+            // Invalidate an in-flight success as well as an already displayed lookup.
+            // A current-scope denial still revokes access in the lookup catch handler.
+            residentQuery.current++;
             setResidentSearch(null);
+            setStaffRosterReady(true);
             if (selectedStudentId.current && !result.residents?.some((r) => r.id === selectedStudentId.current)) {
               selectedStudentId.current = '';
               setValues((old) => ({ ...old, studentId: '' }));
@@ -385,6 +392,7 @@ export function DormWorkflow({
     setNotice('');
     setRowsError(false);
     setRowsLoaded(false);
+    setStaffRosterReady(false);
     setOwnLeaves([]);
     selectedStudentId.current = '';
     setRows({ repairs: [], leaves: [], packages: [], residents: [] });
@@ -769,6 +777,8 @@ export function DormWorkflow({
             setQuery('');
             setNotice('');
             setIncludeHistory(false);
+            residentQuery.current++;
+            setStaffRosterReady(false);
             setResidentSearch(null);
             selectedStudentId.current = '';
             setRowsLoaded(false);
@@ -1012,9 +1022,9 @@ export function DormWorkflow({
               />
               <Btn
                 label="以完整學號查詢"
-                disabled={busy || !get('search').trim()}
+                disabled={busy || !staffRosterReady || !get('search').trim()}
                 onPress={async () => {
-                  if (denied.current || busy) return;
+                  if (denied.current || busy || !staffRosterReady) return;
                   const query = get('search');
                   const token = generation.current;
                   const searchToken = ++residentQuery.current;
