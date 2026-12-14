@@ -66,7 +66,7 @@ nuni 課程與 Google 登入的伺服器設定另見 [nuni.env.example](nuni.env
 | ----------------------------------------- | ------------------------------------ |
 | `CAMPUS_ASSISTANT_ENABLED=true`           | 在 nuni 平台入口啟用助理             |
 | `CAMPUS_ASSISTANT_V2_ENABLED=true`        | 選用 v2 工具呼叫與確認卡流程         |
-| `CAMPUS_ASSISTANT_V2_WRITES_ENABLED=true` | 在其他前置條件成立時允許個人行程寫入；使用者在確認卡按下確認後才寫入，代交作業另需本人開啟權限。正式站 manifest 目前維持唯讀，開啟需配合發布驗收另行授權 |
+| `CAMPUS_ASSISTANT_V2_WRITES_ENABLED=true` | 在其他前置條件成立時允許個人行程寫入；使用者在確認卡按下確認後才寫入，代交作業另需本人開啟權限。正式站 manifest 已開啟；每種寫入仍需本人在設定頁開啟對應權限（皆預設關閉），發布檢查要求每台機器與 manifest 一致，回復時還原上一版的開關值 |
 | `CAMPUS_ASSISTANT_V2_MODEL`、`CAMPUS_ASSISTANT_V2_REASONING_EFFORT` | Groq 模型與推理強度，預設 `openai/gpt-oss-120b`、`low` |
 | `CAMPUS_ASSISTANT_V2_GEMINI_API_KEY`、`CAMPUS_ASSISTANT_V2_GEMINI_MODEL` | Gemini 免費層（OpenAI 相容端點）；缺金鑰或模型則跳過 |
 | `CAMPUS_ASSISTANT_V2_REQUEST_TOKENS`、`_MINUTE_TOKENS`、`_MINUTE_REQUESTS`、`_DAILY_REQUESTS`、`_DAILY_TOKENS`、`_TOOL_ROUND_TOKENS` | Groq 額度（以 token 估算），預設 14000／70000／60／800／1600000／512 |
