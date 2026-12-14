@@ -1,5 +1,9 @@
 # Reviewed false positives from dependency checksums and a synthetic test request key.
 # Keep the default Gitleaks rules active for all other findings.
+# Reviewed minified React property-variable assignment, not a credential.
+# The verifier pins the complete bundle and its esbuild provenance; a new
+# commit at this same position must still trigger the scanner control.
+369af61acfa6c69c4f13631ddb03214d5d687ee9:artifacts/first-value/fixture.js:generic-api-key:1
 759fab0b66fb02bb5632cc7ea5d86edcdfc1d88c:apps/web/src/lib/nuni/merchant.test.ts:generic-api-key:17
 759fab0b66fb02bb5632cc7ea5d86edcdfc1d88c:apps/mobile/ios/Podfile.lock:generic-api-key:2490
 759fab0b66fb02bb5632cc7ea5d86edcdfc1d88c:apps/mobile/ios/Podfile.lock:generic-api-key:2492

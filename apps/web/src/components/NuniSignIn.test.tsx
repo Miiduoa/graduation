@@ -72,6 +72,13 @@ it('recognizes an authenticated nuni account without guessing its provider or cr
   expect(mocks.request).not.toHaveBeenCalled();
 });
 it.each([
+  '/profile/work?schoolId=pu&campus=pu',
+  '/profile/saved?campus=pu#materials',
+  '/me/workspaces?campus=pu',
+  '/school/admin/members?tenantId=school-one',
+  '/school/admin/review?tenantId=school-one',
+  '/school/admin/records?tenantId=school-two',
+  '/school/admin/settings?tenantId=school-two',
   '/timetable?schoolId=pu#today',
   '/calendar?campus=ntu#week',
   '/import?campus=nthu',
@@ -94,6 +101,15 @@ it.each([
   view.rerender(<NuniSignIn returnUrl={destination} />);
   expect(screen.getByRole('link', { name: '繼續使用' }).getAttribute('href')).toBe(destination);
 });
+it.each(['members', 'review', 'records', 'settings'])(
+  'keeps school-admin %s on its assigned Google account even when TronClass is available', async (page) => {
+    const destination = `/school/admin/${page}?tenantId=school-one`;
+    render(<NuniSignIn returnUrl={destination} campusLoginAvailable />);
+    const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
+    expect(new URL(button.closest('form')!.action).searchParams.get('returnUrl')).toBe(destination);
+    expect(screen.queryByRole('link', { name: '使用 TronClass 登入 nuni' })).toBeNull();
+  },
+);
 it('keeps the campus when Next normalizes the existing-account shops link', () => {
   mocks.session = { platformAccountId: 'a' };
   render(<NuniSignIn returnUrl="/shops/?campus=all" />);

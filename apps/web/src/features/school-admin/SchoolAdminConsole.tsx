@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NuniError } from '@campus/shared/src/nuni';
 import { CampusIcon } from '@/components/CampusIcon';
@@ -65,6 +66,17 @@ const PAGE_TITLE: Record<SchoolAdminPage, string> = {
   settings: '設定',
 };
 
+function requestedSchool(search: { getAll(name: string): string[] } | null): string | null {
+  const values = search?.getAll('tenantId') ?? [];
+  return values.length === 1 && SCHOOL_TENANT.test(values[0]) ? values[0] : null;
+}
+
+function schoolSignInHref(page: SchoolAdminPage, tenantId: string | null): string {
+  const search = tenantId && SCHOOL_TENANT.test(tenantId)
+    ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+  return loginHref(`${PAGE_PATH[page]}${search}`);
+}
+
 /**
  * Where a school's own administrator works. They sign in with the Google
  * account a platform operator (or another administrator) added to the school;
@@ -72,14 +84,14 @@ const PAGE_TITLE: Record<SchoolAdminPage, string> = {
  */
 export function SchoolAdminConsole({ page = 'home' }: { page?: SchoolAdminPage } = {}) {
   const auth = useNuniSession();
-  const signInHref = loginHref(PAGE_PATH[page]);
+  const params = useSearchParams();
+  const signInHref = schoolSignInHref(page, requestedSchool(params));
   return (
     <SiteShell title={auth.session ? undefined : '學校管理'}>
       {auth.session ? (
         <Console
           key={`${auth.session.platformAccountId}:${auth.session.context}`}
           page={page}
-          signInHref={signInHref}
           context={auth.session.context}
           suspended={auth.loading || auth.pendingLogout}
           operator={auth.session.isPlatformOperator}
@@ -119,13 +131,11 @@ type Loaded =
 
 function Console({
   page,
-  signInHref,
   context,
   suspended,
   operator,
 }: {
   page: SchoolAdminPage;
-  signInHref: string;
   context: string;
   suspended: boolean;
   operator: boolean;
@@ -133,9 +143,11 @@ function Console({
   // A link from the home page may name one school; the server still checks the role.
   const [tenantId, setTenantId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
-    const wanted = new URLSearchParams(window.location.search).get('tenantId');
-    return wanted && SCHOOL_TENANT.test(wanted) ? wanted : null;
+    return requestedSchool(new URLSearchParams(window.location.search));
   });
+  // A session can expire after switching schools; restore the page and school
+  // being used now. The server still verifies access after sign-in.
+  const signInHref = schoolSignInHref(page, tenantId);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
     key: string;

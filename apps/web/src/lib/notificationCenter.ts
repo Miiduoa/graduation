@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   assistantReplyRows,
+  courseworkNotificationRows,
   deviceNotificationBadgeCount,
   deviceNotificationRows,
   sortNotificationRows,
@@ -12,8 +13,11 @@ import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPe
 import { usePersonalImportScope } from './usePersonalImports';
 import {
   EMPTY_ASSISTANT_REPLY_NOTICES,
+  EMPTY_COURSEWORK_READ,
   markAssistantRepliesRead,
+  markCourseworkNoticesRead,
   readAssistantReplyNotices,
+  readCourseworkNoticesRead,
   subscribeNotificationCenter,
   useInboxUnread,
   type NotificationCenterScope,
@@ -25,7 +29,10 @@ export type NotificationCenter = {
   scope: NotificationCenterScope;
   rows: NotificationCenterRow[];
   unreadCount: number;
-  /** What the bell counts from this device: unread replies and new noticed items worth a badge. */
+  /**
+   * What the bell counts from this device: unread replies and new noticed items worth a badge.
+   * Open coursework that nothing has raised yet is listed but not counted, like a background note.
+   */
   badgeCount: number;
   markRead(row: NotificationCenterRow): void;
   markAllRead(): void;
@@ -45,11 +52,23 @@ export function useNotificationCenterFor(owner: string): NotificationCenter {
     () => readAssistantReplyNotices(stableScope),
     () => EMPTY_ASSISTANT_REPLY_NOTICES,
   );
+  const workRead = useSyncExternalStore(
+    subscribeNotificationCenter,
+    () => readCourseworkNoticesRead(stableScope),
+    () => EMPTY_COURSEWORK_READ,
+  );
   const active = perception?.active;
   const deviceRows = useMemo(() => (active ? deviceNotificationRows(active) : []), [active]);
+  // Open coursework read on this device, from the same switch and clock as the noticed items.
+  const world = perception?.enabled ? perception.state?.world ?? null : null;
+  const clock = perception?.now ?? 0;
+  const workRows = useMemo(
+    () => courseworkNotificationRows(world, clock, { read: workRead, insights: active }),
+    [world, clock, workRead, active],
+  );
   const rows = useMemo(
-    () => sortNotificationRows([...deviceRows, ...assistantReplyRows(notices)]),
-    [deviceRows, notices],
+    () => sortNotificationRows([...deviceRows, ...workRows, ...assistantReplyRows(notices)]),
+    [deviceRows, workRows, notices],
   );
   const deviceBadge = useMemo(() => deviceNotificationBadgeCount(active ?? []), [active]);
   const markSeen = perception?.markSeen;
@@ -57,18 +76,22 @@ export function useNotificationCenterFor(owner: string): NotificationCenter {
   const markRead = useCallback(
     (row: NotificationCenterRow) => {
       if (row.source === 'assistant') markAssistantRepliesRead(stableScope, [row.sourceId]);
+      else if (row.source === 'coursework') markCourseworkNoticesRead(stableScope, [row.sourceId]);
       else markSeen?.([row.sourceId]);
     },
     [markSeen, stableScope],
   );
   const markAllRead = useCallback(() => {
     markAssistantRepliesRead(stableScope);
+    const work = workRows.filter((row) => !row.read).map((row) => row.sourceId);
+    if (work.length) markCourseworkNoticesRead(stableScope, work);
     const ids = deviceRows.filter((row) => !row.read).map((row) => row.sourceId);
     if (ids.length) markSeen?.(ids);
-  }, [deviceRows, markSeen, stableScope]);
+  }, [deviceRows, workRows, markSeen, stableScope]);
   const open = useCallback(
     (row: NotificationCenterRow) => {
       if (row.source === 'assistant') markAssistantRepliesRead(stableScope, [row.sourceId]);
+      else if (row.source === 'coursework') markCourseworkNoticesRead(stableScope, [row.sourceId]);
       else openInsight?.(row.sourceId);
     },
     [openInsight, stableScope],
