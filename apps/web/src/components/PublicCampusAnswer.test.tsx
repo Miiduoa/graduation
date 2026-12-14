@@ -162,6 +162,7 @@ it('lists each candidate when several places fit', () => {
 it('sends an opening-hours question to the official library page in a new tab', () => {
   render(<PublicCampusAnswer phrase="圖書館幾點關？" schoolId="pu" />);
   const answer = screen.getByRole('region', { name: '蓋夏圖書館' });
+  expect(within(answer).getByText('我這裡沒有開館時間資料，館方公布的時間在官網。')).toBeTruthy();
   const hours = within(answer).getByRole('link', { name: /看開館時間/ });
   expect(hours.getAttribute('href')).toBe('https://library.pu.edu.tw/p/426-1054-32.php?Lang=zh-tw');
   expect(hours.getAttribute('target')).toBe('_blank');

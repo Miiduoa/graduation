@@ -751,6 +751,24 @@ function repeatsQuestion(followup: string, asked: string): boolean {
   );
 }
 
+function schoolCanAnswerStarter(
+  item: (typeof GUIDE_STARTERS)[number],
+  schoolId: string | null,
+): boolean {
+  switch (item) {
+    case '現在哪裡有東西吃':
+    case '圖書館怎麼走':
+    case '今天有什麼課':
+      return true;
+    case '下一班公車':
+      return schoolId !== null && (hasCampusNext(schoolId) || campusBusStops(schoolId).length > 0);
+    default: {
+      const _exhaustive: never = item;
+      return _exhaustive;
+    }
+  }
+}
+
 function topicFollowups(
   topics: readonly GuideTopic[],
   schoolId: string | null,
@@ -769,8 +787,8 @@ function topicFollowups(
     events: ['現在哪裡有東西吃'],
     announcements: ['下一班公車'],
     school: ['圖書館怎麼走'],
-    help: [...GUIDE_STARTERS],
-    greeting: [...GUIDE_STARTERS],
+    help: GUIDE_STARTERS.filter((item) => schoolCanAnswerStarter(item, schoolId)),
+    greeting: GUIDE_STARTERS.filter((item) => schoolCanAnswerStarter(item, schoolId)),
   };
   const seen = new Set<string>();
   const result: string[] = [];
@@ -779,7 +797,9 @@ function topicFollowups(
   }
   for (const item of GUIDE_STARTERS) {
     if (result.length >= 3) break;
-    if (!seen.has(item)) { seen.add(item); result.push(item); }
+    if (seen.has(item) || !schoolCanAnswerStarter(item, schoolId)) continue;
+    seen.add(item);
+    result.push(item);
   }
   // Drop repeats after filling, so a dropped suggestion is not backfilled
   // with a starter this campus may not be able to answer.
