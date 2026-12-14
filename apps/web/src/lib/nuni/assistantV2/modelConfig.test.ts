@@ -11,14 +11,17 @@ describe('assistant model config', () => {
     expect(estimateTokens(question)).toBeGreaterThanOrEqual([...question].length);
   });
 
-  it('keeps the previous provider limits by default', () => {
-    expect(assistantModelConfig()).toMatchObject({
+  it('defaults to a minute budget that holds several whole questions', () => {
+    const config = assistantModelConfig();
+    expect(config).toMatchObject({
       model: 'openai/gpt-oss-120b',
       reasoningEffort: 'low',
-      requestTokens: 7000,
-      minuteTokens: 7000,
+      requestTokens: 14000,
+      minuteTokens: 70000,
       toolRoundTokens: 512,
     });
+    // One cross-domain answer must not spend the whole minute and lock out the next question in the same minute.
+    expect(config.minuteTokens).toBeGreaterThanOrEqual(config.requestTokens * 4);
   });
 
   it('lets an operator raise the model and budgets, rejecting junk', () => {
@@ -30,18 +33,18 @@ describe('assistant model config', () => {
       model: 'moonshotai/kimi-k2-instruct',
       reasoningEffort: 'medium',
       requestTokens: 20000,
-      minuteTokens: 7000,
+      minuteTokens: 70000,
     });
     vi.stubEnv('CAMPUS_ASSISTANT_V2_MODEL', 'bad model; rm');
     expect(assistantModelConfig().model).toBe('openai/gpt-oss-120b');
   });
 
-  it('keeps Groq quotas as the previous process-wide limits', () => {
+  it('keeps Groq quotas as the process-wide limits', () => {
     expect(assistantProviderQuota('groq')).toEqual({
-      minuteTokens: 7000,
-      minuteRequests: 24,
+      minuteTokens: 70000,
+      minuteRequests: 60,
       dailyRequests: 800,
-      dailyTokens: 160000,
+      dailyTokens: 1600000,
     });
   });
 
@@ -65,6 +68,6 @@ describe('assistant model config', () => {
     vi.stubEnv('CAMPUS_ASSISTANT_V2_FALLBACK_DAILY_TOKENS', '8000');
     expect(assistantProviderQuota('gemini').minuteRequests).toBe(20);
     expect(assistantProviderQuota('fallback').dailyTokens).toBe(8000);
-    expect(assistantProviderQuota('groq').minuteRequests).toBe(24);
+    expect(assistantProviderQuota('groq').minuteRequests).toBe(60);
   });
 });
