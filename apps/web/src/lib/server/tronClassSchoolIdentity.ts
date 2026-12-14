@@ -232,7 +232,12 @@ async function defaultFetch(url: string, init?: RequestInit): Promise<Response> 
   // 只有靜宜（*.pu.edu.tw）走轉送；別校直接連該校 TronClass。
   const relayed = new URL(profileUrl).hostname.endsWith('.pu.edu.tw');
   const config = relayed ? readPuEdgeRelayConfig() : null;
-  const relayUrl = config ? selectPuEdgeRelayRoute(profileUrl, config, readPuEdgeRelayAltConfig()).route.url : null;
+  // Fetch normalizes its response URL (root slash, hostname case, default port).
+  // Compare with the same serialization of the pinned endpoint; its full path
+  // and query still have to match, and followed redirects are still rejected.
+  const relayUrl = config
+    ? new URL(selectPuEdgeRelayRoute(profileUrl, config, readPuEdgeRelayAltConfig()).route.url).href
+    : null;
   const response = await createPuRelayFetch({ directFetch: boundedDirectFetch(profileUrl) })(url, init);
   if (response.redirected || (response.url && response.url !== profileUrl && response.url !== relayUrl)) {
     void response.body?.cancel().catch(() => {});
@@ -240,7 +245,18 @@ async function defaultFetch(url: string, init?: RequestInit): Promise<Response> 
   }
   // A configured relay reports its own transport URL. It was requested with the
   // signed fixed school target and no redirect; do not treat that URL as identity data.
-  return new Response(response.body, { status: response.status, headers: response.headers });
+  const headers = new Headers(response.headers);
+  if (relayUrl && response.status === 200 && /^(gzip|deflate|br)$/i.test(headers.get('content-encoding')?.trim() ?? '')) {
+    // Only this relay path uses native Fetch, which has already decoded these
+    // encodings but retains their wire headers. Direct https.request returns raw
+    // bytes and must keep its encoding checks. Bound both the original length
+    // here and the decoded stream in the verifier below; never buffer it here.
+    try { checkLength(headers); }
+    catch (error) { void response.body?.cancel().catch(() => {}); throw error; }
+    headers.delete('content-encoding');
+    headers.delete('content-length');
+  }
+  return new Response(response.body, { status: response.status, headers });
 }
 
 function profileRole(sources: Record<string, unknown>[]): TronClassSchoolIdentity['role'] {

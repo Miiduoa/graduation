@@ -29,6 +29,14 @@ const reviewedTronclassEmulatorFixture = Object.freeze({
   observed: '149cfbe2f806ee15da1985854b34dfe72a7e07d9:scripts/test-env/verify-tronclass.cjs:generic-api-key:53',
   reviewedBlob: 'd85bd50fa1d4f0b86a36247b316822831f0d375a',
 });
+// The minified React runtime joins declarations with commas. Gitleaks 8.24.3
+// captures a JavaScript identifier plus its assignment operator as a key. Pin
+// this one generated bundle and its esbuild provenance, never arbitrary builds.
+const reviewedReactBundleFixture = Object.freeze({
+  fingerprint: '369af61acfa6c69c4f13631ddb03214d5d687ee9:artifacts/first-value/fixture.js:generic-api-key:1',
+  bundleBlob: '3ae39db72788997a65d76c76c79bea23ff203cda',
+  metafileBlob: 'd5d211d9a16df9d49184b0dcbc45c56c2d1df41c',
+});
 // #768's main squash repeats the same public course-access workflow object ID.
 // The policy file is not byte-identical (a new workflow pin shifted the line).
 const reviewedPolicySquash = Object.freeze({
@@ -264,6 +272,11 @@ export function validateAliases(manifest, baseline, candidate, readHistoricalPod
     const { reviewed, observed, reviewedBlob } = emulatorFixture;
     assert.deepEqual({ reviewed, observed, reviewedBlob }, reviewedTronclassEmulatorFixture, 'Only the reviewed TronClass squash fingerprint and complete blob are allowed');
   }
+  if (manifest.reviewedReactBundleFixture !== undefined) {
+    validateReactBundleFixture(manifest.reviewedReactBundleFixture);
+    assert.ok(!expected.has(reviewedReactBundleFixture.fingerprint), 'Duplicate React bundle fingerprint');
+    expected.add(reviewedReactBundleFixture.fingerprint);
+  }
   const pairs = [...manifest.aliases, ...fixtures, ...(emulatorFixture ? [emulatorFixture] : [])];
   for (const alias of pairs) {
     const before = parseFingerprint(alias.reviewed);
@@ -368,6 +381,36 @@ function regularBlobAt(commit, path) {
   const match = /^100644 blob ([0-9a-f]{40})\t([^\0]+)\0$/.exec(entry);
   assert.ok(match && match[2] === path, 'Expected a regular file in the historical Git tree');
   return match[1];
+}
+function validateReactBundleFixture(ref) {
+  assert.deepEqual(ref, reviewedReactBundleFixture, 'Only the pinned historical React bundle fingerprint and complete blobs are allowed');
+}
+export function inspectReactBundleLine(line) {
+  // This is executable property-name setup, not a literal credential. Require
+  // the runtime random suffix and both React property names in one declaration.
+  const declaration = /var randomKey=Math\.random\(\)\.toString\(36\)\.slice\(2\),internalInstanceKey="__reactFiber\$"\+randomKey,(internalPropsKey=)"__reactProps\$"\+randomKey,/;
+  const match = typeof line === 'string' ? declaration.exec(line) : null;
+  assert.ok(match && match[1] === 'internalPropsKey=', 'Reported line must contain the reviewed React identifier assignment');
+  return { capturedIdentifier: 'internalPropsKey', captureKind: 'javascript-identifier-assignment' };
+}
+export function verifyReactBundleFixture(ref, resolveBlob = regularBlobAt,
+  readBlob = sha => execFileSync('git', ['cat-file', 'blob', sha])) {
+  validateReactBundleFixture(ref);
+  const { commit, path, line } = parseFingerprint(ref.fingerprint);
+  const metafilePath = 'artifacts/first-value/bundle-meta.json';
+  assert.equal(resolveBlob(commit, path), ref.bundleBlob, 'Historical React bundle identity changed');
+  assert.equal(resolveBlob(commit, metafilePath), ref.metafileBlob, 'Historical React bundle provenance changed');
+  const bundle = readBlob(ref.bundleBlob);
+  const metafile = readBlob(ref.metafileBlob);
+  assert.ok(Buffer.isBuffer(bundle) && blobSha(bundle) === ref.bundleBlob, 'Historical React bundle bytes differ from their Git object');
+  assert.ok(Buffer.isBuffer(metafile) && blobSha(metafile) === ref.metafileBlob, 'Historical React provenance bytes differ from their Git object');
+  const capture = inspectReactBundleLine(bundle.toString('utf8').split('\n')[line - 1]);
+  const metadata = JSON.parse(metafile.toString('utf8'));
+  const input = 'node_modules/react-dom/cjs/react-dom-client.production.js';
+  assert.ok(Object.hasOwn(metadata.inputs ?? {}, input), 'Historical bundle must include the reviewed React runtime');
+  assert.equal(metadata.outputs?.[path]?.entryPoint, 'scripts/qa/first-value/fixture.tsx', 'Historical bundle must come from the first-value fixture');
+  assert.ok(Object.hasOwn(metadata.outputs?.[path]?.inputs ?? {}, input), 'React runtime must contribute to the reviewed bundle');
+  return { ...ref, ...capture, source: input };
 }
 function validateHistoricalSourceDigests(refs) {
   assert.deepEqual(refs, historicalSourceDigests, 'Only the four pinned historical source-digest references are allowed');
@@ -521,9 +564,13 @@ function positiveControl() {
     // Generated, nonfunctional test marker. Never print or upload its value.
     const marker = controlMarker('gcp-api-key', 'apps/mobile/eas.json', 55);
     writeFileSync(join(root, 'apps/mobile/eas.json'), ['{', ...Array(53).fill(''), `"apiKey": "${marker}"`, '}'].join('\n'));
-    const { reviewedTestFixtures, reviewedTronclassEmulatorFixture: emulatorFixture, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests } = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
+    const { reviewedTestFixtures, reviewedTronclassEmulatorFixture: emulatorFixture, reviewedReactBundleFixture: reactBundle, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests } = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
     const fixturePositions = reviewedTestFixtures.map(({ observed }) => parseFingerprint(observed));
     if (emulatorFixture) fixturePositions.push(parseFingerprint(emulatorFixture.observed));
+    if (reactBundle) {
+      validateReactBundleFixture(reactBundle);
+      fixturePositions.push(parseFingerprint(reactBundle.fingerprint));
+    }
     const podPositions = reviewedPodspecs.map(({ line }) => ({ path: podfilePath, rule: 'generic-api-key', line }));
     const positions = [...fixturePositions, ...podPositions];
     if (publicWorkflowReference) {
@@ -593,10 +640,11 @@ async function main() {
   const evidenceDigests = manifest.historicalEvidenceDigests && verifyHistoricalEvidenceDigests(manifest.historicalEvidenceDigests);
   const figmaDigests = manifest.figmaEvidenceDigests && verifyFigmaEvidenceDigests(manifest.figmaEvidenceDigests);
   const figmaFileKey = manifest.figmaFileKeyReference && verifyFigmaFileKeyReference(manifest.figmaFileKeyReference);
+  const reactBundle = manifest.reviewedReactBundleFixture && verifyReactBundleFixture(manifest.reviewedReactBundleFixture);
   const evidence = await verifyAliases(aliases, githubBlob);
   mkdirSync('security-evidence', { recursive: true });
   writeFileSync('security-evidence/verified-podspecs.json', JSON.stringify({ commits: podfileCommits, path: podfilePath, blob: podfileBlob, podspecs: reviewedPodspecs }, null, 2) + '\n');
-  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests, figmaEvidenceDigests: figmaDigests, figmaFileKeyReference: figmaFileKey }, null, 2)}\n`);
+  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests, figmaEvidenceDigests: figmaDigests, figmaFileKeyReference: figmaFileKey, reviewedReactBundleFixture: reactBundle }, null, 2)}\n`);
   console.log(`Verified ${evidence.length} exact fingerprints against their reviewed file blobs.`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

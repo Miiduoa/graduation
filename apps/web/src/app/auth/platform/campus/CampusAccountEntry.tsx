@@ -7,7 +7,7 @@ import { AccountConsent } from '@/components/legal/AccountConsent';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useNuniSession } from '@/features/nuni/Session';
-import { campusLoginDestination } from '@/lib/accountDestination';
+import { campusLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { publicCampusLoginCode } from '@/lib/nuni/campusLoginCodes';
 import { POLICY_VERSION } from '@/lib/legal';
 import { loginHref } from '@/lib/navigation';
@@ -28,6 +28,7 @@ type Phase = 'start' | 'complete';
 type Outcome =
   | { status: 'error'; message: string; requiresCheck: boolean; reference?: string }
   | { status: 'conflict'; message: string }
+  | { status: 'reauthenticate'; message: string }
   | { status: 'unsupported'; message: string }
   | { status: 'success'; returnUrl: string; courseworkConnected: boolean }
   | null;
@@ -82,6 +83,7 @@ class CampusEntryFailure extends Error {
     readonly requiresCheck = true,
     readonly code = '',
     readonly reference = '',
+    readonly status = 0,
   ) {
     super(message);
   }
@@ -161,6 +163,7 @@ async function readReply(
           ].includes(code)),
       code,
       known ? '' : unknownReference(phase, publicCampusLoginCode(code) ?? `HTTP${response.status}`),
+      response.status,
     );
   }
   if (contentType !== 'application/json') throw unknownFailure(phase, `HTTP${response.status}`);
@@ -193,6 +196,7 @@ function CampusAccountForm({
   context,
   returnUrl: fallbackReturnUrl,
   refresh,
+  reauthenticate,
   schools,
   initialSchoolId,
 }: {
@@ -200,6 +204,7 @@ function CampusAccountForm({
   context?: string;
   returnUrl: string;
   refresh: () => Promise<void>;
+  reauthenticate: (returnUrl: string) => void;
   schools: readonly CampusLoginSchool[];
   initialSchoolId?: string;
 }) {
@@ -432,14 +437,26 @@ function CampusAccountForm({
         } else {
           // fetch rejects without a response for network loss or a redirect.
           const failure = error instanceof CampusEntryFailure ? error : unknownFailure(phase, 'NETWORK');
-          setOutcome(['CAMPUS_IDENTITY_CONFLICT', 'CAMPUS_LOGIN_CONFLICT'].includes(failure.code)
-            ? { status: 'conflict', message: failure.message }
-            : {
-                status: 'error',
-                message: failure.message,
-                requiresCheck: failure.requiresCheck,
-                ...(failure.reference ? { reference: failure.reference } : {}),
-              });
+          if (['CAMPUS_IDENTITY_CONFLICT', 'CAMPUS_LOGIN_CONFLICT'].includes(failure.code)) {
+            setOutcome({ status: 'conflict', message: failure.message });
+          } else if (failure.code === 'CAMPUS_LOGIN_REAUTH_REQUIRED' && failure.status === 403) {
+            setOutcome({
+              status: 'unsupported',
+              message: '平台管理帳號無法使用 TronClass 登入或連結，請使用原本的 nuni 登入方式。',
+            });
+          } else if (linking && failure.code === 'CAMPUS_LOGIN_REAUTH_REQUIRED' && failure.status === 401) {
+            setOutcome({
+              status: 'reauthenticate',
+              message: '請先重新登入原本的 nuni 帳號，再連結 TronClass。',
+            });
+          } else {
+            setOutcome({
+              status: 'error',
+              message: failure.message,
+              requiresCheck: failure.requiresCheck,
+              ...(failure.reference ? { reference: failure.reference } : {}),
+            });
+          }
         }
       }
     } finally {
@@ -457,7 +474,7 @@ function CampusAccountForm({
 
   return (
     <>
-      <h2>{outcome?.status === 'conflict' ? '確認帳號歸屬' : requiresCheck ? '暫時無法確認帳號' : intent}</h2>
+      <h2>{outcome?.status === 'conflict' ? '確認帳號歸屬' : outcome?.status === 'reauthenticate' ? '重新登入原帳號' : requiresCheck ? '暫時無法確認帳號' : intent}</h2>
       {outcome?.status === 'success' ? (
         <p role="status" className={entryStyles.result}>
           {linking ? '已連結到目前的 nuni 帳號。' : '已使用 TronClass 帳號登入 nuni。'}
@@ -466,7 +483,7 @@ function CampusAccountForm({
         </p>
       ) : (
         <>
-          {(outcome?.status === 'error' || outcome?.status === 'unsupported' || outcome?.status === 'conflict') && (
+          {(outcome?.status === 'error' || outcome?.status === 'unsupported' || outcome?.status === 'conflict' || outcome?.status === 'reauthenticate') && (
             <p role="alert" className={styles.errorNotice}>
               {outcome.message}
               {outcome.status === 'error' && outcome.reference && (
@@ -480,6 +497,13 @@ function CampusAccountForm({
                 返回登入
               </Link>
               <Link href="/support" className="btn">聯絡支援</Link>
+            </div>
+          ) : outcome?.status === 'reauthenticate' ? (
+            <div className={entryStyles.actions}>
+              <Button type="button" variant="primary" onClick={() => reauthenticate(returnUrl)}>
+                重新登入原帳號
+              </Button>
+              <Link href={returnUrl} className="btn">返回原任務</Link>
             </div>
           ) : outcome?.status === 'unsupported' ? null : requiresCheck ? (
             <div className={entryStyles.actions}>
@@ -587,6 +611,15 @@ function CampusAccountForm({
   );
 }
 
+type Reauthentication = {
+  attempt: number;
+  identity: string;
+  entryDestination: string;
+  returnUrl: string;
+  pending: boolean;
+  failed: boolean;
+};
+
 export function CampusAccountEntry({
   capability,
   returnUrl,
@@ -598,17 +631,102 @@ export function CampusAccountEntry({
   linkExistingOnly?: boolean;
   initialSchoolId?: string;
 }) {
-  const { session, loading, pendingLogout, error, refresh } = useNuniSession();
+  const { session, loading, pendingLogout, error, refresh, logout } = useNuniSession();
+  const [reauthentication, setReauthentication] = useState<Reauthentication | null>(null);
+  const reauthenticationAttempt = useRef(0);
+  const logoutInFlight = useRef(false);
   const destination = campusLoginDestination(returnUrl);
   const available =
     capability.available === true &&
     capability.schools.length > 0 &&
     capability.provider === 'tronclass';
   const otherLogin = loginHref(destination);
+  const identity = session ? JSON.stringify([session.platformAccountId, session.context]) : null;
+  const recovery = reauthentication && available && reauthentication.entryDestination === destination &&
+    (!identity || identity === reauthentication.identity) ? reauthentication : null;
+
+  useEffect(() => () => {
+    ++reauthenticationAttempt.current;
+    logoutInFlight.current = false;
+  }, []);
+
+  useEffect(() => {
+    if (!reauthentication) return;
+    if (!recovery) {
+      ++reauthenticationAttempt.current;
+      logoutInFlight.current = false;
+      setReauthentication(null);
+      return;
+    }
+    if (recovery.attempt !== reauthenticationAttempt.current) return;
+    // logout() reports failures through session state rather than rejecting. Keep
+    // that failure latched even if a later session refresh clears the error.
+    if (!loading && (pendingLogout || error) && !recovery.failed) {
+      setReauthentication({ ...recovery, failed: true });
+      return;
+    }
+    if (!recovery.pending && !recovery.failed && !session && !loading && !pendingLogout && !error) {
+      ++reauthenticationAttempt.current;
+      window.location.replace(`/classroom/login?${new URLSearchParams({
+        issue: 'expired',
+        returnUrl: recovery.returnUrl,
+      })}`);
+    }
+  }, [reauthentication, recovery, session, loading, pendingLogout, error]);
+
+  async function reauthenticate(taskReturnUrl: string) {
+    if (logoutInFlight.current || loading || (!recovery && (pendingLogout || error))) return;
+    const originalIdentity = identity ?? recovery?.identity;
+    if (!originalIdentity) return;
+    const attempt = ++reauthenticationAttempt.current;
+    logoutInFlight.current = true;
+    setReauthentication({
+      attempt,
+      identity: originalIdentity,
+      entryDestination: destination,
+      returnUrl: platformDestination(taskReturnUrl),
+      pending: true,
+      failed: false,
+    });
+    try {
+      await logout();
+      if (attempt === reauthenticationAttempt.current) {
+        setReauthentication(current => current?.attempt === attempt ? { ...current, pending: false } : current);
+      }
+    } catch {
+      if (attempt === reauthenticationAttempt.current) {
+        setReauthentication(current => current?.attempt === attempt
+          ? { ...current, pending: false, failed: true } : current);
+      }
+    } finally {
+      if (attempt === reauthenticationAttempt.current) logoutInFlight.current = false;
+    }
+  }
+
   return (
     <section className={`${styles.stateCard} ${entryStyles.card}`} aria-label="TronClass 登入">
       {!available ? (
         <p role="status">TronClass 登入尚未開放，請使用其他已開放的登入方式。</p>
+      ) : recovery ? (
+        <>
+          <h2>重新登入原帳號</h2>
+          {recovery.failed ? (
+            <>
+              <p role="alert">目前無法確認登出結果，請重試後再登入原帳號。</p>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={recovery.pending || loading}
+                onClick={() => void (error && !pendingLogout ? refresh() : reauthenticate(recovery.returnUrl))}
+              >
+                {error && !pendingLogout ? '重新確認帳號' : pendingLogout ? '重試登出' : '重新登入原帳號'}
+              </Button>
+            </>
+          ) : (
+            <p role="status">{recovery.pending ? '正在登出目前帳號…' : '正在確認登出結果…'}</p>
+          )}
+          <Link href={recovery.returnUrl} className="btn">返回原任務</Link>
+        </>
       ) : loading ? (
         <p role="status">正在確認目前帳號…</p>
       ) : pendingLogout || error ? (
@@ -628,15 +746,18 @@ export function CampusAccountEntry({
           context={session?.context}
           returnUrl={destination}
           refresh={refresh}
+          reauthenticate={returnUrl => void reauthenticate(returnUrl)}
           schools={capability.schools}
           {...(initialSchoolId ? { initialSchoolId } : {})}
         />
       )}
-      <div className={entryStyles.actions}>
-        <Link href={session ? '/classroom/account' : otherLogin} className="btn">
-          {session ? '返回帳號設定' : '其他登入方式'}
-        </Link>
-      </div>
+      {!recovery && (
+        <div className={entryStyles.actions}>
+          <Link href={session ? '/classroom/account' : otherLogin} className="btn">
+            {session ? '返回帳號設定' : '其他登入方式'}
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

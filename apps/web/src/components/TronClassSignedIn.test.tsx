@@ -145,6 +145,7 @@ it('reports the school session as loading, not signed out, while a TronClass sig
 
 it('does not send a TronClass sign-in whose campus identity failed back to the login page', async () => {
   const location = { pathname: '/orders', search: '', hash: '', href: '' };
+  const retry = vi.fn();
   vi.stubGlobal('window', new Proxy(window, {
     get(target, property) {
       return property === 'location' ? location : Reflect.get(target, property);
@@ -154,8 +155,8 @@ it('does not send a TronClass sign-in whose campus identity failed back to the l
     const page = (guarded: boolean) => (
       <GuestAuthProvider>
         <SchoolSessionNoticeProvider>
-          <FakeBridge tronClass status="error" />
-          {guarded && <AuthGuard><p>我的訂單</p></AuthGuard>}
+          <FakeBridge tronClass status="error" message="校園身分同步失敗。" retry={retry} />
+          {guarded && <AuthGuard fallback={<p>等待登入</p>}><p>我的訂單</p></AuthGuard>}
         </SchoolSessionNoticeProvider>
       </GuestAuthProvider>
     );
@@ -164,7 +165,10 @@ it('does not send a TronClass sign-in whose campus identity failed back to the l
     view.rerender(page(true));
     await act(async () => undefined);
     expect(location.href).toBe('');
-    expect(screen.getByText('正在確認校園身分…')).toBeTruthy();
+    expect(screen.getByText('校園身分同步失敗。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重新確認校園身分' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('等待登入')).toBeNull();
     expect(screen.queryByText('我的訂單')).toBeNull();
   } finally {
     vi.unstubAllGlobals();

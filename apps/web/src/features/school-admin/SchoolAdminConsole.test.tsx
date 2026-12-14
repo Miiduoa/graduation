@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 vi.mock('@/features/nuni/Session', () => ({ useNuniSession: () => mocks.auth }));
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
@@ -111,6 +115,31 @@ it('asks a visitor to sign in with the Google account that was added to the scho
   expect(link.pathname).toBe('/login');
   // After signing in they come straight back to their school.
   expect(link.searchParams.get('returnUrl')).toBe('/school/admin');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it.each(['members', 'review', 'records', 'settings'] as const)(
+  'keeps the selected school and %s page through the Google sign-in link', (page) => {
+    mocks.auth.session = null;
+    window.history.replaceState(null, '', `/school/admin/${page}?tenantId=school-two&role=admin&token=ignored`);
+    render(<SchoolAdminConsole page={page} />);
+    const link = new URL((screen.getByRole('link', { name: '用 Google 帳號登入' }) as HTMLAnchorElement).href);
+    expect(link.searchParams.get('returnUrl')).toBe(`/school/admin/${page}?tenantId=school-two`);
+    expect(fetcher).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  'tenantId=..%2Fadmin',
+  'tenantId=',
+  'tenantId=school-one&tenantId=school-two',
+  'tenantId=school-one&tenantId=school-one',
+])('does not preserve an invalid or ambiguous school selection through login: %s', (search) => {
+  mocks.auth.session = null;
+  window.history.replaceState(null, '', `/school/admin/members?${search}`);
+  render(<SchoolAdminConsole page="members" />);
+  const link = new URL((screen.getByRole('link', { name: '用 Google 帳號登入' }) as HTMLAnchorElement).href);
+  expect(link.searchParams.get('returnUrl')).toBe('/school/admin/members');
   expect(fetcher).not.toHaveBeenCalled();
 });
 
@@ -283,15 +312,19 @@ it.each([
   expect(() => parseSchoolAdminWorkspace(value)).toThrow();
 });
 
-it('sends an ended session back through sign-in', async () => {
+it.each([
+  ['home', '/school/admin'],
+  ['members', '/school/admin/members?tenantId=school-two'],
+] as const)('sends an ended %s session back to its page and school through sign-in', async (page, path) => {
+  window.history.replaceState(null, '', path);
   fetcher.mockResolvedValue(ok({}, 401));
   const replace = vi.fn();
   vi.stubGlobal('location', { ...window.location, replace });
-  render(<SchoolAdminConsole />);
+  render(<SchoolAdminConsole page={page} />);
   await waitFor(() => expect(replace).toHaveBeenCalledOnce());
   const target = new URL(replace.mock.calls[0][0], 'https://nuni.test');
   expect(target.pathname).toBe('/login');
-  expect(target.searchParams.get('returnUrl')).toBe('/school/admin');
+  expect(target.searchParams.get('returnUrl')).toBe(path);
 });
 
 it('switches between schools without showing one school under the other’s name', async () => {
