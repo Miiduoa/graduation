@@ -41,7 +41,10 @@ import StorefrontScreen from './StorefrontScreen';
 import HonestOrderScreen from './HonestOrderScreen';
 import EventsListAiFirstScreen from './EventsListAiFirstScreen';
 import EventDetailAiFirstScreen from './EventDetailAiFirstScreen';
-import { CampusEventCalendarDraftScreen } from './PersonalCalendarScreen';
+import PersonalCalendarScreen, { CampusEventCalendarDraftScreen } from './PersonalCalendarScreen';
+import PersonalTimetableScreen from './PersonalTimetableScreen';
+import PersonalImportScreen from './PersonalImportScreen';
+import { UnifiedCalendarScreen } from './UnifiedCalendarScreen';
 import { useThemeMode } from '../state/theme';
 import { useAppStackChrome } from '../components/AppTopBar';
 
@@ -249,6 +252,27 @@ export function MapStack() {
         name="CampusEventCalendarDraft"
         component={CampusEventCalendarDraftScreen}
         options={{ title: '新增行程', headerShown: false }}
+      />
+      {/* 校園目錄的「校園行事曆」留在本分頁開啟，三個範圍在這裡切換，返回回到目錄。 */}
+      <Stack.Screen
+        name="SmartCalendarScreen"
+        component={UnifiedCalendarScreen}
+        options={{ title: '行事曆', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PersonalCalendar"
+        component={PersonalCalendarScreen}
+        options={{ title: '行事曆', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PersonalTimetable"
+        component={PersonalTimetableScreen}
+        options={{ title: '我的課表', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PersonalImport"
+        component={PersonalImportScreen}
+        options={{ title: '匯入我的資料', headerShown: false }}
       />
       <Stack.Screen name="Payment" component={PaymentScreen} options={{ title: '校園支付' }} />
     </Stack.Navigator>

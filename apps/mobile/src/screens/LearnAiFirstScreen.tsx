@@ -621,8 +621,8 @@ export default function LearnAiFirstScreen({
         <EntryRow
           icon="calendar-number-outline"
           name="行事曆"
-          accessibilityHint="學校行事曆與自己的安排"
-          onPress={() => safeNavigate(navigation, 'Calendar')}
+          accessibilityHint="開啟個人行事曆，上方可切換校園行事曆與我的課表"
+          onPress={() => safeNavigate(navigation, 'PersonalCalendar')}
         />
         <EntryRow
           icon="book-outline"

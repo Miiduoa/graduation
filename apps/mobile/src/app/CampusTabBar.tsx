@@ -5,6 +5,7 @@ import {
   type BottomTabBarProps,
 } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CommonActions, StackActions } from '@react-navigation/native';
 
 import { useAnimatedValue } from '../hooks/useAnimatedValue';
 import { usePermissions } from '../hooks/usePermissions';
@@ -18,27 +19,33 @@ import { motionDuration, motionEasing, motionSpring } from '../ui/motion/tokens'
 import { theme } from '../ui/theme';
 import { useTabLabel } from '../i18n';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { homeScreenForTab } from './tabHome';
 
 export type CampusTabItem = { key: string; label: string; icon: GeneratedButtonIconId };
 
-/** First screen of each tab stack. Used when the tab has never opened its home. */
-export function homeScreenForTab(tab: string): string | undefined {
-  switch (tab) {
-    case 'Today':
-      return 'TodayHome';
-    case '學習':
-      return 'LearnHome';
-    case '校園':
-      return 'CampusDirectory';
-    case '訊息':
-      return 'ConnectHome';
-    case '我的':
-      return 'MeHome';
-    case '助理':
-      return 'AIChat';
-    default:
-      return undefined;
-  }
+export { homeScreenForTab };
+
+type TabRouteWithStack = BottomTabBarProps['state']['routes'][number];
+
+/**
+ * Bring a focused tab back to its home. The home in the stack is popped to; a stack
+ * opened by a cross-tab jump without its home is reset to the home. Already on the
+ * home, nothing happens here: the stack keeps its own tab-press behaviour.
+ */
+function returnToTabHome(
+  navigation: BottomTabBarProps['navigation'],
+  route: TabRouteWithStack,
+): boolean {
+  const home = homeScreenForTab(route.name);
+  const stack = route.state;
+  if (!home || !stack?.routes?.length || typeof stack.key !== 'string') return false;
+  const current = stack.routes[stack.index ?? stack.routes.length - 1];
+  if (!current || current.name === home) return false;
+  const action = stack.routes.some((item) => item.name === home)
+    ? StackActions.popTo(home)
+    : CommonActions.reset({ index: 0, routes: [{ name: home }] });
+  navigation.dispatch({ ...action, target: stack.key });
+  return true;
 }
 
 /** Chrome text grows with the system size up to 1.3× so the bar never covers content. */
@@ -61,6 +68,7 @@ type TabLayout = { x: number; width: number; height: number };
  * - The selected tab shows a filled icon, the brand colour and the pill; the
  *   label keeps one weight so the row never shifts.
  * - A selection haptic plays only when the selected tab actually changes.
+ * - Tapping the selected tab from a deeper screen returns to that tab's home.
  * - 私訊未讀數顯示在交流分頁。
  */
 export function CampusTabBar(props: BottomTabBarProps) {
@@ -157,7 +165,13 @@ export function CampusTabBarView({
             target: route.key,
             canPreventDefault: true,
           });
-          if (focused || event.defaultPrevented) return;
+          if (event.defaultPrevented) return;
+          if (focused) {
+            // Tapping the current tab from a screen deeper in it goes to that tab's home,
+            // also when a cross-tab jump left a child screen at the bottom of the stack.
+            returnToTabHome(navigation, route);
+            return;
+          }
           haptics.selection();
           // A deep link that opened only a child screen must not steal a first
           // visit to the tab home.
