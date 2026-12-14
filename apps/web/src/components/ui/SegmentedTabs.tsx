@@ -1,6 +1,13 @@
 'use client';
 
-import { useRef, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react';
 import styles from './Kit.module.css';
 
 export type SegmentedTab<Id extends string> = {
@@ -31,6 +38,12 @@ export const tabPanelId = (prefix: string, id: string) => `${prefix}-panel-${id}
 /**
  * Segmented tabs (52px track, equal 44px tabs). `role=tablist`, roving tab index,
  * Arrow / Home / End keys move and select. URL sync is up to the caller (`onSelect`).
+ *
+ * The selected pill is one measured element that slides between tabs instead of
+ * each tab painting its own background, so the eye can follow where the
+ * selection went. Until the first measurement lands (and if scripting never
+ * runs) the selected tab paints its own background, so there is no flash of
+ * unselected track.
  */
 export function SegmentedTabs<Id extends string>({
   tabs,
@@ -41,11 +54,34 @@ export function SegmentedTabs<Id extends string>({
   className,
 }: SegmentedTabsProps<Id>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
   const enabled = tabs.map((tab, index) => (tab.disabled ? -1 : index)).filter((i) => i >= 0);
+  const selectedIndex = tabs.findIndex((tab) => tab.id === selected);
+
+  const measure = useCallback(() => {
+    const track = trackRef.current;
+    const tab = refs.current[selectedIndex];
+    if (!track || !tab) return;
+    const left = tab.offsetLeft;
+    const width = tab.offsetWidth;
+    if (width === 0) return;
+    setPill((current) =>
+      current && current.left === left && current.width === width ? current : { left, width },
+    );
+  }, [selectedIndex]);
+
+  useLayoutEffect(() => {
+    measure();
+    const track = trackRef.current;
+    if (!track || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [measure, tabs]);
 
   function move(event: KeyboardEvent<HTMLDivElement>) {
-    const current = tabs.findIndex((tab) => tab.id === selected);
-    const position = enabled.indexOf(current);
+    const position = enabled.indexOf(selectedIndex);
     let next: number | undefined;
     if (event.key === 'ArrowRight') next = enabled[(position + 1) % enabled.length];
     else if (event.key === 'ArrowLeft')
@@ -60,11 +96,25 @@ export function SegmentedTabs<Id extends string>({
 
   return (
     <div
+      ref={trackRef}
       role="tablist"
       aria-label={label}
+      data-pill={pill ? 'measured' : undefined}
       className={[styles.tabs, className].filter(Boolean).join(' ')}
       onKeyDown={move}
     >
+      {pill ? (
+        <span
+          aria-hidden="true"
+          className={styles.tabPill}
+          style={
+            {
+              '--tab-pill-left': `${pill.left}px`,
+              '--tab-pill-width': `${pill.width}px`,
+            } as CSSProperties
+          }
+        />
+      ) : null}
       {tabs.map((tab, index) => {
         const isSelected = tab.id === selected;
         return (
