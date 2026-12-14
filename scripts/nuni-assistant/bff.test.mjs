@@ -1,10 +1,21 @@
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createFixture, fixtureHandle, fixtureSecret } from './harness.mjs';
+
+before(() => {
+  // The real BFF imports Functions modules whose shared runtime is generated.
+  // Build it here so this test also runs from a clean checkout on its own.
+  execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL('../build-functions-shared.cjs', import.meta.url))],
+    { stdio: 'inherit' },
+  );
+});
 
 // Bundle application TS and shared aliases; use the installed Next runtime unchanged.
 async function loadBff() {

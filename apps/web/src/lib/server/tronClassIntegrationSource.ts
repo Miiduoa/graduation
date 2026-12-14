@@ -417,9 +417,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
   const now = dependencies.now ?? Date.now;
   return async <T>(ownerKey: string, readResult: (context: CourseReadContext) => Promise<T>,
     signal?: AbortSignal, authorization?: TronClassSnapshotAuthorization, revision?: string,
-    extra?: boolean | 'ended', enrichSchedule = false): Promise<T> => {
+    extra?: boolean | 'ended'): Promise<T> => {
     const includeSchedule = extra === true;
-    const readSchedule = includeSchedule || enrichSchedule;
     const coursePeriod = extra === 'ended' ? 'ended' as const : undefined;
     const deadline = now() + (dependencies.budgetMs ?? READ_BUDGET_MS);
     const controller = new AbortController();
@@ -505,7 +504,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
           try {
             const rows = parseCourses(await read(options =>
               source.fetchCourses(binding.cookies, {
-                userId: binding.userId, status, ...(readSchedule ? { includeSchedule: true } : {}),
+                userId: binding.userId, status, ...(includeSchedule ? { includeSchedule: true } : {}),
               }, options)),
             deniedStudentRoles, includeSchedule, binding.userId, incompleteSchedules);
             for (const item of rows) {
@@ -905,6 +904,8 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       (options.coursePeriod && (!options.courseId || !options.revision || options.include || options.overviewContents || authorization))) {
       throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
     }
+    // Coursework still verifies current membership and refreshes its feeds.
+    // Timetable enrichment belongs to the explicit course-index sync.
     return operation(ownerKey, async context => {
       const { binding, courses, errors: courseErrors, check, read, source, now } = context;
       // Recheck automatic selection against the index used by this operation.
@@ -1000,9 +1001,6 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         ...(courseContents.otherActivities === undefined ? {} : { otherActivities: courseContents.otherActivities }),
         errors, partial: errors.length > 0,
       };
-    }, signal, authorization, options.revision, options.coursePeriod,
-    // Direct overview/today reads also supply the automatic timetable. Keep
-    // permission-scoped Agent and historical reads on their existing scope.
-    authorization === undefined && options.courseId === undefined && options.coursePeriod === undefined);
+    }, signal, authorization, options.revision, options.coursePeriod);
   };
 }

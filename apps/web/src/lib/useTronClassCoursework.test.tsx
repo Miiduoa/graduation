@@ -92,7 +92,7 @@ it.each(['pu', 'tw-pu'])('reads just the verified %s course directory for a time
   api.courses.mockResolvedValue(directory);
   const { result } = renderHook(() => useTronClassCoursework({ ...options, schoolId, loginRevision: revision, timetableOnly: true }));
   await waitFor(() => expect(result.current.view.courseIndex).toEqual(directory));
-  expect(api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision, true);
+  expect(api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision);
   expect(api.sync).not.toHaveBeenCalled();
   expect(readTronClassSnapshot(scope, connection())).toBeNull();
 });
@@ -104,7 +104,7 @@ it('automatically reads the timetable for an already linked platform account wit
   const { result } = renderHook(() => useTronClassCoursework({ ...options, timetableOnly: true, autoRead: true }));
   await waitFor(() => expect(result.current.view.courseIndex).toEqual(directory));
   expect(api.status).toHaveBeenCalledTimes(1);
-  expect(api.courses).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), revision, true);
+  expect(api.courses).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), revision);
   expect(api.sync).not.toHaveBeenCalled();
   api.status.mockResolvedValue(connection({ revision: 'b'.repeat(32) }));
   await act(async () => { fireEvent.focus(window); });

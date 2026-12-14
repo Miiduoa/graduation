@@ -19,6 +19,7 @@ vi.mock('@/features/nuni/Session', () => ({ useNuniSession: () => ({
   loading: state.loading, error: state.sessionError, pendingLogout: state.pendingLogout,
   refresh: state.refresh, logout: state.logout,
 }), browserRequest: vi.fn() }));
+vi.mock('./useSchoolTimetable', () => ({ useSchoolTimetable: () => ({ records: [], loading: false, error: '', connected: false, emptySchedule: false, phase: 'disabled', reload: vi.fn() }) }));
 vi.mock('./useSchoolRole', () => ({ useSchoolRole: () => null, useAppealReviewAssignment: () => false }));
 vi.mock('./nuniHomeOverview', () => ({ loadNuniHomeSections: (...args: unknown[]) => state.home(...args) }));
 vi.mock('./tronClassIntegrationClient', async original => ({

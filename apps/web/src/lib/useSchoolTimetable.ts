@@ -3,8 +3,8 @@
 import { useState, useSyncExternalStore } from 'react';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
-import { schoolTimetableRecords } from './schoolTimetableRecords';
-import { useTronClassCoursework } from './useTronClassCoursework';
+import { savedSchoolTimetableRecords } from './schoolTimetableRecords';
+import { useTronClassTimetable } from './useTronClassTimetable';
 
 function createClock() {
   let now = Date.now();
@@ -29,7 +29,7 @@ function createClock() {
   };
 }
 
-export function useSchoolTimetable(schoolId: string) {
+export function useSchoolTimetable(schoolId: string, paused = false) {
   const enabled = useTronClassConnectEnabled();
   const nuni = useOptionalNuniSession();
   const [clock] = useState(createClock);
@@ -37,18 +37,16 @@ export function useSchoolTimetable(schoolId: string) {
   const session = nuni?.session && !nuni.loading && !nuni.error && !nuni.pendingLogout
     ? { accountId: nuni.session.platformAccountId, context: nuni.session.context }
     : null;
-  const coursework = useTronClassCoursework({
+  const timetable = useTronClassTimetable({
     session,
     schoolId,
-    paused: !enabled,
+    paused: !enabled || paused || !!nuni?.loading || !!nuni?.error,
     loginRevision: nuni?.session?.courseworkRevision,
-    timetableOnly: true,
-    autoRead: true,
-    onSessionInvalidated: () => { void nuni?.refresh(); },
   });
   return {
-    ...schoolTimetableRecords(coursework.view, schoolId, now),
-    phase: coursework.view.phase,
-    reload: () => coursework.load(coursework.view.phase === 'ready'),
+    ...savedSchoolTimetableRecords(timetable.view, schoolId, now),
+    phase: timetable.view.phase,
+    view: timetable.view,
+    reload: () => timetable.load(true),
   };
 }

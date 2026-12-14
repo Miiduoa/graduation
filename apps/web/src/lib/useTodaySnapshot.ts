@@ -21,6 +21,7 @@ import { useClientHydrated } from '@/lib/useClientHydrated';
 import type { SchoolRole } from '@/lib/schoolRoles';
 import { useAppealReviewAssignment, useSchoolRole } from '@/lib/useSchoolRole';
 import { useTodayCoursework } from '@/lib/useTodayCoursework';
+import { useSchoolTimetable } from '@/lib/useSchoolTimetable';
 import { tronClassTodaySource } from '@/lib/tronClassTodaySnapshot';
 
 export type ActiveSource = 'nuni' | 'school' | 'tronclass';
@@ -78,6 +79,7 @@ export interface UseTodaySnapshotResult {
   retryIncompleteSources: () => void;
   /** The single school LMS read behind the `tronclass` row; never start a second one. */
   schoolCoursework: ReturnType<typeof useTodayCoursework>;
+  schoolTimetable: ReturnType<typeof useSchoolTimetable>;
 }
 
 export function useTodaySnapshot(): UseTodaySnapshotResult {
@@ -120,6 +122,8 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   const refreshSession = nuni.refresh;
   const logoutSession = nuni.logout;
   const hasSchoolCoursework = Boolean(context && accountId && schoolCourseworkCampusId && !nuni.error);
+  const schoolTimetable = useSchoolTimetable(schoolCourseworkCampusId ?? '',
+    !hasSchoolCoursework || sessionLoading || blocked || !!nuni.error);
   // Home and its task planner share this one verified school read.
   const schoolCoursework = useTodayCoursework({
     session: hasSchoolCoursework && !sessionLoading && !blocked ? { accountId: accountId!, context: context! } : null,
@@ -433,6 +437,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
     mergedHomeData,
     sourceRows,
     schoolCoursework,
+    schoolTimetable,
     focusTasks,
     now,
     loading,

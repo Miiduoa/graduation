@@ -1,3 +1,4 @@
+import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanCourse, cleanMeta } from '@campus/shared';
@@ -50,6 +51,7 @@ function manual() {
 }
 
 beforeEach(() => {
+  clearTronClassTimetableSnapshots();
   clearTronClassSnapshotContinuity();
   vi.useFakeTimers({ now, toFake: ['Date'] });
   vi.clearAllMocks();
@@ -64,7 +66,8 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); clearTronClassSnapshotContinuity(); });
+afterEach(() => {
+  cleanup(); clearTronClassTimetableSnapshots(); vi.useRealTimers(); vi.restoreAllMocks(); clearTronClassSnapshotContinuity(); });
 
 it('adds verified school courses to the existing timetable immediately without saving over manual courses', async () => {
   render(<PersonalTimetable />);
@@ -162,6 +165,8 @@ it('removes the old school rows immediately when the account changes and ignores
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方課表' }));
   await waitFor(() => expect(state.courses).toHaveBeenCalledTimes(2));
   const signal = state.courses.mock.calls[1][0] as AbortSignal;
+  // The mocked session provider mirrors its production logout/owner-change cleanup.
+  act(() => clearTronClassTimetableSnapshots());
   state.session = { platformAccountId: 'pa_bob', context: 'b'.repeat(43), courseworkRevision: 'b'.repeat(32) };
   state.uid = 'school_bob';
   state.courses.mockResolvedValue(index('新帳號課程', '週三 第3-4節', 'b'.repeat(32)));

@@ -5,7 +5,7 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
 import { matchTronClassCourses } from './tronClassCourseMatching';
 import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
-import { createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
+import { createTronClassCourseIndexReader, createTronClassIntegrationReader, type TronClassSnapshotReadOptions } from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 
 const { normalizeTcCourse } = createRequire(import.meta.url)(
@@ -65,7 +65,7 @@ describe('independent TronClass source', () => {
     expect(index.partial).toBe(true);
   });
 
-  it('includes school schedules and private feeds for each course in a login overview', async () => {
+  it('keeps listed schedules and private feeds without refreshing the timetable in a coursework overview', async () => {
     const { reader, source } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
       ? [{ ...course, classroom_schedule: '週一 09:00–10:00' }, { ...course, id: 102 }] : []);
@@ -78,6 +78,7 @@ describe('independent TronClass source', () => {
     expect(result.courses[1].schedule).toBeUndefined();
     expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]).sort()).toEqual([101, 102]);
     expect(source.fetchActivities).toHaveBeenCalledTimes(4);
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === undefined)).toBe(true);
   });
 
   it('reads the historical directory without starting feeds and restricts historical work to the selected course', async () => {
@@ -379,26 +380,40 @@ describe('independent TronClass source', () => {
     expect(index.courses[1]).not.toHaveProperty('scheduleText');
   });
 
-  it('normalizes schedule arrays for both the timetable index and automatic today schedule', async () => {
+  it('normalizes listed schedule arrays while only the explicit timetable index requests enrichment', async () => {
     const { reader, source, bindings } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => query.status === 'ongoing'
       ? [{ ...course, classroom_schedule: ['週一 09:00–10:00 資訊館', '週六 18:00–20:50 任垣樓'] }]
       : []);
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture', undefined, binding.revision, true);
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === true)).toBe(true);
+    vi.mocked(source.fetchCourses).mockClear();
     const snapshot = await reader('platform:pa_fixture');
     expect(index.courses[0].scheduleText).toBe('週一 09:00–10:00 資訊館、週六 18:00–20:50 任垣樓');
     expect(snapshot.courses[0].schedule).toBe(index.courses[0].scheduleText);
     expect(snapshot.courses[0]).not.toHaveProperty('scheduleText');
-    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === true)).toBe(true);
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === undefined)).toBe(true);
   });
 
-  it('enriches direct today reads without expanding scoped Agent or selected-course reads', async () => {
+  it.each<TronClassSnapshotReadOptions>([
+    {},
+    { revision: binding.revision, overviewContents: true },
+    { include: { homework: true, announcements: true } },
+    { courseId: course.id },
+  ])('refreshes direct coursework membership without requesting a timetable: %j', async options => {
+    const { reader, source } = setup();
+    const result = await reader('platform:pa_fixture', options);
+    expect(vi.mocked(source.fetchCourses).mock.calls.map(([, query]) => query)).toEqual([
+      { userId: binding.userId, status: 'ongoing' },
+      { userId: binding.userId, status: 'upcoming' },
+    ]);
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+    expect(result.homework).toHaveLength(1);
+  });
+
+  it('keeps scoped Agent and course-picker reads free of timetable enrichment', async () => {
     const { reader, source, bindings } = setup();
-    await reader('platform:pa_fixture');
-    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === true)).toBe(true);
-    vi.mocked(source.fetchCourses).mockClear();
     await reader('platform:pa_fixture', {}, undefined, { binding, assertGrant: vi.fn() });
-    await reader('platform:pa_fixture', { courseId: course.id });
     await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === undefined)).toBe(true);
   });
@@ -540,7 +555,7 @@ describe('independent TronClass source', () => {
     const { reader, bindings, source } = setup();
     const result = await reader('platform:pa_fixture');
     expect(bindings.requireBinding).toHaveBeenCalledWith('platform:pa_fixture', undefined);
-    expect(source.fetchCourses).toHaveBeenCalledWith(binding.cookies, { userId: 12, status: 'ongoing', includeSchedule: true },
+    expect(source.fetchCourses).toHaveBeenCalledWith(binding.cookies, { userId: 12, status: 'ongoing' },
       { signal: expect.any(AbortSignal), timeoutMs: expect.any(Number) });
     expect(result).toMatchObject({ revision: binding.revision, partial: false, homework: [{ id: 201, submitted: false, description: '請上傳報告' }] });
     expect(JSON.stringify(result)).not.toContain('private-cookie');
