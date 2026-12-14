@@ -515,7 +515,7 @@ it.each([
     // Open once, then leave it mounted while refreshing the directory.
     fireEvent.click(screen.getByRole('button', { name: '待辦' }));
     await screen.findByRole('region', { name: '課業待辦測試' });
-    fireEvent.click(screen.getByRole('button', { name: '課程', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^課程$/ }));
     state.request.mockRejectedValue(new NuniError(status, 'ACCESS_FAILURE'));
     fireEvent.click(screen.getByRole('button', { name: '更新課程' }));
     const alert = await screen.findByRole('alert');

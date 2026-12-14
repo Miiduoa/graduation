@@ -140,8 +140,7 @@ const expectedAgendaPaths = memberships.slice(0, 2).flatMap((course) => [
 
 function workspaceTab(label: '課程' | '待辦') {
   return within(screen.getByRole('navigation', { name: '課務工作區' })).getByRole('button', {
-    name: label,
-    exact: true,
+    name: new RegExp(`^${label}$`),
   });
 }
 

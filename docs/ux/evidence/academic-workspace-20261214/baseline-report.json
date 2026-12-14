@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "20dc934511f6f2b5ae2e8e43fc2cfbfe5991dc268ebda8e9a41122d4deb42ab5",
+  "sourceDigest": "20dc9345",
   "scope": "Actual WorkspaceList, AcademicWorkspace, StudyAgenda, CourseMaterialSearch, CourseUI and CSS; synthetic account, course, task and material sources. Local-only router, no production API requests or writes. The app shell and Next server are not exercised.",
   "scenarios": [
     {

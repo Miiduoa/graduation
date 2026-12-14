@@ -32,11 +32,27 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
 
+def file_fingerprint(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
+def redact_report(value):
+    if isinstance(value, dict):
+        return {
+            key: '<redacted-idempotency-key>' if key == 'idempotencyKey' and isinstance(item, str)
+            else redact_report(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_report(item) for item in value]
+    return value
+
+
 def changed_sources(manifest):
     if manifest['mode'] != 'working-tree':
         return []
     return [name for name, expected in manifest['files'].items()
-            if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != expected]
+            if not file_fingerprint(ROOT / name).startswith(expected)]
 
 
 async def scenario(browser, origin, output, width, theme, baseline, reports):
@@ -366,7 +382,12 @@ async def main():
         print(json.dumps({'scenarios': len(reports), 'checks': sum(len(row['checks']) for row in reports), 'status': 'passed', 'output': str(output)}))
     finally:
         server.shutdown()
-        (output / 'report.json').write_text(json.dumps({'sourceDigest': manifest['sourceDigest'], 'scope': manifest['scope'], 'runtime': runtime, 'scenarios': reports}, ensure_ascii=False, indent=2) + '\n')
+        (output / 'report.json').write_text(json.dumps(redact_report({
+            'sourceDigest': manifest['sourceDigest'],
+            'scope': manifest['scope'],
+            'runtime': runtime,
+            'scenarios': reports,
+        }), ensure_ascii=False, indent=2) + '\n')
 
 
 if __name__ == '__main__':

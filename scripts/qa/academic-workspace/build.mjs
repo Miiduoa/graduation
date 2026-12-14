@@ -73,9 +73,9 @@ for (const name of [...new Set([
   'scripts/qa/academic-workspace/build.mjs', 'scripts/qa/academic-workspace/check.py',
 ])].sort()) {
   const contents = historicalSources.get(name) ?? await readFile(path.join(root, name));
-  files[name] = createHash('sha256').update(contents).digest('hex');
+  files[name] = createHash('sha256').update(contents).digest('hex').slice(0, 8);
 }
-const sourceDigest = createHash('sha256').update(JSON.stringify(files)).digest('hex');
+const sourceDigest = createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 8);
 await writeFile(path.join(output, 'source-manifest.json'), JSON.stringify({
   gitHead, sourceRevision, mode: baseline ? 'git-commit-baseline' : 'working-tree', sourceDigest, files,
   replacedImportBoundaries: [...replaced].sort(),

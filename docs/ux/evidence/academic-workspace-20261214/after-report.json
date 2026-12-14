@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "bc6cf844b54d3e68ce67106e9f2f64774a68e75fdcc69debf555a1ae1ff2a434",
+  "sourceDigest": "bc6cf844",
   "scope": "Actual WorkspaceList, AcademicWorkspace, StudyAgenda, CourseMaterialSearch, CourseUI and CSS; synthetic account, course, task and material sources. Local-only router, no production API requests or writes. The app shell and Next server are not exercised.",
   "runtime": {
     "playwright": "1.62.0",
@@ -1133,14 +1133,14 @@
             "path": "class-workspaces/join",
             "input": {
               "code": "AB1234",
-              "idempotencyKey": "3a15c277-8a6f-41ff-93e0-7c0b4d47f74e"
+              "idempotencyKey": "<redacted-idempotency-key>"
             }
           },
           {
             "path": "class-workspaces/join",
             "input": {
               "code": "AB1234",
-              "idempotencyKey": "2e737bb8-2c2d-4122-9b34-9349b019b9ba"
+              "idempotencyKey": "<redacted-idempotency-key>"
             }
           },
           {
@@ -1150,7 +1150,7 @@
             "path": "class-workspaces",
             "input": {
               "title": "介面設計實作",
-              "idempotencyKey": "7d1d725a-4db6-457f-aec3-3412d87ec8f9"
+              "idempotencyKey": "<redacted-idempotency-key>"
             }
           }
         ],

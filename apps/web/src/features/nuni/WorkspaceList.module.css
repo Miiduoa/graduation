@@ -193,6 +193,27 @@
   border-top: 1px solid var(--border);
 }
 
+.otherTerms {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.otherTerms > summary {
+  min-height: 44px;
+  padding-block: 10px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.workspace .otherTerms > summary:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
 .courseRow {
   display: flex;
   align-items: center;
