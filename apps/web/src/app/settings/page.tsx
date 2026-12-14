@@ -83,6 +83,7 @@ import { AssignmentWatchEditor } from './AssignmentWatchEditor';
 import { LectureWatchEditor } from './LectureWatchEditor';
 import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AgentMemorySettings } from './AgentMemorySettings';
+import { TronClassAssistantAccess } from './TronClassAssistantAccess';
 import { SaveBar, saveStateOf } from './SaveBar';
 import { AgentPerceptionSettings } from './AgentPerceptionSettings';
 import { BrowserNotificationRow } from './BrowserNotificationRow';
@@ -1209,6 +1210,7 @@ function SettingsContent({
         />
         <AgentPerceptionSettings />
         {showPlatform && <AgentMemorySettings />}
+        {showPlatform && <TronClassAssistantAccess />}
         {showPlatform && <PlatformAssistantPermissions returnUrl={settingsReturn} />}
         {user && (
           <section className={styles.stack} aria-labelledby="assistant-write-permissions">
