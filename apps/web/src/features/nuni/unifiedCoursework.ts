@@ -4,6 +4,7 @@ import {
   type NuniStudyTask, type StudyAgendaFilter,
 } from '@campus/shared/src/nuniStudyAgenda';
 import { parseTaipeiInstant, taipeiParts } from '@campus/shared/src/taipeiTime';
+import { splitCurrentTermCourses } from '@campus/shared/src/tronClassCourseTerm';
 import type { TronClassCourseSummary, TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { courseSearchKey, type CourseDirectoryFilter } from './studyNavigation';
 
@@ -30,6 +31,12 @@ export function classroomCourseInDirectory(item: ClassroomCourse, filter: Course
   if (archived) return false;
   return filter === 'all' || (filter === 'studying'
     ? item.course.courseRole === 'student' : item.course.courseRole === 'teacher');
+}
+/** Keys of school courses from an earlier or later term; TronClass still calls many of them ongoing. */
+export function otherTermClassroomKeys(items: readonly ClassroomCourse[], now = new Date()): Set<string> {
+  const school = items.flatMap(item => item.source === 'school'
+    ? [{ key: item.key, name: item.title, semester: item.course.semester }] : []);
+  return new Set(splitCurrentTermCourses(school, now).other.map(item => item.key));
 }
 export function manualClassroomSearch(items: readonly ClassroomCourse[], query: string) {
   const key = courseSearchKey(query);
