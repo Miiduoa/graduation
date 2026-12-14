@@ -16,6 +16,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { SchoolCourseReconciliation } from '@/components/academic/SchoolCourseReconciliation';
 import { AcademicConnectionError } from '@/lib/academicClient';
 import { formatSemester } from '@/lib/academicRecords';
+import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
 import { isOfficialAcademicSchool } from '@/lib/academicOfficialSchool';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useSignInOptions } from '@/lib/signInOptions';
@@ -69,9 +70,17 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
   const snapshot = visible?.status === 'ready' ? visible.snapshot : undefined;
   const rows = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    return snapshot?.courses.filter((course) => !query || [course.name, course.code, ...course.teachers]
-      .some((value) => value.toLocaleLowerCase().includes(query))) ?? [];
-  }, [snapshot, search]);
+    const now = new Date();
+    const currentTerm = `${rocSchoolYear(now)}${currentSemesterStartUtc(now).getUTCMonth() === 7 ? '1' : '2'}`;
+    return snapshot?.courses.filter((course) => {
+      // 進行中只留本學期我修的課；舊學期課程歸到已結束封存，
+      // 不讓 109／112 的舊課和展示課混進本學期清單。
+      // 學期未提供的課程保留，避免把真實課程藏起來。
+      if (status === 'ongoing' && course.semester && course.semester !== currentTerm) return false;
+      return !query || [course.name, course.code, ...course.teachers]
+        .some((value) => value.toLocaleLowerCase().includes(query));
+    }) ?? [];
+  }, [snapshot, search, status]);
   const error = visible?.error;
   const reason = error instanceof AcademicConnectionError ? error.reason : 'unavailable';
   const connecting = reason === 'connecting';
@@ -176,7 +185,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
           <>
             <div className={courseStyles.source} aria-busy={visible.refreshing || undefined}>
               <div>
-                <p className={courseStyles.count}>{STATUS_LABELS[status]} · 已讀取 {snapshot.courses.length} 門課程</p>
+                <p className={courseStyles.count}>{STATUS_LABELS[status]} · {rows.length} 門課程</p>
                 <p>來源：靜宜大學 WOW Class · {new Date(snapshot.fetchedAt).toLocaleString('zh-TW', {
                   timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
                 })} 讀取</p>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
 import { useClientNow } from '@/lib/useMaterialClientState';
@@ -26,6 +26,10 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
   const currentTerm = current
     ? `${rocSchoolYear(current)}${currentSemesterStartUtc(current).getUTCMonth() === 7 ? '1' : '2'}`
     : '';
+  const defaulted = useRef(false);
+  useEffect(() => {
+    if (currentTerm && !defaulted.current) { defaulted.current = true; setSemester(currentTerm); }
+  }, [currentTerm]);
   const terms = [...records.semesters].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   // A missing current semester must never surface last semester's results as current.
   if (currentTerm && semester === currentTerm && !terms.includes(currentTerm)) terms.unshift(currentTerm);
@@ -185,7 +189,7 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
 
 export default function GradesPage() {
   const tab = useSearchParams()?.get('tab');
-  if (tab !== 'semester') {
+  if (tab === 'feedback') {
     return <StudentGradesPage />;
   }
   return (

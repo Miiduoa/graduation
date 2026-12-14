@@ -65,6 +65,8 @@ it('交流首頁：發表、訊息、三個分類與我的社團／朋友入口'
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['校園', '跨校', '追蹤']);
   expect(screen.getByRole('tab', { name: '校園' }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByText('feed:campus')).toBeTruthy();
+  expect(new URL(screen.getByRole('link', { name: '我的課程' }).getAttribute('href')!, 'https://x').pathname).toBe('/school-courses');
+  expect(new URL(screen.getByRole('link', { name: '課程公告' }).getAttribute('href')!, 'https://x').pathname).toBe('/announcements');
   expect(new URL(screen.getByRole('link', { name: '我的社團' }).getAttribute('href')!, 'https://x').pathname).toBe('/clubs');
   expect(new URL(screen.getByRole('link', { name: '朋友' }).getAttribute('href')!, 'https://x').pathname).toBe('/friends');
 });

@@ -147,7 +147,7 @@ it('reads real course records for the selected account and searches locally', as
   render(<SchoolCoursesPage />);
   expect(await screen.findByRole('heading', { name: '資料庫管理' })).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledWith('one', 'ongoing', 'pu');
-  expect(screen.getByText('進行中 · 已讀取 1 門課程')).toBeTruthy();
+  expect(screen.getByText('進行中 · 1 門課程')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '本課作業與教材' })).toBeNull();
   expect(screen.getByRole('link', { name: '在校方網站開啟課程：資料庫管理（另開分頁）' }).getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/100/content');
   fireEvent.change(screen.getByLabelText('搜尋課程、代碼或老師'), { target: { value: '王老師' } });
@@ -190,7 +190,7 @@ it('loads the selected course state and supports keyboard status selection', asy
   await screen.findByRole('heading', { name: '資料庫管理' });
   fireEvent.click(screen.getByRole('tab', { name: '已結束' }));
   await waitFor(() => expect(loadTronClassCourses).toHaveBeenLastCalledWith('one', 'completed', 'pu'));
-  expect(await screen.findByText('已結束 · 已讀取 1 門課程')).toBeTruthy();
+  expect(await screen.findByText('已結束 · 1 門課程')).toBeTruthy();
   fireEvent.keyDown(screen.getByRole('tab', { name: '已結束' }), { key: 'ArrowRight' });
   await waitFor(() => expect(loadTronClassCourses).toHaveBeenLastCalledWith('one', 'upcoming', 'pu'));
   expect(screen.getByRole('tab', { name: '未開始' }).getAttribute('aria-selected')).toBe('true');
@@ -204,7 +204,7 @@ it('rejects a late ongoing reply after switching to completed courses', async ()
   render(<SchoolCoursesPage />);
   await waitFor(() => expect(loadTronClassCourses).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole('tab', { name: '已結束' }));
-  await screen.findByText('已結束 · 已讀取 1 門課程');
+  await screen.findByText('已結束 · 1 門課程');
   await act(async () => { finish(old); });
   expect(screen.queryByText('過期課程不得顯示')).toBeNull();
 });
@@ -266,7 +266,7 @@ it('keeps connection failure distinct from an empty list and retries', async () 
   vi.mocked(loadTronClassCourses).mockRejectedValueOnce(new AcademicConnectionError('unavailable'));
   render(<SchoolCoursesPage />);
   expect((await screen.findByRole('alert')).textContent).toContain('暫時無法讀取 WOW Class 課程');
-  expect(screen.queryByText(/已讀取 0 門課程/)).toBeNull();
+  expect(screen.queryByText(/· 0 門課程/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取課程' }));
   expect(await screen.findByRole('heading', { name: '資料庫管理' })).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledTimes(2);

@@ -152,6 +152,8 @@ export function ConnectHome() {
         {panel}
       </div>
       <EntryGroup label="交流入口">
+        <EntryRow name="我的課程" icon={<CampusIcon name="course" />} href={href('/school-courses')} />
+        <EntryRow name="課程公告" icon={<CampusIcon name="announcements" />} href={href('/announcements')} />
         <EntryRow name="我的社團" icon={<CampusIcon name="people" />} href={href('/clubs')} />
         <EntryRow name="朋友" icon={<CampusIcon name="friends" />} href={href('/friends')} />
       </EntryGroup>
