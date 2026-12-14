@@ -89,6 +89,18 @@ function unavailable(): never {
   throw new NuniError(503, 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE');
 }
 
+/**
+ * The database does not have this grant's column yet (migration 287 or 289).
+ * PostgreSQL's undefined-column error proves nothing was written, so the
+ * client may show the saved state again instead of an unknown outcome.
+ */
+export const ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY = 'ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY';
+export const ASSISTANT_TRONCLASS_PERMISSION_NOT_READY = 'ASSISTANT_TRONCLASS_PERMISSION_NOT_READY';
+
+function notReady(code: typeof ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY | typeof ASSISTANT_TRONCLASS_PERMISSION_NOT_READY): never {
+  throw new NuniError(503, code);
+}
+
 function account(value: string) {
   if (!isPlatformAssistantAccountId(value)) throw new NuniError(401, 'SIGN_IN_REQUIRED');
 }
@@ -182,7 +194,8 @@ export function createSqlPlatformAssistantPermissionStore(
           // PostgreSQL's undefined-column error proves the statement did not
           // commit. A legacy schema may still save the original preferences
           // when the new grant is explicitly false. Never retry unknown writes.
-          if (assignment !== false || !undefinedColumn(error)) return unavailable();
+          if (!undefinedColumn(error)) return unavailable();
+          if (assignment !== false) return notReady(ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY);
           return run(legacySql, legacyParams);
         }
       };
@@ -204,8 +217,9 @@ export function createSqlPlatformAssistantPermissionStore(
         } catch (error) {
           // Before migration 289 an explicit "off" can still save the other
           // choices; turning the TronClass grant on must wait for the column.
-          if (validated.permissions.submitTronClassHomework !== false || !undefinedColumn(error))
-            return unavailable();
+          if (!undefinedColumn(error)) return unavailable();
+          if (validated.permissions.submitTronClassHomework !== false)
+            return notReady(ASSISTANT_TRONCLASS_PERMISSION_NOT_READY);
           rows = await assignmentWrite(validated.permissions.submitAssignment, false);
         }
       }

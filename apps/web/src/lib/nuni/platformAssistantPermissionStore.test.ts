@@ -263,6 +263,16 @@ it('falls back on the pre-289 schema only when the TronClass grant is explicitly
   expect(off).toHaveBeenCalledTimes(2);
   const on = vi.fn().mockRejectedValue({ code: '42703' });
   await expect(createSqlPlatformAssistantPermissionStore(on).save(accountId, 1,
-    { ...enabled, submitAssignment: true, submitTronClassHomework: true })).rejects.toMatchObject({ status: 503 });
+    { ...enabled, submitAssignment: true, submitTronClassHomework: true }))
+    .rejects.toMatchObject({ status: 503, code: 'ASSISTANT_TRONCLASS_PERMISSION_NOT_READY' });
   expect(on).toHaveBeenCalledTimes(1);
+});
+
+it('tells the client an enabled assignment grant is not available before migration 287', async () => {
+  const query = vi.fn().mockRejectedValue({ code: '42703' });
+  await expect(createSqlPlatformAssistantPermissionStore(query).save(accountId, 1, { ...v2Enabled, submitAssignment: true }))
+    .rejects.toMatchObject({ status: 503, code: 'ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY' });
+  const outage = vi.fn().mockRejectedValue({ code: 'ECONNRESET' });
+  await expect(createSqlPlatformAssistantPermissionStore(outage).save(accountId, 1, { ...v2Enabled, submitAssignment: true }))
+    .rejects.toMatchObject({ status: 503, code: 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE' });
 });
