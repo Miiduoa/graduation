@@ -8,6 +8,7 @@ import { CampusIcon } from '@/components/CampusIcon';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { LoginRequiredLostFoundComments } from '@/components/LoginRequiredLostFoundComments';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import type { MenuItem } from '@/lib/firebase';
 import {
@@ -471,6 +472,13 @@ function StorefrontCommunity({
     }
   }
 
+  const commentsSignIn = (
+    <LoginRequiredLostFoundComments
+      returnUrl={`/cafeteria/${encodeURIComponent(cafeteriaId)}?schoolId=${encodeURIComponent(schoolId)}`}
+      text={LOGIN_REQUIRED_COMMENTS_TEXT}
+    />
+  );
+
   return (
     <section id="shop-updates" className={styles.updates} aria-label="店家貼文">
       <header className={styles.updatesHeader}>
@@ -541,10 +549,7 @@ function StorefrontCommunity({
       ) : null}
       {!canReadSocial && !authLoading ? (
         <section className={styles.loginNote} aria-label="評論">
-          <LoginRequiredLostFoundComments
-            returnUrl={`/cafeteria/${encodeURIComponent(cafeteriaId)}?schoolId=${encodeURIComponent(schoolId)}`}
-            text={LOGIN_REQUIRED_COMMENTS_TEXT}
-          />
+          {uid ? commentsSignIn : <SignInPrompt compact>{commentsSignIn}</SignInPrompt>}
         </section>
       ) : null}
     </section>

@@ -4,6 +4,8 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
+import { useOptionalAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { loginHref } from '@/lib/navigation';
 import {
@@ -30,6 +32,8 @@ function Arrivals({
 }) {
   const [data, setData] = useState<BusArrivals | null>(null);
   const [loading, setLoading] = useState(true);
+  // Ask again once the campus identity arrives after a TronClass sign-in.
+  const uid = useOptionalAuth()?.user?.uid ?? null;
   const generation = useRef(0);
   const pollingBlocked = useRef(false);
   const cancelRequests = useCallback(() => {
@@ -42,7 +46,8 @@ function Arrivals({
     pollingBlocked.current = next.status === 'login-required' || next.status === 'unconfigured';
     setData(next);
     setLoading(false);
-  }, [schoolId, stopId, city]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- uid only triggers a new read.
+  }, [schoolId, stopId, city, uid]);
 
   useEffect(() => {
     void refresh();
@@ -95,20 +100,22 @@ function Arrivals({
         </p>
       )}
       {data?.status === 'login-required' && (
-        <div role="status" className={styles.empty}>
-          <p>此站點的到站查詢需要登入。你也可以直接使用公開站牌查詢。</p>
-          <div className={styles.focusActions}>
-            <Link
-              className={styles.primary}
-              href={loginHref(`/bus/registered?schoolId=${encodeURIComponent(schoolId)}`)}
-            >
-              登入後查詢
-            </Link>
-            <Link className={styles.secondary} href={`/bus?campus=${encodeURIComponent(schoolId)}`}>
-              查看公開站牌
-            </Link>
+        <SignInPrompt headingLevel={3}>
+          <div role="status" className={styles.empty}>
+            <p>此站點的到站查詢需要登入。你也可以直接使用公開站牌查詢。</p>
+            <div className={styles.focusActions}>
+              <Link
+                className={styles.primary}
+                href={loginHref(`/bus/registered?schoolId=${encodeURIComponent(schoolId)}`)}
+              >
+                登入後查詢
+              </Link>
+              <Link className={styles.secondary} href={`/bus?campus=${encodeURIComponent(schoolId)}`}>
+                查看公開站牌
+              </Link>
+            </div>
           </div>
-        </div>
+        </SignInPrompt>
       )}
       {data?.status === 'error' && (
         <p role="alert" className={styles.notice}>

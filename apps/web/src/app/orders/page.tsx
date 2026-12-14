@@ -7,6 +7,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { Button } from '@/components/ui/Button';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { clearAllFoodPendingForAccount } from '@/features/food/foodPersistence';
 import type { FoodDraftCache } from '@/features/food/foodState';
@@ -279,16 +280,18 @@ function OrdersRoute({
   if (error) return <p role="alert">無法確認登入狀態，請重新整理後再試。</p>;
   if (!user || user.isAnonymous) {
     return (
-      <div className={styles.signIn}>
-        <h2>登入後查看訂單</h2>
-        <p>這裡是 App 餐廳訂單。登入後可查看取餐號碼與狀態。</p>
-        <Link
-          className={home.primary}
-          href={`/login?returnUrl=${encodeURIComponent(`/orders?campus=${encodeURIComponent(schoolId)}${campusEntry ? '&source=campus' : ''}${focusOrderId ? `&orderId=${encodeURIComponent(focusOrderId)}` : ''}`)}`}
-        >
-          登入
-        </Link>
-      </div>
+      <SignInPrompt>
+        <div className={styles.signIn}>
+          <h2>登入後查看訂單</h2>
+          <p>這裡是 App 餐廳訂單。登入後可查看取餐號碼與狀態。</p>
+          <Link
+            className={home.primary}
+            href={`/login?returnUrl=${encodeURIComponent(`/orders?campus=${encodeURIComponent(schoolId)}${campusEntry ? '&source=campus' : ''}${focusOrderId ? `&orderId=${encodeURIComponent(focusOrderId)}` : ''}`)}`}
+          >
+            登入
+          </Link>
+        </div>
+      </SignInPrompt>
     );
   }
   return (

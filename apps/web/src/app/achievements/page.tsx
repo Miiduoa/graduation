@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { SiteShell } from '@/components/SiteShell';
 import { StateCard } from '@/components/ui/StateCard';
 import { loadMyAchievements, type AchievementRecord } from '@/lib/achievements';
@@ -34,12 +35,14 @@ export default function AchievementsPage() {
       ) : uid ? (
         <AchievementList key={uid} uid={uid} />
       ) : (
-        <StateCard
-          title="登入後查看個人成就"
-          rows={[{ label: '目前帳號與學校', value: '尚未登入' }]}
-          primaryAction={{ label: '登入 nuni', href: loginHref('/achievements') }}
-          secondaryAction={{ label: '繼續公開瀏覽', href: '/' }}
-        />
+        <SignInPrompt>
+          <StateCard
+            title="登入後查看個人成就"
+            rows={[{ label: '目前帳號與學校', value: '尚未登入' }]}
+            primaryAction={{ label: '登入 nuni', href: loginHref('/achievements') }}
+            secondaryAction={{ label: '繼續公開瀏覽', href: '/' }}
+          />
+        </SignInPrompt>
       )}
     </SiteShell>
   );

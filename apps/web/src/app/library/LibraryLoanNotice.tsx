@@ -19,6 +19,7 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { StatusView } from '@/components/ui/StatusView';
 import { SummaryCard } from '@/components/ui/Summary';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { getDb } from '@/lib/firebase';
 
 export function LibraryLoanNotice(props: {
@@ -45,17 +46,19 @@ export function LibraryLoanNotice(props: {
     }
     const query = new URLSearchParams({ schoolId: sourceSchoolId, campus: schoolId, loanId });
     return (
-      <section aria-describedby="library-loan-login-hint" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <Link className="btn primary" href={schoolLoginHref('/library?' + query.toString())}>
-          登入原帳號查看借閱
-        </Link>
-        <Link className="btn" href="/me">
-          返回我的
-        </Link>
-        <span id="library-loan-login-hint" className={kit.srOnly}>
-          請登入原 TronClass 帳號查看這筆站內借閱。
-        </span>
-      </section>
+      <SignInPrompt compact>
+        <section aria-describedby="library-loan-login-hint" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Link className="btn primary" href={schoolLoginHref('/library?' + query.toString())}>
+            登入原帳號查看借閱
+          </Link>
+          <Link className="btn" href="/me">
+            返回我的
+          </Link>
+          <span id="library-loan-login-hint" className={kit.srOnly}>
+            請登入原 TronClass 帳號查看這筆站內借閱。
+          </span>
+        </section>
+      </SignInPrompt>
     );
   }
   return (
