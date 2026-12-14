@@ -78,47 +78,47 @@ function TaskRow({ task, now, context }: { task: NuniStudyTask; now: number; con
       : null;
   return (
     <li className={styles.taskRow} data-urgency={pending ? timing : 'none'}>
-      <span className={styles.taskIcon} aria-hidden="true">
-        <CampusIcon name={task.kind === 'assignment' ? 'orders' : 'calendar'} size={19} />
-      </span>
-      <div className={styles.taskBody}>
-        <div className={styles.taskMeta}>
-          <span>{task.courseTitle}</span>
-          <span aria-hidden="true">·</span>
-          <span>{kind}</span>
+      <Link
+        className={styles.taskLink}
+        href={classroomCourseHref(task.courseId, context, task)}
+        aria-label={`${action}，${task.courseTitle}，${kind}，${task.title}`}
+        aria-describedby={detailsId}
+      >
+        <span className={styles.taskIcon} aria-hidden="true">
+          <CampusIcon name={task.kind === 'assignment' ? 'orders' : 'calendar'} size={19} />
+        </span>
+        <div className={styles.taskBody}>
+          <div className={styles.taskMeta}>
+            <span>{task.courseTitle}</span>
+            <span aria-hidden="true">·</span>
+            <span>{kind}</span>
+          </div>
+          <span className={styles.taskTitle}>{task.title}</span>
+          <div id={detailsId} className={styles.taskDetails}>
+            <span className={styles.status} data-state={status}>
+              {statusLabel}
+            </span>
+            <span className={pending && timing === 'overdue' ? styles.overdue : undefined}>
+              {due
+                ? `${pending && timing === 'overdue' ? '已過建議時間' : pending && timing === 'today' ? '建議今天完成' : '建議完成'} · ${due}`
+                : '未設定完成時間'}
+            </span>
+          </div>
+          {task.submittedAt && (
+            <p className={styles.receiptTime}>
+              {task.kind === 'quiz' ? '作答紀錄' : '繳交紀錄'}：
+              {formatTaipeiDateTime(task.submittedAt, { seconds: false })}
+            </p>
+          )}
+          {status === 'feedback' && task.feedback && (
+            <p className={styles.feedbackPreview}>{task.feedback}</p>
+          )}
         </div>
-        <Link
-          className={styles.taskTitle}
-          href={classroomCourseHref(task.courseId, context, task)}
-          aria-label={`${action}，${task.courseTitle}，${kind}，${task.title}`}
-          aria-describedby={detailsId}
-        >
-          {task.title}
-        </Link>
-        <div id={detailsId} className={styles.taskDetails}>
-          <span className={styles.status} data-state={status}>
-            {statusLabel}
-          </span>
-          <span className={pending && timing === 'overdue' ? styles.overdue : undefined}>
-            {due
-              ? `${pending && timing === 'overdue' ? '已過建議時間' : pending && timing === 'today' ? '建議今天完成' : '建議完成'} · ${due}`
-              : '未設定完成時間'}
-          </span>
-        </div>
-        {task.submittedAt && (
-          <p className={styles.receiptTime}>
-            {task.kind === 'quiz' ? '作答紀錄' : '繳交紀錄'}：
-            {formatTaipeiDateTime(task.submittedAt, { seconds: false })}
-          </p>
-        )}
-        {status === 'feedback' && task.feedback && (
-          <p className={styles.feedbackPreview}>{task.feedback}</p>
-        )}
-      </div>
-      <span className={styles.taskAction} aria-hidden="true">
-        {action}
-        <CampusIcon name="arrow" size={16} />
-      </span>
+        <span className={styles.taskAction} aria-hidden="true">
+          {action}
+          <CampusIcon name="arrow" size={16} />
+        </span>
+      </Link>
     </li>
   );
 }
@@ -129,22 +129,30 @@ function SchoolTaskRow({ task, now, revision }: { task: TronClassHomeworkItem; n
   const overdue = status === 'pending' && Number.isFinite(timestamp) && timestamp <= now;
   const label = status === 'submitted' ? '已繳交' : status === 'pending' ? '待繳交' : '繳交狀態待確認';
   const detailsId = useId();
-  return <li className={styles.taskRow} data-urgency={overdue ? 'overdue' : 'none'}>
-    <span className={styles.taskIcon} aria-hidden="true"><CampusIcon name="orders" size={19} /></span>
-    <div className={styles.taskBody}>
-      <div className={styles.taskMeta}><span>{task.courseName}</span><span aria-hidden="true">·</span><span>作業</span></div>
-      <Link className={styles.taskTitle} href={schoolCourseHref(task.courseId, { homeworkId: task.id, revision })}
-        aria-label={`查看作業，${task.courseName}，${task.title}`} aria-describedby={detailsId}>{task.title}</Link>
-      <div id={detailsId} className={styles.taskDetails}>
-        <span className={styles.status} data-state={status}>{label}</span>
-        <span className={overdue ? styles.overdue : undefined}>
-          {Number.isFinite(timestamp) ? `${overdue ? '已過截止' : '截止'} · ${formatTaipeiDateTime(task.deadline!, { seconds: false })}`
-            : task.deadlineLabel || '截止時間待確認'}
-        </span>
-      </div>
-    </div>
-    <span className={styles.taskAction} aria-hidden="true">查看作業<CampusIcon name="arrow" size={16} /></span>
-  </li>;
+  return (
+    <li className={styles.taskRow} data-urgency={overdue ? 'overdue' : 'none'}>
+      <Link
+        className={styles.taskLink}
+        href={schoolCourseHref(task.courseId, { homeworkId: task.id, revision })}
+        aria-label={`查看作業，${task.courseName}，${task.title}`}
+        aria-describedby={detailsId}
+      >
+        <span className={styles.taskIcon} aria-hidden="true"><CampusIcon name="orders" size={19} /></span>
+        <div className={styles.taskBody}>
+          <div className={styles.taskMeta}><span>{task.courseName}</span><span aria-hidden="true">·</span><span>作業</span></div>
+          <span className={styles.taskTitle}>{task.title}</span>
+          <div id={detailsId} className={styles.taskDetails}>
+            <span className={styles.status} data-state={status}>{label}</span>
+            <span className={overdue ? styles.overdue : undefined}>
+              {Number.isFinite(timestamp) ? `${overdue ? '已過截止' : '截止'} · ${formatTaipeiDateTime(task.deadline!, { seconds: false })}`
+                : task.deadlineLabel || '截止時間待確認'}
+            </span>
+          </div>
+        </div>
+        <span className={styles.taskAction} aria-hidden="true">查看作業<CampusIcon name="arrow" size={16} /></span>
+      </Link>
+    </li>
+  );
 }
 
 export function StudyAgenda({

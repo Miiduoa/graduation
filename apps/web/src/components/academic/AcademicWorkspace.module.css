@@ -1,18 +1,18 @@
-/* 課務三格切換：與 ui/Kit 的 SegmentedTabs 同一個樣子（52px 軌道、44px 分頁）。 */
+/* Stable task navigation, with one underline identifying the current view. */
 .tabs {
   display: flex;
   gap: 4px;
   box-sizing: border-box;
   width: 100%;
   max-width: 35rem;
-  min-height: 52px;
+  min-height: 48px;
   margin: 0 0 1.5rem;
-  padding: 4px;
-  border-radius: 16px;
-  background: var(--panel);
+  padding: 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .tabs :is(a, button) {
+  position: relative;
   display: inline-flex;
   flex: 1 1 0;
   align-items: center;
@@ -21,35 +21,121 @@
   min-height: 44px;
   padding: 0 8px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: var(--font-body-size);
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tabs :is(a, button)::after {
+  content: '';
+  position: absolute;
+  inset-inline: 16px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
 }
 
 .tabs :is(a[aria-current='page'], button[aria-pressed='true']) {
-  background: var(--surface);
   color: var(--brand);
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.tabs :is(a[aria-current='page'], button[aria-pressed='true'])::after {
+  background: currentColor;
 }
 
 .tabs :is(a, button):focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline-offset: -3px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .tabs :is(a, button):not([aria-current='page'], [aria-pressed='true']):hover {
     color: var(--text);
+    background: var(--panel);
   }
+}
+
+.tabs :is(a, button):active {
+  background: var(--accent-soft);
 }
 
 .more {
   min-width: 0;
+}
+
+.tools {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.tools h2 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: var(--font-body-size);
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.tools .toolEntries {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.toolEntries a {
+  padding-inline: 0;
+}
+
+.toolDisclosure {
+  border-top: 1px solid var(--border);
+}
+
+.toolDisclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 0;
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  list-style: none;
+  cursor: pointer;
+}
+
+.toolDisclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.toolDisclosure > summary svg {
+  flex: none;
+  transform: rotate(90deg);
+}
+
+.toolDisclosure[open] > summary svg {
+  transform: rotate(-90deg);
+}
+
+.toolDisclosure > summary:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  .tabs :is(a[aria-current='page'], button[aria-pressed='true'])::after {
+    background: Highlight;
+  }
 }
 
 @media (max-width: 580px) {
