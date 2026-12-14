@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 
 import { readCampusServiceFilters, SERVICE_CATEGORIES, type ServiceCategory } from '@/lib/campusServices';
+import { openDetailsInstantly } from '@/lib/disclosureReveal';
 
 import {
   APP_ROUTER_HISTORY_QUERY_DIFFERS,
@@ -575,7 +576,7 @@ export function useSearchResultReturn({
       publishReturn(null);
       let parent = target.parentElement;
       while (parent && directory.current?.contains(parent)) {
-        if (parent instanceof HTMLDetailsElement) parent.setAttribute('open', '');
+        if (parent instanceof HTMLDetailsElement) openDetailsInstantly(parent);
         parent = parent.parentElement;
       }
       target.focus({ preventScroll: true });
