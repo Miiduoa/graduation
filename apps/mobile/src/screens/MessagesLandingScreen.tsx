@@ -1,24 +1,20 @@
 /**
- * 交流 (Figma M38) — tab root of the 交流 stack.
- * Title, 發表 | 訊息, 校園 / 跨校 / 追蹤 feed, then 看板, 我的社團 and 朋友 entries.
+ * 交流 (Figma M31) — tab root of the 交流 stack.
+ * Title, 校園 / 社團 / 訊息 sections, the campus feed, then 發布貼文 and
+ * 限時動態與社群服務 (ConnectServices: 看板、追蹤、跨校、朋友、社團…).
+ * route.params.tab ('following' | 'public') still opens those feeds here.
  * Registered as ConnectHome (the 交流 tab home) and MessagesHome.
  * Notifications open from the shared top-bar bell; DMs live on Dms.
  * Inbox 深連結與社群入口仍開本畫面（公開交流 landing）。
  */
-import React, { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
-import {
-  ActionButton,
-  EntryGroup,
-  EntryRow,
-  PageTitle,
-  SegmentedTabs,
-} from '../ui/kit';
+import { ActionButton, PageTitle, SectionHeading, SegmentedTabs } from '../ui/kit';
 import { useAppTopBarPresent } from '../components/AppTopBar';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
@@ -52,11 +48,18 @@ function asParentStack(value: unknown): ParentStack | undefined {
 
 export type CommunityTab = 'campus' | 'public' | 'following';
 
-const TABS: { id: CommunityTab; label: string }[] = [
-  { id: 'campus', label: '校園' },
-  { id: 'public', label: '跨校' },
-  { id: 'following', label: '追蹤' },
-];
+const FEEDS: readonly CommunityTab[] = ['campus', 'public', 'following'];
+
+const FEED_TITLES: Record<Exclude<CommunityTab, 'campus'>, string> = {
+  following: '追蹤的動態',
+  public: '跨校交流',
+};
+
+type Section = 'campus' | 'clubs' | 'messages';
+
+function feedFrom(value: unknown): CommunityTab {
+  return FEEDS.includes(value as CommunityTab) ? (value as CommunityTab) : 'campus';
+}
 
 export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps) {
   const s = useThemeStyleSheet(createStyles);
@@ -70,10 +73,17 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
   const auth = useAuth();
   const { school } = useSchool();
   const unread = useUnreadMessagingCount();
-  const initialTab = (route as { params?: { tab?: CommunityTab } } | undefined)?.params?.tab;
-  const [tab, setTab] = useState<CommunityTab>(
-    initialTab && TABS.some((t) => t.id === initialTab) ? initialTab : 'campus',
-  );
+  const paramTab = (route as { params?: { tab?: unknown } } | undefined)?.params?.tab;
+  const [tab, setTab] = useState<CommunityTab>(() => feedFrom(paramTab));
+  // 社群服務的「追蹤的動態」navigates back here with a tab param; clear it once used
+  // so the same entry switches the feed again after 校園貼文.
+  useEffect(() => {
+    if (paramTab === undefined) return;
+    setTab(feedFrom(paramTab));
+    (navigation as { setParams?: (params: Record<string, unknown>) => void } | undefined)?.setParams?.({
+      tab: undefined,
+    });
+  }, [paramTab, navigation]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -122,41 +132,32 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
         ) : null}
         <PageTitle title="交流" />
 
-        <View style={s.actions}>
-          <View style={s.actionCell}>
-            <ActionButton
-              label={crossCampus ? '跨校發表（網頁）' : '發表'}
-              onPress={compose}
-              testID="community-compose"
-            />
-          </View>
-          <View style={s.actionCell}>
-            <ActionButton
-              label="訊息"
-              variant="secondary"
-              onPress={() => {
-                safeNavigate(navigation, 'Dms');
-              }}
-              accessibilityLabel={unread > 0 ? `訊息，${unread} 則未讀` : '訊息'}
-              testID="community-messages"
-            />
-            {unread > 0 ? (
-              <View pointerEvents="none" style={s.badge} accessible={false}>
-                <Text maxFontSizeMultiplier={1.2} style={s.badgeText}>
-                  {unread > 99 ? '99+' : unread}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-
-        <SegmentedTabs
-          tabs={TABS}
-          selected={tab}
-          onSelect={(id) => setTab(id as CommunityTab)}
-          accessibilityLabel="交流分類"
+        <SegmentedTabs<Section>
+          tabs={[
+            { id: 'campus', label: '校園' },
+            { id: 'clubs', label: '社團' },
+            { id: 'messages', label: '訊息', badge: unread > 0 ? unread : undefined, badgeUnit: '則未讀' },
+          ]}
+          // 追蹤的動態 and 跨校交流 open here from 社群服務 or old links; while one shows,
+          // 校園 is not selected, so pressing it returns to campus posts.
+          selected={tab === 'campus' ? 'campus' : undefined}
+          onSelect={(id) => {
+            if (id === 'campus') setTab('campus');
+            if (id === 'clubs') safeNavigate(navigation, 'Clubs');
+            if (id === 'messages') safeNavigate(navigation, 'Dms');
+          }}
+          accessibilityLabel="社群分類"
           testID="community-tabs"
         />
+
+        {tab !== 'campus' ? (
+          <SectionHeading
+            title={FEED_TITLES[tab]}
+            actionLabel="校園貼文"
+            onAction={() => setTab('campus')}
+            testID="community-feed-heading"
+          />
+        ) : null}
 
         {crossCampus ? (
           // Campus posts and subscriptions are school-scoped; the cross-campus feed reads nuni's public feed.
@@ -173,30 +174,22 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
           />
         )}
 
-        <EntryGroup>
-          <EntryRow
-            name={crossCampus ? '跨校看板' : '看板與動態'}
-            icon="newspaper-outline"
-            accessibilityLabel={crossCampus ? '跨校看板（網頁）' : '看板、即時動態與收藏'}
-            onPress={
-              crossCampus ? openPublicSocial : () => safeNavigate(navigation, 'CampusSocialScreen')
-            }
-            external={crossCampus}
-            testID="community-boards"
+        <View style={s.footerActions}>
+          <ActionButton
+            label={crossCampus ? '跨校發表（網頁）' : '發布貼文'}
+            variant="ghost"
+            onPress={compose}
+            testID="community-compose"
           />
-          <EntryRow
-            name="我的社團"
-            icon="people-outline"
-            onPress={() => safeNavigate(navigation, 'Clubs')}
-            testID="community-clubs"
+          <ActionButton
+            label="限時動態與社群服務"
+            variant="ghost"
+            onPress={() => {
+              safeNavigate(navigation, 'ConnectServices');
+            }}
+            testID="community-services"
           />
-          <EntryRow
-            name="朋友"
-            icon="person-outline"
-            onPress={() => safeNavigate(navigation, 'FriendsManage')}
-            testID="community-friends"
-          />
-        </EntryGroup>
+        </View>
       </ScrollView>
     </View>
   );
@@ -218,19 +211,5 @@ const createStyles = () =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-    actionCell: { flexGrow: 1, flexBasis: 140 },
-    badge: {
-      position: 'absolute',
-      top: -6,
-      right: -4,
-      minWidth: 22,
-      height: 22,
-      paddingHorizontal: 6,
-      borderRadius: 11,
-      backgroundColor: theme.colors.accent,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    badgeText: { color: theme.colors.onAccent, fontSize: 12, lineHeight: 18, fontWeight: '700' },
+    footerActions: { gap: 12 },
   });

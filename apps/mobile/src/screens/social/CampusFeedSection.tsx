@@ -16,7 +16,7 @@ import {
 import { fetchSchoolDirectoryProfiles } from '../../services/memberDirectory';
 import { isDemoUid } from '../../services/demoSession';
 import { StatePanel } from '../../ui/kit';
-import { PostCard, formatPostTime } from '../../ui/social';
+import { PostCard, formatPostAge } from '../../ui/social';
 
 export type CampusFeedMode = 'campus' | 'following';
 
@@ -173,7 +173,7 @@ export function CampusFeedSection({
       <StatePanel
         kind="empty"
         title="尚無校園貼文"
-        primaryAction={{ label: '發表', onPress: onCompose }}
+        primaryAction={{ label: '發布貼文', onPress: onCompose }}
         testID="feed-empty"
       />
     );
@@ -197,9 +197,10 @@ export function CampusFeedSection({
             key={post.id}
             testID={`post-card-${post.id}`}
             author={author}
-            time={formatPostTime(post.createdAt)}
+            time={formatPostAge(post.createdAt)}
             title={post.title || '（無標題）'}
             body={post.content}
+            replies={typeof post.commentCount === 'number' ? post.commentCount : 0}
             onOpen={() => open()}
             onReply={() => open(true)}
             canSave={writable}

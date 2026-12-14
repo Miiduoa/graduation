@@ -3,48 +3,51 @@
   max-width: 1120px;
   min-width: 0;
 }
-.topline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 20px;
-  margin-bottom: 20px;
-}
-.topline p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-.topline strong {
-  font-size: 19px;
-  font-weight: 650;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-.topline p span {
-  color: var(--muted);
-}
-.ordersLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  color: var(--text);
-  font-size: 14px;
-  text-decoration: none;
-}
-.ordersLink:hover {
-  color: var(--brand);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.entries {
+  margin-bottom: 16px;
 }
 .toolbar {
   display: grid;
-  gap: 14px;
-  padding: 16px 0 18px;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  padding: 0 0 8px;
+}
+/* 篩選與排序 folds away like a M21 card; saved choices open it. */
+.filters {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.filters summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 16px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.filters summary::-webkit-details-marker {
+  display: none;
+}
+.filters summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: rotate(45deg);
+}
+.filters[open] summary::after {
+  transform: rotate(-135deg);
+}
+.filterBody {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 16px;
 }
 .search {
   display: flex;
@@ -150,8 +153,8 @@
   cursor: pointer;
 }
 .reset {
+  justify-self: end;
   min-height: 44px;
-  margin-left: auto;
   padding: 8px 4px;
   border: 0;
   background: transparent;
@@ -192,8 +195,8 @@
   flex-direction: column;
   min-width: 0;
   background: var(--surface);
-  padding: 0 clamp(12px, 2vw, 20px) 12px;
-  border-radius: 20px;
+  padding: 0 16px 8px;
+  border-radius: 16px;
   overflow-wrap: anywhere;
   border: 1px solid var(--border);
 }
@@ -212,16 +215,6 @@
 }
 .identity > div {
   min-width: 0;
-}
-.restaurantIcon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  border-radius: var(--radius);
-  color: var(--brand);
-  background: var(--accent-soft);
 }
 .restaurantHeader h2 {
   margin: 0;
@@ -271,23 +264,27 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.details {
+.facts {
   display: grid;
-  gap: 7px;
-}
-.details p {
-  display: flex;
-  align-items: flex-start;
   gap: 8px;
   margin: 0;
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+.facts dt {
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
 }
-.details svg {
-  flex-shrink: 0;
-  margin-top: 3px;
+.facts dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 .menuMeta {
   display: flex;
@@ -295,7 +292,6 @@
   padding: 10px 0;
   margin-top: 12px;
   border-top: 1px solid var(--border);
-  border-bottom: 2px solid var(--text);
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
@@ -305,20 +301,26 @@
   margin: 0;
   padding: 0;
 }
-/* Name, status and price share three fixed columns so every row lines up. */
+/* M21 menu rows: fork icon, name, status and price in fixed columns so every row lines up. */
 .menuItem {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5rem 5.5rem;
-  align-items: baseline;
+  grid-template-columns: 20px minmax(0, 1fr) 5rem 5.5rem;
+  align-items: center;
   column-gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.menuIcon {
+  grid-column: 1;
+  display: flex;
+  color: var(--text);
 }
 .menuContent {
   display: contents;
 }
 .menuContent h3 {
-  grid-column: 1;
+  grid-column: 2;
   min-width: 0;
   margin: 0;
   color: var(--text);
@@ -330,14 +332,14 @@
 .price {
   grid-column: -2 / -1;
   min-width: 0;
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 650;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .status {
-  grid-column: 2;
+  grid-column: 3;
   justify-self: start;
   color: var(--muted);
   font-size: 12px;
@@ -514,11 +516,7 @@
     gap: 16px;
   }
   .toolbar {
-    padding: 14px 0 16px;
     gap: 12px;
-  }
-  .topline {
-    margin-bottom: 12px;
   }
   .filterRow {
     gap: 12px;
@@ -526,19 +524,16 @@
   .selectField {
     flex: 1 1 120px;
   }
-  .reset {
-    margin-left: 0;
-  }
   .results {
     padding-top: 16px;
   }
 }
 @media (max-width: 480px) {
   .menuItem {
-    grid-template-columns: minmax(0, 1fr) 5.5rem;
+    grid-template-columns: 20px minmax(0, 1fr) 5.5rem;
   }
   .status {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 2;
   }
   .price {

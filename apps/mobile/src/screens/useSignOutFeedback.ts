@@ -21,6 +21,6 @@ export function useSignOutFeedback(): () => void {
   const toast = useOptionalToast();
   return useCallback(() => {
     haptics.success();
-    toast?.success('已登出學校帳號');
+    toast?.success('已登出 TronClass 帳號');
   }, [haptics, toast]);
 }
