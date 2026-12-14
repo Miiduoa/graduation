@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { AcademicPage } from '@/components/academic/AcademicPage';
 import { GRADES_FEEDBACK_HREF, GradesTabs } from '@/components/academic/GradesTabs';
@@ -12,6 +11,7 @@ import { SchoolSemesterSummary } from '@/components/academic/SchoolSemesterSumma
 import { StudentGradesPage } from '@/features/nuni/StudentGrades';
 import {
   calculateGradeSummary,
+  currentSemesterCode,
   formatSemester,
   type AcademicGradeResponse,
 } from '@/lib/academicRecords';
@@ -19,21 +19,19 @@ import styles from '@/components/academic/academic.module.css';
 import bookStyles from './grades.module.css';
 
 function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolId: string }) {
-  const [semester, setSemester] = useState('');
-  const schoolQuery = schoolId ? `?school=${encodeURIComponent(schoolId)}` : '';
-  const now = useClientNow();
-  const current = now === null ? null : new Date(now);
-  const currentTerm = current
-    ? `${rocSchoolYear(current)}${currentSemesterStartUtc(current).getUTCMonth() === 7 ? '1' : '2'}`
-    : '';
-  const terms = [...records.semesters].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-  // A missing current semester must never surface last semester's results as current.
-  if (currentTerm && semester === currentTerm && !terms.includes(currentTerm)) terms.unshift(currentTerm);
+  const [semester, setSemester] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('semester');
+  const schoolQuery = schoolId ? `?school=${encodeURIComponent(schoolId)}` : '';
+  const now = useClientNow();
+  const currentTerm = useMemo(
+    () => (now === null ? '' : currentSemesterCode(new Date(now))),
+    [now],
+  );
+  const selectedSemester = semester ?? currentTerm;
   const selected = useMemo(
-    () => records.grades.filter((grade) => !semester || grade.semester === semester),
-    [records, semester],
+    () => records.grades.filter((grade) => !selectedSemester || grade.semester === selectedSemester),
+    [records, selectedSemester],
   );
   const summary = useMemo(() => calculateGradeSummary(selected), [selected]);
   const rows = useMemo(
@@ -57,14 +55,19 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
         }),
     [selected, search, sort],
   );
+  const terms = [...records.semesters].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  // A missing current semester must never surface last semester's results as current.
+  const termOptions = currentTerm && selectedSemester === currentTerm && !terms.includes(currentTerm)
+    ? [currentTerm, ...terms]
+    : terms;
   return (
     <>
       <div className={bookStyles.shortcuts} role="group" aria-label="成績篩選">
         <button
           type="button"
           disabled={!currentTerm}
-          aria-pressed={!!currentTerm && semester === currentTerm}
-          onClick={() => { setSemester(semester === currentTerm ? '' : currentTerm); setSearch(''); }}
+          aria-pressed={!!currentTerm && selectedSemester === currentTerm}
+          onClick={() => { setSemester(selectedSemester === currentTerm ? '' : currentTerm); setSearch(''); }}
         >
           本學期
         </button>
@@ -73,9 +76,9 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
         <h2 id="grade-records-title">你的成績紀錄</h2>
         <label className={styles.field}>
           學期
-          <select value={semester} onChange={(event) => setSemester(event.target.value)}>
+          <select value={selectedSemester} disabled={!currentTerm} onChange={(event) => setSemester(event.target.value)}>
             <option value="">全部學期</option>
-            {terms.map((code) => (
+            {termOptions.map((code) => (
               <option key={code} value={code}>
                 {formatSemester(code)}
               </option>
@@ -102,14 +105,17 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
           </select>
         </label>
       </div>
-      {(search.trim() || semester) && <p className={`${styles.resultCount} ${bookStyles.filterResult}`} role="status">
+      {(search.trim() || selectedSemester) && currentTerm ? <p className={`${styles.resultCount} ${bookStyles.filterResult}`} role="status">
         目前顯示 {rows.length} 筆成績
         <button type="button" onClick={() => { setSearch(''); setSemester(''); }}>清除篩選</button>
-      </p>}
+      </p> : null}
       <section className={bookStyles.gradeBook} aria-labelledby="grade-records-title">
-        <div key={semester} className={bookStyles.paper} data-testid="semester-grade-paper">
+        {!currentTerm ? (
+          <p className={bookStyles.empty} role="status">正在讀取本學期成績…</p>
+        ) : (
+        <div key={selectedSemester} className={bookStyles.paper} data-testid="semester-grade-paper">
           <header className={bookStyles.paperHeading}>
-            <h3>{semester ? formatSemester(semester) : '所有已取得的學期'}</h3>
+            <h3>{selectedSemester ? formatSemester(selectedSemester) : '所有已取得的學期'}</h3>
           </header>
           <div className={bookStyles.overview}>
             <div className={bookStyles.metric}>
@@ -128,7 +134,7 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
             </div>
           </div>
           <div className={bookStyles.officialSummary}>
-            <SchoolSemesterSummary records={records} semester={semester} />
+            <SchoolSemesterSummary records={records} semester={selectedSemester} />
           </div>
           {rows.length ? (
             <ul className={bookStyles.gradeRows} aria-label="學期成績明細">
@@ -152,7 +158,7 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
             </ul>
           ) : (
             <p className={bookStyles.empty}>
-              {currentTerm && semester === currentTerm && !selected.length
+              {currentTerm && selectedSemester === currentTerm && !selected.length
                 ? '校方這次沒有提供本學期的成績紀錄。'
                 : records.grades.length
                 ? '沒有符合條件的成績。'
@@ -160,6 +166,7 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
             </p>
           )}
         </div>
+        )}
       </section>
       <EntryGroup label="成績相關">
         <EntryRow name="作業評分與回饋" icon={<CampusIcon name="course" />} href={GRADES_FEEDBACK_HREF} />
@@ -185,7 +192,7 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
 
 export default function GradesPage() {
   const tab = useSearchParams()?.get('tab');
-  if (tab !== 'semester') {
+  if (tab === 'feedback') {
     return <StudentGradesPage />;
   }
   return (

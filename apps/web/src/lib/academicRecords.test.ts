@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   AcademicRecordError,
   calculateGradeSummary,
+  currentSemesterCode,
   findScheduleConflicts,
   formatSemester,
   normalizeCourseRecords,
   normalizeGradeRecords,
+  normalizeSemesterCode,
 } from './academicRecords';
 
 const course = (values: Record<string, unknown> = {}) => ({
@@ -287,5 +289,28 @@ describe('grade interpretation', () => {
     );
     expect(grades).toHaveLength(2);
     expect(calculateGradeSummary(grades).totalCredits).toBe(6);
+  });
+});
+
+describe('semester codes', () => {
+  it('reads the current semester in Taipei time', () => {
+    expect(currentSemesterCode(new Date('2026-12-14T04:00:00Z'))).toBe('1151');
+    expect(currentSemesterCode(new Date('2027-01-31T15:59:00Z'))).toBe('1151');
+    expect(currentSemesterCode(new Date('2027-01-31T16:00:00Z'))).toBe('1152');
+    expect(currentSemesterCode(new Date('2027-07-31T15:59:00Z'))).toBe('1152');
+    expect(currentSemesterCode(new Date('2027-07-31T16:00:00Z'))).toBe('1161');
+  });
+
+  it('normalizes TronClass semester names and keeps unknown formats unknown', () => {
+    expect(normalizeSemesterCode('1151')).toBe('1151');
+    expect(normalizeSemesterCode('115-1')).toBe('1151');
+    expect(normalizeSemesterCode(' 114-2 ')).toBe('1142');
+    expect(normalizeSemesterCode('115學年度第1學期')).toBe('1151');
+    expect(normalizeSemesterCode('115 下')).toBe('1152');
+    expect(normalizeSemesterCode('１１４－２')).toBe('1142');
+    expect(normalizeSemesterCode('114學年度第二學期')).toBe('1142');
+    expect(normalizeSemesterCode('暑修')).toBeNull();
+    expect(normalizeSemesterCode('')).toBeNull();
+    expect(normalizeSemesterCode(null)).toBeNull();
   });
 });

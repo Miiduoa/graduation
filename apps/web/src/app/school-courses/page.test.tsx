@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import SchoolCoursesPage from './page';
 import { AcademicConnectionError } from '@/lib/academicClient';
+import { currentSemesterCode } from '@/lib/academicRecords';
 import { loadTronClassCourses, type SchoolLmsSnapshot, type TronClassCourseStatus } from '@/lib/tronClassCourses';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 
@@ -47,7 +48,7 @@ function snapshot(status: TronClassCourseStatus = 'ongoing', name = '資料庫�
   return {
     ownerUid: context.uid ?? 'one', schoolId: 'pu', source: 'pu-tronclass', status,
     fetchedAt: '2026-10-27T00:00:00.000Z',
-    courses: [{ id: 100, name, code: '1234', teachers: ['王老師'], semester: '1151', status, href: 'https://tronclass.pu.edu.tw/course/100/content' }],
+    courses: [{ id: 100, name, code: '1234', teachers: ['王老師'], semester: currentSemesterCode(), status, href: 'https://tronclass.pu.edu.tw/course/100/content' }],
   };
 }
 
@@ -147,7 +148,7 @@ it('reads real course records for the selected account and searches locally', as
   render(<SchoolCoursesPage />);
   expect(await screen.findByRole('heading', { name: '資料庫管理' })).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledWith('one', 'ongoing', 'pu');
-  expect(screen.getByText('進行中 · 已讀取 1 門課程')).toBeTruthy();
+  expect(screen.getByText('進行中 · 1 門課程')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '本課作業與教材' })).toBeNull();
   expect(screen.getByRole('link', { name: '在校方網站開啟課程：資料庫管理（另開分頁）' }).getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/100/content');
   fireEvent.change(screen.getByLabelText('搜尋課程、代碼或老師'), { target: { value: '王老師' } });
@@ -158,6 +159,30 @@ it('reads real course records for the selected account and searches locally', as
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect(screen.getByRole('heading', { name: '資料庫管理' })).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
+});
+
+it('lists this semester first in ongoing courses and keeps older semesters under 其他學期, whatever the TronClass semester format', async () => {
+  const current = currentSemesterCode();
+  const dashed = `${current.slice(0, -1)}-${current.slice(-1)}`;
+  vi.mocked(loadTronClassCourses).mockImplementation(async (_uid, status) => ({
+    ...snapshot(status),
+    courses: [
+      { ...snapshot(status).courses[0], id: 100, name: '資料庫管理', semester: dashed },
+      { ...snapshot(status).courses[0], id: 101, name: '舊學期展示課', semester: '109-1' },
+      { ...snapshot(status).courses[0], id: 102, name: '學期未提供的課', semester: null },
+    ],
+  }));
+  render(<SchoolCoursesPage />);
+  expect(await screen.findByRole('heading', { name: '資料庫管理' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '學期未提供的課' })).toBeTruthy();
+  expect(screen.getByText('進行中 · 2 門課程')).toBeTruthy();
+  const otherTerms = screen.getByText('其他學期 · 1 門課程').closest('details')!;
+  expect(otherTerms.hasAttribute('open')).toBe(false);
+  expect(within(otherTerms).getByRole('heading', { name: '舊學期展示課', hidden: true })).toBeTruthy();
+  expect(within(otherTerms).queryByRole('heading', { name: '資料庫管理', hidden: true })).toBeNull();
+  fireEvent.change(screen.getByLabelText('搜尋課程、代碼或老師'), { target: { value: '展示' } });
+  expect(screen.getByText('找到 1 門課程')).toBeTruthy();
+  expect(screen.getByText('其他學期 · 1 門課程').closest('details')!.hasAttribute('open')).toBe(true);
 });
 
 it('opens active and upcoming PU courses in nuni, and preserves access to archived school courses', async () => {
@@ -190,7 +215,7 @@ it('loads the selected course state and supports keyboard status selection', asy
   await screen.findByRole('heading', { name: '資料庫管理' });
   fireEvent.click(screen.getByRole('tab', { name: '已結束' }));
   await waitFor(() => expect(loadTronClassCourses).toHaveBeenLastCalledWith('one', 'completed', 'pu'));
-  expect(await screen.findByText('已結束 · 已讀取 1 門課程')).toBeTruthy();
+  expect(await screen.findByText('已結束 · 1 門課程')).toBeTruthy();
   fireEvent.keyDown(screen.getByRole('tab', { name: '已結束' }), { key: 'ArrowRight' });
   await waitFor(() => expect(loadTronClassCourses).toHaveBeenLastCalledWith('one', 'upcoming', 'pu'));
   expect(screen.getByRole('tab', { name: '未開始' }).getAttribute('aria-selected')).toBe('true');
@@ -204,7 +229,7 @@ it('rejects a late ongoing reply after switching to completed courses', async ()
   render(<SchoolCoursesPage />);
   await waitFor(() => expect(loadTronClassCourses).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole('tab', { name: '已結束' }));
-  await screen.findByText('已結束 · 已讀取 1 門課程');
+  await screen.findByText('已結束 · 1 門課程');
   await act(async () => { finish(old); });
   expect(screen.queryByText('過期課程不得顯示')).toBeNull();
 });
@@ -266,7 +291,7 @@ it('keeps connection failure distinct from an empty list and retries', async () 
   vi.mocked(loadTronClassCourses).mockRejectedValueOnce(new AcademicConnectionError('unavailable'));
   render(<SchoolCoursesPage />);
   expect((await screen.findByRole('alert')).textContent).toContain('暫時無法讀取 WOW Class 課程');
-  expect(screen.queryByText(/已讀取 0 門課程/)).toBeNull();
+  expect(screen.queryByText(/· 0 門課程/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取課程' }));
   expect(await screen.findByRole('heading', { name: '資料庫管理' })).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledTimes(2);
