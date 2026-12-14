@@ -18,17 +18,18 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusView } from '@/components/ui/StatusView';
 import { Button, buttonClassName } from '@/components/ui/Button';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
-import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { useOptionalSelectedSchool, type BrowseSchool } from '@/components/SelectedSchoolProvider';
 import { useNuniSession } from '@/features/nuni/Session';
 import { getAuth, getDb } from '@/lib/firebase';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
+import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { getTronClassLoginSchool } from '@campus/shared/src/tronClassLoginSchools';
 import { loginHref, schoolLoginHref } from '@/lib/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
-import { workspaceChoices } from '@/lib/desktopWorkspaces';
 import styles from './profileHome.module.css';
 
-type Profile = Partial<Record<'displayName' | 'department' | 'grade' | 'className', string>>;
+type Profile = Partial<Record<'displayName' | 'department' | 'grade' | 'className' | 'schoolId', string>>;
 type ProfileState =
   | { status: 'loading' }
   | { status: 'error'; error: unknown }
@@ -39,6 +40,14 @@ function readProfile(data: Record<string, unknown>): Profile {
   for (const key of ['displayName', 'department', 'grade', 'className'] as const) {
     if (typeof data[key] === 'string') profile[key] = data[key].trim();
   }
+  // Both school fields are written by the server, not by the profile form.
+  // A browsing preference is never evidence of this account's school.
+  const schools = [data.primarySchoolId, data.schoolId]
+    .filter(value => value !== undefined && value !== null && value !== '');
+  const schoolIds = schools.map(value => typeof value === 'string'
+    ? toPublicSchoolId(value.trim()) : null);
+  if (schoolIds.length && schoolIds.every(id => id !== null && /^[a-z0-9][a-z0-9-]{0,78}[a-z0-9]$/.test(id)) &&
+    schoolIds.every(id => id === schoolIds[0])) profile.schoolId = schoolIds[0]!;
   return profile;
 }
 
@@ -88,11 +97,11 @@ function CardSkeleton({ label }: { label: string }) {
 
 function SchoolProfileCard({
   user,
-  schoolName,
+  schools,
   href,
 }: {
   user: User;
-  schoolName?: string;
+  schools: readonly BrowseSchool[];
   href: (path: string) => string;
 }) {
   const [state, setState] = useState<ProfileState>({ status: 'loading' });
@@ -140,13 +149,17 @@ function SchoolProfileCard({
     );
   const profile = state.profile;
   const name = profile?.displayName || user.displayName?.trim() || '我的帳號';
+  const schoolName = profile?.schoolId
+    ? schools.find(({ id }) => toPublicSchoolId(id) === profile.schoolId)?.name ||
+      getTronClassLoginSchool(profile.schoolId)?.name
+    : undefined;
   const affiliation = [schoolName, profile?.department, profile?.grade, profile?.className].filter(Boolean).join('・');
   return (
     <div className={styles.card}>
       <Identity name={name} affiliation={affiliation} />
-      <p className={styles.status} data-tone="verified">
-        <CheckGlyph />
-        校園身分已確認
+      <p className={styles.status} data-tone={schoolName ? 'verified' : undefined}>
+        {schoolName ? <CheckGlyph /> : null}
+        {schoolName ? '校園身分已確認' : '尚未確認校園身分'}
       </p>
       {!profile ? (
         <Link
@@ -178,12 +191,6 @@ export default function ProfilePage() {
   const signedIn = (!loading && !error && !!user) || platformReady;
   const needsSignIn =
     !loading && !user && !nuni.loading && !nuni.session && !nuni.error && !nuni.pendingLogout;
-  const schoolName = selection?.selectedSchool?.name;
-  const choices = workspaceChoices({
-    current: 'student',
-    hasSchoolRole: platformReady && !!nuni.session?.schoolRoles?.length,
-    isPlatformOperator: platformReady && !!nuni.session?.isPlatformOperator,
-  });
 
   // Without a school account, which sign-in methods the campus offers decides the next step.
   const optionsFailure = options.error ? (
@@ -201,7 +208,7 @@ export default function ProfilePage() {
   if (loading) card = <CardSkeleton label="正在確認帳號…" />;
   // A failed account check never shows the retained user's data.
   else if (user && !error)
-    card = <SchoolProfileCard key={user.uid} user={user} schoolName={schoolName} href={href} />;
+    card = <SchoolProfileCard key={user.uid} user={user} schools={selection?.schools ?? []} href={href} />;
   else if (error)
     card = (
       <div className={styles.card}>
@@ -321,7 +328,7 @@ export default function ProfilePage() {
               icon={<CampusIcon name="course" />}
             />
           ) : null}
-          {signedIn && choices.length > 1 ? (
+          {signedIn ? (
             <EntryRow
               href={href('/me/workspaces')}
               name="切換工作"

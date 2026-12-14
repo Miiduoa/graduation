@@ -79,7 +79,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 const snapshot = (displayName: string) => ({
   exists: () => true,
-  data: () => ({ displayName, department: '資訊管理', grade: '四年級' }),
+  data: () => ({ displayName, schoolId: 'pu', primarySchoolId: 'pu', department: '資訊管理', grade: '四年級' }),
 });
 beforeEach(() => {
   vi.clearAllMocks();
@@ -171,6 +171,54 @@ it('preserves the browsing campus on every entry without copying unrelated param
   }
 });
 
+it('shows the account school while browsing another campus without changing that browsing choice', async () => {
+  state.params = new URLSearchParams('campus=ntu');
+  renderScopedProfile();
+  await screen.findByText('靜宜大學・資訊管理・四年級');
+  expect(screen.getByText('校園身分已確認')).toBeTruthy();
+  expect(screen.queryByText('國立臺灣大學・資訊管理・四年級')).toBeNull();
+  expect(linkUrl('設定').searchParams.get('campus')).toBe('ntu');
+  expect(state.read).toHaveBeenCalledTimes(1);
+});
+
+it('resolves a non-TronClass account school from its server profile and the live directory', async () => {
+  state.params = new URLSearchParams('campus=pu');
+  state.read.mockResolvedValue({ exists: () => true, data: () => ({ displayName: '校園帳號', schoolId: 'ntu' }) });
+  renderScopedProfile();
+  await screen.findByText('國立臺灣大學');
+  expect(screen.getByText('校園身分已確認')).toBeTruthy();
+  expect(screen.queryByText('靜宜大學')).toBeNull();
+});
+
+it.each([
+  { label: 'missing', fields: {} },
+  { label: 'conflicting', fields: { schoolId: 'pu', primarySchoolId: 'ntu' } },
+  { label: 'unknown', fields: { schoolId: 'unknown-campus' } },
+  { label: 'malformed', fields: { schoolId: { id: 'pu' }, primarySchoolId: 'pu' } },
+])('does not turn a browsing campus into a verified identity when profile school data is $label', async ({ fields }) => {
+  state.params = new URLSearchParams('campus=pu');
+  state.read.mockResolvedValue({
+    exists: () => true,
+    data: () => ({ displayName: '校園帳號', department: '資訊管理', ...fields }),
+  });
+  renderScopedProfile();
+  await screen.findByText('校園帳號');
+  expect(screen.getByText('尚未確認校園身分')).toBeTruthy();
+  expect(screen.queryByText('校園身分已確認')).toBeNull();
+  expect(screen.queryByText('靜宜大學・資訊管理')).toBeNull();
+  expect(screen.getByText('資訊管理')).toBeTruthy();
+});
+
+it('keeps canonical and legacy Providence school identifiers as the same account school', async () => {
+  state.params = new URLSearchParams('campus=ntu');
+  state.read.mockResolvedValue({ exists: () => true, data: () => ({
+    displayName: '校園帳號', schoolId: 'tw-pu', primarySchoolId: 'pu',
+  }) });
+  renderScopedProfile();
+  await screen.findByText('靜宜大學');
+  expect(screen.getByText('校園身分已確認')).toBeTruthy();
+});
+
 it.each(['all', 'personal'])('cleans the %s campus scope before navigation and sign-in returns', async (campus) => {
   state.user = null;
   state.params = new URLSearchParams(`campus=${campus}&schoolId=pu&school=PU&token=secret`);
@@ -241,6 +289,8 @@ it('distinguishes a missing profile from a failed read', async () => {
   );
   expect(screen.queryByText('尚未填寫個人資料，可以到帳號設定補上。')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText('校園身分已確認')).toBeNull();
+  expect(screen.getByText('尚未確認校園身分')).toBeTruthy();
 });
 
 it('clears the prior account immediately and ignores a response after logout', async () => {
@@ -311,9 +361,9 @@ it('a Google-only account is not shown as a verified campus identity', () => {
   expect(state.read).not.toHaveBeenCalled();
 });
 
-it('切換工作 appears only for a confirmed role and hides while the session refreshes', () => {
+it('lets every signed-in account check its workspaces and hides the entry until its session is confirmed', () => {
   state.user = null;
-  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: true };
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   const { rerender } = render(<ProfilePage />);
   expect(screen.getByRole('link', { name: '切換工作' }).getAttribute('href')).toBe('/me/workspaces');
   state.nuni.loading = true;
@@ -321,6 +371,9 @@ it('切換工作 appears only for a confirmed role and hides while the session r
   expect(screen.queryByRole('link', { name: '切換工作' })).toBeNull();
   state.nuni.loading = false;
   state.nuni.session = { platformAccountId: 'pa_b', context: 'b', isPlatformOperator: false };
+  rerender(<ProfilePage />);
+  expect(screen.getByRole('link', { name: '切換工作' }).getAttribute('href')).toBe('/me/workspaces');
+  state.nuni.error = '無法確認登入狀態';
   rerender(<ProfilePage />);
   expect(screen.queryByRole('link', { name: '切換工作' })).toBeNull();
 });

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
-import { Suspense } from 'react';
+import { Suspense, useContext, useLayoutEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AuthGuard, AuthProvider, GuestAuthProvider, GuestOnly, useAuth } from './AuthGuard';
 import { getAuth } from '@/features/auth/client';
@@ -12,6 +12,14 @@ import {
   readTronClassSnapshot,
 } from '@/lib/tronClassSnapshotContinuity';
 import type { TronClassConnection } from '@/lib/tronClassIntegrationTypes';
+import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
+import { SchoolSessionSignInPublisherContext } from './SchoolSessionSettling';
+import {
+  SchoolSessionNoticeProvider,
+  useSchoolSessionNoticePublisher,
+  type SchoolSessionBridgeStatus,
+} from './SchoolSessionNotice';
+import { SignInPrompt } from './TronClassSignedIn';
 const teachingSignOut = vi.hoisted(() => vi.fn());
 const clearOwnedPuCampusSessions = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('@/lib/supabaseClient', () => ({
@@ -40,11 +48,105 @@ function Status() {
   const { user, loading } = useAuth();
   return <div>{loading ? 'Checking account' : user ? `Account ${user.uid}` : 'Signed out'}</div>;
 }
+
+const restoredOwner = JSON.stringify(['platform-restored', 'context-restored']);
+const identityFailure = '校園身分暫時無法確認，請重新確認。';
+const noRetry = () => undefined;
+
+function RestoredBridgeState({
+  scopeKey = restoredOwner,
+  status = 'error',
+  settling = false,
+  busy = false,
+  retry = noRetry,
+}: {
+  scopeKey?: string;
+  status?: SchoolSessionBridgeStatus;
+  settling?: boolean;
+  busy?: boolean;
+  retry?: () => void;
+}) {
+  const publishSignIn = useContext(SchoolSessionSignInPublisherContext);
+  const publishNotice = useSchoolSessionNoticePublisher();
+  useLayoutEffect(() => publishSignIn({ settling, tronClass: true }), [publishSignIn, settling]);
+  useLayoutEffect(() => publishNotice({ scopeKey, status, busy, retry, message: identityFailure }),
+    [publishNotice, scopeKey, status, busy, retry]);
+  return null;
+}
+
+function PrivateSchoolPage() {
+  const { user, loading } = useAuth();
+  if (loading) return <p role="status">Checking private school account</p>;
+  if (!user) return <SignInPrompt><a href="/login">Sign in</a></SignInPrompt>;
+  return <p>Private school data: {user.uid}</p>;
+}
+
+function restoredSchoolUser(uid: string) {
+  const user = { uid, getIdTokenResult: async () => ({ claims: { schoolIdentitySource: 'tronclass' } }) };
+  vi.mocked(getAuth).mockReturnValue({ currentUser: user } as never);
+  vi.mocked(onAuthStateChanged).mockImplementation((_auth, callback) => {
+    void (callback as (user: unknown) => Promise<void>)(user);
+    return () => {};
+  });
+  return user;
+}
 beforeEach(() => {
   clearTronClassSnapshotContinuity();
   vi.clearAllMocks();
   teachingSignOut.mockResolvedValue({ error: null });
   vi.mocked(signOut).mockResolvedValue();
+});
+
+it.each<SchoolSessionBridgeStatus>(['error', 'unverified'])(
+  'shows recovery for a restored school token after its current identity check ends as %s',
+  async status => {
+    restoredSchoolUser(`restored-${status}`);
+    const retry = vi.fn();
+    render(
+      <AuthProvider>
+        <SchoolSessionOwnerContext.Provider value={restoredOwner}>
+          <SchoolSessionNoticeProvider>
+            <RestoredBridgeState status={status} retry={retry} />
+            <PrivateSchoolPage />
+          </SchoolSessionNoticeProvider>
+        </SchoolSessionOwnerContext.Provider>
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: '重新確認校園身分' })).toBeTruthy());
+    expect(screen.getByRole('status').textContent).toBe(identityFailure);
+    expect(screen.queryByText('Checking private school account')).toBeNull();
+    expect(screen.queryByText(/Private school data:/)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '重新確認校園身分' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([
+  { name: 'an earlier account', scopeKey: JSON.stringify(['previous-account', 'previous-context']) },
+  { name: 'a check still running', busy: true },
+  { name: 'the first check still settling', settling: true },
+  { name: 'an active retry', status: 'syncing' as const },
+])('keeps a restored token private while the failure belongs to $name', async bridge => {
+  restoredSchoolUser(`restored-${bridge.name.replaceAll(' ', '-')}`);
+  const page = (recovery: boolean) => (
+    <AuthProvider>
+      <SchoolSessionOwnerContext.Provider value={restoredOwner}>
+        <SchoolSessionNoticeProvider>
+          <RestoredBridgeState {...(recovery ? {} : bridge)} />
+          <PrivateSchoolPage />
+        </SchoolSessionNoticeProvider>
+      </SchoolSessionOwnerContext.Provider>
+    </AuthProvider>
+  );
+  const view = render(page(false));
+  await act(async () => undefined);
+  expect(screen.getByText('Checking private school account')).toBeTruthy();
+  expect(screen.queryByText(/Private school data:/)).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+  view.rerender(page(true));
+  await waitFor(() => expect(screen.getByRole('button', { name: '重新確認校園身分' })).toBeTruthy());
+  expect(screen.queryByText(/Private school data:/)).toBeNull();
 });
 it('keeps server and initial client markup stable even with a restored browser account', () => {
   vi.mocked(getAuth).mockReturnValue({ currentUser: { uid: 'alice' } } as never);
