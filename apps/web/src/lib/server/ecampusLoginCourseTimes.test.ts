@@ -2,8 +2,9 @@
 import { expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+import { matchTimetableCourse } from '@campus/shared/src/courseScheduleMatch';
 import {
-  createEcampusLoginCourseRead, parseEcampusCourseTable, parseEcampusMeetings,
+  createEcampusLoginCourseRead, ecampusCourseName, parseEcampusCourseTable, parseEcampusMeetings,
 } from './ecampusLoginCourseTimes';
 
 const COURSE_PAGE = `
@@ -59,6 +60,26 @@ it('reads the term and each course with a time from the course page', () => {
       ] },
     ],
   });
+});
+
+it('keeps the English letters inside a Chinese course name and drops only the English name after it', () => {
+  expect(ecampusCourseName('資料結構Data Structures')).toBe('資料結構');
+  expect(ecampusCourseName('生成式AI應用Applications of Generative AI')).toBe('生成式AI應用');
+  expect(ecampusCourseName('進階Python程式設計Advanced Python Programming')).toBe('進階Python程式設計');
+  expect(ecampusCourseName('企業ERP管理Enterprise Resource Planning')).toBe('企業ERP管理');
+  expect(ecampusCourseName('AI導論Introduction to AI')).toBe('AI導論');
+  expect(ecampusCourseName('會計學(I)Accounting (I)')).toBe('會計學(I)');
+  expect(ecampusCourseName('微積分（二）Calculus (II)')).toBe('微積分（二）');
+  expect(ecampusCourseName('生成式AI應用')).toBe('生成式AI應用');
+  expect(ecampusCourseName('English Conversation')).toBe('English Conversation');
+});
+
+it('matches a mixed Chinese and English course by its whole name, not by a cut-off part', () => {
+  const page = COURSE_PAGE.replace('資料庫系統Database Systems', '生成式AI應用Applications of Generative AI');
+  const timetable = parseEcampusCourseTable(page)!.courses;
+  expect(timetable.map(course => course.name)).toContain('生成式AI應用');
+  expect(matchTimetableCourse({ name: '生成式AI應用' }, timetable)?.code).toBe('1234');
+  expect(matchTimetableCourse({ name: '生成式', code: '9999' }, timetable)).toBeNull();
 });
 
 it('returns nothing for a page without a term or a course table', () => {

@@ -109,10 +109,21 @@ export function parseEcampusMeetings(raw: string): TimetableSlot[] | null {
   return slots.length <= 8 ? slots : null;
 }
 
-function courseName(title: string): string {
-  // 「資料結構Data Structures」：中文名後面接英文名。
-  const boundary = title.search(/[A-Z]/);
-  return clean(boundary > 0 ? title.slice(0, boundary) : title);
+const CJK = /[\u3400-\u9fff\uf900-\ufaff]/g;
+
+/**
+ * 「資料結構Data Structures」：中文名後面直接接英文名。中文名裡也可能有英文字母
+ * （「生成式AI應用」「進階Python程式設計」），所以英文名從最後一個中文字之後才開始找；
+ * 緊接在後面的括號（「會計學(I)」）還算中文名。沒有中文字或後面沒有英文名就保留原樣。
+ */
+export function ecampusCourseName(title: string): string {
+  let last = -1;
+  for (const match of title.matchAll(CJK)) last = match.index!;
+  if (last < 0) return clean(title);
+  const tail = title.slice(last + 1);
+  const kept = /^(?:\s*[(（][^()（）]{0,8}[)）])*/.exec(tail)![0].length;
+  const boundary = tail.slice(kept).search(/[A-Z]/);
+  return clean(boundary >= 0 ? title.slice(0, last + 1 + kept + boundary) : title);
 }
 
 /**
@@ -135,7 +146,7 @@ export function parseEcampusCourseTable(html: string): EcampusCourseTimes | null
   for (const cells of rows) {
     if (cells.length < 7 || isHeader(cells)) continue;
     const code = cells[0]!;
-    const name = courseName(cells[2]!);
+    const name = ecampusCourseName(cells[2]!);
     if (!code || !name || !/^\d+(?:\.\d+)?$/.test(cells[4]!)) continue;
     const slots = parseEcampusMeetings(cells[5]!);
     if (!slots) continue;
