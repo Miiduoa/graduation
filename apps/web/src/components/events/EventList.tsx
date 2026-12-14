@@ -74,7 +74,7 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist, h
   /** Page that shows this list; its URL keeps the filters and detail pages return to it. */
   host?: CampusEventListHost;
 }) {
-  const listPath = `/${host}`;
+  const listPath = host === 'calendar' ? '/calendar' : '/events';
   const [state, setState] = useState<LoadState>({ status: 'loading', schoolId });
   const currentQuery = useServiceListQuery(listPath, schoolId,
     campusEventFilterQuery(initialFilters ?? { q: '', view: 'all' }));
@@ -189,7 +189,7 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist, h
     } finally {
       if (activeMore.current === token) activeMore.current = null;
     }
-  }, [view, schoolId, restoreTarget]);
+  }, [view, schoolId, restoreTarget, listPath]);
 
   useEffect(() => {
     if (view.status === 'ready' && restoreTarget.schoolId === schoolId &&

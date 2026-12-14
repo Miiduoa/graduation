@@ -26,7 +26,7 @@ export function CampusEventsWorkspace({ schoolId, schoolSearch, initialFilters, 
   /** The calendar shows this list as its 校園活動 view; filters then stay in the calendar URL. */
   host?: CampusEventListHost;
 }) {
-  const listPath = `/${host}`;
+  const listPath = host === 'calendar' ? '/calendar' : '/events';
   const shortlist = useCampusEventShortlist(schoolId);
   const currentQuery = useServiceListQuery(listPath, schoolId, campusEventFilterQuery(initialFilters));
   const queryKey = `${schoolId}:${currentQuery.toString()}`;
