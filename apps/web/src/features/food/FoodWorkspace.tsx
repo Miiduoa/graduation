@@ -61,6 +61,29 @@ function useConfirmedMerchant(accountId: string | null, context: string | null):
   return key !== null && confirmed === key;
 }
 
+/**
+ * Mounted only while the session is settled, and keyed by identity, so a
+ * logout that is undone, a session reload or a session error starts the
+ * confirmation over instead of reusing an earlier answer.
+ */
+function ConfirmedMerchantLink({
+  accountId,
+  context,
+  browseSearch,
+}: {
+  accountId: string;
+  context: string;
+  browseSearch: ReturnType<typeof buildCampusNavigationSearch>;
+}) {
+  const confirmed = useConfirmedMerchant(accountId, context);
+  if (!confirmed) return null;
+  return (
+    <Link href={campusServiceHref('/merchant/workspace', browseSearch)} className={styles.serviceLink}>
+      店家工作台
+    </Link>
+  );
+}
+
 export type FoodClient = ReturnType<typeof createNuniFoodClient>;
 export type PreparedFoodItem = {
   menuItemId: string;
@@ -87,10 +110,6 @@ export function FoodWorkspace({
   // Delayed Suspense on /food must hydrate against the server's account-checking markup.
   const hydrated = useSyncExternalStore(subscribeToHydration, clientHydrated, serverHydrated);
   const [cleanupError, setCleanupError] = useState('');
-  const merchant = useConfirmedMerchant(
-    hydrated && !auth.pendingLogout ? (auth.session?.platformAccountId ?? null) : null,
-    hydrated && !auth.pendingLogout ? (auth.session?.context ?? null) : null,
-  );
   const [scope, setScope] = useState<{ account: string | null; drafts: FoodDraftCache }>(() => ({
     account: null,
     drafts: new Map(),
@@ -138,13 +157,13 @@ export function FoodWorkspace({
           <Link href={campusServiceHref('/orders', browseSearch)} className={styles.serviceLink}>
             App 餐廳訂單
           </Link>
-          {merchant ? (
-            <Link
-              href={campusServiceHref('/merchant/workspace', browseSearch)}
-              className={styles.serviceLink}
-            >
-              店家工作台
-            </Link>
+          {hydrated && !auth.pendingLogout && !auth.loading && !auth.error && auth.session ? (
+            <ConfirmedMerchantLink
+              key={JSON.stringify([auth.session.platformAccountId, auth.session.context])}
+              accountId={auth.session.platformAccountId}
+              context={auth.session.context}
+              browseSearch={browseSearch}
+            />
           ) : null}
         </nav>
         {checkingAccount ? (

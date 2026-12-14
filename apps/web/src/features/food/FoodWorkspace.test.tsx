@@ -1148,6 +1148,91 @@ it('offers 店家工作台 only once the account is confirmed to run a store', a
   );
 });
 
+const runningStore = {
+  workspaces: [
+    {
+      tenantId: 'campus-one',
+      tenantName: '第一校園',
+      merchantName: '米飯店',
+      locationId: 'rice',
+      locationName: '學餐一樓',
+      campusName: '第一校園',
+      merchantStatus: 'active',
+      locationStatus: 'active',
+      publicAccess: true,
+    },
+  ],
+};
+
+function merchantAnswers(...answers: Array<() => Promise<unknown>>) {
+  const queue = [...answers];
+  mocks.request.mockImplementation(async (path: string, context: string, input?: Record<string, unknown>) => {
+    if (path !== 'merchant-workspaces') return respond(path, context, input);
+    const next = queue.shift();
+    return next ? next() : { workspaces: [] };
+  });
+}
+
+function merchantLink() {
+  return within(screen.getByRole('navigation', { name: '餐飲服務' })).queryByRole('link', { name: '店家工作台' });
+}
+
+it.each([
+  { name: 'an empty store list', answer: async () => ({ workspaces: [] }) },
+  { name: 'a refused read', answer: async () => Promise.reject(new Error('403')) },
+])('asks again after an undone logout and hides 店家工作台 on $name', async ({ answer }) => {
+  merchantAnswers(async () => runningStore, answer);
+  const view = render(<FoodWorkspace campusSearch="?campus=pu" />);
+  await screen.findByRole('link', { name: '店家工作台' });
+  mocks.auth.pendingLogout = true;
+  view.rerender(<FoodWorkspace campusSearch="?campus=pu" />);
+  expect(merchantLink()).toBeNull();
+  mocks.auth.pendingLogout = false;
+  view.rerender(<FoodWorkspace campusSearch="?campus=pu" />);
+  expect(merchantLink()).toBeNull();
+  await waitFor(() =>
+    expect(mocks.request.mock.calls.filter(([path]) => path === 'merchant-workspaces')).toHaveLength(2),
+  );
+  await act(async () => {});
+  expect(merchantLink()).toBeNull();
+});
+
+it.each([
+  { name: 'reloading', patch: { loading: true } },
+  { name: 'reporting an error while keeping the session', patch: { error: '暫時無法確認帳號' } },
+])('hides 店家工作台 while the session is $name and confirms again afterwards', async ({ patch }) => {
+  merchantAnswers(async () => runningStore, async () => runningStore);
+  const view = render(<FoodWorkspace campusSearch="?campus=pu" />);
+  await screen.findByRole('link', { name: '店家工作台' });
+  Object.assign(mocks.auth, patch);
+  view.rerender(<FoodWorkspace campusSearch="?campus=pu" />);
+  expect(screen.queryByRole('link', { name: '店家工作台' })).toBeNull();
+  Object.assign(mocks.auth, { loading: false, error: '' });
+  view.rerender(<FoodWorkspace campusSearch="?campus=pu" />);
+  expect(merchantLink()).toBeNull();
+  expect(await screen.findByRole('link', { name: '店家工作台' })).toBeTruthy();
+  expect(mocks.request.mock.calls.filter(([path]) => path === 'merchant-workspaces')).toHaveLength(2);
+});
+
+it('does not let a late answer for an earlier identity show 店家工作台', async () => {
+  let release: (value: unknown) => void = () => undefined;
+  merchantAnswers(
+    () => new Promise((resolve) => { release = resolve; }),
+    async () => ({ workspaces: [] }),
+  );
+  const view = render(<FoodWorkspace campusSearch="?campus=pu" />);
+  await waitFor(() =>
+    expect(mocks.request.mock.calls.filter(([path]) => path === 'merchant-workspaces')).toHaveLength(1),
+  );
+  mocks.auth.session = { platformAccountId: 'account-b', context: 'context-b' };
+  view.rerender(<FoodWorkspace campusSearch="?campus=pu" />);
+  await waitFor(() =>
+    expect(mocks.request.mock.calls.filter(([path]) => path === 'merchant-workspaces')).toHaveLength(2),
+  );
+  await act(async () => release(runningStore));
+  expect(merchantLink()).toBeNull();
+});
+
 it('does not check store access without a platform session', () => {
   mocks.auth.session = null;
   render(<FoodWorkspace />);
