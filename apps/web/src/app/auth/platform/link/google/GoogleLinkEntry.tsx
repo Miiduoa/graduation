@@ -15,7 +15,7 @@ type InventoryState =
 const methodNames: Record<AccountLoginMethods['currentMethod'], string> = {
   google: 'Google',
   apple: 'Apple',
-  tronclass: '靜宜校園帳號',
+  tronclass: 'TronClass 帳號',
 };
 // One status line per returned result (LA020–LA025); no disclaimers.
 const notices: Record<string, string> = {

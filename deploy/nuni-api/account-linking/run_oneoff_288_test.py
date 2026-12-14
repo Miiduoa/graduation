@@ -2685,7 +2685,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
         self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
         self.assertIn('1–64', readme)
-        self.assertIn('fb05b15553ce61ede1acf99b76a5e59a68afebe7', readme)
+        self.assertIn('f1106d8b63a4a583d1a6ba1a621d550858f0d282', readme)
         self.assertIn('live deploy evidence', readme)
         self.assertNotIn('still has no Web signer file', readme)
         order = readme.split('### Recommended production order', 1)[1].split('This overlay', 1)[0]
@@ -2798,7 +2798,7 @@ class Oneoff288Tests(unittest.TestCase):
         signer = HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts'
         self.assertTrue(signer.exists())
         signer_blob = subprocess.check_output(['git', 'hash-object', str(signer)], text=True).strip()
-        self.assertEqual(signer_blob, 'fb05b15553ce61ede1acf99b76a5e59a68afebe7')
+        self.assertEqual(signer_blob, 'f1106d8b63a4a583d1a6ba1a621d550858f0d282')
 
 
 if __name__ == '__main__':

@@ -287,7 +287,7 @@ describe('school transport boundaries', () => {
     { ...binding, userId: 0 },
     { ...binding, revision: 'invalid' },
     { ...binding, expiresAt: new Date(NOW).toISOString() },
-    { ...binding, account: 's1234567@other.example' },
+    { ...binding, account: 'has space' },
   ])('rejects an invalid or expired bound session before any request (%j)', async bound => {
     const fetch = vi.fn<FetchLike>();
     await expect(verifyTronClassSchoolIdentity(bound as TronClassBoundSession, { fetch, now: () => NOW }))

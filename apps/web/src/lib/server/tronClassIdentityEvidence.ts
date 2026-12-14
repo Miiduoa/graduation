@@ -1,9 +1,13 @@
-export const TRONCLASS_IDENTITY_ORIGIN = 'https://tronclass.pu.edu.tw';
+import { PU_TRONCLASS_LOGIN_SCHOOL, type TronClassLoginSchool } from '@campus/shared/src/tronClassLoginSchools';
+
+/** 靜宜的 TronClass 登入身分發行者。別校的發行者是學校清單上的該校 TronClass 網址。 */
+export const TRONCLASS_IDENTITY_ORIGIN = PU_TRONCLASS_LOGIN_SCHOOL.lmsOrigin;
 
 export type TronClassProfileEvidence = {
-  readonly schoolId: 'pu';
+  readonly schoolId: string;
   readonly source: 'authenticated-profile';
-  readonly issuer: typeof TRONCLASS_IDENTITY_ORIGIN;
+  /** 登入的那間學校的 TronClass 網址。 */
+  readonly issuer: string;
   readonly subject: string;
 };
 
@@ -81,13 +85,16 @@ export function inspectTronClassProfileIdentity(body: unknown): TronClassIdentit
  * 登入拿到的那一個 session；profile 只從固定的 TronClass 網址、以 JSON 回應讀取。
  * 這只是登入身分，不代表在學身分或任何角色。
  */
-export function parseTronClassProfileIdentity(body: unknown): TronClassProfileEvidence | null {
+export function parseTronClassProfileIdentity(
+  body: unknown,
+  school: Pick<TronClassLoginSchool, 'schoolId' | 'lmsOrigin'> = PU_TRONCLASS_LOGIN_SCHOOL,
+): TronClassProfileEvidence | null {
   const { id } = readProfileIdentity(body);
   if (id === null) return null;
   return Object.freeze({
-    schoolId: 'pu',
+    schoolId: school.schoolId,
     source: 'authenticated-profile',
-    issuer: TRONCLASS_IDENTITY_ORIGIN,
+    issuer: school.lmsOrigin,
     subject: String(id),
   });
 }

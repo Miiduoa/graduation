@@ -191,7 +191,7 @@ it.each(['no-session', 'no-revision', 'malformed-revision'] as const)(
         courseworkRevision: kind === 'no-revision' ? undefined : 'old',
       };
     render(<TronClassTimetable />);
-    expect(screen.getByRole('link', { name: '登入校園帳號' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: '使用 TronClass 登入' }).getAttribute('href')).toBe(
       '/auth/platform/campus?returnUrl=%2Ftimetable%3Fcampus%3Dpu',
     );
     await act(async () => {});
@@ -276,7 +276,7 @@ it.each([
 ])('requires campus re-login for an invalid binding %j', async (patch) => {
   state.api.status.mockResolvedValue(connection(patch));
   render(<TronClassTimetable />);
-  await screen.findByRole('link', { name: '重新登入校園帳號' });
+  await screen.findByRole('link', { name: '重新用 TronClass 登入' });
   expect(state.api.courses).not.toHaveBeenCalled();
   expect(screen.queryByRole('article')).toBeNull();
 });

@@ -63,7 +63,7 @@ function fixture() {
   });
   const binding = {
     getStatus: vi.fn(async () => status()),
-    requireBinding: vi.fn(async () => ({ schoolId: 'pu' as const, revision: REVISION, account: 's1234567', userId: 57,
+    requireSchoolBinding: vi.fn(async () => ({ schoolId: 'pu' as const, revision: REVISION, account: 's1234567', userId: 57,
       userName: '校園使用者', cookies: source().cookies, expiresAt: new Date(NOW + 3600_000).toISOString() })),
     connect: vi.fn(async () => status(true)),
     disconnect: vi.fn(async () => status()),
@@ -96,7 +96,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 describe('campus account capability', () => {
   it('exposes only safe availability with complete server configuration and active cleanup', async () => {
-    expect(await getTronClassCampusLoginCapability()).toEqual({ available: true, schoolId: 'pu', provider: 'tronclass' });
+    expect(await getTronClassCampusLoginCapability()).toEqual({ available: true, schoolIds: ['pu'], provider: 'tronclass' });
   });
   it.each([
     ['NUNI_CAMPUS_LOGIN_ENABLED', 'false'], ['NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', ''],
@@ -143,8 +143,9 @@ describe('authenticated profile to the existing platform identity', () => {
     expect(result).toEqual({ session: { sessionHandle: HANDLE, expiresAt: NOW + 180_000 }, platformAccountId: ACCOUNT,
       created: true, lms: { status: 'connected', revision: REVISION } });
     expect(f.login).toHaveBeenCalledWith('s1234567', PASSWORD, expect.objectContaining({
-      requireCampusIdentityEvidence: true, route: 'student', timeoutMs: 25_000, hopTimeoutMs: 10_000,
+      requireCampusIdentityEvidence: true, timeoutMs: 25_000, hopTimeoutMs: 10_000,
     }));
+    expect(f.login.mock.calls[0]?.[2]).not.toHaveProperty('route');
     expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/complete', 'sessions/current']);
     const completed = f.request.mock.calls.find(([path]) => path === 'campus-login/complete')!;
     const proof = completed[1]?.assertion as string;
@@ -166,7 +167,8 @@ describe('authenticated profile to the existing platform identity', () => {
   it('handles a supported nonstudent account as the same profile-only identity flow', async () => {
     const f = fixture();
     await expect(f.signIn(input({ account: ' CHANGYI@PU.EDU.TW ' }))).resolves.toMatchObject({ platformAccountId: ACCOUNT });
-    expect(f.login).toHaveBeenCalledWith('changyi@pu.edu.tw', PASSWORD, expect.objectContaining({ route: 'teacher', requireCampusIdentityEvidence: true }));
+    // 只去掉前後空白，不改寫使用者打的帳號。
+    expect(f.login).toHaveBeenCalledWith('CHANGYI@PU.EDU.TW', PASSWORD, expect.objectContaining({ requireCampusIdentityEvidence: true }));
   });
 
   it('requires explicit linking and preserves the existing platform session after proof of both holders', async () => {
@@ -181,7 +183,7 @@ describe('authenticated profile to the existing platform identity', () => {
   });
 
   it.each([
-    { schoolId: 'other' }, { account: 'person@other.example' }, { account: {} }, { account: 'a'.repeat(101) },
+    { schoolId: 'other' }, { schoolId: 'thu' }, { account: 'has space' }, { account: {} }, { account: 'a'.repeat(101) },
     { password: '' }, { password: 'x'.repeat(1025) }, { mode: 'merge' }, { subject: '57' }, { role: 'teacher' }, { assertion: 'client-proof' },
   ])('rejects client authority and malformed input before any platform or school request (%o)', async (override) => {
     const f = fixture();
@@ -529,7 +531,7 @@ describe('LMS binding ownership and partial availability', () => {
   it('preserves a different existing TronClass user instead of silently replacing it at login', async () => {
     const f = fixture();
     f.binding.getStatus.mockResolvedValue({ ...status(true), account: 's7654321' });
-    f.binding.requireBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: 's7654321', userId: 58,
+    f.binding.requireSchoolBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: 's7654321', userId: 58,
       userName: '他人', cookies: {}, expiresAt: new Date(NOW + 3600_000).toISOString() });
     await expect(f.signIn(input())).resolves.toMatchObject({ lms: { status: 'needs-connection', reason: 'TRONCLASS_ACCOUNT_CONFLICT' } });
     expect(f.binding.connect).not.toHaveBeenCalled();
@@ -539,7 +541,7 @@ describe('LMS binding ownership and partial availability', () => {
     const f = fixture();
     // The earlier connection was typed as a student number; this login used another account spelling.
     f.binding.getStatus.mockResolvedValue({ ...status(true), account: '410123456' });
-    f.binding.requireBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: '410123456', userId: 57,
+    f.binding.requireSchoolBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: '410123456', userId: 57,
       userName: '校園使用者', cookies: {}, expiresAt: new Date(NOW + 3600_000).toISOString() });
     await expect(f.signIn(input())).resolves.toMatchObject({ lms: { status: 'connected' } });
     expect(f.binding.connect).toHaveBeenCalledOnce();
@@ -548,7 +550,7 @@ describe('LMS binding ownership and partial availability', () => {
   it('also detects a different school subject behind the same spelling of a connected account', async () => {
     const f = fixture();
     f.binding.getStatus.mockResolvedValue(status(true));
-    f.binding.requireBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: 's1234567', userId: 58,
+    f.binding.requireSchoolBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: 's1234567', userId: 58,
       userName: '他人', cookies: {}, expiresAt: new Date(NOW + 3600_000).toISOString() });
     await expect(f.signIn(input())).resolves.toMatchObject({ lms: { status: 'needs-connection', reason: 'TRONCLASS_ACCOUNT_CONFLICT' } });
     expect(f.binding.connect).not.toHaveBeenCalled();

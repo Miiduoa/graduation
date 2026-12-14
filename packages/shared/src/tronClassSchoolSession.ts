@@ -2,10 +2,12 @@ import { isProfileRole, type ProfileRole } from './roles';
 import { NuniError } from './nuni';
 import { sha256 } from 'js-sha256';
 import { hasTronClassSchoolSessionClaims as hasBridgeMetadata, isTronClassSchoolGrantMirrorValid, TRONCLASS_SCHOOL_AUTHORITY_VERSION } from './tronClassSchoolSessionGrant';
+import { isTronClassLoginSchoolId } from './tronClassLoginSchools';
 
 /** Client-only coordination. The server remains the authority for campus roles and tokens. */
 export type TronClassSchoolSession = {
-  schoolId: 'pu';
+  /** 開放 TronClass 登入的學校代號（見 tronClassLoginSchools）。 */
+  schoolId: string;
   uid: string;
   role: ProfileRole;
   customToken: string;
@@ -23,7 +25,7 @@ export type SchoolSessionScope = {
   key: string;
   ownerKey: string;
   isCurrent(): boolean;
-  status(signal: AbortSignal): Promise<{ connected: boolean; revision: string | null; account: string | null; expiresAt: string | null }>;
+  status(signal: AbortSignal): Promise<{ schoolId?: string; connected: boolean; revision: string | null; account: string | null; expiresAt: string | null }>;
   exchange(revision: string, signal: AbortSignal): Promise<unknown>;
 };
 export type SchoolSessionBridgeState = {
@@ -68,7 +70,7 @@ export class TronClassSchoolSessionError extends NuniError {
 
 /** Display only. This is neither a school membership nor an admitted Firebase identity. */
 export type VerifiedTronClassSchoolAccount = Readonly<{
-  schoolId: 'pu';
+  schoolId: string;
   scopeKey: string;
   ownerKey: string;
   bindingRevision: string;
@@ -230,7 +232,7 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
   return result;
 }
 function bridgeClaims(claims: Claims) {
-  return claims.schoolId === 'pu' && claims.schoolIdentitySource === 'tronclass' &&
+  return isTronClassLoginSchoolId(claims.schoolId) && claims.schoolIdentitySource === 'tronclass' &&
     claims.schoolIdentityAuthorityVersion === TRONCLASS_SCHOOL_AUTHORITY_VERSION && typeof claims.tronClassOwnerKey === 'string' &&
     claims.tronClassGrantId === sha256(claims.tronClassOwnerKey);
 }
@@ -257,7 +259,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 export function parseTronClassSchoolSession(value: unknown, expectedRevision: string): TronClassSchoolSession {
   const row = record(value);
-  if (!row || row.schoolId !== 'pu' || typeof row.uid !== 'string' || !row.uid || row.uid.length > 128 ||
+  if (!row || !isTronClassLoginSchoolId(row.schoolId) || typeof row.uid !== 'string' || !row.uid || row.uid.length > 128 ||
     !isProfileRole(row.role) || typeof row.customToken !== 'string' ||
     row.customToken.length < 20 || row.customToken.length > 16_384 || row.bindingRevision !== expectedRevision ||
     !REVISION.test(expectedRevision) || typeof row.verifiedAt !== 'number' || !Number.isSafeInteger(row.verifiedAt) ||
@@ -567,7 +569,8 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
         const bindingExpiresAt = Date.parse(connection.expiresAt ?? '');
         if (Number.isSafeInteger(bindingExpiresAt) && bindingExpiresAt > Date.now()) {
           accountVerification = {
-            schoolId: 'pu', scopeKey: scope.key, ownerKey: scope.ownerKey, bindingRevision: revision,
+            schoolId: isTronClassLoginSchoolId(connection.schoolId) ? connection.schoolId : 'pu',
+            scopeKey: scope.key, ownerKey: scope.ownerKey, bindingRevision: revision,
             qualification: 'unconfirmed', expiresAt: Math.min(bindingExpiresAt, Date.now() + ACCOUNT_VERIFICATION_LIFETIME_MS),
           };
         }
@@ -601,7 +604,8 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
               return;
             }
             const { claims } = await issued.getIdTokenResult();
-            if (!current() || this.port.currentUser() !== issued || !bridgeClaims(claims) || claims.tronClassOwnerKey !== scope.ownerKey ||
+            if (!current() || this.port.currentUser() !== issued || !bridgeClaims(claims) || claims.schoolId !== receipt.schoolId ||
+              claims.tronClassOwnerKey !== scope.ownerKey ||
               claims.bindingRevision !== revision || claims.role !== receipt.role ||
               !Number.isSafeInteger(Number(claims.schoolIdentityExpiresAt)) ||
               Number(claims.schoolIdentityExpiresAt) <= Date.now() || Number(claims.schoolIdentityExpiresAt) > receipt.expiresAt) {

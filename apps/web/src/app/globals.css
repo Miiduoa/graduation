@@ -828,6 +828,14 @@ summary {
 
   details:not([name='campus-navigation-popover'])[open]::details-content {
     height: auto;
+    /* Reveal at once on open. Delaying the content-visibility flip keeps
+       the content unfocusable while the height animates, so focus moved
+       inside right after opening is dropped. Closing keeps the base
+       transition above, so the content stays visible until the height
+       has collapsed. */
+    transition:
+      height var(--duration-move) var(--ease-move),
+      content-visibility 0s allow-discrete;
   }
 }
 

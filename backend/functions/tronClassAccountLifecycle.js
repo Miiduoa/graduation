@@ -1,7 +1,7 @@
 'use strict';
 
 const { createHash, randomBytes } = require('node:crypto');
-const { planTronClassSchoolGrantRevocation } = require('./tronClassSchoolGrantLifecycle');
+const { planTronClassSchoolGrantRevocation, isTronClassLoginSchoolId } = require('./tronClassSchoolGrantLifecycle');
 
 const PAGE_SIZE = 200;
 const BINDINGS = '_tronClassBindings';
@@ -44,7 +44,7 @@ async function closeBinding(db, ownerKey, timestamp, expectedSchoolUid) {
     if (expectedSchoolUid !== undefined && !revocation.grant) return false;
     if (!(current?.state === 'closed' && current.ownerHash === hashedOwner)) {
       transaction.set(reference, {
-        schoolId: 'pu', state: 'closed', ownerHash: hashedOwner,
+        schoolId: isTronClassLoginSchoolId(current?.schoolId) ? current.schoolId : 'pu', state: 'closed', ownerHash: hashedOwner,
         revision: randomBytes(16).toString('hex'), updatedAt: timestamp,
       });
     }
@@ -131,7 +131,7 @@ async function clearTronClassSchoolAccount({ db, uid, scanPages, now = Date.now 
     const candidate = document.data();
     let hash;
     try { hash = ownerHash(candidate?.ownerKey); } catch { return; }
-    if (document.id !== hash || candidate.uid !== uid || candidate.schoolId !== 'pu') return;
+    if (document.id !== hash || candidate.uid !== uid || !isTronClassLoginSchoolId(candidate.schoolId)) return;
     await closeTronClassOwner({ db, ownerKey: candidate.ownerKey, now, expectedSchoolUid: uid });
   });
 
@@ -143,16 +143,16 @@ async function clearTronClassSchoolAccount({ db, uid, scanPages, now = Date.now 
       const [subject, identity] = await transaction.getAll(document.ref, identityRef);
       const source = subject.data();
       const account = identity.data();
-      if (!subject.exists || source?.uid !== uid || source.schoolId !== 'pu' ||
+      if (!subject.exists || source?.uid !== uid || !isTronClassLoginSchoolId(source.schoolId) ||
           source.sourceKey !== document.id || !/^[a-f0-9]{64}$/.test(document.id)) return;
-      if (identity.exists && account?.uid === uid && account.schoolId === 'pu' && account.sourceKey === document.id)
+      if (identity.exists && account?.uid === uid && account.schoolId === source.schoolId && account.sourceKey === document.id)
         transaction.delete(identityRef);
       transaction.delete(document.ref);
     });
   });
   await db.runTransaction(async transaction => {
     const [identity] = await transaction.getAll(identityRef);
-    if (identity.exists && identity.data()?.uid === uid && identity.data()?.schoolId === 'pu')
+    if (identity.exists && identity.data()?.uid === uid && isTronClassLoginSchoolId(identity.data()?.schoolId))
       transaction.delete(identityRef);
   });
 }
