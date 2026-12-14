@@ -13,8 +13,10 @@ from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 SQL_SHA256 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
+SCHOOLS_SQL_SHA256 = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
 STALE_DIGEST = 'be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2'
 PRODUCTION_DIGEST = '8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd0af22823ba7'
+ASSIGNMENT_FIRST = Path(__file__).resolve().parent.parent / 'assignment-first-submission'
 
 
 def module(name, file):
@@ -57,8 +59,13 @@ class PackagingTests(unittest.TestCase):
         pinned = prepare.verify_sources()
         self.assertEqual(pinned['migration'], '288_platform_tronclass_entry_and_google_link')
         self.assertEqual(pinned['migrationSha256'], SQL_SHA256)
+        self.assertEqual(pinned['schoolsMigration'], '290_platform_tronclass_login_schools')
+        self.assertEqual(pinned['schoolsMigrationSha256'], SCHOOLS_SQL_SHA256)
         self.assertEqual(pinned['allowsPriorMigrationPrefix'], '287_')
         self.assertEqual(pinned['refusesOwnMigrationPrefix'], '288_')
+        self.assertEqual(pinned['refusesSchoolsMigrationPrefix'], '290_')
+        self.assertEqual(pinned['preservesOpenTronClassPermissionMigration'],
+                         '289_platform_assistant_tronclass_permission.sql')
         self.assertEqual(pinned['expectedProductionInputTree'], prepare.PRODUCTION_INPUT_TREE)
         self.assertEqual(
             pinned['assertionEnv']['apiPublicKey'],
@@ -201,7 +208,9 @@ class PackagingTests(unittest.TestCase):
             output = Path(directory) / 'out'
             tree = prepare.prepare(output, source)
             self.assertEqual(prepare.sha((output / prepare.MIGRATION).read_bytes()), SQL_SHA256)
+            self.assertEqual(prepare.sha((output / prepare.SCHOOLS_MIGRATION).read_bytes()), SCHOOLS_SQL_SHA256)
             self.assertTrue((output / 'apps/api/src/migrations' / prepare.ASSISTANT_PERMISSIONS_MIGRATION).exists())
+            self.assertTrue((output / 'apps/api/src/account-linking/campus-login-schools.mjs').exists())
             app = (output / prepare.APP).read_text()
             self.assertIn('registerPlatformEntry', app)
             self.assertIn('isPlatformEntryRoute', app)
@@ -211,19 +220,28 @@ class PackagingTests(unittest.TestCase):
             self.assertFalse((output / f'deploy/nuni-api/account-linking/{prepare.REVIEW_ONLY_GRANT}').exists())
             self.assertEqual(len(tree), 40)
 
-    def test_prepare_allows_287_and_refuses_an_occupied_288(self):
+    def test_prepare_allows_287_289_and_refuses_an_occupied_288_or_290(self):
         with tempfile.TemporaryDirectory() as directory:
             checkout = self.production_host(directory)
             (checkout / 'apps/api/src/migrations' / prepare.ASSISTANT_PERMISSIONS_MIGRATION).write_text('-- 287 ok\n')
+            (checkout / 'apps/api/src/migrations' / prepare.TRONCLASS_PERMISSION_MIGRATION).write_text('-- 289 ok\n')
             subprocess.run(['git', 'add', '.'], cwd=checkout, check=True)
             tree = prepare.apply_extension(checkout)
             self.assertEqual(prepare.sha((checkout / prepare.MIGRATION).read_bytes()), SQL_SHA256)
+            self.assertEqual(prepare.sha((checkout / prepare.SCHOOLS_MIGRATION).read_bytes()), SCHOOLS_SQL_SHA256)
+            self.assertTrue((checkout / 'apps/api/src/migrations' / prepare.TRONCLASS_PERMISSION_MIGRATION).exists())
             self.assertEqual(len(tree), 40)
         with tempfile.TemporaryDirectory() as directory:
             checkout = self.production_host(directory)
             (checkout / 'apps/api/src/migrations/288_already_taken.sql').write_text('-- occupied\n')
             subprocess.run(['git', 'add', '.'], cwd=checkout, check=True)
             with self.assertRaisesRegex(ValueError, '288 already exists'):
+                prepare.apply_extension(checkout)
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.production_host(directory)
+            (checkout / 'apps/api/src/migrations/290_already_taken.sql').write_text('-- occupied\n')
+            subprocess.run(['git', 'add', '.'], cwd=checkout, check=True)
+            with self.assertRaisesRegex(ValueError, '290 already exists'):
                 prepare.apply_extension(checkout)
 
     def test_require_production_tree_refuses_a_fixture_host(self):
@@ -232,23 +250,31 @@ class PackagingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'ce60150a'):
                 prepare.apply_extension(checkout, require_production_tree=True)
 
-    def test_rollback_dockerfile_copies_only_288_from_a_live_digest_arg(self):
+    def test_rollback_dockerfile_copies_288_and_290_from_a_live_digest_arg(self):
         dockerfile = (HERE / 'Dockerfile.rollback').read_text()
         rollback = json.loads((HERE / 'rollback-source.json').read_text())
         self.assertNotIn(STALE_DIGEST, dockerfile)
         self.assertNotIn('be815455', dockerfile)
-        self.assertEqual(dockerfile.count('COPY '), 1)
+        self.assertEqual(dockerfile.count('COPY '), 2)
         self.assertIn(
             'COPY deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql '
             '/app/apps/api/dist/migrations/288_platform_tronclass_entry_and_google_link.sql',
+            dockerfile)
+        self.assertIn(
+            'COPY deploy/nuni-api/account-linking/290_platform_tronclass_login_schools.sql '
+            '/app/apps/api/dist/migrations/290_platform_tronclass_login_schools.sql',
             dockerfile)
         self.assertIn('ARG NUNI_API_PRODUCTION_DIGEST', dockerfile)
         self.assertEqual(
             rollback['migrations']['deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql'],
             SQL_SHA256)
+        self.assertEqual(
+            rollback['migrations']['deploy/nuni-api/account-linking/290_platform_tronclass_login_schools.sql'],
+            SCHOOLS_SQL_SHA256)
         self.assertEqual(rollback['productionDigest'], PRODUCTION_DIGEST)
         self.assertEqual(rollback['productionTree'], prepare.PRODUCTION_INPUT_TREE)
         self.assertIn(f'sha256:{STALE_DIGEST}', rollback['forbiddenBaseDigests'])
+        prepare.assert_rollback_dockerfile(dockerfile, rollback)
 
     def test_readme_does_not_assign_the_production_digest_as_an_env_literal(self):
         readme = (HERE / 'README.md').read_text()
@@ -304,10 +330,16 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(
                 prepare.sha((output / 'deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql').read_bytes()),
                 SQL_SHA256)
+            self.assertEqual(
+                prepare.sha((output / 'deploy/nuni-api/account-linking/290_platform_tronclass_login_schools.sql').read_bytes()),
+                SCHOOLS_SQL_SHA256)
             self.assertEqual((output / 'Dockerfile').read_bytes(), (HERE / 'Dockerfile.rollback').read_bytes())
             self.assertEqual(
                 manifest['migrations']['deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql'],
                 SQL_SHA256)
+            self.assertEqual(
+                manifest['migrations']['deploy/nuni-api/account-linking/290_platform_tronclass_login_schools.sql'],
+                SCHOOLS_SQL_SHA256)
             self.assertNotIn(STALE_DIGEST, (output / 'Dockerfile').read_text())
             self.assertFalse((output / f'deploy/nuni-api/account-linking/{prepare.REVIEW_ONLY_GRANT}').exists())
             run.assert_not_called()
@@ -323,6 +355,110 @@ class PackagingTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, 'stale'):
                 build.build(build.parse_args(['--campus-login-compatible-rollback']))
             run.assert_not_called()
+
+    def test_288_only_rollback_is_refused_once_290_is_registered(self):
+        candidate = json.loads((HERE / 'source.json').read_text())
+        only_288 = {
+            'migrations': {
+                'deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql': SQL_SHA256,
+            }
+        }
+        with self.assertRaisesRegex(ValueError, '288-only compatible rollback cannot boot once 290 is registered'):
+            prepare.refuse_288_only_rollback_once_290_registered(only_288, candidate)
+        dockerfile = (
+            'ARG NUNI_API_PRODUCTION_DIGEST\n'
+            'FROM registry.fly.io/nuni-api@sha256:${NUNI_API_PRODUCTION_DIGEST}\n'
+            'COPY deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql '
+            '/app/apps/api/dist/migrations/288_platform_tronclass_entry_and_google_link.sql\n'
+        )
+        with self.assertRaisesRegex(ValueError, '288-only compatible rollback cannot boot once 290 is registered'):
+            prepare.assert_rollback_dockerfile(dockerfile, only_288)
+        prepare.refuse_288_only_rollback_once_290_registered(
+            json.loads((HERE / 'rollback-source.json').read_text()), candidate)
+
+    def test_boot_verify_old_db_288_290_and_checksum_mismatch(self):
+        image_288 = {'288_platform_tronclass_entry_and_google_link': SQL_SHA256}
+        image_both = {
+            **image_288,
+            '290_platform_tronclass_login_schools': SCHOOLS_SQL_SHA256,
+        }
+        prepare.boot_verify(image_288, image_288)
+        prepare.boot_verify(image_both, image_288)
+        with self.assertRaisesRegex(ValueError, 'unexpected migration records'):
+            prepare.boot_verify(image_288, image_both)
+        prepare.boot_verify(image_both, image_both)
+        with self.assertRaisesRegex(ValueError, 'checksum drift'):
+            prepare.boot_verify(image_both, {
+                **image_both,
+                '290_platform_tronclass_login_schools': '0' * 64,
+            })
+
+    def test_boot_verify_composed_287_to_290_matches_both_runtimes(self):
+        assignment = json.loads((ASSIGNMENT_FIRST / 'source.json').read_text())
+        files = {}
+        for path, meta in assignment['sourceFiles'].items():
+            if path.endswith('.sql'):
+                files[Path(path).stem] = meta['sha256']
+        files['288_platform_tronclass_entry_and_google_link'] = SQL_SHA256
+        files['290_platform_tronclass_login_schools'] = SCHOOLS_SQL_SHA256
+        self.assertEqual(sorted(files), [
+            '287_platform_assistant_assignment_permission',
+            '288_platform_tronclass_entry_and_google_link',
+            '289_platform_assistant_tronclass_permission',
+            '290_platform_tronclass_login_schools',
+        ])
+        prepare.boot_verify(files, files)
+        campus_only = {
+            '288_platform_tronclass_entry_and_google_link': SQL_SHA256,
+            '290_platform_tronclass_login_schools': SCHOOLS_SQL_SHA256,
+        }
+        assignment_only = {
+            '287_platform_assistant_assignment_permission':
+                files['287_platform_assistant_assignment_permission'],
+            '289_platform_assistant_tronclass_permission':
+                files['289_platform_assistant_tronclass_permission'],
+        }
+        with self.assertRaisesRegex(ValueError, 'unexpected migration records'):
+            prepare.boot_verify(campus_only, files)
+        with self.assertRaisesRegex(ValueError, 'unexpected migration records'):
+            prepare.boot_verify(assignment_only, files)
+
+    def test_overlay_on_287_289_host_keeps_both_runtimes_and_boot_verify(self):
+        assignment = json.loads((ASSIGNMENT_FIRST / 'source.json').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.production_host(directory)
+            for dest, meta in assignment['sourceFiles'].items():
+                path = checkout / dest
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((HERE.parents[2] / meta['source']).read_bytes())
+            subprocess.run(['git', 'add', '.'], cwd=checkout, check=True)
+            subprocess.run(
+                ['git', '-c', 'user.email=campus-login@test', '-c', 'user.name=campus-login',
+                 'commit', '--quiet', '-m', '287-289 runtime'],
+                cwd=checkout, check=True)
+            prepare.apply_extension(checkout)
+            self.assertEqual(prepare.sha((checkout / prepare.MIGRATION).read_bytes()), SQL_SHA256)
+            self.assertEqual(prepare.sha((checkout / prepare.SCHOOLS_MIGRATION).read_bytes()), SCHOOLS_SQL_SHA256)
+            self.assertTrue((checkout / 'apps/api/src/accounts/assignment-first-submission.ts').exists())
+            self.assertTrue((checkout / 'apps/api/src/account-linking/campus-login-schools.mjs').exists())
+            self.assertTrue((checkout / 'apps/api/src/account-linking/platform-entry-host.mjs').exists())
+            image = {
+                path.stem: prepare.sha(path.read_bytes())
+                for path in (checkout / 'apps/api/src/migrations').glob('*.sql')
+            }
+            registered = {
+                '287_platform_assistant_assignment_permission':
+                    assignment['sourceFiles']['apps/api/src/migrations/287_platform_assistant_assignment_permission.sql']['sha256'],
+                '288_platform_tronclass_entry_and_google_link': SQL_SHA256,
+                '289_platform_assistant_tronclass_permission':
+                    assignment['sourceFiles']['apps/api/src/migrations/289_platform_assistant_tronclass_permission.sql']['sha256'],
+                '290_platform_tronclass_login_schools': SCHOOLS_SQL_SHA256,
+            }
+            prepare.boot_verify(image, registered)
+            with self.assertRaisesRegex(ValueError, 'unexpected migration records'):
+                prepare.boot_verify({
+                    '288_platform_tronclass_entry_and_google_link': SQL_SHA256,
+                }, registered)
 
 
 if __name__ == '__main__':
