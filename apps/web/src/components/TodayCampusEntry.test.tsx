@@ -595,6 +595,17 @@ it('answers signed-out visitors from this device and public data without any ass
   expect(callCampusAssistant).not.toHaveBeenCalled();
 });
 
+it('keeps public help usable while visitor account and campus state are still settling', async () => {
+  state.context = null;
+  state.schoolLoading = true;
+  state.campusLoading = true;
+  render(entry());
+  const form = await screen.findByRole('form', { name: '傳送問題' });
+  expect(within(form).getByRole('textbox', { name: '問校園助理' })).toBeTruthy();
+  expect(screen.queryByText('正在確認登入狀態…')).toBeNull();
+  expect(screen.queryByText('正在確認瀏覽校園…')).toBeNull();
+});
+
 it('waits for the browsing campus before mounting an input or assistant and focuses once it is ready', async () => {
   state.campusLoading = true;
   const start = vi.fn();

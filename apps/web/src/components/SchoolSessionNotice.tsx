@@ -4,7 +4,15 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { Button } from './ui/Button';
 import styles from './SystemNotice.module.css';
 
-type Notice = { message: string; retry: () => void; busy?: boolean } | null;
+export type SchoolSessionBridgeStatus = 'idle' | 'syncing' | 'ready' | 'error' | 'unverified';
+type Notice = {
+  message: string;
+  retry: () => void;
+  busy?: boolean;
+  status?: SchoolSessionBridgeStatus;
+  scopeKey?: string | null;
+  visible?: boolean;
+} | null;
 type Publish = (notice: Notice) => () => void;
 const NoticeContext = createContext<Notice>(null);
 const PublishContext = createContext<Publish>(() => () => undefined);
@@ -26,9 +34,40 @@ export function SchoolSessionNoticeProvider({ children }: { children: ReactNode 
 
 export const useSchoolSessionNoticePublisher = () => useContext(PublishContext);
 
+/** Latest bridge state for the current platform session, or null when unknown. */
+export function useSchoolSessionBridgeState() {
+  return useContext(NoticeContext);
+}
+
+type LinkedSession = {
+  platformAccountId: string;
+  context: string;
+  courseworkRevision?: string;
+} | null | undefined;
+
+/**
+ * Whether TronClass is already linked for this platform session, even when the
+ * derived school (Firebase) session has not been admitted yet. Pages must use
+ * this instead of treating a missing school user as "not signed in".
+ */
+export function useTronClassLinked(session: LinkedSession) {
+  const bridge = useContext(NoticeContext);
+  const scopeKey = session ? JSON.stringify([session.platformAccountId, session.context]) : null;
+  const current = bridge && scopeKey && bridge.scopeKey === scopeKey ? bridge : null;
+  const linked = Boolean(session?.courseworkRevision) ||
+    current?.status === 'error' || current?.status === 'unverified' || current?.status === 'ready';
+  return {
+    linked,
+    status: current?.status ?? null,
+    message: current?.message ?? '',
+    retry: current?.retry ?? null,
+    busy: Boolean(current?.busy),
+  };
+}
+
 export function SchoolSessionNotice() {
   const notice = useContext(NoticeContext);
-  if (!notice) return null;
+  if (!notice || notice.visible === false) return null;
   return (
     <section className={`${styles.notice} ${styles.schoolSessionNotice}`} role="alert" aria-label="校園身分同步">
       <p>{notice.message}</p>

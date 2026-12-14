@@ -16,8 +16,9 @@ import { buildCampusEventListHref, buildCampusEventDetailHref } from '../events/
 
 type CareerView = 'career' | 'internship';
 export function CareerHost({ schoolId, view }: { schoolId: string; view?: CareerView }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const loginUrl = loginHref(`/career?${new URLSearchParams({ schoolId })}`);
+  if (loading) return <p role="status">正在確認登入狀態…</p>;
   return user ? (
     <Workspace
       key={`${user.uid}:${schoolId}`}

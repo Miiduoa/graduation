@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
   directory: vi.fn(async () => [{ uid: 'student', displayName: '林同學' }]),
   push: vi.fn(),
+  replace: vi.fn(),
   access: { status: 'denied' as 'loading' | 'allowed' | 'denied' | 'error', authorizationEpoch: 1, isAuthorized: vi.fn(), retry: vi.fn() },
 }));
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => mocks.auth }));
@@ -34,7 +35,7 @@ vi.mock('@/components/SiteShell', async () => {
 vi.mock('next/navigation', () => ({
   usePathname: () => '/community/post/new',
   useSearchParams: () => mocks.search,
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 vi.mock('@/lib/community/media', () => ({ uploadCampusMedia: vi.fn() }));
 vi.mock('@/lib/community/firestore', () => ({
@@ -54,6 +55,7 @@ beforeEach(() => {
   mocks.getBoard.mockReset().mockResolvedValue(null);
   mocks.publish.mockReset();
   mocks.push.mockReset();
+  mocks.replace.mockReset();
   vi.stubGlobal('alert', vi.fn());
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -401,14 +403,15 @@ it('只在使用者保留時儲存文字，從相同看板接續，可繼續編�
   fireEvent.click(screen.getByRole('button', { name: '繼續編輯' }));
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
   fireEvent.click(screen.getByRole('button', { name: '離開並保留草稿' }));
-  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/community?schoolId=ncku'));
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/community?schoolId=ncku'));
+  expect(mocks.push).not.toHaveBeenCalled();
   view.unmount();
   const second = render(<PostComposePage />);
   fireEvent.click(await screen.findByRole('button', { name: /繼續上次草稿/ }));
   expect(screen.getByDisplayValue('下週讀書會')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
   fireEvent.click(screen.getByRole('button', { name: '放棄草稿' }));
-  await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(2));
   second.unmount();
   render(<PostComposePage />);
   await screen.findByRole('combobox');

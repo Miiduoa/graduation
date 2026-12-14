@@ -67,6 +67,20 @@ it('keeps list filters for back and login while sharing only the event identity'
   expect(shared.searchParams.has('view')).toBe(false);
 });
 
+it('returns to the calendar when opened from the calendar view', async () => {
+  loadCampusEvent.mockResolvedValue(event({ id: 'talk', title: '校園講座', source: 'school-events' }));
+  render(<EventDetail schoolId="nthu" schoolSearch="?schoolId=nthu&campus=nthu" eventId="talk"
+    sourceParam="school-events" listFilters={{ q: '我的搜尋', view: 'upcoming' }} listHost="calendar" />);
+  await screen.findByRole('heading', { name: '校園講座' });
+  expect(screen.queryByRole('link', { name: '回到活動列表' })).toBeNull();
+  const back = new URL(screen.getByRole('link', { name: '回到行事曆' }).getAttribute('href')!, 'https://campus.example');
+  expect(back.pathname).toBe('/calendar');
+  expect(Object.fromEntries(back.searchParams)).toEqual({
+    schoolId: 'nthu', campus: 'nthu', q: '我的搜尋', view: 'upcoming', scope: 'campus',
+  });
+  expect(screen.getByTestId('registration-panel').getAttribute('data-return-path')).toContain('from=calendar');
+});
+
 it('presents the event facts and shares only the canonical URL through the native sheet', async () => {
   const share = vi.fn().mockResolvedValue(undefined);
   Object.assign(navigator, { share });

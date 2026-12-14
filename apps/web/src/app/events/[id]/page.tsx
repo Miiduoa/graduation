@@ -17,6 +17,7 @@ export default function CampusEventDetailPage(props: {
     view?: string;
     page?: string;
     saved?: string;
+    from?: string;
   }>;
 }) {
   const { id } = use(props.params);
@@ -35,6 +36,7 @@ export default function CampusEventDetailPage(props: {
         eventId={id}
         source={source}
         filters={readCampusEventFilters(params)}
+        listHost={params?.from === 'calendar' ? 'calendar' : 'events'}
       />
     </SiteShell>
   );

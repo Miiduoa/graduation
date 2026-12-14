@@ -177,6 +177,38 @@
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
+/* Pressing a row answers at once; the chevron leans toward where the row
+   leads on hover and keyboard focus, so direction is felt before the tap. */
+.entry:not(:disabled):active {
+  background: var(--panel2);
+}
+
+.entryChevron {
+  transition:
+    transform var(--duration-fast) var(--ease-enter),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.entryIcon {
+  transition: transform var(--duration-fast) var(--ease-enter);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .entry:hover .entryChevron {
+    transform: translateX(2px);
+    color: var(--brand);
+  }
+}
+
+.entry:focus-visible .entryChevron {
+  transform: translateX(2px);
+  color: var(--brand);
+}
+
+.entry:not(:disabled):active .entryIcon {
+  transform: scale(0.92);
+}
+
 .entry:focus-visible {
   position: relative;
   outline: 3px solid var(--focus-ring);
@@ -358,6 +390,7 @@
 
 /* ── Segmented tabs ── */
 .tabs {
+  position: relative;
   display: flex;
   gap: 4px;
   box-sizing: border-box;
@@ -367,7 +400,27 @@
   background: var(--panel);
 }
 
+/* One pill slides between tabs (measured in SegmentedTabs). The settle is
+   the shared spring: a touch of overshoot, never a bounce. */
+.tabPill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: var(--tab-pill-width, 0px);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transform: translateX(var(--tab-pill-left, 0px));
+  transition:
+    transform var(--duration-move) var(--ease-spring),
+    width var(--duration-move) var(--ease-spring);
+  pointer-events: none;
+}
+
 .tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   flex: 1 1 0;
   align-items: center;
@@ -394,6 +447,36 @@
   background: var(--surface);
   color: var(--brand);
   font-weight: 600;
+}
+
+/* Once the pill is measured it carries the surface; the tab itself stays
+   transparent so the slide is the only thing that moves. */
+.tabs[data-pill='measured'] .tab[aria-selected='true'] {
+  background: transparent;
+}
+
+.tab:not(:disabled):active {
+  color: var(--brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabPill,
+  .entryChevron,
+  .entryIcon {
+    transition: none;
+  }
+
+  .entry:hover .entryChevron,
+  .entry:focus-visible .entryChevron,
+  .entry:not(:disabled):active .entryIcon {
+    transform: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .tabPill,
+:global(:root[data-reduced-motion='true']) .entryChevron,
+:global(:root[data-reduced-motion='true']) .entryIcon {
+  transition: none;
 }
 
 .tab:focus-visible {

@@ -345,7 +345,8 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
       postDeletion.current = 'confirmed';
       setPost(null);
       alert('已刪除');
-      router.push(`/community?schoolId=${encodeURIComponent(schoolId)}`);
+      // The post is gone: replace it so Back does not reopen a deleted post.
+      router.replace(`/connect?${new URLSearchParams({ schoolId, tab: 'campus' })}`);
     })();
   };
 
