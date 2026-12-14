@@ -82,7 +82,7 @@ tags: [smoke, auth]
     timeout: 20000
 - assertVisible:
     id: settings-current-account
-    text: '^測試學生甲，帳號狀態：學校帳號 已登入$'
+    text: '^測試學生甲，帳號狀態：TronClass 帳號 已登入$'
 - scrollUntilVisible:
     element:
       text: '^個人資料$'
@@ -96,32 +96,25 @@ tags: [smoke, auth]
 - assertVisible: '測試學生甲'
 - takeScreenshot: authenticated_seeded_profile
 - tapOn: '返回'
-# Sign-out is the last row. Centering cannot succeed once the page is already at its end
-# (returning from 個人資料 can restore that offset). iOS counts the button as fully visible
-# while it is clipped by the scroll view's bottom edge: the failed CI run tapped it at
-# y=781 (bounds 755–807), which is the tab bar's top edge (780–840), and opened 校園
-# instead. The old follow-up `swipe: direction: UP` did not move the list: Maestro starts a
-# directional swipe at 90% of the screen height (y≈786 on iPhone 15), which is on the tab
-# bar, so the list never scrolled (the button stayed at 755–807 before and after it).
-# Swipe from the list itself instead. The list's viewport ends at the tab bar's top edge
-# (scroll bars at y 747–777 in the 07/08 hierarchies) and its content ends with tab-bar
-# bottom padding (~122 pt), so at its end the button sits well clear of the tab bar.
-# Extra swipes at the end are no-ops.
+# M37: 登出 sits right under the settings list, no longer as the last row. Returning
+# from 個人資料 keeps the offset further down the page, so scroll back to the account row
+# first; from there the button is well above the tab bar, and centering keeps it clear
+# of the tab bar's top edge on smaller screens too.
+- waitForAnimationToEnd:
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: settings-current-account
+    direction: UP
+    timeout: 20000
 - scrollUntilVisible:
     element:
       id: settings-sign-out
     direction: DOWN
+    centerElement: true
     timeout: 20000
-- repeat:
-    times: 3
-    commands:
-      - swipe:
-          from:
-            id: settings-screen
-          direction: UP
-          duration: 400
-      - waitForAnimationToEnd:
-          timeout: 2500
+- waitForAnimationToEnd:
+    timeout: 2500
 - assertVisible:
     id: settings-screen
 - assertVisible:
@@ -132,7 +125,7 @@ tags: [smoke, auth]
     id: settings-sign-out
     enabled: true
 - extendedWaitUntil:
-    visible: '確定要登出學校帳號嗎？不會登出 Google 帳號。'
+    visible: '確定要登出 TronClass 帳號嗎？不會登出 Google 帳號。'
     timeout: 10000
 - tapOn:
     text: '^確定登出$'

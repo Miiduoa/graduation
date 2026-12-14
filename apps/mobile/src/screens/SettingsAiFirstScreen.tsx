@@ -17,6 +17,7 @@ import { useThemeMode } from '../state/theme';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useSignOutFeedback } from './useSignOutFeedback';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { safeNavigate } from '../utils/safeNavigate';
 import { PrivacyDataScreen } from './PrivacyDataScreen';
 
 type Navigation = {
@@ -26,7 +27,11 @@ type Navigation = {
 
 type SettingsProps = { navigation?: Navigation; route?: { name?: string } };
 
-/** M47 設定; the legacy PrivacySettings route opens M48 隱私與資料 (one privacy surface). */
+/**
+ * M37 設定 (Figma 2026.12): one list (通知偏好、外觀、語言、資料與隱私、說明與支援), then 登出 and the
+ * assistant buttons (助理權限、持續留意、記憶). Account and device rows that Figma leaves out stay
+ * below them. The legacy PrivacySettings route opens M48 隱私與資料 (one privacy surface).
+ */
 export default function SettingsAiFirstScreen({ navigation, route }: SettingsProps) {
   if (route?.name === 'PrivacySettings') return <PrivacyDataScreen />;
   return <SettingsContent navigation={navigation} />;
@@ -110,10 +115,10 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
     const requestedScope = scope;
     const session = unified ? platform?.session : null;
     Alert.alert(
-      unified ? '登出帳號' : '登出學校帳號',
+      unified ? '登出帳號' : '登出 TronClass 帳號',
       unified
         ? '將結束本次 nuni 與校園登入，不會解除帳號連結。'
-        : '確定要登出學校帳號嗎？不會登出 Google 帳號。',
+        : '確定要登出 TronClass 帳號嗎？不會登出 Google 帳號。',
       [
         { text: '取消', style: 'cancel' },
         {
@@ -160,7 +165,7 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
   // Who is signed in, from verified state only (main's 目前登入帳號 card, in the M47 row style).
   const profile = uid && auth.profile?.uid === uid ? auth.profile : null;
   const accountStatuses = [
-    uid && profile ? '學校帳號 已登入' : null,
+    uid && profile ? 'TronClass 帳號 已登入' : null,
     unified && profile?.schoolId && !auth.profileLoading && !auth.tokenExpired && !auth.error
       ? '校園身分已確認'
       : null,
@@ -175,8 +180,23 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
     ? `${accountName}，帳號狀態：${accountStatuses.join('，')}`
     : accountName;
 
-  const signOutLabel = busy ? '正在登出…' : unified ? '登出帳號' : '登出學校帳號';
+  const signOutLabel = busy ? '正在登出…' : '登出';
+  const signOutAccessibilityLabel = busy
+    ? '正在登出…'
+    : unified
+      ? '登出帳號'
+      : '登出 TronClass 帳號';
   const valueText = (value: string) => <Text style={styles.value}>{value}</Text>;
+  // Same rule as 隱私與資料 › 服務與授權: a school account or a verified nuni account.
+  const signedIn = Boolean(uid) || hasPlatformSession;
+  // Cross-device memory needs the nuni account; otherwise 記得的事 lives with 持續留意 on this phone.
+  const openMemory = () => {
+    if (hasPlatformSession) {
+      safeNavigate(navigation, 'AssistantMemory');
+      return;
+    }
+    go('AgentPerceptionSettings')();
+  };
 
   return (
     <View style={styles.screen}>
@@ -188,7 +208,6 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
       >
         <PageTitle title={t.settings.title} />
 
-        <SectionHeading title="帳號" />
         {accountName ? (
           <View
             testID="settings-current-account"
@@ -207,6 +226,92 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
         {!uid ? (
           <ActionButton label="登入" testID="settings-sign-in" onPress={go('SSOLogin')} />
         ) : null}
+
+        <EntryGroup testID="settings-main">
+          {uid ? (
+            <EntryRow
+              testID="settings-notifications"
+              icon="notifications-outline"
+              name="通知偏好"
+              onPress={go('NotificationSettings')}
+            />
+          ) : null}
+          <EntryRow
+            testID="settings-appearance"
+            icon="color-palette-outline"
+            name="外觀"
+            accessibilityLabel={`外觀，${appearanceLabel}`}
+            trailing={valueText(appearanceLabel)}
+            onPress={go('AppearanceSettings')}
+          />
+          <EntryRow
+            testID="settings-language"
+            icon="language-outline"
+            name="語言"
+            accessibilityLabel={`語言，${languageLabel}`}
+            trailing={valueText(languageLabel)}
+            onPress={go('LanguageSettings')}
+          />
+          {signedIn ? (
+            <EntryRow
+              testID="settings-privacy"
+              icon="shield-checkmark-outline"
+              name="資料與隱私"
+              onPress={go('PrivacyData')}
+            />
+          ) : null}
+          <EntryRow
+            testID="settings-support"
+            icon="help-circle-outline"
+            name="說明與支援"
+            onPress={go('Support')}
+          />
+        </EntryGroup>
+
+        {uid || signedIn ? (
+          <View style={styles.actions}>
+            {uid ? (
+              <ActionButton
+                variant="ghost"
+                testID="settings-sign-out"
+                label={signOutLabel}
+                accessibilityLabel={signOutAccessibilityLabel}
+                disabled={busy}
+                loading={busy}
+                onPress={confirmLogout}
+              />
+            ) : null}
+            {uid && logoutError?.scope === scope ? (
+              <Text testID="settings-logout-error" accessibilityRole="alert" style={styles.error}>
+                {logoutError.message}
+              </Text>
+            ) : null}
+            {signedIn ? (
+              <>
+                <ActionButton
+                  variant="ghost"
+                  testID="settings-assistant-permissions"
+                  label="助理權限"
+                  onPress={go('AssistantPermissions')}
+                />
+                <ActionButton
+                  variant="ghost"
+                  testID="settings-perception"
+                  label="持續留意"
+                  onPress={go('AgentPerceptionSettings')}
+                />
+                <ActionButton
+                  variant="ghost"
+                  testID="settings-memory"
+                  label="記憶"
+                  onPress={openMemory}
+                />
+              </>
+            ) : null}
+          </View>
+        ) : null}
+
+        <SectionHeading title="帳號" />
         <EntryGroup testID="settings-account">
           {uid || platform ? (
             <EntryRow
@@ -234,24 +339,11 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
         </EntryGroup>
         <SchoolBrowsingControl />
 
-        <SectionHeading title="偏好" />
+        <SectionHeading title="裝置" />
         <EntryGroup testID="settings-preferences">
           <EntryRow
-            testID="settings-appearance"
-            name="外觀"
-            accessibilityLabel={`外觀，${appearanceLabel}`}
-            trailing={valueText(appearanceLabel)}
-            onPress={go('AppearanceSettings')}
-          />
-          <EntryRow
-            testID="settings-language"
-            name="語言"
-            accessibilityLabel={`語言，${languageLabel}`}
-            trailing={valueText(languageLabel)}
-            onPress={go('LanguageSettings')}
-          />
-          <EntryRow
             testID="settings-reduce-motion"
+            icon="walk-outline"
             name="減少動態"
             accessibilityLabel={`減少動態，${reduceMotion ? '開啟' : '關閉'}`}
             trailing={valueText(reduceMotion ? '開啟' : '關閉')}
@@ -259,62 +351,19 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
           />
           <EntryRow
             testID="settings-haptics"
+            icon="phone-portrait-outline"
             name="觸覺回饋"
             accessibilityLabel={`觸覺回饋，${hapticsOn ? '開啟' : '關閉'}`}
             trailing={valueText(hapticsOn ? '開啟' : '關閉')}
             onPress={go('AccessibilitySettings')}
           />
-        </EntryGroup>
-
-        <EntryGroup testID="settings-more">
-          {uid ? (
-            <EntryRow
-              testID="settings-notifications"
-              icon="notifications-outline"
-              name="查看通知"
-              onPress={go('NotificationSettings')}
-            />
-          ) : null}
-          {uid || hasPlatformSession ? (
-            <EntryRow
-              testID="settings-privacy"
-              icon="shield-checkmark-outline"
-              name="隱私與資料"
-              onPress={go('PrivacyData')}
-            />
-          ) : null}
           <EntryRow
             testID="settings-sync-status"
             icon="sync-outline"
             name="連線與同步"
             onPress={go('SyncStatus')}
           />
-          <EntryRow
-            testID="settings-support"
-            icon="help-buoy-outline"
-            name="支援"
-            onPress={go('Support')}
-          />
         </EntryGroup>
-
-        {uid ? (
-          <View style={styles.signOut}>
-            <ActionButton
-              variant="danger"
-              testID="settings-sign-out"
-              label={signOutLabel}
-              accessibilityLabel={signOutLabel}
-              disabled={busy}
-              loading={busy}
-              onPress={confirmLogout}
-            />
-            {logoutError?.scope === scope ? (
-              <Text testID="settings-logout-error" accessibilityRole="alert" style={styles.error}>
-                {logoutError.message}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
       </ScrollView>
     </View>
   );
@@ -346,6 +395,6 @@ const createStyles = () =>
       backgroundColor: theme.colors.surface,
     },
     accountName: { ...kitType.label, color: theme.colors.text, flex: 1, minWidth: 0 },
-    signOut: { marginTop: 8, gap: 8 },
+    actions: { gap: 12 },
     error: { ...kitType.small, color: theme.colors.danger },
   });

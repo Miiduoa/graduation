@@ -905,7 +905,7 @@ function SettingsContent({
           {canSignOut ? (
             <button
               type="button"
-              className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+              className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
               onClick={() => void handleSignOut()}
               disabled={nuni.loading || savingProfile || checkingProfile || savingNotifications}
             >
@@ -913,19 +913,19 @@ function SettingsContent({
             </button>
           ) : null}
           <Link
-            className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
             href={sectionHref('assistant')}
           >
             {t('助理權限', 'Assistant permissions')}
           </Link>
           <Link
-            className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
             href={sectionHref('assistant', '#agent-perception-settings')}
           >
             {t('持續留意', 'Keep an eye on')}
           </Link>
           <Link
-            className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
             href={sectionHref('assistant', memoryInPlatform ? '#agent-memory-settings' : '#agent-perception-memory')}
           >
             {t('記憶', 'Memory')}
