@@ -9,7 +9,7 @@ export type SchoolHealthEntry = {
   id: 'counselling' | 'hospitals' | 'checkup' | 'aed' | 'centre';
   name: string;
   url: string;
-  /** 原本放在畫面上的說明，改給讀屏器（AGENTS.md）。 */
+  /** 原本放在畫面上的說明，改給讀屏器（DEVELOPMENT.md）。 */
   hint: string;
 };
 

@@ -8,7 +8,7 @@
 
 ## Figma 來源
 
-檔案：`0rOjDd7VMebeofIgRALBRJ`；沿用 session：`aea2da8a-add5-4578-be65-f51f8410820d`。使用 `figma-design-to-code` 技能，並遵循儲存庫 `AGENTS.md` 與介面規範。
+檔案：`0rOjDd7VMebeofIgRALBRJ`；沿用 session：`aea2da8a-add5-4578-be65-f51f8410820d`。使用 `figma-design-to-code` 技能，並遵循儲存庫 `DEVELOPMENT.md` 與介面規範。
 
 | 設計 | 本輪證據 | 實作與導向 |
 | --- | --- | --- |
