@@ -588,7 +588,7 @@ async def check_full_service_search_journey(page, results):
         results.append('full service search preserves campus and category through Enter, service visits, Back, Forward and reload; real empty history entries override saved drafts; composition stays local until completion')
 
         await goto_path(page, '/settings?campus=pu&section=appearance')
-        await page.get_by_role('group', name='字級', exact=True).get_by_role('button', name='中', exact=True).click()
+        await page.get_by_role('group', name='字體大小', exact=True).get_by_role('button', name='中', exact=True).click()
         await page.get_by_role('button', name='淺色', exact=True).click()
         # Visual cases start with an explicit query: session restoration may
         # already show the same text, so filling it again need not emit a change.
@@ -607,7 +607,7 @@ async def check_full_service_search_journey(page, results):
             await page.screenshot(path=str(OUT / f'full-service-search-{width}.png'), full_page=True, animations='disabled')
 
         await goto_path(page, '/settings?campus=pu&section=appearance')
-        await page.get_by_role('group', name='字級', exact=True).get_by_role('button', name='大', exact=True).click()
+        await page.get_by_role('group', name='字體大小', exact=True).get_by_role('button', name='大', exact=True).click()
         await page.get_by_role('button', name='深色', exact=True).click()
         await goto_path(page, '/search?campus=pu&q=借書')
         await wait_for_campus_header(page, 'pu', '靜宜大學')
@@ -1797,7 +1797,7 @@ async def check_home_font_preference(page):
     try:
         for preference, label in [('medium', '中'), ('large', '大')]:
             await goto_path(page, '/settings?campus=pu&section=appearance')
-            option = page.get_by_role('group', name='字級', exact=True).get_by_role(
+            option = page.get_by_role('group', name='字體大小', exact=True).get_by_role(
                 'button', name=label, exact=True
             )
             await option.click()
