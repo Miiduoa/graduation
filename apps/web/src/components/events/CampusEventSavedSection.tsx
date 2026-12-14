@@ -12,6 +12,7 @@ import {
   buildCampusEventDetailHref,
   campusEventSourceLabel,
   type CampusEventFilters,
+  type CampusEventListHost,
 } from './eventPresentation';
 import styles from './events.module.css';
 
@@ -25,11 +26,12 @@ type FocusPlan = {
  * Saved events are rendered from the stored identity and title only. They stay usable while the
  * live browse list is loading, failed or on a later page; the detail page reads the live event.
  */
-export function CampusEventSavedSection({ shortlist, schoolSearch, filters, onBrowse }: {
+export function CampusEventSavedSection({ shortlist, schoolSearch, filters, onBrowse, host = 'events' }: {
   shortlist: CampusEventShortlistController;
   schoolSearch: string;
   filters: CampusEventFilters;
   onBrowse: () => void;
+  host?: CampusEventListHost;
 }) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -94,7 +96,7 @@ export function CampusEventSavedSection({ shortlist, schoolSearch, filters, onBr
                 <div className={styles.savedBody}>
                   <p className={styles.savedSource}>{campusEventSourceLabel(item.source)}</p>
                   <h3>
-                    <Link href={buildCampusEventDetailHref(item.id, item.source, schoolSearch, { ...filters, saved: true })}>
+                    <Link href={buildCampusEventDetailHref(item.id, item.source, schoolSearch, { ...filters, saved: true }, host)}>
                       {item.title}
                     </Link>
                   </h3>

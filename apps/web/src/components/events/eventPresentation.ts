@@ -167,15 +167,27 @@ export function buildCampusEventListHref(schoolSearch: string, filters?: CampusE
   return query ? `/events?${query}` : '/events';
 }
 
+/** Where a campus event list is shown. The calendar hosts the same list as one of its views. */
+export type CampusEventListHost = 'events' | 'calendar';
+
 export function buildCampusEventDetailHref(
   eventId: string,
   source: CampusEventSource,
   schoolSearch: string,
   filters?: CampusEventFilters,
+  host: CampusEventListHost = 'events',
 ): string {
   const params = eventNavigationQuery(schoolSearch, filters);
   params.set('source', source);
+  if (host === 'calendar') params.set('from', 'calendar');
   return `/events/${encodeURIComponent(eventId)}?${params.toString()}`;
+}
+
+/** The calendar's 校園活動 view, keeping the campus and the list position. */
+export function buildCalendarCampusEventsHref(schoolSearch: string, filters?: CampusEventFilters): string {
+  const params = eventNavigationQuery(schoolSearch, filters);
+  params.set('scope', 'campus');
+  return `/calendar?${params.toString()}`;
 }
 
 export function buildCampusEventLoginHref(returnPath: string): string {
