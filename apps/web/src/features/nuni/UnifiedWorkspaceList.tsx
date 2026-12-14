@@ -1,10 +1,12 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { importedTimetableCourses } from '@campus/shared/src/importedCourseSchedule';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
-import { usePersonalImportScope } from '@/lib/usePersonalImports';
+import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
+import { useEcampusCourseTimes } from '@/lib/ecampusCourseTimes';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { WorkspaceList } from './WorkspaceList';
 
@@ -18,6 +20,14 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   const { scope, loading } = usePersonalImportScope();
   const school = useOptionalSelectedSchool();
   const matchesOwner = scope.owner === `platform:${session.platformAccountId}`;
+  // TronClass gives no class times at some schools; the user's own timetable fills them in.
+  const imported = usePersonalImports(scope, !loading && matchesOwner);
+  const importedTimetable = useMemo(
+    () => matchesOwner ? importedTimetableCourses(imported.records, { schoolId: scope.schoolId }) : [],
+    [imported.records, matchesOwner, scope.schoolId],
+  );
+  // 登入時讀一次的 E校園上課時間，只存在這個瀏覽器、這個帳號名下。
+  const ecampusTimetable = useEcampusCourseTimes(scope.owner, !loading && matchesOwner);
   const selectedPu = school && !school.loading && school.catalogStatus === 'ready' &&
     isProvidenceSchoolId(school.selectedSchoolId);
   const importPu = isProvidenceSchoolId(scope.schoolId) || scope.schoolId === 'pu';
@@ -66,5 +76,7 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   // expired and disconnected bindings never reuse the previous account's coursework.
   return <WorkspaceList key={JSON.stringify([session.platformAccountId, session.context, schoolId, scope.schoolId])}
     sidebarFooter={sidebarFooter}
+    importedTimetable={importedTimetable}
+    ecampusTimetable={ecampusTimetable}
     schoolCoursework={schoolId && matchesOwner && !paused ? { ...overview, view } : undefined} />;
 }

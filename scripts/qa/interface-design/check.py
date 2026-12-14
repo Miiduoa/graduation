@@ -591,7 +591,7 @@ async def scenario(browser, origin, config, report):
         await expect(page.get_by_role('heading', name='瀏覽校園', exact=True)).to_be_visible()
         await services.click()
         await expect_one_popover()
-        await expect(page.locator('header details[name="campus-navigation-popover"][open]').get_by_role('heading', name='校園服務', exact=True)).to_be_visible()
+        await expect(page.locator('header details[name="campus-navigation-popover"][open]').get_by_role('heading', name='找服務', exact=True)).to_be_visible()
         await layout('services')
         await capture('services')
         await page.keyboard.press('Escape')

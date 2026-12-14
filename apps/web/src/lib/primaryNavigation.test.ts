@@ -13,6 +13,7 @@ it.each([
   ['/school-courses', 'study'],
   ['/school-lms', 'study'],
   ['/tronclass', 'study'],
+  ['/assignments', 'study'],
   ['/school-lms/homework/10001/20001', 'study'],
   ['/course/cs101/assignments', 'study'],
   ['/groups', 'study'],

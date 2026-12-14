@@ -65,6 +65,8 @@ export function primaryNavigationSection(
   if (pathname === '/saved') return 'me';
   if (pathname === '/settings') return 'more';
   if (includesRoute(pathname, '/tronclass')) return 'study';
+  // The service directory now opens the unified task workspace; keep saved assignment links in study.
+  if (includesRoute(pathname, '/assignments')) return 'study';
   if (pathname === '/search') return 'more';
   if (includesRoute(pathname, '/course') || includesRoute(pathname, '/classroom')) {
     if (pathname === '/classroom/account' || pathname.startsWith('/classroom/account/'))

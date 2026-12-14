@@ -154,16 +154,43 @@ it('opens weekly planning only for the signed-in nuni workspace and keeps the ca
   expect(screen.getByRole('link', { name: /準備作業/ }).getAttribute('href')).toBe(nuni.href);
   expect(within(screen.getByTestId('today-work-list')).getByText('待作答')).toBeTruthy();
   page.rerender(todayElement({ platformSession, todos: [{ ...nuni, source: 'school' }] }));
-  // School work is not in the nuni task workspace: planning goes through 問 nuni instead.
+  // Weekly planning keeps its existing entry; all coursework shares the task workspace.
   expect(
     new URL(screen.getByRole('link', { name: '安排這週' }).getAttribute('href')!, 'https://campus.local')
       .pathname,
   ).toBe('/ai-assistant');
   expect(screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')).toBe(
-    '/classroom?campus=pu',
+    '/classroom?workspace=tasks&task=all&campus=pu',
   );
   expect(screen.queryByRole('link', { name: '全部待辦' })).toBeNull();
   expect(screen.queryByRole('link', { name: '查看行事曆' })).toBeNull();
+});
+
+it.each([
+  { label: 'nuni coursework', sources: ['nuni'] },
+  { label: 'school coursework', sources: ['school'] },
+  { label: 'mixed coursework', sources: ['school', 'nuni'] },
+] as const)('opens all tasks directly for $label without losing the campus', ({ sources }) => {
+  view({
+    platformSession: { accountId: 'student', context: 'test' },
+    campusSearch: 'school=PU&schoolId=pu&campus=pu',
+    todos: sources.map((source, index) => ({ ...todo({ id: `task-${index}` }), source })),
+  });
+  const destination = new URL(
+    screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')!,
+    'https://campus.local',
+  );
+  expect(destination.pathname).toBe('/classroom');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({
+    workspace: 'tasks', task: 'all', school: 'PU', schoolId: 'pu', campus: 'pu',
+  });
+});
+
+it('keeps the course entry when a platform workspace has not been confirmed', () => {
+  view({ todos: [{ ...todo(), source: 'school' }] });
+  expect(screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')).toBe(
+    '/classroom?campus=pu',
+  );
 });
 
 it('keeps quiz details separate from assignments and requires confirmation for a late submission', () => {

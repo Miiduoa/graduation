@@ -23,7 +23,7 @@ export type WorkspaceId =
   | 'lms';
 
 export const WORKSPACE_LABELS: Record<WorkspaceId, string> = {
-  student: '學生',
+  student: '個人空間',
   teacher: '教師工作台',
   merchant: '門市接單',
   school: '校方工作台',
@@ -39,7 +39,7 @@ export const WORKSPACE_HOME: Record<WorkspaceId, string> = {
   school: SCHOOL_ADMIN_PATH,
   platform: '/admin',
   dorm: '/staff/dorm',
-  lms: '/lms-admin',
+  lms: '/teacher',
 };
 
 export type WorkspaceLink = {
@@ -181,7 +181,7 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
       ];
     }
     case 'school': {
-      // Figma D08: 校方工作台 · 服務審核 · 成員與權限 · 住宿服務 · 教學管理 · 紀錄與匯出.
+      // Figma D08: 校方工作台 · 服務審核 · 成員與權限 · 住宿服務 · 紀錄與匯出.
       // Keep the school chosen in the workbench when moving between its pages.
       const tenant = location.search?.get('tenantId') ?? '';
       const keep = SCHOOL_TENANT.test(tenant) ? `?tenantId=${encodeURIComponent(tenant)}` : '';
@@ -216,13 +216,6 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
           current: false,
         },
         {
-          id: 'teaching',
-          label: '教學管理',
-          href: '/lms-admin',
-          icon: 'course',
-          current: false,
-        },
-        {
           id: 'records',
           label: '紀錄與匯出',
           href: `${SCHOOL_ADMIN_PATH}/records` + keep,
@@ -244,7 +237,7 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
           current: within(pathname, '/admin/course-verifications'),
         },
         {
-          id: 'members',
+          id: 'school-members',
           label: '本校會員權限',
           href: '/admin/members',
           icon: 'people',
@@ -277,42 +270,23 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
         },
       ];
     case 'lms': {
-      const tool = pathname.split('/')[2] ?? '';
+      // /lms-admin has no verified teaching-admin binding and never renders its
+      // children, so its sidebar must not offer more dead ends. Point teachers
+      // at the work that actually opens: their courses and appeal review.
       return [
         {
-          id: 'overview',
-          label: '教學管理',
-          href: '/lms-admin',
-          icon: 'home',
-          current: tool === '' || tool === 'dashboard',
-        },
-        {
           id: 'courses',
-          label: '課程與單元',
-          href: '/lms-admin/courses',
+          label: '授課課程',
+          href: '/classroom',
           icon: 'course',
-          current: tool === 'courses',
+          current: within(pathname, '/classroom'),
         },
         {
-          id: 'members',
-          label: '成員與權限',
-          href: '/lms-admin/members',
-          icon: 'people',
-          current: tool === 'members' || tool === 'role-matrix',
-        },
-        {
-          id: 'notifications',
-          label: '通知紀錄',
-          href: '/lms-admin/push-logs',
-          icon: 'bell',
-          current: tool === 'push-logs' || tool === 'notify',
-        },
-        {
-          id: 'transfer',
-          label: '匯入與匯出',
-          href: '/lms-admin/bulk-import',
-          icon: 'import',
-          current: tool === 'bulk-import' || tool === 'export-jobs',
+          id: 'appeals',
+          label: '課務申訴審核',
+          href: '/teacher',
+          icon: 'announcements',
+          current: within(pathname, '/teacher'),
         },
       ];
     }

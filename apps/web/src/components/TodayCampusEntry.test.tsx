@@ -578,6 +578,31 @@ it('sends a question submitted on Today once the conversation can take it, and o
   expect(callCampusAssistant).toHaveBeenCalledOnce();
 });
 
+it('retires a waiting home submit before an outside notification replaces the draft with an answerable question', async () => {
+  const localQuestion = saveTodayLesson();
+  const ask = vi.fn(() => reply('不應自動送出'));
+  mockNuniAsk(ask);
+  function WaitingQuestion() {
+    const [text, setText] = useState('請解釋關聯式資料庫的正規化');
+    return <AssistantEnabledProvider enabled>
+      <button type="button" onClick={() => setText(localQuestion)}>開啟通知的對話草稿</button>
+      <TodayCampusEntry inlineDraft={{ text, setText }} sendRequest={1} />
+    </AssistantEnabledProvider>;
+  }
+  render(<WaitingQuestion />);
+  const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '問題' });
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '送出' }).disabled).toBe(true));
+  expect(field.value).toBe('請解釋關聯式資料庫的正規化');
+  fireEvent.click(screen.getByRole('button', { name: '開啟通知的對話草稿' }));
+  await act(async () => {});
+  expect(field.value).toBe(localQuestion);
+  expect(screen.queryByText(/入口測試資料庫/)).toBeNull();
+  expect(ask).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  expect(await screen.findByText(/入口測試資料庫/)).toBeTruthy();
+  expect(ask).not.toHaveBeenCalled();
+});
+
 it('answers signed-out visitors from this device and public data without any assistant request', async () => {
   state.context = null;
   const fetch = vi.fn();

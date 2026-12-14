@@ -45,6 +45,12 @@ export type CampusService = {
   access: keyof typeof SERVICE_ACCESS;
   parentHref?: string;
   note?: string;
+  /**
+   * Role-only work (teacher review, school/platform admin). Kept out of the
+   * default directory browse so students are not led into empty workbenches;
+   * an explicit search still finds it for the people who do that work.
+   */
+  audience?: 'teacher' | 'school' | 'operator';
 };
 
 export const CAMPUS_SERVICES = [
@@ -100,6 +106,7 @@ export const CAMPUS_SERVICES = [
     name: '請假核閱',
     text: '授課教師依指派課程核閱請假，查看待辦與已處理紀錄',
     href: '/leave/review',
+    audience: 'teacher',
     note: '授課教師',
     access: 'school',
     keywords: '老師 教師 請假 核閱 審核 管理 approve',
@@ -117,6 +124,7 @@ export const CAMPUS_SERVICES = [
     name: '課務申訴審核',
     text: '老師看自己課的學生申訴，核准或不核准；授課請到課程與作業',
     href: '/teacher',
+    audience: 'teacher',
     note: '授課教師',
     access: 'school',
     keywords: '老師 教師 申訴 核准 teacher 老師工作台 課務申訴審核',
@@ -149,8 +157,8 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: '作業',
-    text: '依截止時間查看各門課待完成與已繳交的作業',
-    href: '/assignments',
+    text: '依截止時間查看學校與 nuni 課程待完成及已繳交的作業',
+    href: '/classroom?workspace=tasks&task=all',
     access: 'platform',
     keywords: '作業 待繳 待完成 已繳交 截止 繳交 assignment homework',
     category: 'study',
@@ -426,6 +434,7 @@ export const CAMPUS_SERVICES = [
     name: PLATFORM_ADMIN_LABEL,
     text: '平台管理員處理學校接入、公開看板與跨校檢舉',
     href: '/admin',
+    audience: 'operator',
     access: 'operator',
     keywords: '管理員 後台 admin 審核 檢舉 看板',
     category: 'account',
@@ -469,6 +478,7 @@ export const CAMPUS_SERVICES = [
     name: '校方管理',
     text: '依校方授權核對學校資格與管理服務',
     href: '/school/admin',
+    audience: 'school',
     access: 'platform',
     keywords: '學校 校方 管理 審核 身分 教職員 admin',
     category: 'account',
@@ -631,7 +641,7 @@ export function directoryCampusServices(
   tronClassConnectEnabled = false,
 ) {
   return flattenCampusServices(lmsMode, tronClassConnectEnabled).filter(
-    (service) => !isSecondary(service),
+    (service) => !isSecondary(service) && !service.audience,
   );
 }
 
@@ -713,7 +723,7 @@ export function searchCampusServices(
   const terms = expanded ?? normalized.split(/\s+/).filter(Boolean);
   const all = flattenCampusServices(lmsMode, tronClassConnectEnabled);
   const pool = terms.length ? all : directoryCampusServices(lmsMode, tronClassConnectEnabled);
-  return pool.map(presentCampusService).filter((service) => {
+  const matches = pool.map(presentCampusService).filter((service) => {
     const childText = terms.length
       ? ''
       : all
@@ -729,6 +739,21 @@ export function searchCampusServices(
       (expanded ? terms.some((term) => content.includes(term)) : terms.every((term) => content.includes(term)))
     );
   });
+  if (!terms.length) return matches;
+
+  // Rank against the typed query. Synonym expansion is only for recall, so
+  // 「課表」 still prefers the service named 課表 over 行事曆 in its keywords.
+  const rankTerms = expanded ? [normalized] : terms;
+  const phrase = rankTerms.join(' ');
+  const relevance = (service: CampusService) => {
+    const name = service.name.normalize('NFKC').toLocaleLowerCase('zh-TW');
+    if (name === phrase) return 4;
+    if (name.startsWith(phrase)) return 3;
+    if (rankTerms.every((term) => name.includes(term))) return 2;
+    const keywords = service.keywords.normalize('NFKC').toLocaleLowerCase('zh-TW');
+    return rankTerms.every((term) => keywords.includes(term)) ? 1 : 0;
+  };
+  return matches.sort((first, second) => relevance(second) - relevance(first));
 }
 
 type ServiceSignInOptions = { loading: boolean; error?: boolean; studentId: boolean; campusAccountLogin?: boolean };

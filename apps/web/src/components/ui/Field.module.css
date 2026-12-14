@@ -71,7 +71,7 @@
 .xl {
   min-height: 56px;
   padding-inline: 16px;
-  border-radius: 16px;
+  border-radius: var(--radius);
 }
 .textarea {
   min-height: 120px;

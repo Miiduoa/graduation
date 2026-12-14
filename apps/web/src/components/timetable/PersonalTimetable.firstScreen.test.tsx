@@ -140,7 +140,8 @@ it('displays the verified TronClass course list ahead of the personal week witho
   const week = await screen.findByRole('region', { name: '一週課程' });
   const heading = await screen.findByRole('heading', { name: '玩課雲課表' });
   expect(await screen.findByText('星期四 10:00－12:00 · 主顧 205')).toBeTruthy();
-  expect(screen.getByRole('link', { name: /專題研究 玩課雲未提供上課時間/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '專題研究' })).toBeTruthy();
+  expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
   expect(state.courses).toHaveBeenCalledWith(expect.any(AbortSignal), 'a'.repeat(32), true);
   expect(heading.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const tronClass = screen.getByRole('link', { name: 'TronClass 課務' });

@@ -15,6 +15,25 @@ import {
   writeCampusServiceFilters,
 } from './campusServices';
 
+it.each([
+  ['作業', '/classroom?workspace=tasks&task=all'],
+  ['課表', '/timetable'],
+  ['請假', '/leave'],
+  ['設定', '/settings'],
+  ['圖書館', '/library'],
+  ['  ＴｒｏｎＣｌａｓｓ 點名  ', '/tronclass?tab=attendance'],
+])('puts the named destination first for %s', (query, href) => {
+  expect(searchCampusServices(query, 'all', false, true)[0]?.href).toBe(href);
+});
+
+it('keeps keyword matches available after the exact assignment result', () => {
+  const matches = searchCampusServices('作業');
+  expect(matches[0]?.href).toBe('/classroom?workspace=tasks&task=all');
+  expect(matches.some((service) => service.href === '/classroom')).toBe(true);
+  expect(matches.some((service) => service.href === '/grades?tab=feedback')).toBe(true);
+  expect(searchCampusServices('作業', 'campus')).toEqual([]);
+});
+
 it('keeps announcements and bus, and shows ordering-off copy for /food as a note', () => {
   const services = searchCampusServices('');
   expect(services.some((service) => service.href === '/bus' && service.name === '公車')).toBe(true);
@@ -254,7 +273,7 @@ it('merges course-work aliases under one directory primary with shared academic 
     CAMPUS_SERVICES.filter((service) => 'parentHref' in service && service.parentHref === '/classroom').map(
       (service) => service.href,
     ),
-  ).toEqual(['/assignments', '/tronclass', '/tronclass?tab=attendance', '/classroom/material-bookmarks', '/school-courses', '/school-lms', '/groups']);
+  ).toEqual(['/classroom?workspace=tasks&task=all', '/tronclass', '/tronclass?tab=attendance', '/classroom/material-bookmarks', '/school-courses', '/school-lms', '/groups']);
 });
 
 it('merges cafeteria under the food primary while keeping both reachable', () => {
@@ -309,4 +328,16 @@ it('finds the ordering entry by lunch synonyms', () => {
     const hrefs = searchCampusServices(query).map((service) => service.href);
     expect(hrefs, query).toContain('/food');
   }
+});
+
+it('keeps role-only work out of the default directory but findable by search', () => {
+  const directory = directoryCampusServices().map((service) => service.href);
+  for (const href of ['/leave/review', '/teacher', '/admin', '/school/admin']) {
+    expect(directory).not.toContain(href);
+  }
+  expect(searchCampusServices('核閱').map((service) => service.href)).toContain('/leave/review');
+  expect(searchCampusServices('管理員').map((service) => service.href)).toContain('/admin');
+  // Student-facing counterparts stay in the directory.
+  expect(directory).toContain('/leave');
+  expect(directory).toContain('/appeals');
 });
