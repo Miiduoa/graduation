@@ -15,7 +15,7 @@ import { PublicCourseSearch } from './PublicCourseSearch';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolCourseReconciliation } from '@/components/academic/SchoolCourseReconciliation';
 import { AcademicConnectionError } from '@/lib/academicClient';
-import { currentSemesterCode, formatSemester, semesterCode } from '@/lib/academicRecords';
+import { currentSemesterCode, formatSemester, normalizeSemesterCode } from '@/lib/academicRecords';
 import { isOfficialAcademicSchool } from '@/lib/academicOfficialSchool';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useSignInOptions } from '@/lib/signInOptions';
@@ -74,7 +74,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
       // 進行中只留本學期我修的課；舊學期課程歸到已結束封存，
       // 不讓 109／112 的舊課和展示課混進本學期清單。
       // 學期未提供的課程保留，避免把真實課程藏起來。
-      const term = semesterCode(course.semester);
+      const term = normalizeSemesterCode(course.semester);
       if (status === 'ongoing' && term && term !== currentTerm) return false;
       return !query || [course.name, course.code, ...course.teachers]
         .some((value) => value.toLocaleLowerCase().includes(query));

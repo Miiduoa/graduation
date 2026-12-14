@@ -7,7 +7,7 @@ import {
   formatSemester,
   normalizeCourseRecords,
   normalizeGradeRecords,
-  semesterCode,
+  normalizeSemesterCode,
 } from './academicRecords';
 
 const course = (values: Record<string, unknown> = {}) => ({
@@ -302,14 +302,14 @@ describe('semester codes', () => {
   });
 
   it('normalizes TronClass semester names and keeps unknown formats unknown', () => {
-    expect(semesterCode('1151')).toBe('1151');
-    expect(semesterCode('115-1')).toBe('1151');
-    expect(semesterCode(' 114-2 ')).toBe('1142');
-    expect(semesterCode('115學年度第1學期')).toBe('1151');
-    expect(semesterCode('99-1')).toBe('991');
-    expect(semesterCode('2026-1')).toBeNull();
-    expect(semesterCode('暑修')).toBeNull();
-    expect(semesterCode('')).toBeNull();
-    expect(semesterCode(null)).toBeNull();
+    expect(normalizeSemesterCode('1151')).toBe('1151');
+    expect(normalizeSemesterCode('115-1')).toBe('1151');
+    expect(normalizeSemesterCode(' 114-2 ')).toBe('1142');
+    expect(normalizeSemesterCode('115學年度第1學期')).toBe('1151');
+    expect(normalizeSemesterCode('99-1')).toBe('991');
+    expect(normalizeSemesterCode('2026-1')).toBeNull();
+    expect(normalizeSemesterCode('暑修')).toBeNull();
+    expect(normalizeSemesterCode('')).toBeNull();
+    expect(normalizeSemesterCode(null)).toBeNull();
   });
 });

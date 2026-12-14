@@ -327,7 +327,7 @@ export function currentSemesterCode(now = new Date()): string {
 
 // TronClass 的學期名稱可能是「115-1」「1151」或「115學年度第1學期」，
 // 比對學期前統一成「1151」；認不出的格式回傳 null，由呼叫端決定保留。
-export function semesterCode(value: string | null | undefined): string | null {
+export function normalizeSemesterCode(value: string | null | undefined): string | null {
   const match = /^(\d{2,3})\D*([12])\D*$/.exec(value?.trim() ?? '');
   return match ? `${match[1]}${match[2]}` : null;
 }
