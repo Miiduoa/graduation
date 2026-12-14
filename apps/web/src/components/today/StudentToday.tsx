@@ -190,8 +190,8 @@ export function StudentToday(props: Props) {
     !props.unsigned &&
     !props.skeleton &&
     props.todos.some((item) => item.source === 'nuni');
-  // The classroom directory cannot promise to contain another account's school work.
-  const showAllTasks = canPlanWeek && props.todos.every((item) => item.source === 'nuni');
+  // The verified workspace includes school and nuni coursework for this account.
+  const showAllTasks = Boolean(props.platformSession) && !props.unsigned;
 
   const heroFocus = focus.kind === 'none' ? null : focus;
   const signedInWithoutFocus =
@@ -671,7 +671,7 @@ function TodoList({
         <h2 id="today-todo-title" className={styles.sectionTitle}>
           待處理
         </h2>
-        {/* Only a nuni-only list can open the task workspace; mixed sources open the directory. */}
+        {/* School and nuni work share the task workspace; keep the selected campus. */}
         <Link
           className={styles.sectionLink}
           href={campusServiceHref(

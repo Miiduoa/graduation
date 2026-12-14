@@ -1047,18 +1047,22 @@ async def check_progressive_service_menu(page):
     """Keep every task reachable behind a compact first level and through Back."""
     menu = page.locator('header details:has(> summary[aria-label="搜尋與所有服務"])')
     await expect(menu).to_have_js_property('open', True)
+    # First level: two everyday entries per category. The rest stay behind 更多.
     primary = {
-        '學習與課務': ['/timetable', '/classroom', '/calendar', '/import'],
-        '校園生活': ['/map', '/bus', '/food', '/dormitory'],
-        '消息與交流': ['/announcements', '/messages', '/dms', '/social'],
-        '帳號與協助': ['/profile', '/settings', '/ai-assistant', '/support'],
+        '學習與課務': ['/timetable', '/classroom'],
+        '校園生活': ['/map', '/bus'],
+        '消息與交流': ['/announcements', '/messages'],
+        '帳號與協助': ['/profile', '/settings'],
     }
+    compact_paths = [path for expected in primary.values() for path in expected]
     # These are explicit fixture expectations, not counts computed from the UI.
     # Online ordering and the school-LMS reader stay disabled in this smoke build.
+    # 作業 is the classroom task workspace; saved /assignments URLs are not a menu row.
     all_destinations = {
         '/student-card', '/calendar', '/import', '/timetable', '/leave',
         '/appeals', '/grades?tab=semester', '/grades?tab=feedback',
-        '/classroom', '/classroom/material-bookmarks', '/school-courses', '/credit-planner',
+        '/classroom', '/classroom?workspace=tasks&task=all', '/classroom/material-bookmarks',
+        '/school-courses', '/credit-planner',
         '/groups', '/announcements', '/events', '/clubs',
         '/messages?inbox=school', '/dms?inbox=school', '/social',
         '/community', '/friends', '/map', '/bus', '/food', '/cafeteria', '/dormitory',
@@ -1067,19 +1071,18 @@ async def check_progressive_service_menu(page):
         '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace',
         '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
         '/unsubscribe', '/account-deletion/status',
-        # 2026.12 redesign: 作業 and 申請進度 have their own pages.
-        '/assignments', '/requests',
+        '/requests',
     }
     role_only = ('/leave/review', '/teacher', '/admin', '/school/admin')
     assert len(all_destinations) == 49
     assert all_destinations.isdisjoint(role_only)
     links = menu.locator('[data-service-link]')
     await expect(links).to_have_count(len(all_destinations))
-    await expect(menu.locator('[data-service-link]:visible')).to_have_count(16)
+    await expect(menu.locator('[data-service-link]:visible')).to_have_count(len(compact_paths))
     for name, expected in primary.items():
         section = menu.get_by_role('region', name=name, exact=True)
         visible = section.locator('[data-service-link]:visible')
-        await expect(visible).to_have_count(4)
+        await expect(visible).to_have_count(len(expected))
         actual = [urlparse(await link.get_attribute('href')).path for link in await visible.all()]
         assert actual == expected, (name, actual)
     actual_destinations = []
@@ -1096,11 +1099,18 @@ async def check_progressive_service_menu(page):
             assert query.get('inbox') in [['school'], ['platform']], href
             expected_scope['inbox'] = query['inbox']
             extra.append('inbox=' + query['inbox'][0])
+        if href.path == '/classroom' and query.get('workspace'):
+            assert query.get('workspace') == ['tasks'], href
+            assert query.get('task') == ['all'], href
+            expected_scope['workspace'] = query['workspace']
+            expected_scope['task'] = query['task']
+            extra.extend(['workspace=tasks', 'task=all'])
         assert query == expected_scope, href
         assert not href.fragment, href
         actual_destinations.append(href.path + (('?' + '&'.join(extra)) if extra else ''))
     assert len(actual_destinations) == len(set(actual_destinations)), actual_destinations
     assert set(actual_destinations) == all_destinations, actual_destinations
+    assert '/assignments' not in actual_destinations
     assert set(actual_destinations).isdisjoint(role_only), actual_destinations
 
     disclosures = menu.locator('details[data-directory-section]')
@@ -1118,12 +1128,22 @@ async def check_progressive_service_menu(page):
         await summary.focus()
         await summary.press('Space')
         await expect(disclosure).to_have_js_property('open', False)
-    await expect(menu.locator('[data-service-link]:visible')).to_have_count(16)
+    await expect(menu.locator('[data-service-link]:visible')).to_have_count(len(compact_paths))
 
     more = menu.locator('details[data-directory-section="group:campus"]')
     await more.locator(':scope > summary').click()
     career = more.get_by_role("link", name=link_name('職涯'))
     await expect(career).to_be_visible()
+    campus_more = [
+        '/food', '/dormitory', '/events', '/clubs',
+        '/lost-found', '/library', '/career', '/school-info',
+    ]
+    campus_visible = [
+        urlparse(await link.get_attribute('href')).path
+        for link in await menu.get_by_role('region', name='校園生活', exact=True)
+        .locator('[data-service-link]:visible').all()
+    ]
+    assert campus_visible == primary['校園生活'] + campus_more, campus_visible
     origin = page.url
     await career.click()
     await page.wait_for_url(lambda value: urlparse(value).path == '/career')
@@ -1132,11 +1152,13 @@ async def check_progressive_service_menu(page):
     await expect(menu).to_have_js_property('open', True)
     await expect(more).to_have_js_property('open', True)
     await expect(career).to_be_visible()
-    await expect(menu.locator('[data-service-link]:visible')).to_have_count(22)
+    await expect(menu.locator('[data-service-link]:visible')).to_have_count(
+        len(compact_paths) + len(campus_more)
+    )
     await expect(menu.get_by_role('searchbox', name='搜尋服務', exact=True)).to_have_value('')
     await more.locator(':scope > summary').click()
     await expect(more).to_have_js_property('open', False)
-    await expect(menu.locator('[data-service-link]:visible')).to_have_count(16)
+    await expect(menu.locator('[data-service-link]:visible')).to_have_count(len(compact_paths))
     await no_overflow(page)
 
 
@@ -2236,7 +2258,7 @@ async def main():
             services = page.locator('header summary[aria-label="搜尋與所有服務"]')
             await services.click()
             await check_progressive_service_menu(page)
-            results.append('global menu keeps 16 everyday entries, expands all available services and restores secondary work on Back')
+            results.append('global menu keeps eight everyday entries, expands all available services and restores secondary work on Back')
             await expect(page.get_by_role('link', name='尋找校園服務')).to_be_visible()
             await expect(page.get_by_role('button', name='關閉所有服務')).to_be_in_viewport()
             await no_overflow(page)
