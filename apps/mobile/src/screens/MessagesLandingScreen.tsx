@@ -181,7 +181,9 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
           <ActionButton
             label="限時動態與社群服務"
             variant="secondary"
-            onPress={() => safeNavigate(navigation, 'ConnectServices')}
+            onPress={() => {
+              safeNavigate(navigation, 'ConnectServices');
+            }}
             testID="community-services"
           />
         </View>

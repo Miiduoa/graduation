@@ -36,6 +36,7 @@ import {
 import { useCounterAccepting } from '@/features/foodCounter/useCounterAccepting';
 import styles from './cafeteria.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 
 const subscribeToHydration = () => () => {};
 const clientHydrated = () => true;
@@ -94,10 +95,15 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   if (hydrated && !restored) {
+    const saved = readDiningFilters(schoolId);
     setRestored(true);
-    setFilters(readDiningFilters(schoolId));
+    setFilters(saved);
+    // Saved choices stay in view, so a narrowed list never looks like a short catalog.
+    if (saved.category || saved.budget !== DEFAULT_DINING_FILTERS.budget || saved.sort !== DEFAULT_DINING_FILTERS.sort)
+      setFiltersOpen(true);
   }
   useEffect(() => {
     let active = true;
@@ -169,24 +175,21 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
   return (
     <SiteShell title="附近餐廳" schoolName={schoolName} compactHeading>
       <div className={styles.page}>
-        <div className={styles.topline}>
-          <Link href="/food" className={styles.ordersLink}>
-            <CampusIcon name="cafeteria" size={17} /> 線上點餐
-          </Link>
-          <Link
-            href={`/cafeteria/reminders?schoolId=${encodeURIComponent(schoolId)}`}
-            className={styles.ordersLink}
-          >
-            <CampusIcon name="bell" size={17} /> 我的菜單提醒
-          </Link>
-          <Link
+        {/* M21: the white card at the top holds the ordering entries. */}
+        <EntryGroup label="點餐與訂單" className={styles.entries}>
+          <EntryRow name="線上點餐" icon={<CampusIcon name="cafeteria" size={20} />} href="/food" />
+          <EntryRow
+            name="我的訂單"
+            icon={<CampusIcon name="orders" size={20} />}
+            srHint="App 餐廳訂單"
             href={`/orders?schoolId=${encodeURIComponent(schoolId)}`}
-            className={styles.ordersLink}
-            aria-label="我的訂單（App 餐廳訂單）"
-          >
-            <CampusIcon name="orders" size={17} /> 我的訂單
-          </Link>
-        </div>
+          />
+          <EntryRow
+            name="我的菜單提醒"
+            icon={<CampusIcon name="bell" size={20} />}
+            href={`/cafeteria/reminders?schoolId=${encodeURIComponent(schoolId)}`}
+          />
+        </EntryGroup>
 
         <section className={styles.toolbar} aria-label="尋找餐點">
           <label className={styles.search}>
@@ -224,59 +227,73 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
             ))}
           </div>
           {options.favoriteNotice && <p role="status">{options.favoriteNotice}</p>}
-          {categories.length > 0 ? (
-            <div className={styles.categories} role="group" aria-label="餐點分類" data-scroll-row="">
-              <button
-                type="button"
-                onClick={() => changeFilters({ category: '' })}
-                aria-pressed={!filters.category}
-              >
-                全部分類
-              </button>
-              {categories.map((category) => (
-                <button
-                  key={category}
-                  type="button"
-                  aria-pressed={filters.category === category}
-                  onClick={() => changeFilters({ category })}
+          <details
+            className={styles.filters}
+            open={filtersOpen}
+            onToggle={(event) => setFiltersOpen(event.currentTarget.open)}
+          >
+            <summary>篩選與排序</summary>
+            <div className={styles.filterBody}>
+              {categories.length > 0 ? (
+                <div
+                  className={styles.categories}
+                  role="group"
+                  aria-label="餐點分類"
+                  data-scroll-row=""
                 >
-                  {category}
-                </button>
-              ))}
+                  <button
+                    type="button"
+                    onClick={() => changeFilters({ category: '' })}
+                    aria-pressed={!filters.category}
+                  >
+                    全部分類
+                  </button>
+                  {categories.map((category) => (
+                    <button
+                      key={category}
+                      type="button"
+                      aria-pressed={filters.category === category}
+                      onClick={() => changeFilters({ category })}
+                    >
+                      {category}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className={styles.filterRow}>
+                <label className={styles.selectField}>
+                  餐點預算
+                  <select
+                    value={filters.budget}
+                    onChange={(event) =>
+                      changeFilters({ budget: event.target.value as DiningFilters['budget'] })
+                    }
+                  >
+                    <option value="all">不限金額</option>
+                    <option value="100">NT$100 以內</option>
+                    <option value="150">NT$150 以內</option>
+                  </select>
+                </label>
+                <label className={styles.selectField}>
+                  排序
+                  <select
+                    value={filters.sort}
+                    onChange={(event) =>
+                      changeFilters({ sort: event.target.value as DiningFilters['sort'] })
+                    }
+                  >
+                    <option value="name">店名順序</option>
+                    <option value="price">餐點價格由低到高</option>
+                  </select>
+                </label>
+              </div>
             </div>
+          </details>
+          {filtered ? (
+            <button className={styles.reset} type="button" onClick={clearFilters}>
+              清除篩選
+            </button>
           ) : null}
-          <div className={styles.filterRow}>
-            <label className={styles.selectField}>
-              餐點預算
-              <select
-                value={filters.budget}
-                onChange={(event) =>
-                  changeFilters({ budget: event.target.value as DiningFilters['budget'] })
-                }
-              >
-                <option value="all">不限金額</option>
-                <option value="100">NT$100 以內</option>
-                <option value="150">NT$150 以內</option>
-              </select>
-            </label>
-            <label className={styles.selectField}>
-              排序
-              <select
-                value={filters.sort}
-                onChange={(event) =>
-                  changeFilters({ sort: event.target.value as DiningFilters['sort'] })
-                }
-              >
-                <option value="name">店名順序</option>
-                <option value="price">餐點價格由低到高</option>
-              </select>
-            </label>
-            {filtered ? (
-              <button className={styles.reset} type="button" onClick={clearFilters}>
-                清除篩選
-              </button>
-            ) : null}
-          </div>
         </section>
 
         {loading && !catalog ? (
@@ -417,9 +434,6 @@ function RestaurantCard({
     <section className={styles.restaurant} aria-label={cafeteria.name}>
       <header className={styles.restaurantHeader}>
         <div className={styles.identity}>
-          <span className={styles.restaurantIcon}>
-            <CampusIcon name="cafeteria" size={22} />
-          </span>
           <div>
             <h2>
               <Link href={href}>{cafeteria.name}</Link>
@@ -456,18 +470,19 @@ function RestaurantCard({
       </header>
       <div className={styles.restaurantBody}>
         {cafeteria.intro ? <p className={styles.intro}>{cafeteria.intro}</p> : null}
-        <div className={styles.details}>
-          <p>
-            <CampusIcon name="map" size={16} />
-            <span>{cafeteria.location ? `位置：${cafeteria.location}` : '店家尚未提供位置'}</span>
-          </p>
+        {/* M21 取餐地點／預計取餐: label and value side by side. */}
+        <dl className={styles.facts}>
+          <div>
+            <dt>位置</dt>
+            <dd>{cafeteria.location || '店家尚未提供'}</dd>
+          </div>
           {cafeteria.openingHours ? (
-            <p>
-              <CampusIcon name="calendar" size={16} />
-              <span>營業時間：{cafeteria.openingHours}</span>
-            </p>
+            <div>
+              <dt>營業時間</dt>
+              <dd>{cafeteria.openingHours}</dd>
+            </div>
           ) : null}
-        </div>
+        </dl>
         <div className={styles.menuMeta}>
           <span>
             {filtered
@@ -483,6 +498,9 @@ function RestaurantCard({
               const availability = showAvailability ? menuAvailability(item) : null;
               return (
                 <li key={item.id} className={styles.menuItem}>
+                  <span className={styles.menuIcon} aria-hidden="true">
+                    <CampusIcon name="cafeteria" size={18} />
+                  </span>
                   <div className={styles.menuContent}>
                     <h3>{item.name}</h3>
                     {availability && availability.tone !== 'unknown' ? (
