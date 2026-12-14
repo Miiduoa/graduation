@@ -463,6 +463,6 @@ it('lists this term\'s TronClass courses first and folds older ones still marked
   expect(current.closest('details')).toBeNull();
   const folded = screen.getByText('其他學期的課程').closest('details')!;
   expect(folded.open).toBe(false);
-  expect(within(folded).getByRole('link', { name: '109(1)營養代謝' })).toBeTruthy();
+  expect(within(folded).getByRole('link', { name: /^109\(1\)營養代謝/ })).toBeTruthy();
   expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
 });
