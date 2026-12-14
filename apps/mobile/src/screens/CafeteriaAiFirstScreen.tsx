@@ -40,6 +40,7 @@ import {
   formatShortOrderCode,
 } from '@campus/shared/src/ordering/pickupNumber';
 import { cafeteriaReviewBadge } from '@campus/shared/src/cafeteriaCatalog';
+import { diningOpenState, sortDiningForLunch } from '@campus/shared/src/diningSort';
 import { MY_ORDER_STATUS_LABELS as statuses } from './MyOrdersScreen';
 import { safeNavigate } from '../utils/safeNavigate';
 import { isMobileOnlineOrderingEnabled } from '../utils/onlineOrdering';
@@ -222,7 +223,7 @@ function DiningContent({
   const needle = normalize(keyword.trim());
   const restaurants = useMemo(
     () =>
-      (catalog?.venues ?? []).filter((venue) => {
+      sortDiningForLunch(catalog?.venues ?? []).filter((venue) => {
         const menus = menusByVenue.get(venue.id) ?? [];
         if (segment === 'open' && !menus.length) return false;
         if (segment === 'budget' && !menus.some(withinBudget)) return false;
@@ -429,7 +430,7 @@ function DiningContent({
               key={item.id}
               testID={`restaurant-${item.id}`}
               name={item.name}
-              place={item.location || undefined}
+              place={[item.location, typeof item.distanceMeters === 'number' ? `距離約 ${Math.round(item.distanceMeters)} 公尺` : ''].filter(Boolean).join(' · ') || undefined}
               badge={cafeteriaReviewBadge(item.reviewStatus) || undefined}
               status={venueStatus(item, menusByVenue.get(item.id) ?? [])}
               onPress={() => {
@@ -574,6 +575,8 @@ function venueStatus(
   venue: DiningVenue,
   menus: DiningMenu[],
 ): { label: string; tone: 'brand' | 'neutral' } {
+  if (diningOpenState(venue.openingHours) === 'open')
+    return { label: '營業中', tone: 'brand' };
   return venue.orderingEnabled && menus.some((menu) => menu.orderable)
     ? { label: '可點餐', tone: 'brand' }
     : { label: '僅供瀏覽', tone: 'neutral' };
