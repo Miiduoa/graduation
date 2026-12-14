@@ -14,6 +14,9 @@ ROOT = API.parents[1]
 APP = 'apps/api/src/app.ts'
 SQL_FILE = '288_platform_tronclass_entry_and_google_link.sql'
 MIGRATION = f'apps/api/src/migrations/{SQL_FILE}'
+# Listed TronClass schools beyond PU. Shipped beside 288; applying it is a separate owner step.
+SCHOOLS_SQL_FILE = '290_platform_tronclass_login_schools.sql'
+SCHOOLS_MIGRATION = f'apps/api/src/migrations/{SCHOOLS_SQL_FILE}'
 RUNTIME = 'apps/api/src/account-linking'
 HOST_PATCH = HERE / 'register-host.patch'
 STALE_HOST_PATCH = HERE / 'testdata/register-host.b0a10ac.patch'
@@ -23,17 +26,21 @@ PRECHECK_SQL = '288_duplicate_precheck.sql'
 GRANTS_SCRIPT = 'apply-288-grants.mjs'
 MANIFEST = HERE / 'source.json'
 SQL_SHA256 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
+SCHOOLS_SQL_SHA256 = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
 PRODUCTION_INPUT_TREE = 'ce60150ace32def36e1565952e4b63313fb05794'
 PRODUCTION_IMAGE_DIGEST = '8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd0af22823ba7'
 ASSISTANT_PERMISSIONS_MIGRATION = '287_platform_assistant_assignment_permission.sql'
+TRONCLASS_PERMISSION_MIGRATION = '289_platform_assistant_tronclass_permission.sql'
+ROLLBACK_SOURCE = HERE / 'rollback-source.json'
+ROLLBACK_DOCKERFILE = HERE / 'Dockerfile.rollback'
 MODULES = (
     'campus-login-assertion.mjs', 'campus-login-host.mjs', 'campus-login-retention.mjs',
-    'campus-login-routes.mjs', 'campus-login-service.mjs', 'google-link-routes.mjs',
+    'campus-login-routes.mjs', 'campus-login-schools.mjs', 'campus-login-service.mjs', 'google-link-routes.mjs',
     'google-link-service.mjs', 'platform-entry-credential.mjs',
     'platform-entry-host.mjs', 'platform-entry-host.d.mts', 'platform-entry-host.test.ts',
 )
 COPIED_RUNTIME = tuple(f'{RUNTIME}/{name}' for name in MODULES)
-OVERLAY_PATHS = {APP, MIGRATION, *COPIED_RUNTIME}
+OVERLAY_PATHS = {APP, MIGRATION, SCHOOLS_MIGRATION, *COPIED_RUNTIME}
 FORBIDDEN_PACKAGED = (
     f'deploy/nuni-api/account-linking/{REVIEW_ONLY_GRANT}',
     f'deploy/nuni-api/account-linking/{PRECHECK_SQL}',
@@ -74,6 +81,10 @@ def source_files():
             'source': str((HERE / SQL_FILE).relative_to(ROOT)),
             'sha256': sha((HERE / SQL_FILE).read_bytes()),
         },
+        SCHOOLS_MIGRATION: {
+            'source': str((HERE / SCHOOLS_SQL_FILE).relative_to(ROOT)),
+            'sha256': sha((HERE / SCHOOLS_SQL_FILE).read_bytes()),
+        },
         APP: {
             'source': str(HOST_PATCH.relative_to(ROOT)),
             'sha256': sha(HOST_PATCH.read_bytes()),
@@ -100,13 +111,27 @@ def metadata():
         'expectedProductionImageDigest': PRODUCTION_IMAGE_DIGEST,
         'allowsPriorMigrationPrefix': '287_',
         'refusesOwnMigrationPrefix': '288_',
+        'schoolsMigration': '290_platform_tronclass_login_schools',
+        'schoolsMigrationSha256': SCHOOLS_SQL_SHA256,
+        'refusesSchoolsMigrationPrefix': '290_',
+        'schoolsPolicy': (
+            '290 only widens the TronClass source issuer check to the schools listed in '
+            'campus-login-schools.mjs; it changes no rows. Run it as the owner of '
+            'platform_account_credentials, like 288. New sign-ins from a school other than '
+            'PU stay closed until NUNI_CAMPUS_LOGIN_SCHOOLS (API) and TRONCLASS_LOGIN_SCHOOLS '
+            '(Web) both list it. 290 is not 289 (assistant permissions).'
+        ),
         'preservesOpenAssistantPermissionMigration': ASSISTANT_PERMISSIONS_MIGRATION,
+        'preservesOpenTronClassPermissionMigration': TRONCLASS_PERMISSION_MIGRATION,
         'numberingPolicy': (
             'PR #1137 keeps 287_platform_assistant_assignment_permission. '
-            'Campus login is 288. The runner applies missing files by id; boot verify '
-            'compares the on-disk migration set with schema_migrations. A gap is allowed, '
-            'so 288 may ship before 286 or 287. Extra DB records without a matching file '
-            'fail boot ("unexpected migration records").'
+            'PR #1238 ships 287 with 289_platform_assistant_tronclass_permission. '
+            'Campus login is 288; listed-school issuers are 290. The two overlays compose '
+            'from the same production tree: boot verify must match every registered '
+            'migration (287-290) and both runtimes. A gap is allowed, so 288 may ship '
+            'before 286 or 287. Extra DB records without a matching file fail boot '
+            '("unexpected migration records"). The 288-only rollback cannot boot once 290 '
+            'is registered.'
         ),
         'reviewOnlyGrantFile': f'deploy/nuni-api/account-linking/{REVIEW_ONLY_GRANT}',
         'duplicatePrecheckFile': f'deploy/nuni-api/account-linking/{PRECHECK_SQL}',
@@ -170,7 +195,82 @@ def verify_sources():
         raise ValueError('Campus-login source drift')
     if pinned['sourceFiles'][MIGRATION]['sha256'] != SQL_SHA256:
         raise ValueError('288 SQL checksum mismatch')
+    if pinned['sourceFiles'][SCHOOLS_MIGRATION]['sha256'] != SCHOOLS_SQL_SHA256:
+        raise ValueError('290 SQL checksum mismatch')
+    if sha((HERE / SCHOOLS_SQL_FILE).read_bytes()) != SCHOOLS_SQL_SHA256:
+        raise ValueError('290 SQL is not the reviewed candidate bytes')
+    assert_rollback_package()
     return pinned
+
+
+def migration_record_id(path):
+    name = Path(path).name
+    if not name.endswith('.sql'):
+        raise ValueError('Migration file must end with .sql: ' + name)
+    return name[:-4]
+
+
+def boot_verify(image_files, registered):
+    """Compare on-disk migration files with schema_migrations records.
+
+    Extra database records without a matching file fail boot. Checksum mismatch
+    fails. Extra image files without a database record are allowed (unapplied).
+    """
+    unexpected = sorted(record_id for record_id in registered if record_id not in image_files)
+    if unexpected:
+        raise ValueError('unexpected migration records: ' + ', '.join(unexpected))
+    drifted = sorted(
+        record_id for record_id, checksum in registered.items()
+        if image_files[record_id] != checksum)
+    if drifted:
+        raise ValueError('checksum drift: ' + ', '.join(drifted))
+    return True
+
+
+def rollback_copy_lines(rollback):
+    return [
+        f'COPY {name} /app/apps/api/dist/migrations/{Path(name).name}'
+        for name in rollback['migrations']
+    ]
+
+
+def refuse_288_only_rollback_once_290_registered(rollback, candidate=None):
+    candidate = candidate if candidate is not None else json.loads(MANIFEST.read_text())
+    names = [Path(name).name for name in rollback.get('migrations') or {}]
+    has_290_candidate = SCHOOLS_MIGRATION in candidate.get('sourceFiles', {})
+    has_290_rollback = SCHOOLS_SQL_FILE in names
+    has_288_rollback = SQL_FILE in names
+    if has_290_candidate and not has_290_rollback:
+        raise ValueError('288-only compatible rollback cannot boot once 290 is registered')
+    if has_290_rollback and not has_288_rollback:
+        raise ValueError('Compatible rollback must keep 288 with 290')
+
+
+def assert_rollback_dockerfile(text, rollback):
+    if 'be815455' in text:
+        raise ValueError('Rollback Dockerfile must not reuse the stale be815455 image')
+    copies = [line.strip() for line in text.splitlines() if line.strip().startswith('COPY ')]
+    expected = rollback_copy_lines(rollback)
+    if copies != expected:
+        raise ValueError('Rollback Dockerfile COPY set must match rollback-source.json')
+    if 'ARG NUNI_API_PRODUCTION_DIGEST' not in text:
+        raise ValueError('Rollback Dockerfile must FROM the live digest ARG')
+    refuse_288_only_rollback_once_290_registered(rollback)
+
+
+def assert_rollback_package():
+    rollback = json.loads(ROLLBACK_SOURCE.read_text())
+    expected = {
+        f'deploy/nuni-api/account-linking/{SQL_FILE}': SQL_SHA256,
+        f'deploy/nuni-api/account-linking/{SCHOOLS_SQL_FILE}': SCHOOLS_SQL_SHA256,
+    }
+    if rollback.get('migrations') != expected:
+        raise ValueError('Compatible rollback must checksum-lock 288 and 290')
+    for name, checksum in rollback['migrations'].items():
+        if sha((ROOT / name).read_bytes()) != checksum:
+            raise ValueError('Rollback migration checksum mismatch: ' + name)
+    assert_rollback_dockerfile(ROLLBACK_DOCKERFILE.read_text(), rollback)
+    return rollback
 
 
 def reconstruct_production_host_app(source=None):
@@ -202,6 +302,9 @@ def refuse_occupied_288(migrations):
     occupied = sorted(path.name for path in migrations.glob('288_*.sql'))
     if occupied:
         raise ValueError('Migration number 288 already exists: ' + ', '.join(occupied))
+    occupied = sorted(path.name for path in migrations.glob('290_*.sql'))
+    if occupied:
+        raise ValueError('Migration number 290 already exists: ' + ', '.join(occupied))
 
 
 def copy_runtime_modules(checkout):
@@ -223,14 +326,18 @@ def apply_overlay(checkout):
         raise ValueError('Missing API migrations directory')
     refuse_occupied_288(migrations)
     destination = checkout / MIGRATION
-    if destination.exists() or destination.is_symlink():
+    schools = checkout / SCHOOLS_MIGRATION
+    if destination.exists() or destination.is_symlink() or schools.exists() or schools.is_symlink():
         raise ValueError('Campus-login migration target already exists')
     apply_host_patch(checkout, HOST_PATCH)
     copy_runtime_modules(checkout)
     destination.write_bytes((HERE / SQL_FILE).read_bytes())
-    subprocess.run(['git', 'add', '--', APP, MIGRATION, RUNTIME], cwd=checkout, check=True)
+    schools.write_bytes((HERE / SCHOOLS_SQL_FILE).read_bytes())
+    subprocess.run(['git', 'add', '--', APP, MIGRATION, SCHOOLS_MIGRATION, RUNTIME], cwd=checkout, check=True)
     if sha((checkout / MIGRATION).read_bytes()) != SQL_SHA256:
         raise ValueError('Packaged 288 SQL checksum mismatch')
+    if sha(schools.read_bytes()) != SCHOOLS_SQL_SHA256:
+        raise ValueError('Packaged 290 SQL checksum mismatch')
     for path in FORBIDDEN_PACKAGED:
         if (checkout / path).exists():
             raise ValueError('Review-only grants must not be packaged into the API checkout: ' + path)
@@ -248,11 +355,13 @@ def verify_checkout(checkout, input_tree):
     clean_checkout(checkout)
     tree = git(checkout, 'write-tree')
     changed = set(git(checkout, 'diff-tree', '--no-commit-id', '--name-only', '-r', input_tree, tree).splitlines())
-    if not changed >= {APP, MIGRATION} or any(
+    if not changed >= {APP, MIGRATION, SCHOOLS_MIGRATION} or any(
             path not in OVERLAY_PATHS for path in changed):
         raise ValueError('Campus-login candidate changed unexpected paths')
     if sha((checkout / MIGRATION).read_bytes()) != SQL_SHA256:
         raise ValueError('Packaged 288 SQL checksum mismatch')
+    if sha((checkout / SCHOOLS_MIGRATION).read_bytes()) != SCHOOLS_SQL_SHA256:
+        raise ValueError('Packaged 290 SQL checksum mismatch')
     app = (checkout / APP).read_text()
     if 'registerPlatformEntry' not in app or 'isPlatformEntryRoute' not in app:
         raise ValueError('Host patch did not register platform entry')

@@ -22,6 +22,8 @@ import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinu
 import { canReadSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending, readServerHiddenSchoolSessionUsers, readServerSchoolSessionPending, subscribeSchoolSessionVisibility } from '@campus/shared/src/tronClassSchoolSession';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 import { SchoolSessionSignInContext } from './SchoolSessionSettling';
+import { useSchoolSessionBridgeState } from './SchoolSessionNotice';
+import { TronClassSignedInNotice } from './TronClassSignedIn';
 
 interface AuthState {
   user: User | null;
@@ -99,10 +101,19 @@ function useAuthValue(context: AuthContextValue | null): (AuthContextType & { au
   const scope = useContext(SchoolSessionOwnerContext);
   // A TronClass sign-in whose school session is still being restored is not
   // signed out: report loading so pages never ask this person to sign in again.
-  const { settling } = useContext(SchoolSessionSignInContext);
+  const { settling, tronClass } = useContext(SchoolSessionSignInContext);
+  const bridge = useSchoolSessionBridgeState();
   if (!context) return null;
-  if ((state.user && (hidden.includes(state.user.uid) || !canReadSchoolSession(state.user, scope))) ||
-    (!state.user && (pending || (settling && !state.loading && !state.error))))
+  if (state.user && (hidden.includes(state.user.uid) || !canReadSchoolSession(state.user, scope))) {
+    // A restored Firebase token stays private until the bridge admits it. Once
+    // this account's check has failed, let pages present its error/retry state
+    // instead of masking that completed check with an endless loading screen.
+    const failed = tronClass && !settling && !pending && !state.loading && scope !== null &&
+      bridge?.scopeKey === scope && !bridge.busy &&
+      (bridge.status === 'error' || bridge.status === 'unverified');
+    return { ...state, user: null, loading: !failed, authReady, signOutUser, refreshUser };
+  }
+  if (!state.user && (pending || (settling && !state.loading && !state.error)))
     return { ...state, user: null, loading: true, authReady, signOutUser, refreshUser };
   return { ...state, authReady, signOutUser, refreshUser };
 }
@@ -265,7 +276,8 @@ export function AuthGuard({
   }
 
   if (requireAuth && !user) {
-    return fallback ?? <AuthLoadingScreen message={tronClass ? '正在確認校園身分…' : '重新導向至登入頁面...'} />;
+    if (tronClass) return <TronClassSignedInNotice />;
+    return fallback ?? <AuthLoadingScreen message="重新導向至登入頁面..." />;
   }
 
   return <>{children}</>;

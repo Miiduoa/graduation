@@ -6,7 +6,7 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { createMemoryGroupStore } from './memoryGroupStore';
 import { cardIdentity } from './studentCard';
 import { handleTronClassSchoolSession, TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS, type CourseMatcher } from './tronClassSchoolSession';
-import type { TronClassBoundSession, TronClassSchoolBoundSession } from './tronClassBinding';
+import type { TronClassSchoolBoundSession } from './tronClassBinding';
 import type { TronClassSchoolIdentity } from './tronClassSchoolIdentity';
 import type { TronClassActor } from './tronClassIntegrationAuth';
 import { verifyTronClassSchoolIdentity } from './tronClassSchoolIdentity';
@@ -36,7 +36,7 @@ function setup(options: {
 } = {}) {
   const ownerKey = options.ownerKey ?? OWNER;
   const provider = options.provider ?? 'platform';
-  const bound: TronClassBoundSession = {
+  const bound: TronClassSchoolBoundSession = {
     schoolId: 'pu', revision: REVISION, account: 's410000001@pu.edu.tw', userId: 44,
     userName: '同學甲', cookies: { session: 'server-only-cookie' }, expiresAt: new Date(NOW + 60_000).toISOString(),
   };
@@ -109,7 +109,10 @@ describe('TronClass verified school session', () => {
       schoolIdentityAuthorityVersion: '2',
     });
     expect(test.verifyOwner).toHaveBeenCalledTimes(2);
-    expect(test.verifyOwner).toHaveBeenNthCalledWith(1, expect.any(NextRequest), { ownerKey: OWNER, provider: 'platform' }, '44');
+    expect(test.verifyOwner).toHaveBeenNthCalledWith(1, expect.any(NextRequest), { ownerKey: OWNER, provider: 'platform' },
+      { subject: '44', schoolId: 'pu' });
+    expect(test.verifyOwner).toHaveBeenNthCalledWith(2, expect.any(NextRequest), { ownerKey: OWNER, provider: 'platform' },
+      { subject: '44', schoolId: 'pu' });
     expect(test.store.docs.get(GRANT_PATH)?.authorityVersion).toBe('2');
     expect((test.store.docs.get(`users/${UID}`)?.tronClassSchoolGrants as Record<string, Record<string, unknown>>)[GRANT].authorityVersion).toBe('2');
     const claims = test.mint.mock.calls[0][1];
@@ -118,6 +121,34 @@ describe('TronClass verified school session', () => {
     expect(JSON.stringify([...test.store.docs])).not.toContain('server-only-cookie');
     expect(response.headers.get('Cache-Control')).toContain('no-store');
     expect(response.headers.get('Vary')).toContain('Authorization');
+  });
+
+  it.each([
+    {
+      schoolId: 'pu', issuer: 'https://tronclass.pu.edu.tw', account: 's410000001@pu.edu.tw',
+      identityAccount: '410000001', studentId: '410000001', firstLogin: false, schools: undefined,
+    },
+    {
+      schoolId: 'thu', issuer: 'https://ilearn.thu.edu.tw', account: 'a1234567',
+      identityAccount: 'a1234567', studentId: 'a1234567', firstLogin: true, schools: 'thu',
+    },
+  ])('passes the school on both platform-owner checks ($schoolId)', async school => {
+    if (school.schools) vi.stubEnv('TRONCLASS_LOGIN_SCHOOLS', school.schools);
+    const test = setup({ firstLogin: school.firstLogin });
+    test.bound.schoolId = school.schoolId;
+    test.bound.account = school.account;
+    Object.assign(test.identity, {
+      schoolId: school.schoolId, issuer: school.issuer, account: school.identityAccount, studentId: school.studentId,
+    });
+    test.store.docs.set(`_tronClassBindings/${hash(OWNER)}`, {
+      ownerKey: OWNER, schoolId: school.schoolId, state: 'connected', revision: REVISION,
+      account: school.account, userId: 44, expiresAt: NOW + 60_000,
+    });
+    const source = { subject: '44', schoolId: school.schoolId };
+    expect((await test.request()).status).toBe(200);
+    expect(test.verifyOwner).toHaveBeenCalledTimes(2);
+    expect(test.verifyOwner).toHaveBeenNthCalledWith(1, expect.any(NextRequest), { ownerKey: OWNER, provider: 'platform' }, source);
+    expect(test.verifyOwner).toHaveBeenNthCalledWith(2, expect.any(NextRequest), { ownerKey: OWNER, provider: 'platform' }, source);
   });
 
   it('connects the real strict profile verifier to the actual membership writer and card identity validator', async () => {

@@ -21,9 +21,9 @@ export default async function TronClassPage({ searchParams }: {
   // A navigation hint never supplies a school course, student or binding identity.
   const initialTab = values.tab === 'attendance' ? 'attendance' : 'homework';
   const workLanding = parseTronClassWorkLanding(search) ?? parseSchoolCourseQuery(search);
-  const { available } = await getTronClassCampusLoginCapability();
+  const capability = await getTronClassCampusLoginCapability();
   return <TronClassWorkspace
-    campusLoginAvailable={available}
+    campusLoginAvailable={capability.available && capability.schoolIds.includes('pu')}
     googleManagementEnabled={googleAccountManagementEnabled()}
     fromStudentCard={fromStudentCard}
     workLanding={workLanding}
