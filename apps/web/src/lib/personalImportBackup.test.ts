@@ -86,7 +86,7 @@ describe('portable personal backup round trip', () => {
     },
     {
       kind: 'timetable' as const,
-      text: `課程名稱,星期,開始節次,結束節次,學分,成績,日期,結束日期\n英文,一,1,2,1000,${'原始附註'.repeat(15)},115/10/15,尚未公布`,
+      text: `課程名稱,星期,開始節次,結束節次,學分,成績,日期,結束日期\n英文,一,1,2,1000,${'原始附註'.repeat(15)},2026-10-12,2026-10-12`,
     },
     {
       kind: 'events' as const,
@@ -118,6 +118,67 @@ describe('portable personal backup round trip', () => {
       expect(importedAt).toBe(exportedAt);
     },
   );
+
+  it('restores separate Sunday occurrences with their dates and deduplicates a repeated restore', () => {
+    const records = ['2026-10-18', '2026-10-25'].map((date) =>
+      record({
+        id: `sunday-${date}`,
+        kind: 'timetable',
+        dayOfWeek: 7,
+        startPeriod: 1,
+        endPeriod: 2,
+        startTime: '08:10',
+        endTime: '10:00',
+        date,
+        endDate: date,
+        credits: undefined,
+        grade: undefined,
+        linkedCourseId: undefined,
+      }),
+    );
+    const preview = parsePersonalImportBackup(serialize(records));
+    expect(
+      preview.rows.map(({ dayOfWeek, date, endDate }) => ({ dayOfWeek, date, endDate })),
+    ).toEqual([
+      { dayOfWeek: 7, date: '2026-10-18', endDate: '2026-10-18' },
+      { dayOfWeek: 7, date: '2026-10-25', endDate: '2026-10-25' },
+    ]);
+    const restored = planPersonalImport([], preparePersonalImportBackupRestore(preview.rows, []), {
+      batchId: 'dated-restore',
+      importedAt: exportedAt,
+      periodProfile: 'pu',
+    });
+    expect(restored.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+    expect(restored.added).toHaveLength(2);
+    const repeated = planPersonalImport(
+      restored.records,
+      preparePersonalImportBackupRestore(preview.rows, restored.records),
+      {
+        batchId: 'dated-restore-again',
+        importedAt: exportedAt,
+        periodProfile: 'pu',
+      },
+    );
+    expect(repeated.added).toEqual([]);
+    expect(repeated.duplicates).toHaveLength(2);
+    expect(repeated.records).toHaveLength(2);
+  });
+
+  it.each([
+    { date: '2026-02-30' },
+    { date: '2026-10-19' },
+    { date: '2026-10-18', endDate: '2026-10-25' },
+  ])('rejects invalid or conflicting dated timetable backup fields: %j', (dateFields) => {
+    const invalid = record({
+      kind: 'timetable',
+      dayOfWeek: 7,
+      startPeriod: 1,
+      endPeriod: 2,
+      ...dateFields,
+    });
+    expect(() => serialize([invalid])).toThrow();
+    expect(() => parsePersonalImportBackup(JSON.stringify(document([invalid])))).toThrow();
+  });
 
   it('preserves every personal field and source across kinds and terms, without installing archive metadata', () => {
     const records: PersonalImportRecord[] = [

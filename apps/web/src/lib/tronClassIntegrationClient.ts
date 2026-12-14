@@ -20,6 +20,7 @@ import {
   type TronClassPreparationCancellation,
 } from '@campus/shared/src/tronClassSubmissionCancellation';
 import { isTronClassAssignmentDetails } from './tronClassAssignmentDetails';
+import { rejectTronClassTimetableAuthority } from './tronClassTimetableAuthority';
 import type {
   TronClassConnection,
   TronClassCourseExams,
@@ -459,6 +460,15 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
 }
 
 export function createTronClassClient(identity: TronClassIdentity) {
+  let observedRevision: string | undefined;
+  function rejected(error: unknown, input: Record<string, unknown>) {
+    if (identity.kind !== 'platform' || !(error instanceof TronClassRequestError)) return;
+    const requested = typeof input.revision === 'string' ? input.revision
+      : Object.hasOwn(input, 'expectedRevision')
+        ? typeof input.expectedRevision === 'string' ? input.expectedRevision : undefined
+        : observedRevision;
+    rejectTronClassTimetableAuthority(identity.context, error.code, error.sourceRevision ?? requested, error.message);
+  }
   async function headers(): Promise<Record<string, string>> {
     if (identity.kind === 'platform') return { 'X-Campus-Session': identity.context };
     return { Authorization: `Bearer ${await identity.getIdToken()}` };
@@ -509,9 +519,17 @@ export function createTronClassClient(identity: TronClassIdentity) {
       headers: { ...authHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...input, action }),
     });
-    const value = await responseValue<unknown>(response);
-    signal?.throwIfAborted();
-    return parseTronClassResult(action, value, input) as T;
+    try {
+      const value = await responseValue<unknown>(response);
+      signal?.throwIfAborted();
+      const parsed = parseTronClassResult(action, value, input);
+      if (['status', 'connect', 'disconnect'].includes(action) && isRecord(parsed) && isRevision(parsed.revision))
+        observedRevision = parsed.revision;
+      return parsed as T;
+    } catch (error) {
+      if (!signal?.aborted) rejected(error, input);
+      throw error;
+    }
   }
 
   async function downloadFile(path: '/api/tronclass/material-download' | '/api/tronclass/submission-attachment',
@@ -532,6 +550,9 @@ export function createTronClassClient(identity: TronClassIdentity) {
       });
       if (!response.ok) await responseValue<unknown>(response);
       return await downloadedTronClassFile(response);
+    } catch (error) {
+      if (!controller.signal.aborted) rejected(error, input);
+      throw error;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);

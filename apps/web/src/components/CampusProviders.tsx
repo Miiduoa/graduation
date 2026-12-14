@@ -20,6 +20,7 @@ import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
 import { TronClassSchoolSessionBridge } from './TronClassSchoolSessionBridge';
 import { SchoolSessionNoticeProvider } from './SchoolSessionNotice';
 import { TronClassConnectProvider } from './TronClassConnectProvider';
+import { SchoolTimetableSyncBridge } from './SchoolTimetableSyncBridge';
 import { AgentPerceptionProvider } from './agentPerception/AgentPerceptionProvider';
 
 type Catalog = { schools: BrowseSchool[]; status: 'loading' | 'ready' | 'error' };
@@ -184,7 +185,7 @@ function SchoolPreferences({ children }: { children: ReactNode }) {
         {uid && !nuni.session && !auth.loading && !nuni.loading && <LectureWatchBridge />}
         <AgentPerceptionProvider>
           <AssistantWorkspaceProvider>
-            <TronClassConnectProvider>{children}</TronClassConnectProvider>
+            <TronClassConnectProvider><SchoolTimetableSyncBridge />{children}</TronClassConnectProvider>
           </AssistantWorkspaceProvider>
         </AgentPerceptionProvider>
       </CampusDraftMount>

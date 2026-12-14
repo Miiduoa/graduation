@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import { useSchoolTimetable } from '@/lib/useSchoolTimetable';
+import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { automaticSchoolCourseId, mergeSchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { currentTimetableTermKey } from '@campus/shared/src/todayPriority';
@@ -1041,7 +1042,11 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       )}
       {imported.loading && <p role="status">正在讀取匯入課表…</p>}
       {schoolTimetable.loading && <p role="status">正在讀取校方課表…</p>}
+      {schoolTimetable.updating && <p role="status">正在更新校方課表…</p>}
       {schoolTimetable.error && <p role="alert">{schoolTimetable.error}</p>}
+      {schoolTimetable.fetchedAt && <time dateTime={schoolTimetable.fetchedAt}>
+        最後更新：{formatTaipeiDateTime(schoolTimetable.fetchedAt)}
+      </time>}
       {schoolTimetable.window && activeTerm !== 'manual' && (
         <p aria-label="校方課表查詢期間">
           <time dateTime={schoolTimetable.window.startDate}>{schoolTimetable.window.startDate}</time>
@@ -1050,7 +1055,7 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
         </p>
       )}
       {(schoolTimetable.connected || schoolTimetable.error) && (
-        <button type="button" className="btn" disabled={schoolTimetable.loading}
+        <button type="button" className="btn" disabled={schoolTimetable.loading || schoolTimetable.updating}
           onClick={() => void schoolTimetable.reload()}>
           重新讀取校方課表
         </button>

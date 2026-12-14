@@ -31,8 +31,7 @@ import { TodayDeadlineReminder, type ReminderSession } from './TodayDeadlineRemi
 import { currentTimetableTermKey, isCurrentPriorityTerm } from '@campus/shared/src/todayPriority';
 import { usePersonalImportScope } from '@/lib/usePersonalImports';
 import { usePersonalTodayRecords } from '@/lib/usePersonalTodayRecords';
-import { mergeSchoolTimetableRecords, schoolTimetableRecords } from '@/lib/schoolTimetableRecords';
-import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
+import { mergeSchoolTimetableRecords, type SchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
 import type { TronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
 import { withScopedClassExceptions } from '@campus/shared/src/timetable/scopedClassExceptions';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
@@ -126,7 +125,7 @@ type BoundProps = {
   agent?: ReactNode;
   schoolTimetable?: ReactNode;
   schoolCoursework?: ReactNode;
-  schoolCourseworkView?: TronClassCourseworkView;
+  schoolTimetableData?: SchoolTimetableRecords;
   onRetrySchoolTimetable?: () => void;
   now: Date | null;
   updatedAt?: Date | null;
@@ -855,13 +854,10 @@ export function StudentTodayPage(props: BoundProps) {
   const campusId = schoolId === 'personal' ? 'all' : schoolId;
   const importHref = `/import?kind=timetable&campus=${encodeURIComponent(campusId)}`;
   const timetableHref = `/timetable?campus=${encodeURIComponent(campusId)}`;
-  const schoolTimetable = schoolTimetableRecords(
-    !props.unsigned && !props.skeleton && props.platformSession &&
+  const schoolTimetable: SchoolTimetableRecords = !props.unsigned && !props.skeleton && props.platformSession &&
       scope.scope.owner === `platform:${props.platformSession.accountId}`
-      ? props.schoolCourseworkView : undefined,
-    schoolId,
-    now.getTime(),
-  );
+      ? props.schoolTimetableData ?? { records: [], loading: false, error: '', connected: false, emptySchedule: false }
+      : { records: [], loading: false, error: '', connected: false, emptySchedule: false };
   const liveRecords = withScopedClassExceptions(
     schoolTimetable.records,
     records.classExceptions ?? [],

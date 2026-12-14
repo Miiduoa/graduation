@@ -8,14 +8,18 @@
 
 校園身分 relay 原本以未正規化的設定字串比對 Fetch 的最終 URL。單純 origin 設定可被 Fetch 補上 `/`，造成來源驗證失敗。修改僅將設定 URL 用 `new URL(...).href` 正規化，仍比對完整 URL，不放寬 origin、path、query 或 redirect 檢查。
 
-課程讀取原本只保留 `classroom_schedule`，但 PU 的一般日期課表使用另一套資料。官方 courseRepository 只有在 `excellentInstructorStudio` 開啟時才要求 `classroom_schedule`；本輪匿名 PU 頁面的該旗標為 `false`。因此，沒有這個欄位不能推出校方沒有上課時間。
+課程讀取原本只保留 `classroom_schedule`，但部署於 PU 的共用 TronClass 程式另有日期課表契約。官方 courseRepository 只有在 `excellentInstructorStudio` 開啟時才要求 `classroom_schedule`；本輪匿名 PU 頁面的該旗標為 `false`。因此，沒有這個欄位不能推出校方沒有上課時間；共用 bundle 有日期課表模組，也不能反過來證明 PU 帳號已啟用該功能。
 
-## 一般日期課表的公開證據鏈
+後續已登入瀏覽器實際讀取 `/api/profile`，確認系所、年級與班級分別為 `department.name`、`grade.name`、`klass.name`；空白 `program.name` 保留未知。抽查一門已選課程時，bulk 補充來源回傳空的 `course_id_timetables`，detail 補充來源的 `classroom_schedule` 為 `null`、`timetables` 為空陣列。上述只證明這兩個補充來源沒有該課的時段，不等同於學生沒有上課。
+
+## 共用日期課表的公開證據鏈與啟用界線
 
 1. PU 公開頁載入的 module loader 有 `./user-time-table`，對應 chunk `9727.544f163b.js`。
 2. 其 module `74429` 建立 `conditions.course_date`（`YYYY-MM-DD`）及 `sort_rule: time_table_sort_rule`，透過 courseRepository 讀取課程。UI 使用 `lesson_info_lst[0].lesson_slot_info.name` 判斷是否有課。
 3. `24381.0c635568.js` module `924028` 的 `initCoursesWithPage` 把 `conditions`、`page`、`page_size` 和官方一般課程 `fields` 傳給 `POST /api/my-courses`。該選擇器**沒有**列 `lesson_info_lst`；日期課表卻直接使用回應的此屬性，因此本次沿用官方一般 selector，沒有另外猜測 selector 語法。
 4. PU 公開頁直接引用的 `46056-bf17f3c8.js` module `29743`，其 `initCourseExtraInfo` 明確讀取每筆 `lesson_info_lst[].lesson_slot_info.start_time` 與 `end_time`。官方卡片把它們取最早開始、最晚結束，存成 `timeSlotRange`。nuni 保留每一筆時段，以免午休或空堂被合成持續上課。
+
+`47485-e4f87a33.js` 的啟動器會先讀取 body 的 `-ng-app`，再從共用 registry 載入對應模組。匿名公開頁實際選用 `user-public-course`；本輪已登入的課程／首頁也未顯示日期課表入口。公開設定中 `calendar_timetable`、`newUserIndexAiTimetable`、`customizeTimetable`、`enableTodayCourse`、`enableTeachingScheduleAndOthers` 為 false，但尚未證明其中任何一項就是 `user-time-table` 的唯一開關。這些證據不能替代實際日期 API 回應。
 
 ### nuni 的主要 request / response 契約
 

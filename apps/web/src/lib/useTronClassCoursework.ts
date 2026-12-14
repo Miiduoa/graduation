@@ -173,7 +173,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
       }
       publish({ ...initialView, phase: 'reading', connection, snapshot: verifiedSnapshot });
       const snapshot = timetableOnly
-        ? await client.courses(controller.signal, expectedRevision, true)
+        ? await client.courses(controller.signal, expectedRevision)
         : overviewContents
           ? await client.sync(undefined, controller.signal, expectedRevision, true)
           : await client.sync(undefined, controller.signal, expectedRevision);

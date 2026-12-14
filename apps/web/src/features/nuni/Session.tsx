@@ -20,7 +20,13 @@ import {
 import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
 import { schoolRoleHints, type SchoolRole } from '@/lib/schoolRoles';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
+import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
 import { SchoolSessionOwnerContext } from '@/components/SchoolSessionOwnerContext';
+
+function clearSchoolReadings() {
+  clearTronClassSnapshotContinuity();
+  clearTronClassTimetableSnapshots();
+}
 
 type Session = NuniPrincipal & {
   context: string;
@@ -183,7 +189,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (logoutActive.current) return;
     const run = ++generation.current;
-    if (pendingContext()) clearTronClassSnapshotContinuity();
+    if (pendingContext()) clearSchoolReadings();
     setState((previous) => ({
       session: pendingContext() ? null : previous.session,
       loading: true,
@@ -203,7 +209,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
       const pending =
         result.pendingLogout === true || (!!storedContext && storedContext === context);
       if (pending || result.authenticated === false) {
-        if (pending || verifiedIdentity.current !== null) clearTronClassSnapshotContinuity();
+        if (pending || verifiedIdentity.current !== null) clearSchoolReadings();
         verifiedIdentity.current = null;
       }
       if (pending && result.authenticated === false && result.pendingLogout !== true) {
@@ -225,7 +231,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
         const principal = parseNuniPrincipal(result);
         const nextIdentity = JSON.stringify([principal.platformAccountId, result.context]);
         if (verifiedIdentity.current !== null && verifiedIdentity.current !== nextIdentity)
-          clearTronClassSnapshotContinuity();
+          clearSchoolReadings();
         verifiedIdentity.current = nextIdentity;
         const schoolRoles = schoolRoleHints(result.schoolRoles);
         setState({
@@ -244,7 +250,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
     } catch (failure) {
       if (run === generation.current) {
         if (failure instanceof NuniError && (failure.status === 401 || failure.status === 403)) {
-          clearTronClassSnapshotContinuity();
+          clearSchoolReadings();
           verifiedIdentity.current = null;
         }
         setState({
@@ -262,7 +268,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
     if (!expectedContext) return;
     logoutActive.current = true;
     ++generation.current;
-    clearTronClassSnapshotContinuity();
+    clearSchoolReadings();
     verifiedIdentity.current = null;
     announce(expectedContext);
     setState({ session: null, loading: true, error: '', pendingLogout: true });

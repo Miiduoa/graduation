@@ -6,6 +6,7 @@ import { classDate } from '@campus/shared/src/timetable/classExceptions';
 import { decodeTronClassScheduleWindow, type TronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
 import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import type { TronClassCourseworkView } from './useTronClassCoursework';
+import type { TronClassTimetableView } from './tronClassTimetableSnapshot';
 import {
   TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
   TRONCLASS_SNAPSHOT_MAX_AGE_MS,
@@ -19,18 +20,66 @@ export type SchoolTimetableRecords = {
   emptySchedule: boolean;
   window?: TronClassScheduleWindow;
   revision?: string;
+  fetchedAt?: string;
+  updating?: boolean;
 };
 
-/** A shared range is only known when every authorized school course supplies it. */
-export function commonSchoolScheduleWindow(courses: readonly TronClassCourseSummary[]): TronClassScheduleWindow | undefined {
-  const students = courses.filter(authorizedTronClassStudentCourse);
-  if (!students.length) return undefined;
-  const first = decodeTronClassScheduleWindow(students[0].scheduleWindow);
-  if (!first || students.some(course => {
+function sharedScheduleWindow(courses: readonly TronClassCourseSummary[]): TronClassScheduleWindow | undefined {
+  if (!courses.length) return undefined;
+  const first = decodeTronClassScheduleWindow(courses[0].scheduleWindow);
+  if (!first || courses.some(course => {
     const value = decodeTronClassScheduleWindow(course.scheduleWindow);
     return !value || value.startDate !== first.startDate || value.endDate !== first.endDate;
   })) return undefined;
   return first;
+}
+
+/** A shared range is only known when every authorized school course supplies it. */
+export function commonSchoolScheduleWindow(courses: readonly TronClassCourseSummary[]): TronClassScheduleWindow | undefined {
+  return sharedScheduleWindow(courses.filter(authorizedTronClassStudentCourse));
+}
+
+/** Saved display data has its own lifetime; it never becomes current coursework authorization. */
+export function savedSchoolTimetableRecords(
+  view: TronClassTimetableView | undefined,
+  schoolId: string,
+  now = Date.now(),
+): SchoolTimetableRecords {
+  const empty: SchoolTimetableRecords = { records: [], loading: false, error: '', connected: false, emptySchedule: false };
+  if (!view || schoolId !== 'pu' || view.phase === 'disabled' || view.phase === 'disconnected') return empty;
+  const { connection, snapshot } = view;
+  const verified = connection?.connected && connection.schoolId === schoolId &&
+    typeof connection.revision === 'string' && /^[a-f0-9]{32}$/.test(connection.revision) &&
+    (connection.expiresAt === null || Date.parse(connection.expiresAt) > now) && Number.isFinite(now);
+  const updating = view.phase === 'checking' || view.phase === 'reading';
+  if (!verified || !snapshot || snapshot.revision !== connection.revision) {
+    return { ...empty, loading: updating, error: view.message, connected: !!verified };
+  }
+  const fetchedAt = Date.parse(snapshot.fetchedAt);
+  if (!Number.isFinite(fetchedAt) || fetchedAt > now + TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS) {
+    return { ...empty, error: '保存的課表時間無法確認，請手動更新。' };
+  }
+  const converted = realCoursesToCalendarRecords(snapshot.courses, {
+    schoolId, fetchedAt: snapshot.fetchedAt, now: new Date(fetchedAt),
+  });
+  const records = [...new Map(converted.records.map(record => {
+    const row = { ...record, id: `auto-${record.id}` };
+    return [row.id, row];
+  })).values()];
+  const window = sharedScheduleWindow(snapshot.courses);
+  const today = classDate(new Date(now));
+  const outsideWindow = snapshot.courses.some(course => {
+    const range = decodeTronClassScheduleWindow(course.scheduleWindow);
+    return !!range && (today < range.startDate || today > range.endDate);
+  });
+  const incomplete = snapshot.partial || !!view.message;
+  return {
+    records, loading: false, updating, connected: true,
+    emptySchedule: !incomplete && !outsideWindow && snapshot.courses.length > 0 && records.length === 0,
+    ...(window ? { window } : {}), revision: snapshot.revision, fetchedAt: snapshot.fetchedAt,
+    error: view.message || (snapshot.partial ? snapshot.errors[0]?.message || '部分課表尚未取得，請手動更新。'
+      : outsideWindow ? '校方課表尚未涵蓋今天，請手動更新。' : ''),
+  };
 }
 
 /** A projection of the current verified school read, never a second persisted copy. */

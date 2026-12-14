@@ -1,5 +1,28 @@
 # 281 與撤回過濾的 API 發布來源
 
+## 2026-12-14：日期型與週末課表的來源綁定
+
+課表新增單次上課日期與週六、週日支援後，`imports/records.ts`、`imports/types.ts`、`imports/validation.ts`、`timetable/periods.ts` 的內容與既有來源綁定不符。本輪依下述固定來源重建，只更新這四份來源 checksum、實際產出的 tree，以及引用它們的後續 manifest。
+
+經指定版本的只讀授權取得上游 `9de47b4b3492325e430562c37bcad552867162db` 完整 ZIP；3,096 個 tracked blobs、36,542,629 bytes 均逐一核對 authenticated Git tree metadata 的 blob hash、大小與檔案模式。完整 root tree 為 `0dc4e9d6562f2aba622b8a6df02631d8bd425b4d`。由原始 signed payload 與 signature 重建的 commit 物件 hash 精確相符，僅建立該 commit 的 shallow archive，不讀取祖先版本；完整工作樹乾淨，`git fsck --full --strict` 通過。
+
+在第一份獨立 clone 核對並套用 `../source.json` 四份 base patches，確認 patched base tree 後，執行 `prepare.py --checkout <patched-base> --refresh-manifest`。第二份全新 clone 執行相同 base 流程及一般 `prepare.py --checkout <patched-base>`，兩次 composed 結果完全相同。另用兩份全新 clone 執行既有 `build.py --assistant-permissions-candidate --prepare-only`、`build.py --teacher-review-queue-candidate --prepare-only`，均透過 `--assistant-permissions-source` 指定上述完整本機 archive，未修改 builder 或略過來源檢查。
+
+| 階段 | 經實際重建核對的 Git tree |
+| --- | --- |
+| 四份 base patches 後 | `6776b19a7cea998728469c3091c0ea7c264f6aa3` |
+| 三項 overlay 後 | `c65ff1131e3a234e5a98ec48a49862e63b3db357` |
+| Composed candidate | `c59d0836f3d0980f004a0368891527957b017d4e` |
+| Lost-found candidate／permissions input | `0cc97cd2d05cff358f203ea2da83853d878fae25` |
+| Assistant permissions candidate | `c424bbbcfb38067276a278937e06a192e530652b` |
+| Teacher review queue candidate | `3096c6d818b5af559b29887a4b22171582b8c53e` |
+
+同步更新 `lost-found`、`assistant-permissions`、`teacher-review-queue` 的來源綁定；`tronclass-account-closure` 與 `agent-awareness` 只更新前置 manifest checksum，既有正式 input tree／migration 限制原樣保留。這兩個正式來源候選未在本輪重建；其 `--verify-only` 僅確認來源 checksum，不能當成正式 runtime checkout 回執。所有 adapter、base／overlay patches、app.ts checksum 與 SQL migrations 均未變更。
+
+資料相容性核對：279 的 `records` 是 JSONB array，沒有將星期限制為一至五的 SQL 欄位或 constraint。`date`／`endDate` 原已存在於傳輸白名單；一般週課的 `personalImportKey` 不變，日期型課程才加入日期，且日期須有效、與星期一致並限於同日。由實際 composed checkout 編譯的同步模組以 strict TypeScript 核對，並驗證兩個不同週日的單次課程不互相去重、重複單次課程仍拒絕、原有週課 key 保留、無效日期／星期／跨日範圍及額外 owner／不同學校輸入仍拒絕。
+
+驗證結果：personal-import-sync／composed 9、lost-found 11、assistant-permissions 9、closure 17、awareness 22、food-ordering 13，共 81 項封裝回歸通過。個人匯入／備份／同步／同步引擎四檔 161 項回歸通過，包含週日日期備份還原與重複還原。此輪完成完整來源物化、一般 prepare 重建及局部編譯／契約測試；未建 Docker image、未執行完整 API suite 或實際 PostgreSQL migration、未部署或核驗正式 ACL。正式發布仍須遵守下方發布前證據與既有來源選擇流程。
+
 ## 2026-11-26：匯入備份來源驗證修正
 
 共用匯入備份改用 `PERSONAL_IMPORT_MAX_ID_LENGTH` 後，`imports/backup.ts` 與 `imports/types.ts` 的內容已更新，封裝來源綁定也須一起更新。已先核對固定上游 `9de47b4b3492325e430562c37bcad552867162db` 的完整 Git tree metadata、所用原始 blobs 與四份補丁 checksum，重現既有 base／composed／permissions tree，再重建新的三層來源綁定。

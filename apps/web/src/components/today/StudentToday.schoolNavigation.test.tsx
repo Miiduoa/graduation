@@ -1,3 +1,4 @@
+import { schoolTimetableRecords } from '@/lib/schoolTimetableRecords';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanCourse, cleanMeta } from '@campus/shared';
@@ -100,7 +101,7 @@ function Bound({ at = now }: { at?: Date }) {
         platformSession={state.schoolView && session.session ? {
           accountId: session.session.platformAccountId, context: session.session.context,
         } : undefined}
-        schoolCourseworkView={state.schoolView}
+        schoolTimetableData={schoolTimetableRecords(state.schoolView, scope.scope.schoolId, at.getTime())}
         now={at}
         updatedAt={null}
         signedIn={!!session.session}

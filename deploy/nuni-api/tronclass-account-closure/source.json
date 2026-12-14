@@ -1,9 +1,9 @@
 {
   "schema": "campus.tronclass-account-closure-source/v1",
   "baseManifestSha256": "8e0877e879c00830611cd2bfd7eb86986f02448c384b799dba7c6c1996471004",
-  "composedManifestSha256": "db269fa0241b5b689735ec7f74965142b8811ad3734427868fd3d0677e8ed832",
-  "lostFoundManifestSha256": "de1f7b72e1c74ca21a7084e96b31b510dc246916d15fb515c08a7f4c65f02db6",
-  "assistantPermissionsManifestSha256": "bb6e0af68f01a9565c327ba086baf86b42888f9021550b0a78ef9fcfe802b7a6",
+  "composedManifestSha256": "368415897f8bc8d1bdbc65f8191a5cb1658ac5b73229f64f96d863eda3879cad",
+  "lostFoundManifestSha256": "bbd84167b6e4838e2baeaf97c49b980aaaba8dd169e13a313d31f3484ae93017",
+  "assistantPermissionsManifestSha256": "8375e5fbe9958149b2b98d1e696475ac576ae83d58a5950a68e3ccea40c18827",
   "adapterSha256": "5652578216f3fda101ced8aae6cac89909653688f50ff32847c4d2bba8f074a7",
   "sourceFiles": {
     "apps/api/src/migrations/284_tronclass_account_closure_outbox.sql": {

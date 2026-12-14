@@ -1,8 +1,8 @@
 {
   "schema": "campus.platform-assistant-permissions-source/v1",
   "baseManifestSha256": "8e0877e879c00830611cd2bfd7eb86986f02448c384b799dba7c6c1996471004",
-  "composedManifestSha256": "db269fa0241b5b689735ec7f74965142b8811ad3734427868fd3d0677e8ed832",
-  "lostFoundManifestSha256": "de1f7b72e1c74ca21a7084e96b31b510dc246916d15fb515c08a7f4c65f02db6",
+  "composedManifestSha256": "368415897f8bc8d1bdbc65f8191a5cb1658ac5b73229f64f96d863eda3879cad",
+  "lostFoundManifestSha256": "bbd84167b6e4838e2baeaf97c49b980aaaba8dd169e13a313d31f3484ae93017",
   "adapterSha256": "e4385689866efd46e9ee66c4fe84353641e8d87be56a9b6242e0412e659d1e4a",
   "sourceFiles": {
     "apps/api/src/migrations/283_platform_assistant_permissions.sql": {
@@ -12,6 +12,6 @@
   },
   "migration": "283_platform_assistant_permissions",
   "preservesLostFoundMigration": "282_platform_lost_found",
-  "inputTree": "2f563994d8acbd5d5644dc3ed279fb430be9c6a8",
-  "candidateTree": "c1404e342c2dba55c38c1766314bcc99e52db13b"
+  "inputTree": "0cc97cd2d05cff358f203ea2da83853d878fae25",
+  "candidateTree": "c424bbbcfb38067276a278937e06a192e530652b"
 }
