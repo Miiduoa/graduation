@@ -23,9 +23,10 @@ function replyText(turn: V2Turn): string {
 }
 
 /**
- * When a reply lands while nobody is looking (the tab is in the background, or the panel is
- * closed and this is not the assistant page), keep a notice on the notification page and, if the
- * browser allows it and the account's 助理回覆 switch is on, pop up a system notification.
+ * Every finished reply leaves a notice on the notification page. A reply that lands while the user is
+ * looking at the conversation is filed as read; one that lands while nobody is looking (the tab is in
+ * the background, or the panel is closed and this is not the assistant page) stays unread and, if the
+ * browser allows it and the account's 助理回覆 switch is on, pops up a system notification.
  * Looking at the conversation again marks its notice read.
  */
 export function useAssistantReplyNotice({
@@ -59,9 +60,10 @@ export function useAssistantReplyNotice({
     // A switch to another conversation, or turns restored on mount, is not a new reply.
     if (previous.key !== conversationKey || turns.length <= previous.count) return;
     const { owner: currentOwner, workspaceOpen: open } = latest.current;
-    if (!currentOwner || !awayFromConversation(open)) return;
+    if (!currentOwner) return;
     const turn = turns[turns.length - 1];
     if (!turn) return;
+    const away = awayFromConversation(open);
     const at = Date.now();
     const title = turn.question || '問 nuni';
     const body = replyText(turn);
@@ -71,7 +73,10 @@ export function useAssistantReplyNotice({
       body,
       href: ASSISTANT_REPLY_HREF,
       at,
+      read: !away,
     });
+    // Seen as it finished: listed for later, with nothing to interrupt.
+    if (!away) return;
     const ticket = ++popup.current;
     // Asked before the other-tab check and again after every wait, with the switches and clock of
     // that moment: the user may have come back, changed account or conversation, turned 助理回覆
