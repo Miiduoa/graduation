@@ -74,3 +74,10 @@ test('bounds both the trusted course index and response collection', () => {
     assert.equal(decode([], scope), null);
   }
 });
+
+test('accepts another listed school only when every link uses that same school', () => {
+  const thu = { ...row, href: 'https://ilearn.thu.edu.tw/course/101/content' };
+  assert.deepEqual(decode([thu, { ...thu, id: 702 }], expected), [thu, { ...thu, id: 702 }]);
+  assert.equal(decode([thu, { ...row, id: 702 }], expected), null);
+  assert.equal(decode([{ ...row, href: 'https://example.edu.tw/course/101/content' }], expected), null);
+});

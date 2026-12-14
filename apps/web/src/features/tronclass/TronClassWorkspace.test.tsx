@@ -291,7 +291,7 @@ describe('canonical school account connection', () => {
     expect(href.searchParams.get('mode')).toBe('link-existing');
     expect(href.searchParams.get('school')).toBe('pu');
     expect(href.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu&tab=attendance&from=student-card');
-    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
     expect(screen.queryByRole('button', { name: '連接 TronClass' })).toBeNull();
     expect(calls('connect')).toHaveLength(0);
   });
@@ -312,7 +312,7 @@ describe('canonical school account connection', () => {
     expect(await screen.findByText('平台管理帳號無法連結學校身分，請使用個人帳號處理課務。')).toBeTruthy();
     expect(screen.getByRole('link', { name: '返回工作區' }).getAttribute('href')).toBe('/profile/work');
     expect(screen.queryByRole('link', { name: '連結學校身分' })).toBeNull();
-    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
     expect(screen.queryByRole('button', { name: '連接 TronClass' })).toBeNull();
     expect(screen.queryByRole('button', { name: '重新連接／更換帳號' })).toBeNull();
     expect(calls('connect')).toHaveLength(0);
@@ -324,7 +324,7 @@ describe('canonical school account connection', () => {
     fetchMock.mockImplementation((url, init) => body(init).action === 'status'
       ? Promise.resolve(json({ ...unconnected, revision, account: connection.account })) : defaultResponse(url, init));
     render(<TronClassWorkspace campusLoginAvailable />);
-    expect(await screen.findByLabelText('學校密碼')).toBeTruthy();
+    expect(await screen.findByLabelText('TronClass 密碼')).toBeTruthy();
     expect(screen.queryByRole('link', { name: '連結學校身分' })).toBeNull();
   });
 
@@ -901,7 +901,7 @@ describe('direct school attendance entry', () => {
     state.platform.session = { platformAccountId: 'account-a', context: 'context-a' };
     page.rerender(<TronClassWorkspace initialTab="attendance" />);
     fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: connection.account } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
     expect(calls('courses')).toHaveLength(0);
     expect(calls('attendance')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
@@ -1102,7 +1102,7 @@ describe('TronClass native school destinations and campus overview', () => {
     fetchMock.mockImplementation((url, init) => body(init).action === 'status'
       ? Promise.resolve(json(unconnected)) : defaultResponse(url, init));
     view.rerender(<TronClassWorkspaceContent destination={{ courseId: 12, homeworkId: 51, tab: 'homework' }} />);
-    await screen.findByLabelText('學校密碼');
+    await screen.findByLabelText('TronClass 密碼');
     await act(async () => pending.resolve(json({ ...snapshot,
       courses: snapshot.courses.map(course => ({ ...course, courseRole: 'student' })),
     })));
@@ -1366,7 +1366,7 @@ describe('TronClass account isolation and course reads', () => {
 
     await waitFor(() => expect(calls('disconnect')).toHaveLength(2));
     expect(calls('disconnect').map(([, init]) => body(init).expectedRevision)).toEqual([revision, revision]);
-    await screen.findByLabelText('學校密碼');
+    await screen.findByLabelText('TronClass 密碼');
     expect(calls('connect')).toHaveLength(0);
     expect(calls('sync')).toHaveLength(0);
   });
@@ -1660,11 +1660,11 @@ it('offers optional Google linking from the coursework workspace and preserves t
       target: { value: 'new-student' },
     });
     expect(screen.getByText(/這筆連接會儲存在目前的 nuni 帳號。下次請用同一個 nuni 帳號登入/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('學校密碼'), {
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), {
       target: { value: 'private-school-password' },
     });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
-    expect((screen.getByLabelText('學校密碼') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('TronClass 密碼') as HTMLInputElement).value).toBe('');
     expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
     await act(async () => pending.resolve(json(connection)));
@@ -1689,7 +1689,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
       fireEvent.change(await screen.findByLabelText('TronClass 帳號'), {
         target: { value: failure === 'network' ? ' STUDENT-A ' : connection.account },
       });
-      fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+      fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
       fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
       await screen.findByText('已連接');
       await screen.findByLabelText('課程');
@@ -1700,7 +1700,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
       expect(calls('sync')).toHaveLength(1);
       expect(calls('connect')).toHaveLength(1);
       expect(calls('status')).toHaveLength(2);
-      expect(screen.queryByLabelText('學校密碼')).toBeNull();
+      expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
       expect(calls('sync').every(([, init]) => body(init).revision === revision)).toBe(true);
     },
   );
@@ -1723,7 +1723,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     });
     const view = render(<TronClassWorkspace />);
     fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: connection.account } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     if (interruption === 'cancel') {
       await waitFor(() => expect(calls('connect')).toHaveLength(1));
@@ -1734,7 +1734,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     expect(calls('courses')).toHaveLength(0);
     expect(calls('sync')).toHaveLength(0);
     expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/tronclass/agent-permissions')).toBe(false);
-    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
 
     // Refreshing the platform context must not bypass the unresolved consent.
     state.platform.session = { platformAccountId: 'account-a', context: 'context-b' };
@@ -1772,7 +1772,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     });
     const view = render(<TronClassWorkspace />);
     fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: connection.account } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await waitFor(() => expect(calls(stage === 'login' ? 'connect' : 'status')).toHaveLength(stage === 'login' ? 1 : 2));
     state.platform.loading = true;
@@ -1806,13 +1806,13 @@ it('offers optional Google linking from the coursework workspace and preserves t
     });
     render(<TronClassWorkspace />);
     fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: connection.account } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await screen.findByText('尚未確認這次連接是否成功。請先重新確認連接，不需要再次輸入密碼。');
-    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
     expect(calls('connect')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '重新確認連接' }));
-    const password = await screen.findByLabelText('學校密碼');
+    const password = await screen.findByLabelText('TronClass 密碼');
     expect((screen.getByLabelText('TronClass 帳號') as HTMLInputElement).value).toBe(connection.account);
     fireEvent.change(password, { target: { value: 'another-synthetic-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
@@ -1861,7 +1861,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     });
     render(<TronClassWorkspace />);
     fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: 'student-a' } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await waitFor(() => expect(calls('connect')).toHaveLength(1));
     const firstSignal = calls('connect')[0][1]?.signal;
@@ -1869,11 +1869,11 @@ it('offers optional Google linking from the coursework workspace and preserves t
     fireEvent.click(screen.getByRole('button', { name: '取消連接' }));
     expect(firstSignal?.aborted).toBe(true);
     await waitFor(() => expect(calls('status')).toHaveLength(2));
-    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
     expect(calls('connect')).toHaveLength(1);
     const currentBinding = { ...unconnected, revision: 'c'.repeat(32), account: 'student-a' };
     await act(async () => status.resolve(json(currentBinding)));
-    fireEvent.change(await screen.findByLabelText('學校密碼'), { target: { value: 'second-password' } });
+    fireEvent.change(await screen.findByLabelText('TronClass 密碼'), { target: { value: 'second-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await waitFor(() => expect(calls('connect')).toHaveLength(2));
     expect(body(calls('connect')[1][1]).expectedRevision).toBe(currentBinding.revision);
@@ -1895,7 +1895,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     });
     render(<TronClassWorkspace />);
     fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: 'student-a' } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await waitFor(() => expect(calls('connect')).toHaveLength(1));
     fireEvent.click(screen.getByRole('button', { name: '取消連接' }));
@@ -1913,7 +1913,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
           ? pending.promise : defaultResponse(url, init));
       const view = render(<TronClassWorkspace />);
       fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: 'student-a' } });
-      fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+      fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
       fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
       await waitFor(() => expect(calls('connect')).toHaveLength(1));
       const signal = calls('connect')[0][1]?.signal;
@@ -1944,7 +1944,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     view.rerender(<TronClassWorkspace />);
     expect(calls('status')).toHaveLength(1);
     fireEvent.change(screen.getByLabelText('TronClass 帳號'), { target: { value: 'student-a' } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await waitFor(() => expect(calls('connect')).toHaveLength(1));
     expect(new Headers(calls('connect')[0][1]?.headers).get('Authorization')).toBe('Bearer fresh-synthetic-token');
@@ -1959,7 +1959,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
         ? pending.promise : defaultResponse(url, init));
     const view = render(<TronClassWorkspace />);
     fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: 'student-a' } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await waitFor(() => expect(calls('connect')).toHaveLength(1));
     const signal = calls('connect')[0][1]?.signal;
@@ -2070,14 +2070,14 @@ it('offers optional Google linking from the coursework workspace and preserves t
     fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
     const account = await screen.findByLabelText('TronClass 帳號') as HTMLInputElement;
     expect(account.value).toBe('student-a');
-    expect((screen.getByLabelText('學校密碼') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('TronClass 密碼') as HTMLInputElement).value).toBe('');
     expect(screen.getByText('TronClass 登入已失效，請重新連接後繼續。')).toBeTruthy();
     expect(screen.queryByText('已連接')).toBeNull();
     expect(screen.queryByText('期中報告')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'TronClass 助理權限' })).toBeNull();
     expect(fetchMock.mock.calls.filter(([url, init]) =>
       String(url) === '/api/tronclass' && body(init).action === 'status')).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'new-school-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'new-school-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await readOverview();
     await screen.findByRole('heading', { name: '重連後的新作業' });
@@ -2111,7 +2111,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
 
     fireEvent.click(screen.getByRole('button', { name: '重新連接／更換帳號' }));
     fireEvent.change(screen.getByLabelText('TronClass 帳號'), { target: { value: 'student-b' } });
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'replacement-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'replacement-password' } });
     fireEvent.click(screen.getByRole('button', { name: '更新連接' }));
     await waitFor(() => expect(calls('connect')).toHaveLength(1));
     const connectSignal = calls('connect')[0][1]?.signal;
@@ -2134,7 +2134,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     expect(connectSignal?.aborted).toBe(true);
     expect(calls('status')).toHaveLength(2);
     expect(calls('connect')).toHaveLength(1);
-    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
     await act(async () => replacement.resolve(json({ ...connection, account: 'student-b', revision: 'c'.repeat(32) })));
     expect(screen.getByRole('button', { name: '重新確認連接' })).toBeTruthy();
     expect(screen.queryByText('已連接')).toBeNull();
@@ -2170,7 +2170,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
     await waitFor(() => expect(reads).toBe(2));
     fireEvent.click(screen.getByRole('button', { name: '重新連接／更換帳號' }));
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'replacement-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'replacement-password' } });
     fireEvent.click(screen.getByRole('button', { name: '更新連接' }));
     await readOverview();
     await screen.findByRole('heading', { name: '目前連線的作業' });
@@ -2182,7 +2182,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
     expect(screen.getByRole('heading', { name: '目前連線的作業' })).toBeTruthy();
     expect(screen.queryByText('過時連線的私人作業')).toBeNull();
     expect((screen.getByRole('checkbox', { name: /讀取課程、作業/ }) as HTMLInputElement).checked).toBe(false);
-    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
   });
 
   it('returns an expired Agent grant to the same connection form without a status reload loop', async () => {
@@ -2190,7 +2190,7 @@ it('offers optional Google linking from the coursework workspace and preserves t
       ? Promise.resolve(json({ error: 'TRONCLASS_RECONNECT_REQUIRED', message: '學校登入已到期。' }, 401))
       : defaultResponse(url, init));
     render(<TronClassWorkspace />);
-    await screen.findByLabelText('學校密碼');
+    await screen.findByLabelText('TronClass 密碼');
     expect(screen.getByText('TronClass 登入已失效，請重新連接後繼續。')).toBeTruthy();
     expect(screen.queryByText('期中報告')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'TronClass 助理權限' })).toBeNull();
@@ -2404,7 +2404,7 @@ describe('TronClass submission confirmation', () => {
     render(<TronClassWorkspace />);
     await readOverview();
     fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
-    await screen.findByLabelText('學校密碼');
+    await screen.findByLabelText('TronClass 密碼');
     expect(screen.queryByLabelText('作業內容')).toBeNull();
     expect(calls('submit')).toHaveLength(0);
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0);
@@ -2417,7 +2417,7 @@ describe('TronClass submission confirmation', () => {
     render(<TronClassWorkspace />);
     await previewAnswer([new File(['report'], 'report.pdf', { type: 'application/pdf' })]);
     fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
-    await screen.findByLabelText('學校密碼');
+    await screen.findByLabelText('TronClass 密碼');
     expect(calls('submit')).toHaveLength(0);
     expect(sessionStorage.length).toBe(1);
     expect((screen.getByRole('button', { name: '連接 TronClass' }) as HTMLButtonElement).disabled).toBe(false);
@@ -2452,11 +2452,11 @@ describe('TronClass submission confirmation', () => {
         await screen.findByText('核對繳交結果');
         fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
       }
-      await screen.findByLabelText('學校密碼');
+      await screen.findByLabelText('TronClass 密碼');
       expect(sessionStorage.length).toBe(1);
       const operationId = body(calls('submit')[0][1]).operationId;
       expect(sessionStorage.getItem(sessionStorage.key(0)!)).toBe(operationId);
-      fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'reconnected-password' } });
+      fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'reconnected-password' } });
       fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
       await readOverview();
       fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
@@ -2818,6 +2818,25 @@ describe('TronClass material downloads', () => {
     expect(request[1]?.headers).toMatchObject({ 'X-Campus-Session': 'context-a' });
   });
 
+  it('opens another school\'s material on its own TronClass page instead of the nuni download', async () => {
+    const otherSchoolFile = 'https://ilearn.thu.edu.tw/api/uploads/material-key/blob';
+    fetchMock.mockImplementation((url, init) => {
+      const input = body(init);
+      if (input.action === 'sync' && input.courseId === 12) return Promise.resolve(json({
+        ...snapshot, materials: [{ ...material, files: [{ ...material.files[0], downloadHref: otherSchoolFile }] }],
+      }));
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    await screen.findByLabelText('課程');
+    fireEvent.change(screen.getByLabelText('課程'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /^教材$/ }));
+    const link = await screen.findByRole('link', { name: /在 TronClass 下載 講義\.pdf/ });
+    expect(link.getAttribute('href')).toBe(otherSchoolFile);
+    expect(screen.queryByRole('button', { name: '下載 講義.pdf' })).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/tronclass/material-download')).toBe(false);
+  });
+
   it('shows a download denial without creating a file and keeps the original material link', async () => {
     const create = vi.spyOn(URL, 'createObjectURL');
     serveMaterial(async () =>
@@ -2845,7 +2864,7 @@ describe('TronClass material downloads', () => {
     ));
     render(<TronClassWorkspace />);
     fireEvent.click(await showMaterial());
-    await screen.findByLabelText('學校密碼');
+    await screen.findByLabelText('TronClass 密碼');
     expect(screen.getByText('TronClass 登入已失效，請重新連接後繼續。')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '下載 講義.pdf' })).toBeNull();
     expect(screen.queryByText('期中教材')).toBeNull();
@@ -2934,13 +2953,13 @@ describe('TronClass page-memory draft recovery', () => {
     flags.expired = true;
     fireEvent.click(screen.getByRole('link', { name: '在 TronClass 查看原作業（另開分頁）' }));
     fireEvent.click(screen.getByRole('button', { name: '重新核對這份作業' }));
-    await screen.findByLabelText('學校密碼');
+    await screen.findByLabelText('TronClass 密碼');
     expect(screen.queryByDisplayValue(privateText)).toBeNull();
     expect(screen.queryByText('本頁報告.pdf')).toBeNull();
   }
 
   async function reconnect() {
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'new-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'new-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await screen.findByText('已連接');
     await screen.findByLabelText('課程');
@@ -2996,12 +3015,12 @@ describe('TronClass page-memory draft recovery', () => {
       render(<TronClassWorkspace />);
       await editDraft();
       await expire(flags);
-      fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'new-password' } });
+      fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'new-password' } });
       fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
       await screen.findByText('尚未確認這次連接是否成功。請先重新確認連接，不需要再次輸入密碼。');
       expect(calls('connect')).toHaveLength(1);
       expect(calls('status')).toHaveLength(2);
-      expect(screen.queryByLabelText('學校密碼')).toBeNull();
+      expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
       expect(screen.queryByText('已連接')).toBeNull();
       expect(screen.queryByRole('button', { name: '繼續編輯保留的草稿' })).toBeNull();
       expect(screen.queryByDisplayValue(privateText)).toBeNull();
@@ -3071,7 +3090,7 @@ describe('TronClass page-memory draft recovery', () => {
     await editDraft();
     await expire(flags);
     flags.failConnect = true;
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'wrong-password' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'wrong-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await waitFor(() => expect((screen.getByRole('button', { name: '連接 TronClass' }) as HTMLButtonElement).disabled).toBe(false));
     expect(screen.queryByDisplayValue(privateText)).toBeNull();
@@ -3134,7 +3153,7 @@ describe('TronClass page-memory draft recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
     fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
-    await screen.findByLabelText('學校密碼');
+    await screen.findByLabelText('TronClass 密碼');
     expect(calls('submit')).toHaveLength(1);
     expect(sessionStorage.length).toBe(1);
     const operationId = body(calls('submit')[0][1]).operationId;
@@ -3429,11 +3448,11 @@ describe('TronClass coursework continuity', () => {
     fireEvent.click(screen.getByRole('button', { name: trigger }));
     const account = await screen.findByLabelText('TronClass 帳號') as HTMLInputElement;
     expect(account.value).toBe('student-a');
-    expect(screen.getByLabelText('學校密碼')).toBeTruthy();
+    expect(screen.getByLabelText('TronClass 密碼')).toBeTruthy();
     expect(screen.getByRole('button', { name: '連接 TronClass' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '重新確認連接' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'school-password' } });
-    expect((screen.getByLabelText('學校密碼') as HTMLInputElement).value).toBe('school-password');
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'school-password' } });
+    expect((screen.getByLabelText('TronClass 密碼') as HTMLInputElement).value).toBe('school-password');
   });
 
   it('rechecks status after a true binding revocation so reconnect stays possible', async () => {
@@ -3457,7 +3476,7 @@ describe('TronClass coursework continuity', () => {
     fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
     const account = await screen.findByLabelText('TronClass 帳號') as HTMLInputElement;
     expect(account.value).toBe('student-a');
-    expect(screen.getByLabelText('學校密碼')).toBeTruthy();
+    expect(screen.getByLabelText('TronClass 密碼')).toBeTruthy();
     expect(screen.getByRole('button', { name: '連接 TronClass' })).toBeTruthy();
     expect(calls('status').length).toBeGreaterThan(1);
   });
@@ -4007,12 +4026,12 @@ it('keeps connection management collapsed and restores keyboard focus after canc
   fireEvent.click(summary);
   expect(summary.closest('details')?.open).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '重新連接／更換帳號' }));
-  fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'unused-password' } });
+  fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'unused-password' } });
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
   const restored = screen.getByText('連線設定');
   expect(restored.closest('details')?.open).toBe(true);
   expect(document.activeElement).toBe(restored);
-  expect(screen.queryByLabelText('學校密碼')).toBeNull();
+  expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
   expect(calls('connect')).toHaveLength(0);
   expect(calls('disconnect')).toHaveLength(0);
 });
@@ -4105,5 +4124,64 @@ describe('TronClass bound course-tab landing', () => {
     await screen.findByRole('button', { name: '重新開啟課程' });
     expect((screen.getByLabelText('課程') as HTMLSelectElement).value).toBe('12');
     expect(calls('prepare')).toHaveLength(0);
+  });
+});
+
+describe('TronClass connection from another listed school', () => {
+  it('asks for a fresh TronClass sign-in instead of a Providence password form', async () => {
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...connection, schoolId: 'thu', connected: false, studentKey: null }))
+      : defaultResponse(url, init));
+    render(<TronClassWorkspace />);
+    await screen.findByText(/這個連接來自東海大學的 TronClass 登入/);
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('still rejects a status for a school outside the TronClass login list', async () => {
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...connection, schoolId: 'example' }))
+      : defaultResponse(url, init));
+    render(<TronClassWorkspace />);
+    await waitFor(() => expect(calls('status').length).toBeGreaterThan(0));
+    expect(screen.queryByText(/這個連接來自/)).toBeNull();
+    expect(calls('sync')).toHaveLength(0);
+  });
+
+  it('sends Providence as schoolId when connecting from the default workspace', async () => {
+    fetchMock.mockImplementation((url, init) =>
+      String(url) === '/api/tronclass' && body(init).action === 'status'
+        ? Promise.resolve(json(unconnected))
+        : defaultResponse(url, init),
+    );
+    render(<TronClassWorkspace />);
+    fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: 'pu-student' } });
+    expect(screen.getByText(/使用靜宜大學的 TronClass 帳號與密碼連接/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'pu-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    await waitFor(() => expect(calls('connect')).toHaveLength(1));
+    expect(body(calls('connect')[0][1])).toMatchObject({ action: 'connect', schoolId: 'pu', account: 'pu-student' });
+    await screen.findByLabelText('課程');
+  });
+
+  it('names the enabled school and sends its schoolId instead of Providence', async () => {
+    fetchMock.mockImplementation((url, init) =>
+      String(url) === '/api/tronclass' && body(init).action === 'status'
+        ? Promise.resolve(json(unconnected))
+        : body(init).action === 'connect'
+          ? Promise.resolve(json({ ...connection, schoolId: 'thu' }))
+          : defaultResponse(url, init),
+    );
+    render(<TronClassWorkspace workspaceSchoolId="thu" tronClassLoginSchoolIds={['pu', 'thu']} />);
+    fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: 'thu-student' } });
+    expect(screen.getByText(/使用東海大學的 TronClass 帳號與密碼連接/)).toBeTruthy();
+    expect(screen.queryByText(/使用靜宜大學的 TronClass 帳號與密碼連接/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'thu-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    await waitFor(() => expect(calls('connect')).toHaveLength(1));
+    expect(body(calls('connect')[0][1])).toMatchObject({
+      action: 'connect', schoolId: 'thu', account: 'thu-student',
+    });
+    expect(body(calls('connect')[0][1]).schoolId).not.toBe('pu');
   });
 });
