@@ -143,7 +143,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
       await store.save(a, 0, { createPersonalEvent: false, prepareFoodOrder: true });
       expect(await store.save(a, 1, { ...disabled })).toMatchObject({ revision: 2, permissions: disabled });
       await expect(store.save(a, 2, { ...enabled, submitAssignment: true })).rejects.toMatchObject({
-        code: 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE' });
+        status: 503, code: 'ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY' });
       expect(await store.read(a)).toMatchObject({ revision: 2, permissions: disabled });
     } finally { await db.exec(await readFile(assignmentMigration, 'utf8')); }
     expect(await store.read(a)).toMatchObject({ revision: 2, permissions: disabled });
@@ -160,7 +160,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
       expect(await store.save(a, 0, { ...disabled, submitAssignment: true })).toMatchObject({ revision: 1,
         permissions: { ...disabled, submitAssignment: true } });
       await expect(store.save(a, 1, { ...disabled, submitAssignment: true, submitTronClassHomework: true }))
-        .rejects.toMatchObject({ code: 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE' });
+        .rejects.toMatchObject({ status: 503, code: 'ASSISTANT_TRONCLASS_PERMISSION_NOT_READY' });
       expect(await store.read(a)).toMatchObject({ revision: 1, permissions: { ...disabled, submitAssignment: true } });
     } finally { await db.exec(await readFile(tronClassMigration, 'utf8')); }
     expect(await store.save(a, 1, { ...disabled, submitAssignment: true, submitTronClassHomework: true })).toMatchObject({
