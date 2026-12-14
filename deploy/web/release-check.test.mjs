@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack, planRollback, WEB_RELEASE_CI_JOBS, NON_WEB_CI_JOBS, FULL_RELEASE_CI_JOBS, requireWebJobs, latestPushRun, requireMainAndCi } from './release-check.mjs';
+import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack, planRollback, rollbackAssistantWrites, manifestAssistant, requireManifestAssistant, WEB_RELEASE_CI_JOBS, NON_WEB_CI_JOBS, FULL_RELEASE_CI_JOBS, requireWebJobs, latestPushRun, requireMainAndCi } from './release-check.mjs';
 // Reduced from the public /bus SSR response: campus selection resolves after hydration.
 const busLoadingHtml = readFileSync(new URL('./fixtures/bus-loading.html', import.meta.url), 'utf8');
 const sha = 'a'.repeat(40);
@@ -150,10 +150,14 @@ test('rollback restores the recorded previous image and refuses to redeploy the 
   const previous = before[0].image;
   const failed = `registry.fly.io/nuni-web@sha256:${'c'.repeat(64)}`;
   assert.equal(rollbackImage(before, failed), previous);
-  assert.deepEqual(rollbackDeployArgs(previous), ['deploy', '--app', 'nuni-web', '--config', 'deploy/web/fly.nuni.toml',
-    '--image', previous, '--strategy', 'rolling', '--update-only', '--ha=false', '--yes']);
-  assert.ok(!JSON.stringify(rollbackDeployArgs(previous)).includes('SECRET_VALUE'));
-  assert.ok(!JSON.stringify(rollbackDeployArgs(previous)).includes('never-copy-this'));
+  for (const writes of [false, true]) {
+    assert.deepEqual(rollbackDeployArgs(previous, writes), ['deploy', '--app', 'nuni-web', '--config', 'deploy/web/fly.nuni.toml',
+      '--image', previous, '--env', `CAMPUS_ASSISTANT_V2_WRITES_ENABLED=${writes}`,
+      '--strategy', 'rolling', '--update-only', '--ha=false', '--yes']);
+    assert.ok(!JSON.stringify(rollbackDeployArgs(previous, writes)).includes('SECRET_VALUE'));
+    assert.ok(!JSON.stringify(rollbackDeployArgs(previous, writes)).includes('never-copy-this'));
+  }
+  for (const writes of [undefined, 'false', 0, null]) assert.throws(() => rollbackDeployArgs(previous, writes), /previous assistant write/);
   assert.throws(() => rollbackImage(before, previous));
   assert.throws(() => rollbackImage([], failed));
   assert.throws(() => rollbackImage([{ ...before[0], image: 'registry.fly.io/nuni-web:latest' }, before[1]], failed));
@@ -196,12 +200,39 @@ test('snapshot detects missing assistant settings and unsafe write changes witho
   assert.throws(() => requireStable(summarizeMachines(machines()), summarizeMachines(configured)));
 });
 
-test('Fly declares only the existing read-only assistant settings', () => {
+test('Fly declares the assistant with site-wide writes on', () => {
   const manifest = readFileSync(new URL('./fly.nuni.toml', import.meta.url), 'utf8');
   const env = manifest.split(/^\[env\]$/m)[1].split(/^\[/m)[0];
   assert.match(env, /^\s*CAMPUS_ASSISTANT_ENABLED = "true"$/m);
   assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_ENABLED = "true"$/m);
-  assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "false"$/m);
+  assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "true"$/m);
+  assert.deepEqual(manifestAssistant(manifest), { reads: true, writes: true });
+});
+
+test('the release smoke runs with the same write setting as the manifest', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/web-release.yml', import.meta.url), 'utf8');
+  const manifest = manifestAssistant(readFileSync(new URL('./fly.nuni.toml', import.meta.url), 'utf8'));
+  assert.ok(workflow.includes(`-e CAMPUS_ASSISTANT_V2_WRITES_ENABLED=${manifest.writes} "$IMAGE"`));
+  assert.match(workflow, /release-check\.mjs assistant release-evidence\/after\.json/);
+});
+
+test('manifest assistant parsing fails closed', () => {
+  const env = (writes) => `app = "x"\n[env]\n  CAMPUS_ASSISTANT_ENABLED = "true"\n  CAMPUS_ASSISTANT_V2_ENABLED = "true"\n${writes}\n[http_service]\n`;
+  assert.deepEqual(manifestAssistant(env('  CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "false"')), { reads: true, writes: false });
+  for (const bad of ['', '  CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "yes"', '  CAMPUS_ASSISTANT_V2_WRITES_ENABLED = true']) {
+    assert.throws(() => manifestAssistant(env(bad)), /write switch/);
+  }
+  assert.throws(() => manifestAssistant('[env]\n  CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "true"\n'), /write switch/);
+  assert.throws(() => manifestAssistant(undefined), /write switch/);
+});
+
+test('after rollout every machine must match the manifest assistant settings', () => {
+  const rows = (writes) => [{ assistant: { reads: true, writes } }, { assistant: { reads: true, writes } }];
+  requireManifestAssistant(rows(true), { reads: true, writes: true });
+  assert.throws(() => requireManifestAssistant(rows(false), { reads: true, writes: true }), /declared in the manifest/);
+  assert.throws(() => requireManifestAssistant([{ assistant: { reads: true, writes: true } }, { assistant: { reads: true, writes: false } }], { reads: true, writes: true }));
+  assert.throws(() => requireManifestAssistant([{ assistant: { reads: false, writes: true } }], { reads: true, writes: true }));
+  assert.throws(() => requireManifestAssistant([], { reads: true, writes: true }));
 });
 
 const previousRollbackImage = `registry.fly.io/nuni-web@sha256:${'b'.repeat(64)}`;
@@ -232,6 +263,59 @@ test('rollback refuses an old configuration that the static manifest cannot rest
   const before = rollbackRows();
   before[0].assistant = { reads: false, writes: false };
   assert.throws(() => planRollback(before, rollbackRows(failedRollbackImage), failedRollbackImage), /manual reconciliation/);
+});
+
+test('rollback puts back the previous write setting, whichever it was', () => {
+  const withWrites = (rows, writes) => rows.map((row) => ({ ...row, assistant: { reads: true, writes } }));
+  for (const writes of [false, true]) {
+    const before = withWrites(rollbackRows(), writes);
+    assert.equal(rollbackAssistantWrites(before), writes);
+    assert.deepEqual(planRollback(before, withWrites(rollbackRows(failedRollbackImage), writes), failedRollbackImage),
+      { image: previousRollbackImage, needed: true });
+  }
+  const mixed = rollbackRows();
+  mixed[1].assistant = { reads: true, writes: true };
+  assert.throws(() => rollbackAssistantWrites(mixed), /manual reconciliation/);
+  assert.throws(() => planRollback(mixed, rollbackRows(failedRollbackImage), failedRollbackImage), /manual reconciliation/);
+  for (const bad of [[], undefined, [{ assistant: { reads: true } }]]) assert.throws(() => rollbackAssistantWrites(bad));
+});
+
+test('rollback follows a release that changed the write switch, in either direction', () => {
+  const withWrites = (rows, writes) => rows.map((row) => ({ ...row, assistant: { reads: true, writes } }));
+  for (const [from, to] of [[false, true], [true, false], [false, false], [true, true]]) {
+    const before = withWrites(rollbackRows(), from);
+    const current = withWrites(rollbackRows(failedRollbackImage), to);
+    assert.deepEqual(planRollback(before, current, failedRollbackImage, { reads: true, writes: to }),
+      { image: previousRollbackImage, needed: true }, `${from}->${to}`);
+    assert.deepEqual(rollbackDeployArgs(previousRollbackImage, rollbackAssistantWrites(before)).slice(7, 9),
+      ['--env', `CAMPUS_ASSISTANT_V2_WRITES_ENABLED=${from}`]);
+    // Without the manifest value only an unchanged switch is accepted.
+    if (from !== to) assert.throws(() => planRollback(before, current, failedRollbackImage), /Production changed/);
+  }
+});
+
+test('rollback still rejects unexpected drift when the write switch changed', () => {
+  const withWrites = (rows, writes) => rows.map((row) => ({ ...row, assistant: { reads: true, writes } }));
+  const before = withWrites(rollbackRows(), false);
+  const expected = { reads: true, writes: true };
+  const mixed = withWrites(rollbackRows(failedRollbackImage), true);
+  mixed[1].assistant = { reads: true, writes: false };
+  const notManifest = withWrites(rollbackRows(failedRollbackImage), false);
+  const readsOff = withWrites(rollbackRows(failedRollbackImage), true);
+  readsOff[0].assistant = { reads: false, writes: true };
+  const moved = withWrites(rollbackRows(failedRollbackImage), true);
+  moved[0].region = 'sin';
+  const resized = withWrites(rollbackRows(failedRollbackImage), true);
+  resized[1].size = { ...resized[1].size, memory_mb: 1024 };
+  for (const current of [mixed, notManifest, readsOff, moved, resized]) {
+    assert.throws(() => planRollback(before, current, failedRollbackImage, expected), /Production changed/);
+  }
+  for (const bad of [{ reads: true }, { reads: false, writes: true }, { reads: true, writes: 'true' }]) {
+    assert.throws(() => planRollback(before, withWrites(rollbackRows(failedRollbackImage), true), failedRollbackImage, bad), /manifest assistant/);
+  }
+  const mixedBefore = withWrites(rollbackRows(), false);
+  mixedBefore[1].assistant = { reads: true, writes: true };
+  assert.throws(() => planRollback(mixedBefore, withWrites(rollbackRows(failedRollbackImage), true), failedRollbackImage, expected), /manual reconciliation/);
 });
 
 test('rollback rejects mixed or unknown images and missing or repeated identity', () => {
