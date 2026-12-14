@@ -193,7 +193,13 @@ export async function loadAccountWorkEvidence(
     readTeaching
       ? settle(async () =>
           (await classes.list())
-            .filter((course) => course.state === 'active' && course.memberRole !== 'student')
+            .filter(
+              (course) =>
+                course.state === 'active' &&
+                (course.memberRole === 'owner-teacher' ||
+                  course.memberRole === 'co-teacher' ||
+                  course.memberRole === 'moderator'),
+            )
             .map(
               (course): AccountTeachingCourse => ({
                 courseId: course.id,
@@ -438,8 +444,13 @@ export function assistantWorkContextOptions(
 export function withSchoolWorkAssistantContext(
   options: AssistantWorkContextOptions,
   schoolRole: string | null | undefined,
+  { appealsAssigned = false }: { appealsAssigned?: boolean } = {},
 ): AssistantWorkContextOptions {
-  if (!schoolWorkLinks(schoolRole ?? null).length || options.contexts.includes('staff')) return options;
+  if (
+    !schoolWorkLinks(schoolRole ?? null, { appealsAssigned }).length ||
+    options.contexts.includes('staff')
+  )
+    return options;
   const rest = options.contexts.filter((context) => context !== 'operator');
   const operator = options.contexts.filter((context) => context === 'operator');
   return { contexts: [...rest, 'staff', ...operator], settled: options.settled };

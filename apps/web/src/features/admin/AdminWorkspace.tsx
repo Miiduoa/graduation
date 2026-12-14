@@ -24,6 +24,7 @@ import { AdminSchoolReviewResult } from './AdminSchoolReviewResult';
 import { AdminReports } from './AdminReports';
 import { AdminSchoolReview } from './AdminSchoolReview';
 import { AdminSchools } from './AdminSchools';
+import { SCHOOL_ADMIN_PATH } from './AdminSchoolPeople';
 import { AdminMerchants } from './AdminMerchants';
 import { merchantProgramLoader } from './AdminMerchantGuide';
 import { AdminStoreStaff } from './AdminStoreStaff';
@@ -70,6 +71,11 @@ export function AdminWorkspace() {
               <Link className={styles.link} href={adminLoginHref(currentPageReturnPath('/admin'))}>
                 前往管理員登入
               </Link>
+              {auth.session && (
+                <Link className={styles.link} href={SCHOOL_ADMIN_PATH}>
+                  前往學校管理頁
+                </Link>
+              )}
               {auth.error && <Button onClick={() => void auth.refresh()}>重新確認</Button>}
             </div>
           </section>

@@ -202,6 +202,14 @@ describe('withSchoolWorkAssistantContext', () => {
     }
   });
 
+  it('gives appeals-assigned teachers the staff context, matching the work entry', () => {
+    const base = { contexts: ['student', 'teacher'] as const, settled: true };
+    expect(
+      withSchoolWorkAssistantContext(base, 'member', { appealsAssigned: true }).contexts,
+    ).toEqual(['student', 'teacher', 'staff']);
+    expect(withSchoolWorkAssistantContext(base, 'member')).toBe(base);
+  });
+
   it('keeps the lookup state and does not duplicate an existing school context', () => {
     const pending = { contexts: ['student'] as const, settled: false };
     expect(withSchoolWorkAssistantContext(pending, 'admin')).toEqual({
