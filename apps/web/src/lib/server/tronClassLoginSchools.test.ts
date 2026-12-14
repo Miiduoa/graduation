@@ -5,6 +5,7 @@ import {
   enabledTronClassLoginSchoolIds,
   getTronClassLoginSchool,
   getTronClassLoginSchoolByIssuer,
+  isTronClassLoginSchoolId,
   listTronClassLoginSchools,
   normalizeTronClassLoginAccount,
 } from '@campus/shared/src/tronClassLoginSchools';
@@ -13,6 +14,7 @@ import {
   readTronClassSchoolSessionClaims,
 } from '@campus/shared/src/tronClassSchoolSessionGrant';
 import { enabledTronClassLoginSchool, enabledTronClassLoginSchools } from './tronClassLoginSchoolPolicy';
+import { TRONCLASS_LOGIN_SCHOOL_IDS } from '../../../../../backend/functions/tronClassSchoolGrantLifecycle.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../../../../..');
 
@@ -84,6 +86,15 @@ describe('TronClass 登入學校清單', () => {
     expect(readTronClassSchoolSessionClaims(claims)?.schoolId).toBe('thu');
     expect(readTronClassSchoolSessionClaims({ ...claims, schoolId: 'nope' })).toBeNull();
     expect(readTronClassSchoolSessionClaims({ ...claims, schoolId: 'pu' })).toBeNull();
+  });
+
+  it('已儲存資料上的學校代號只認清單原樣，不接受別名', () => {
+    for (const school of listTronClassLoginSchools()) expect(isTronClassLoginSchoolId(school.schoolId)).toBe(true);
+    for (const value of ['tw-pu', 'PU', ' pu', 'ntu', '', null, 1]) expect(isTronClassLoginSchoolId(value)).toBe(false);
+  });
+
+  it('刪帳號與撤銷授權用的學校清單和學校清單一致', () => {
+    expect([...TRONCLASS_LOGIN_SCHOOL_IDS]).toEqual(listTronClassLoginSchools().map(school => school.schoolId));
   });
 
   it('Firestore 和 Storage 規則列的學校和學校清單一致', () => {

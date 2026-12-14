@@ -1,5 +1,6 @@
 import 'server-only';
 import { CAMPUS_LOGIN_HANDOFF_COLLECTION } from './campusLoginHandoff';
+import { isTronClassLoginSchoolId } from '@campus/shared/src/tronClassLoginSchools';
 import {
   TRONCLASS_ACCOUNT_LOGIN_LIMIT, TRONCLASS_LOGIN_WINDOW_MS, TRONCLASS_OWNER_LOGIN_LIMIT, TRONCLASS_TARGET_LOGIN_LIMIT, tronClassLoginAttemptTimestamp,
 } from './tronClassBinding';
@@ -61,7 +62,8 @@ function canDelete(collection: Collection, row: Data | undefined, now: number): 
   if (purgeAt === null || purgeAt > now) return false;
   if (collection === '_tronClassBindings') {
     // Closed/disconnected revisions are permanent barriers to late login writes.
-    return row.schoolId === 'pu' && row.state === 'connected' &&
+    // 每間開放 TronClass 登入的學校，過期的連線資料都要清掉。
+    return isTronClassLoginSchoolId(row.schoolId) && row.state === 'connected' &&
       instant(row.expiresAt) && row.expiresAt <= now &&
       instant(row.updatedAt) && row.updatedAt < row.expiresAt;
   }

@@ -47,6 +47,11 @@ export function getTronClassLoginSchool(schoolId: unknown): TronClassLoginSchool
   return SCHOOLS.find(school => school.schoolId === id) ?? null;
 }
 
+/** 已儲存資料上的學校代號是否就是清單上的學校（不接受別名，只比對原樣）。 */
+export function isTronClassLoginSchoolId(schoolId: unknown): schoolId is string {
+  return typeof schoolId === 'string' && SCHOOLS.some(school => school.schoolId === schoolId);
+}
+
 /** 依登入身分的發行者（該校 TronClass 網址）找。 */
 export function getTronClassLoginSchoolByIssuer(issuer: unknown): TronClassLoginSchool | null {
   return typeof issuer === 'string' ? SCHOOLS.find(school => school.lmsOrigin === issuer) ?? null : null;

@@ -2,6 +2,14 @@
 
 const { createHash } = require('node:crypto');
 
+// 開放 TronClass 登入的學校代號。必須和 packages/shared/src/tronClassLoginSchools.ts 一致
+// （有測試比對）。這個檔也被網站直接引用，所以不讀 functions 的 generated 資料夾。
+const TRONCLASS_LOGIN_SCHOOL_IDS = Object.freeze(['pu', 'thu', 'nsysu', 'yuntech', 'cyut', 'cgust', 'ntut', 'ncut']);
+
+function isTronClassLoginSchoolId(value) {
+  return typeof value === 'string' && TRONCLASS_LOGIN_SCHOOL_IDS.includes(value);
+}
+
 function object(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
 }
@@ -39,12 +47,12 @@ async function planTronClassSchoolGrantRevocation({ doc, read, ownerKey, expecte
   const grantRef = doc(`_tronClassSchoolGrants/${grantId}`);
   const snapshot = await read(grantRef);
   const grant = snapshot.exists ? snapshot.data() : null;
-  if (!grant || grant.ownerKey !== ownerKey || grant.schoolId !== 'pu' || !grantUid(grant.uid) ||
+  if (!grant || grant.ownerKey !== ownerKey || !isTronClassLoginSchoolId(grant.schoolId) || !grantUid(grant.uid) ||
       typeof grant.bindingRevision !== 'string' || !/^[a-f0-9]{32}$/.test(grant.bindingRevision) ||
       (expectedRevision != null && grant.bindingRevision !== expectedRevision) ||
       (expectedUid !== undefined && grant.uid !== expectedUid)) return { grant: null, writes: [] };
 
-  const refs = [doc(`users/${grant.uid}`), doc(`schools/pu/members/${grant.uid}`)];
+  const refs = [doc(`users/${grant.uid}`), doc(`schools/${grant.schoolId}/members/${grant.uid}`)];
   const mirrors = await Promise.all(refs.map(read));
   const previousExpiry = expiresAt(grant.expiresAt);
   const writes = [{ ref: grantRef, data: { ...grant, state: 'revoked', revokedAt: new Date(revokedAt),
@@ -63,4 +71,4 @@ async function planTronClassSchoolGrantRevocation({ doc, read, ownerKey, expecte
   return { grant, writes };
 }
 
-module.exports = { planTronClassSchoolGrantRevocation };
+module.exports = { planTronClassSchoolGrantRevocation, TRONCLASS_LOGIN_SCHOOL_IDS, isTronClassLoginSchoolId };

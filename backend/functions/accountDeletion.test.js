@@ -6,14 +6,14 @@ const { closeTronClassOwner } = require('./tronClassAccountLifecycle');
 
 const bindingPath = (owner) => `_tronClassBindings/${createHash('sha256').update(owner).digest('hex')}`;
 
-function addSchoolGrant(state, ownerKey, uid, revision = 'a'.repeat(32)) {
+function addSchoolGrant(state, ownerKey, uid, revision = 'a'.repeat(32), schoolId = 'pu') {
   const id = createHash('sha256').update(ownerKey).digest('hex');
   const entry = { authorityVersion: '2', ownerKey, bindingRevision: revision, role: 'student', studentId: '410123456',
     expiresAt: new Date(NOW + 86_400_000) };
   const grantPath = `_tronClassSchoolGrants/${id}`;
-  const userPath = `users/${uid}`, memberPath = `schools/pu/members/${uid}`;
-  state.docs.set(bindingPath(ownerKey), { ownerKey, schoolId: 'pu', state: 'connected', revision, userId: 57, sealedCookies: 'synthetic-school-cookie' });
-  state.docs.set(grantPath, { uid, ...entry, schoolId: 'pu', sourceUserId: 57, verifiedAt: new Date(NOW), state: 'active' });
+  const userPath = `users/${uid}`, memberPath = `schools/${schoolId}/members/${uid}`;
+  state.docs.set(bindingPath(ownerKey), { ownerKey, schoolId, state: 'connected', revision, userId: 57, sealedCookies: 'synthetic-school-cookie' });
+  state.docs.set(grantPath, { uid, ...entry, schoolId, sourceUserId: 57, verifiedAt: new Date(NOW), state: 'active' });
   for (const path of [userPath, memberPath]) {
     const previous = state.docs.get(path) || {};
     state.docs.set(path, { ...previous, tronClassSchoolGrants: { ...previous.tronClassSchoolGrants, [id]: entry } });
@@ -493,6 +493,25 @@ test('deleting a school user closes all of its grant owners and removes immutabl
   expect(state.docs.get(`_tronClassSchoolSubjects/${otherSource}`).uid).toBe('bob');
   expect(state.docs.get('_tronClassSchoolIdentities/bob').uid).toBe('bob');
   expect(state.docs.get(`users/${uid}`)).toMatchObject({ status: 'deleted', accountDeletionInProgress: true });
+  expect(state.auth.deleteUser).toHaveBeenCalledWith(uid);
+});
+
+test('deleting a TronClass account from another open school also closes its owner and removes its mappings', async () => {
+  const uid = 'thu-s11290017', platformOwner = 'platform:pa_carol';
+  const sourceKey = 'c'.repeat(64);
+  const state = store([
+    [`users/${uid}`, { schoolId: 'thu', primarySchoolId: 'thu', role: 'student', status: 'active' }],
+    [`schools/thu/members/${uid}`, { role: 'member', status: 'active' }],
+    [`_tronClassSchoolIdentities/${uid}`, { uid, schoolId: 'thu', sourceKey }],
+    [`_tronClassSchoolSubjects/${sourceKey}`, { uid, schoolId: 'thu', sourceKey }],
+  ]);
+  const grant = addSchoolGrant(state, platformOwner, uid, 'a'.repeat(32), 'thu');
+  await state.handler(request({}, uid));
+  expect(state.docs.has(grant.grantPath)).toBe(false);
+  expect(state.docs.get(bindingPath(platformOwner))).toMatchObject({ schoolId: 'thu', state: 'closed' });
+  expect(state.docs.get(bindingPath(platformOwner))).not.toHaveProperty('sealedCookies');
+  expect(state.docs.has(`_tronClassSchoolIdentities/${uid}`)).toBe(false);
+  expect(state.docs.has(`_tronClassSchoolSubjects/${sourceKey}`)).toBe(false);
   expect(state.auth.deleteUser).toHaveBeenCalledWith(uid);
 });
 
