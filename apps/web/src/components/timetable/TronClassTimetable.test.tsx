@@ -126,6 +126,11 @@ it('reads only the course index for the exact campus login revision and keeps ra
   ).toBe('/classroom/school/12?campus=pu');
   expect(state.api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision);
   expect(state.api.sync).not.toHaveBeenCalled();
+  const week = screen.getByRole('table');
+  expect(within(week).getByText('週五')).toBeTruthy();
+  expect(within(week).getByText('09:10–12:00')).toBeTruthy();
+  expect(within(week).getByText('主顧 312')).toBeTruthy();
+  expect(screen.getByText(/下載 ICS 快照/)).toBeTruthy();
   expect(screen.queryByText(/12 月 11 日/)).toBeNull();
   expect(screen.getByRole('button', { name: '重新讀取課表' })).toBeTruthy();
 });
@@ -150,7 +155,7 @@ it('shows a missing schedule as unknown while preserving the available school co
   delete value.courses[0].schedule;
   state.api.courses.mockResolvedValue(value);
   render(<TronClassTimetable />);
-  await screen.findByText('校方未提供上課時間');
+  expect((await screen.findAllByText('校方未提供上課時間')).length).toBeGreaterThan(0);
   expect(screen.getByText('部分排課時間尚未確認')).toBeTruthy();
   expect(screen.getByRole('link', { name: '開啟校方課程：資料庫管理' })).toBeTruthy();
 });

@@ -391,3 +391,9 @@ test('the directory is named for what it lists and offers a way back when opened
   fireEvent.press(pushed.getByRole('button', { name: '返回校園' }));
   expect(goBack).toHaveBeenCalledTimes(1);
 });
+
+test.each(['午餐', '訂餐', '學餐'])('搜尋 %s 找得到餐廳與點餐入口', (keyword) => {
+  const view = render(<CampusHubScreen />);
+  fireEvent.changeText(view.getByPlaceholderText('搜尋地點或服務'), keyword);
+  expect(view.getByText('餐廳')).toBeTruthy();
+});

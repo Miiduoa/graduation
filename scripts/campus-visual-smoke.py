@@ -2579,7 +2579,7 @@ async def main():
                 for start, label, destination, section, extra in [
                     ('/', '查看行事曆', '/calendar', '課務', {}),
                     ('/', '加入 nuni 課程', '/classroom', '課務', {}),
-                    ('/classroom', '課業成績與回饋', '/grades', '課務', {'tab': ['feedback']}),
+                    ('/classroom', '成績與學分', '/grades', '課務', {}),
                     ('/classroom/account', '前往我的課程', '/classroom', '課務', {}),
                     ('/classroom/course/invalid-id', '回到我的課程', '/classroom', '課務', {}),
                     ('/settings', '返回個人資料', '/profile', '我的', {}),

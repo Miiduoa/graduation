@@ -7,6 +7,7 @@ import {
 } from '@campus/shared/src/cafeteriaCatalog';
 
 export type CatalogCafeteria = Cafeteria & {
+  distanceMeters?: number | undefined;
   sourceLabel?: string | undefined;
   reviewStatus?: CafeteriaReviewStatus;
 };
