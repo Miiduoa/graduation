@@ -15,14 +15,16 @@ vi.mock('./CampusAccountEntry', () => ({ CampusAccountEntry: () => null }));
 beforeEach(() => {
   capability
     .mockReset()
-    .mockResolvedValue({ available: true, schoolId: 'pu', provider: 'tronclass' });
+    .mockResolvedValue({ available: true, schoolIds: ['pu'], provider: 'tronclass' });
 });
 
-async function page(returnUrl?: string | string[], mode?: string) {
-  const view = await CampusAccountPage({ searchParams: Promise.resolve({ returnUrl, mode }) });
+async function page(returnUrl?: string | string[], mode?: string, school?: string) {
+  const view = await CampusAccountPage({ searchParams: Promise.resolve({ returnUrl, mode, school }) });
   return (
     view.props as {
-      children: ReactElement<{ capability: CampusLoginCapability; returnUrl: string; linkExistingOnly?: boolean }>;
+      children: ReactElement<{
+        capability: CampusLoginCapability; returnUrl: string; linkExistingOnly?: boolean; initialSchoolId?: string;
+      }>;
     }
   ).children.props;
 }
@@ -37,21 +39,38 @@ it('checks server capability on a dynamic non-indexed credential page', async ()
   const result = await page('/student-card?campus=pu');
   expect(capability).toHaveBeenCalledOnce();
   expect(result).toEqual({
-    capability: { available: true, schoolId: 'pu', provider: 'tronclass' },
+    capability: {
+      available: true,
+      schools: [{ schoolId: 'pu', name: '靜宜大學', returnUrl: '/student-card?campus=pu' }],
+      provider: 'tronclass',
+    },
+    initialSchoolId: 'pu',
     returnUrl: '/student-card?campus=pu',
   });
+});
+
+it('lists every open school with its own return page and starts on the requested school', async () => {
+  capability.mockResolvedValue({ available: true, schoolIds: ['pu', 'thu', 'unknown'], provider: 'tronclass' });
+  const result = await page('/classroom', undefined, 'thu');
+  expect(result.capability.schools).toEqual([
+    { schoolId: 'pu', name: '靜宜大學', returnUrl: '/classroom?campus=pu' },
+    { schoolId: 'thu', name: '東海大學', returnUrl: '/classroom?campus=thu' },
+  ]);
+  expect(result.initialSchoolId).toBe('thu');
+  expect(result.returnUrl).toBe('/classroom?campus=thu');
+  expect((await page('/classroom', undefined, 'nope')).initialSchoolId).toBe('pu');
 });
 
 it('only sends the public capability projection to the client', async () => {
   capability.mockResolvedValue({
     available: false,
-    schoolId: 'pu',
+    schoolIds: ['pu'],
     provider: 'tronclass',
     secret: 'private-config',
   });
   expect((await page()).capability).toEqual({
     available: false,
-    schoolId: 'pu',
+    schools: [{ schoolId: 'pu', name: '靜宜大學', returnUrl: '/?campus=pu' }],
     provider: 'tronclass',
   });
 });
@@ -60,7 +79,7 @@ it('closes the credential page if capability readiness cannot be confirmed', asy
   capability.mockRejectedValue(new Error('private-server-configuration'));
   expect((await page()).capability).toEqual({
     available: false,
-    schoolId: 'pu',
+    schools: [],
     provider: 'tronclass',
   });
 });

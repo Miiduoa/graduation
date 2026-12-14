@@ -46,7 +46,7 @@ function fixture() {
   const used = new Set<string>();
   const latest = new Map<string, string>();
   const deps = {
-    capability: vi.fn(async () => ({ available: true, schoolId: 'pu' as const, provider: 'tronclass' as const })),
+    capability: vi.fn(async () => ({ available: true, schoolIds: ['pu'], provider: 'tronclass' as const })),
     signIn: vi.fn(async (): Promise<TronClassCampusSignInResult> => ({ session: session(), platformAccountId: accountId, created: true,
       lms: { status: 'connected', revision: courseworkRevision } })),
     rateLimit: vi.fn(async () => {}),
@@ -221,7 +221,7 @@ describe('campus account browser entry', () => {
 
   it.each([
     { schoolId: 'ntu' }, { consent: false }, { consent: 'true' }, { mode: 'automatic' },
-    { account: 'untrusted@elsewhere.invalid' }, { account: [] }, { password: '' },
+    { account: 'has space' }, { account: [] }, { password: '' },
     { password: 'a'.repeat(1025) }, { platformAccountId: accountId }, { roles: ['teacher'] },
     { browserFlow: undefined }, { browserFlow: 'short' },
     { courseworkRevision }, { grant: { readCourseData: true } },
@@ -503,7 +503,7 @@ describe('campus account browser entry', () => {
 
   it('fails closed and revokes the undelivered session if the provider is paused before completion', async () => {
     const f = fixture(); const start = await f.start(request('start', body()));
-    f.deps.capability.mockResolvedValueOnce({ available: false, schoolId: 'pu', provider: 'tronclass' });
+    f.deps.capability.mockResolvedValueOnce({ available: false, schoolIds: ['pu'], provider: 'tronclass' });
     const result = await f.complete(request('complete', { state }, { cookies: pending(start) }));
     expect(result.status).toBe(503);
     expect(result.cookies.has(SESSION_COOKIE)).toBe(false);

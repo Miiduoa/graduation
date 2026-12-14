@@ -6,6 +6,8 @@ import { validAccountConsentReceipt } from '../accountConsent';
 import { accountConsentFailureReasonOf, readJsonAccountConsent } from '../server/accountConsent';
 import { getFirebaseAdmin } from '../server/firebaseAdmin';
 import { canonicalizePuCampusAccount } from '../server/puIdentity';
+import { normalizeTronClassLoginAccount } from '@campus/shared/src/tronClassLoginSchools';
+import { enabledTronClassLoginSchool } from '../server/tronClassLoginSchoolPolicy';
 import {
   consumeLoginAccountLimit, consumeLoginIpLimit, requireRateLimitSalt,
   LoginRateLimitError, LoginRateStoreError, type RateLimitFirestore,
@@ -41,6 +43,15 @@ type PendingLogin = {
   returnUrl: string;
   lms: LmsStatus;
 };
+
+/**
+ * 限制登入次數用的帳號鍵。靜宜沿用學號登入入口的寫法，兩個入口共用同一份次數；
+ * 別校加上學校代號，避免不同學校的同名帳號互相占用次數。輸入的帳號只用來計次，不判斷身分。
+ */
+export function campusLoginRateKey(schoolId: string, account: string): string {
+  const lowered = account.toLowerCase();
+  return schoolId === 'pu' ? canonicalizePuCampusAccount(account) ?? lowered : `${schoolId}:${lowered}`;
+}
 
 export async function rateLimitCampusAccountLogin(request: NextRequest, account: string): Promise<void> {
   const admin = await getFirebaseAdmin();
@@ -169,18 +180,19 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
           throw new NuniError(415, 'INVALID_REQUEST');
         const value = record(await boundedJson(request, 4096));
         readJsonAccountConsent(value.accountConsent, deps.now());
-        const enteredAccount = typeof value.account === 'string' ? value.account.trim() : '';
-        const account = canonicalizePuCampusAccount(enteredAccount);
+        const enteredAccount = typeof value.account === 'string' && value.account.length <= 100
+          ? normalizeTronClassLoginAccount(value.account) : null;
+        const school = enabledTronClassLoginSchool(value.schoolId);
         if (Object.keys(value).sort().join(',') !== 'account,accountConsent,consent,password,schoolId' ||
-            value.schoolId !== 'pu' || !account || value.consent !== true ||
+            !school || !enteredAccount || value.consent !== true ||
             typeof value.password !== 'string' || !value.password || value.password.length > 1024)
           throw new NuniError(400, 'INVALID_REQUEST');
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(65_000)]);
         if (!(await deps.capability()).available) throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
-        await deps.rateLimit(request, account);
+        await deps.rateLimit(request, campusLoginRateKey(school.schoolId, enteredAccount));
         signal.throwIfAborted();
         const result = await deps.signIn({
-          mode: 'sign-in', schoolId: 'pu', account: enteredAccount, password: value.password, consent: true,
+          mode: 'sign-in', schoolId: school.schoolId, account: enteredAccount, password: value.password, consent: true,
         }, { signal });
         staged = result.session;
         if (!validSession(staged, deps.now(), 180_000) || !ACCOUNT.test(result.platformAccountId) ||
@@ -207,8 +219,10 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         const value = await input(request, `${CAMPUS_ACCOUNT_PAGE}/start`,
           ['schoolId', 'account', 'password', 'consent', 'accountConsent', 'mode', 'returnUrl', 'browserFlow']);
         const accountConsent = readJsonAccountConsent(value.accountConsent, deps.now());
-        const account = canonicalizePuCampusAccount(value.account);
-        if (value.schoolId !== 'pu' || !account || value.consent !== true ||
+        const account = typeof value.account === 'string' && value.account.length <= 100
+          ? normalizeTronClassLoginAccount(value.account) : null;
+        const school = enabledTronClassLoginSchool(value.schoolId);
+        if (!school || !account || value.consent !== true ||
             typeof value.browserFlow !== 'string' || !STATE.test(value.browserFlow) ||
             typeof value.password !== 'string' || !value.password || value.password.length > 1024 ||
             (value.mode !== 'sign-in' && value.mode !== 'link-existing') ||
@@ -219,14 +233,14 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         request.signal.throwIfAborted();
         if (!(await deps.capability()).available) throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
         request.signal.throwIfAborted();
-        await deps.rateLimit(request, account);
+        await deps.rateLimit(request, campusLoginRateKey(school.schoolId, account));
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(55_000)]);
         signal.throwIfAborted();
         const state = deps.randomState();
         if (!existing) await deps.beginHandoff(value.browserFlow, state, deps.now());
         signal.throwIfAborted();
         const result = await deps.signIn({
-          schoolId: 'pu', account: (value.account as string).trim(), password: value.password,
+          schoolId: school.schoolId, account, password: value.password,
           consent: true, mode: value.mode,
         }, { signal, ...(existing ? { existingSession: existing } : {}) });
         if (!existing && validSession(result.session, deps.now())) newSession = result.session;
@@ -245,7 +259,8 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
             throw new NuniError(401, 'SIGN_IN_REQUIRED');
           // Linking never replaces the existing session cookie, even if another tab changes accounts.
           const response = jsonResponse({ linked: true, returnUrl, lms });
-          if (result.lms.status === 'connected') {
+          // 課業讀取目前只連靜宜，別校不發課業連線的 cookie。
+          if (result.lms.status === 'connected' && school.schoolId === 'pu') {
             if (typeof result.lms.revision !== 'string' || !/^[a-f0-9]{32}$/.test(result.lms.revision))
               throw new NuniError(502, 'CAMPUS_LOGIN_INVALID_RESPONSE');
             // This proof comes only from the trusted, same-account campus login.

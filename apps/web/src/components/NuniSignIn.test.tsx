@@ -305,7 +305,7 @@ it('offers TronClass first on the ordinary classroom login and preserves the req
   mocks.request.mockImplementation(async (...args) => args[4]?.scope === 'school'
     ? { studentId: false, campusAccountLogin: true } : { google: true });
   render(<NuniSignIn returnUrl="/classroom" />);
-  const campus = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入 nuni' });
+  const campus = await screen.findByRole('link', { name: '使用 TronClass 登入 nuni' });
   expect(campus.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2Fclassroom');
   const google = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
   expect(campus.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -314,8 +314,8 @@ it('offers TronClass first on the ordinary classroom login and preserves the req
 it('can open the student card through TronClass when Google is unavailable', async () => {
   mocks.request.mockRejectedValue(new Error('google unavailable'));
   render(<NuniSignIn returnUrl="/student-card?campus=pu" campusLoginAvailable />);
-  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入 nuni' });
-  expect(link.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2Fstudent-card%3Fcampus%3Dpu');
+  const link = await screen.findByRole('link', { name: '使用 TronClass 登入 nuni' });
+  expect(link.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2Fstudent-card%3Fcampus%3Dpu&school=pu');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -323,8 +323,17 @@ it('does not offer the PU login for an explicit other campus', async () => {
   mocks.request.mockResolvedValue({ google: true, studentId: true, campusAccountLogin: true });
   render(<NuniSignIn returnUrl="/timetable?schoolId=ntu" />);
   await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
-  expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入 nuni' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '使用 TronClass 登入 nuni' })).toBeNull();
   expect(mocks.request).toHaveBeenCalledOnce();
+});
+
+it('offers TronClass login for another campus once the server opens it there', async () => {
+  mocks.request.mockImplementation(async (...args) => args[4]?.scope === 'school'
+    ? { studentId: false, ...(args[4]?.schoolId === 'thu' ? { campusAccountLogin: true } : {}) }
+    : { google: true });
+  render(<NuniSignIn returnUrl="/timetable?schoolId=thu" />);
+  const link = await screen.findByRole('link', { name: '使用 TronClass 登入 nuni' });
+  expect(new URL(link.getAttribute('href')!, 'https://campus.local').searchParams.get('school')).toBe('thu');
 });
 
 it('does not start OAuth until both confirmations are chosen and preserves the native form payload', async () => {

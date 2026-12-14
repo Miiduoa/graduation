@@ -54,11 +54,11 @@ try {
           assert.equal(await page.getByLabel('密碼', { exact: true }).count(), 0);
           assert.equal(await page.evaluate(() => window.__campusLoginProbe.requests), 0);
         } else {
-          await page.getByLabel('校園帳號', { exact: true }).waitFor();
-          assert(await page.getByRole('button', { name: '使用校園帳號登入', exact: true }).isDisabled());
+          await page.getByLabel('TronClass 帳號', { exact: true }).waitFor();
+          assert(await page.getByRole('button', { name: '使用 TronClass 帳號登入', exact: true }).isDisabled());
           assert.deepEqual(await page.getByRole('checkbox').evaluateAll((nodes) => nodes.map((node) => node.checked)), [false, false, false]);
           if (view !== 'form') {
-            await page.getByLabel('校園帳號', { exact: true }).fill('synthetic.student');
+            await page.getByLabel('TronClass 帳號', { exact: true }).fill('synthetic.student');
             await page.getByLabel('密碼', { exact: true }).fill('synthetic-fixture-only');
             // Continue from the password using the keyboard, including all explicit confirmations.
             let confirmations = 0, reachedSubmit = false;
@@ -102,7 +102,7 @@ try {
           await page.getByRole('button', { name: '重新確認帳號' }).click();
           await page.getByRole('form').waitFor();
           assert.deepEqual(await page.evaluate(() => [window.__campusLoginProbe.requests, window.__campusLoginProbe.refresh]), [1, 1]);
-          assert.equal(await page.getByLabel('校園帳號', { exact: true }).inputValue(), '');
+          assert.equal(await page.getByLabel('TronClass 帳號', { exact: true }).inputValue(), '');
           assert.deepEqual(await page.getByRole('checkbox').evaluateAll((nodes) => nodes.map((node) => node.checked)), [false, false, false]);
         }
         results.push({ width, colorScheme, view, ...layout, externalWrites: 0 });

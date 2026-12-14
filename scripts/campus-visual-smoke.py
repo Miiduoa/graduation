@@ -938,7 +938,7 @@ async def check_unsigned_login_entry(page):
         await expect(page.locator(f'a[href="{destination}"]')).to_have_count(1)
         return link
 
-    workspace = course.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))
+    workspace = course.get_by_role("link", name=link_name('在 nuni 連接 TronClass'))
     await expect(workspace).to_be_visible()
     await expect(workspace).to_have_attribute('href', '/tronclass')
     assert 'primary' in (await workspace.get_attribute('class') or '').split()
@@ -947,7 +947,7 @@ async def check_unsigned_login_entry(page):
     # Captions under entries were removed in the redesign.
     await expect(course).not_to_contain_text('登入 nuni 並連接自己的靜宜帳號後')
     await expect(course).not_to_contain_text('此入口不會將資料同步到 nuni。')
-    await expect(school.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))).to_have_count(0)
+    await expect(school.get_by_role("link", name=link_name('在 nuni 連接 TronClass'))).to_have_count(0)
     await workspace.focus()
     await keyboard_focus(workspace)
     await page.keyboard.press('Tab')
@@ -969,7 +969,7 @@ async def check_unsigned_login_entry(page):
     await keyboard_focus(picker)
     await official_course_link('前往 清大 eLearn', 'https://elearn.nthu.edu.tw/')
     await official_course_link('前往 清大 eeclass', 'https://eeclass.nthu.edu.tw/')
-    await expect(page.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))).to_have_count(0)
+    await expect(page.get_by_role("link", name=link_name('在 nuni 連接 TronClass'))).to_have_count(0)
     await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
     await expect(page.get_by_role("link", name=link_name('在 TronClass 官網選校'))).to_have_count(0)
     await check_primary_navigation(page, None, campus='nthu')
@@ -977,7 +977,7 @@ async def check_unsigned_login_entry(page):
     await expect(picker).to_have_value('pu')
     await keyboard_focus(picker)
     await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
-    await expect(course.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))).to_be_visible()
+    await expect(course.get_by_role("link", name=link_name('在 nuni 連接 TronClass'))).to_be_visible()
     await expect(page.locator('a[href="https://elearn.nthu.edu.tw/"]')).to_have_count(0)
     await expect(page.locator('a[href="https://eeclass.nthu.edu.tw/"]')).to_have_count(0)
     await check_primary_navigation(page, None)
