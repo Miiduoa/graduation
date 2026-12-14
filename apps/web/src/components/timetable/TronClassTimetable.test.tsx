@@ -1,9 +1,7 @@
-import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
-import { LinkedSchoolTimetable, TronClassCourseList, TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
-import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
+import { TronClassCourseList, TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassCourseIndex } from '@/lib/tronClassIntegrationTypes';
 import {
@@ -24,7 +22,7 @@ const state = vi.hoisted(() => ({
     pendingLogout: false,
     refresh: vi.fn(),
   },
-  school: { selectedSchoolId: 'pu' as string | null, requestedUnavailable: false, loading: false, catalogStatus: 'ready' },
+  school: { selectedSchoolId: 'pu' as string | null, requestedUnavailable: false, loading: false },
   provider: true,
   api: { status: vi.fn(), courses: vi.fn(), sync: vi.fn() },
 }));
@@ -70,7 +68,7 @@ function index(patch: Partial<TronClassCourseIndex> = {}): TronClassCourseIndex 
         schedule: '星期五 09:10–12:00（主顧 312）',
         code: 'DB',
         teachers: [],
-        status: 'ongoing', courseRole: 'student', studentAuthorized: true,
+        status: 'ongoing',
         href: 'https://tronclass.pu.edu.tw/course/12/content',
       },
       {
@@ -80,7 +78,7 @@ function index(patch: Partial<TronClassCourseIndex> = {}): TronClassCourseIndex 
         schedule: '星期二 13:10–16:00',
         code: 'CS',
         teachers: [],
-        status: 'finished', courseRole: 'student', studentAuthorized: true,
+        status: 'finished',
         href: 'https://tronclass.pu.edu.tw/course/14/content',
       },
     ],
@@ -96,7 +94,6 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
-  clearTronClassTimetableSnapshots();
   clearTronClassSnapshotContinuity();
   vi.clearAllMocks();
   vi.spyOn(Date, 'now').mockReturnValue(now);
@@ -107,7 +104,7 @@ beforeEach(() => {
     pendingLogout: false,
     refresh: vi.fn(),
   };
-  state.school = { selectedSchoolId: 'pu', requestedUnavailable: false, loading: false, catalogStatus: 'ready' };
+  state.school = { selectedSchoolId: 'pu', requestedUnavailable: false, loading: false };
   state.provider = true;
   state.api.status.mockReset().mockResolvedValue(connection());
   state.api.courses.mockReset().mockResolvedValue(index());
@@ -115,35 +112,31 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  clearTronClassTimetableSnapshots();
   vi.useRealTimers();
   clearTronClassSnapshotContinuity();
   vi.restoreAllMocks();
 });
 
-it('uses one saved timetable for the home list and a later timetable page', async () => {
-  const first = render(<TronClassConnectProvider enabled><LinkedSchoolTimetable /></TronClassConnectProvider>);
-  const list = within(await screen.findByRole('region', { name: '玩課雲課表' }));
-  await waitFor(() => expect(list.getAllByRole('link', { name: /資料庫管理/ })).toHaveLength(1));
-  expect(list.getByText('星期五 09:10–12:00（主顧 312）')).toBeTruthy();
-  first.unmount();
-  render(<TronClassTimetable />);
-  await screen.findByRole('article', { name: '資料庫管理' });
-  expect(state.api.courses).toHaveBeenCalledTimes(1);
-  expect(state.api.sync).not.toHaveBeenCalled();
-});
-
-it('shows source dates in the saved school directory when dated lessons are available', async () => {
-  const source = index();
-  source.courses = [{ ...source.courses[0], schedule: '',
-    datedMeetings: [{ date: '2026-12-12', startTime: '09:00', endTime: '11:30', location: '主顧 301' }],
-    scheduleWindow: { startDate: '2026-12-07', endDate: '2026-12-20' } }];
-  state.api.courses.mockResolvedValue(source);
-  render(<TronClassConnectProvider enabled><LinkedSchoolTimetable /></TronClassConnectProvider>);
-  expect(await screen.findByText('2026-12-12 09:00–11:30（主顧 301）')).toBeTruthy();
-  expect(screen.getByLabelText('校方課表查詢期間').textContent).toBe('2026-12-07 ～ 2026-12-20');
-  expect(screen.queryByText('校方未提供上課時間')).toBeNull();
-  expect(state.api.courses).toHaveBeenCalledTimes(1);
+it.each([
+  [{ schedule: '星期二 10:10–12:00（主顧203）、星期四 13:10–15:00（靜安201）' },
+    '星期二 10:10–12:00（主顧203）、星期四 13:10–15:00（靜安201）'],
+  [{ schedule: '  星期二 10:10–12:00（主顧203）  ', scheduleText: '星期二' },
+    '星期二 10:10–12:00（主顧203）'],
+  [{ scheduleText: '星期五 09:10–12:00（主顧312）' }, '星期五 09:10–12:00（主顧312）'],
+  [{ schedule: ' ', scheduleText: '星期五 09:10–12:00（主顧312）' }, '星期五 09:10–12:00（主顧312）'],
+  [{}, '玩課雲未提供上課時間'],
+  [{ schedule: ' ', scheduleText: ' ' }, '玩課雲未提供上課時間'],
+])('shows the validated school time in the home course list: %j', async (schedule, expected) => {
+  const value = index();
+  value.courses = [{ ...value.courses[0], schedule: undefined, scheduleText: undefined, ...schedule }];
+  state.api.courses.mockResolvedValue(value);
+  render(<TronClassCourseList accountId={session.platformAccountId} context={session.context} revision={revision} />);
+  const row = (await screen.findByText(expected)).closest('a')!;
+  expect(row.textContent).toContain(expected);
+  expect(row.getAttribute('href')).toBe('/classroom/school/12?campus=pu');
+  if (expected !== '玩課雲未提供上課時間') {
+    expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
+  }
 });
 
 it('reads only the course index for the exact campus login revision and keeps raw school time and links', async () => {
@@ -154,7 +147,7 @@ it('reads only the course index for the exact campus login revision and keeps ra
   expect(
     within(course).getByRole('link', { name: '開啟校方課程：資料庫管理' }).getAttribute('href'),
   ).toBe('/classroom/school/12?campus=pu');
-  expect(state.api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision, true);
+  expect(state.api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision);
   expect(state.api.sync).not.toHaveBeenCalled();
   const week = screen.getByRole('table');
   expect(within(week).getByText('週五')).toBeTruthy();
@@ -167,7 +160,7 @@ it('reads only the course index for the exact campus login revision and keeps ra
 
 it('filters exact semester values, including a genuinely absent school semester', async () => {
   const value = index();
-  value.courses.push({ ...value.courses[0], id: 15, name: '未分學期課程', semester: null, href: 'https://tronclass.pu.edu.tw/course/15/content' });
+  value.courses.push({ ...value.courses[0], id: 15, name: '未分學期課程', semester: null });
   state.api.courses.mockResolvedValue(value);
   render(<TronClassTimetable />);
   const select = await screen.findByRole('combobox', { name: '校方課表學期' });
@@ -301,6 +294,7 @@ it('rechecks status after a failed status read before retrying the school index'
 
 it.each([
   { connected: false, revision: null },
+  { revision: 'b'.repeat(32) },
   { expiresAt: new Date(now - 1).toISOString() },
 ])('requires campus re-login for an invalid binding %j', async (patch) => {
   state.api.status.mockResolvedValue(connection(patch));
@@ -308,16 +302,6 @@ it.each([
   await screen.findByRole('link', { name: '重新用 TronClass 登入' });
   expect(state.api.courses).not.toHaveBeenCalled();
   expect(screen.queryByRole('article')).toBeNull();
-});
-
-it('uses the verified current binding when the login revision hint is stale', async () => {
-  const nextRevision = 'b'.repeat(32);
-  state.api.status.mockResolvedValue(connection({ revision: nextRevision }));
-  state.api.courses.mockResolvedValue(index({ revision: nextRevision }));
-  render(<TronClassTimetable />);
-  await screen.findByRole('article', { name: '資料庫管理' });
-  expect(state.api.courses).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), nextRevision, true);
-  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('rejects a course index from a different binding', async () => {
@@ -337,6 +321,7 @@ it('rejects an expired course index', async () => {
 });
 
 it.each([
+  ['source expiry', TRONCLASS_SNAPSHOT_MAX_AGE_MS],
   // 240s stays under the snapshot max age, isolating binding expiry, and
   // exceeds the hook's real 60s expiry-timer cap: only setInterval is faked,
   // so a 5s binding let slow CI fire the real timer and flip to disconnected.
@@ -368,40 +353,7 @@ it.each([
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it('keeps an accepted saved timetable after five minutes and remounting without another school read', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  const first = render(<TronClassTimetable />);
-  await screen.findByRole('article', { name: '資料庫管理' });
-  vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS + 1);
-  await act(async () => vi.advanceTimersByTimeAsync(1_000));
-  expect(screen.getByRole('article', { name: '資料庫管理' })).toBeTruthy();
-  expect(screen.queryByRole('alert')).toBeNull();
-  first.unmount();
-  render(<TronClassTimetable />);
-  await screen.findByRole('article', { name: '資料庫管理' });
-  expect(state.api.courses).toHaveBeenCalledTimes(1);
-});
-
-it('rechecks a changed login revision hint and hides old rows only after the new binding is verified', async () => {
-  const nextRevision = 'b'.repeat(32);
-  const { rerender } = render(<TronClassTimetable />);
-  await screen.findByRole('article', { name: '資料庫管理' });
-  const pendingStatus = deferred<TronClassConnection>();
-  const pendingCourses = deferred<TronClassCourseIndex>();
-  state.api.status.mockReturnValueOnce(pendingStatus.promise);
-  state.api.courses.mockReturnValueOnce(pendingCourses.promise);
-  state.auth.session = { ...session, courseworkRevision: nextRevision };
-  rerender(<TronClassTimetable />);
-  expect(screen.getByRole('article', { name: '資料庫管理' })).toBeTruthy();
-  await act(async () => pendingStatus.resolve(connection({ revision: nextRevision })));
-  expect(screen.queryByRole('article')).toBeNull();
-  await act(async () => pendingCourses.resolve(index({ revision: nextRevision })));
-  await screen.findByRole('article', { name: '資料庫管理' });
-  expect(state.api.courses).toHaveBeenLastCalledWith(expect.any(AbortSignal), nextRevision, true);
-  expect(state.api.courses).toHaveBeenCalledTimes(2);
-});
-
-it.each(['account', 'context', 'campus', 'logout'] as const)(
+it.each(['account', 'context', 'revision', 'campus', 'logout'] as const)(
   'hides the old source immediately across a %s change',
   async (boundary) => {
     const { rerender } = render(<TronClassTimetable />);
@@ -411,6 +363,8 @@ it.each(['account', 'context', 'campus', 'logout'] as const)(
     state.api.status.mockReturnValue(pending.promise);
     if (boundary === 'account') state.auth.session = { ...session, platformAccountId: 'pa_second' };
     if (boundary === 'context') state.auth.session = { ...session, context: 'b'.repeat(43) };
+    if (boundary === 'revision')
+      state.auth.session = { ...session, courseworkRevision: 'b'.repeat(32) };
     if (boundary === 'campus') state.school.selectedSchoolId = 'nthu';
     if (boundary === 'logout') state.auth.session = null;
     rerender(<TronClassTimetable />);
@@ -425,11 +379,9 @@ it('never revives a delayed school response after switching A to B and back to A
   const { rerender } = render(<TronClassTimetable />);
   await waitFor(() => expect(state.api.courses).toHaveBeenCalledTimes(1));
   const oldSignal = state.api.courses.mock.calls[0][0] as AbortSignal;
-  clearTronClassTimetableSnapshots();
   state.auth.session = { ...session, platformAccountId: 'pa_second', context: 'b'.repeat(43) };
   rerender(<TronClassTimetable />);
   expect(oldSignal.aborted).toBe(true);
-  clearTronClassTimetableSnapshots();
   state.auth.session = { ...session };
   rerender(<TronClassTimetable />);
   await screen.findByText('本次校方課表沒有課程。');

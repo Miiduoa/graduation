@@ -13,7 +13,7 @@ import {
 import { useWebLanguage } from '@/lib/useWebLanguage';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { buildPersonalToday, personalTimetableTerms } from '@campus/shared';
+import { buildPersonalToday } from '@campus/shared';
 import { nextTimetableDay, type NextTimetableDay } from '@campus/shared/src/nextTimetableDay';
 import {
   formatTodoDueLine,
@@ -31,9 +31,6 @@ import { TodayDeadlineReminder, type ReminderSession } from './TodayDeadlineRemi
 import { currentTimetableTermKey, isCurrentPriorityTerm } from '@campus/shared/src/todayPriority';
 import { usePersonalImportScope } from '@/lib/usePersonalImports';
 import { usePersonalTodayRecords } from '@/lib/usePersonalTodayRecords';
-import { mergeSchoolTimetableRecords, type SchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
-import type { TronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
-import { withScopedClassExceptions } from '@campus/shared/src/timetable/scopedClassExceptions';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import { useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { loginHref } from '@/lib/navigation';
@@ -70,7 +67,7 @@ import {
   type TodayPersonalEvent,
 } from '@campus/shared/src/todayFormat';
 
-export type TimetableStatus = 'loading' | 'ready' | 'error' | 'empty' | 'empty-school-schedule' | 'unsigned-scope';
+export type TimetableStatus = 'loading' | 'ready' | 'error' | 'empty' | 'unsigned-scope';
 
 type Props = {
   platformSession?: ReminderSession;
@@ -79,7 +76,6 @@ type Props = {
   workspaces?: ReactNode;
   agent?: ReactNode;
   schoolTimetable?: ReactNode;
-  schoolTimetableWindow?: TronClassScheduleWindow;
   schoolCoursework?: ReactNode;
   personalization?: ReactNode;
   /** 進行中: today's personal calendar entries (and whether device reminders are on). */
@@ -125,8 +121,6 @@ type BoundProps = {
   agent?: ReactNode;
   schoolTimetable?: ReactNode;
   schoolCoursework?: ReactNode;
-  schoolTimetableData?: SchoolTimetableRecords;
-  onRetrySchoolTimetable?: () => void;
   now: Date | null;
   updatedAt?: Date | null;
   signedIn: boolean;
@@ -196,8 +190,8 @@ export function StudentToday(props: Props) {
     !props.unsigned &&
     !props.skeleton &&
     props.todos.some((item) => item.source === 'nuni');
-  // The classroom directory cannot promise to contain another account's school work.
-  const showAllTasks = canPlanWeek && props.todos.every((item) => item.source === 'nuni');
+  // The verified workspace includes school and nuni coursework for this account.
+  const showAllTasks = Boolean(props.platformSession) && !props.unsigned;
 
   const heroFocus = focus.kind === 'none' ? null : focus;
   const signedInWithoutFocus =
@@ -245,7 +239,6 @@ export function StudentToday(props: Props) {
       <TodayClassList
         campusSearch={returnSearch}
         schoolTimetable={props.schoolTimetable}
-        schoolTimetableWindow={props.schoolTimetableWindow}
         unplacedCount={props.unplacedCount ?? 0}
         classes={classes}
         events={events}
@@ -289,6 +282,11 @@ export function StudentToday(props: Props) {
     props.timetableStatus === 'ready' &&
     !props.todosError &&
     !props.lmsUnconnected;
+  const showWorkList = !props.unsigned && !(showSignedInSetup && props.lmsUnconnected);
+  // The desktop side column needs actual content beside it. After a guest's
+  // last class there is no next action or work list, so the timetable leads.
+  const splitBoard =
+    (!!hero || showWorkList) && (!showSignedInSetup || !!props.inProgress);
 
   return (
     <div className={styles.screen} data-testid="student-today">
@@ -362,7 +360,10 @@ export function StudentToday(props: Props) {
       {props.skeleton ? (
         <TodaySkeleton />
       ) : showPlanner ? (
-        <div className={styles.board} data-testid="today-unified-flow">
+        <div
+          className={styles.board + (splitBoard ? ' ' + styles.boardColumns : '')}
+          data-testid="today-unified-flow"
+        >
           {hero || reminderReady ? (
             <div className={styles.slotHero}>
               {hero}
@@ -382,11 +383,7 @@ export function StudentToday(props: Props) {
             </div>
           ) : null}
           {showSignedInSetup ? null : <div className={styles.slotTime}>{schedule}</div>}
-          {!props.unsigned ? (
-            <div className={styles.slotWork}>
-              {showSignedInSetup && props.lmsUnconnected ? null : work}
-            </div>
-          ) : null}
+          {showWorkList ? <div className={styles.slotWork}>{work}</div> : null}
           {props.inProgress ? <div className={styles.slotProgress}>{props.inProgress}</div> : null}
         </div>
       ) : null}
@@ -487,7 +484,6 @@ function TodayStatus({
   if (timetableStatus === 'empty') {
     return <p>先加入你的課表，就能查看每天的安排。</p>;
   }
-  if (timetableStatus === 'empty-school-schedule') return <p>查詢期間沒有排課。</p>;
   if (lmsUnconnected) {
     return (
       <>
@@ -507,7 +503,6 @@ function TodayStatus({
 function TodayClassList({
   campusSearch,
   schoolTimetable,
-  schoolTimetableWindow,
   unplacedCount,
   classes,
   events,
@@ -521,7 +516,6 @@ function TodayClassList({
 }: {
   campusSearch: string;
   schoolTimetable?: ReactNode;
-  schoolTimetableWindow?: TronClassScheduleWindow;
   unplacedCount: number;
   classes: TodayClass[];
   events: TodayEvent[];
@@ -534,7 +528,7 @@ function TodayClassList({
   timetableHref: string;
   timetableSchoolId?: string | null;
 }) {
-  // The directory remains available when there is no placed lesson for today.
+  // Free-form school times stay as supplied; they do not establish today's meetings.
   const schoolOnly = !!schoolTimetable && (status !== 'ready' || classes.length === 0);
   const hasRows =
     events.length > 0 || (status === 'ready' && classes.some((item) => item.id !== hiddenId));
@@ -557,13 +551,6 @@ function TodayClassList({
           行事曆
         </Link>
       </div>
-      {schoolTimetableWindow && (
-        <p aria-label="校方課表查詢期間">
-          <time dateTime={schoolTimetableWindow.startDate}>{schoolTimetableWindow.startDate}</time>
-          {' ～ '}
-          <time dateTime={schoolTimetableWindow.endDate}>{schoolTimetableWindow.endDate}</time>
-        </p>
-      )}
       {hasRows && (
         <TodayClassRows
           classes={status === 'ready' ? classes : []}
@@ -599,8 +586,6 @@ function TodayClassList({
             {TODAY_COPY.importTimetable}
           </Link>
         </div>
-      ) : status === 'empty-school-schedule' ? (
-        <p className={styles.empty}>查詢期間沒有排課。</p>
       ) : hasRows ? null : classes.length === 0 ? (
         unplacedCount === 0 && <p className={styles.empty}>今天沒有排課。</p>
       ) : (
@@ -690,7 +675,7 @@ function TodoList({
         <h2 id="today-todo-title" className={styles.sectionTitle}>
           待處理
         </h2>
-        {/* Only a nuni-only list can open the task workspace; mixed sources open the directory. */}
+        {/* School and nuni work share the task workspace; keep the selected campus. */}
         <Link
           className={styles.sectionLink}
           href={campusServiceHref(
@@ -854,47 +839,24 @@ export function StudentTodayPage(props: BoundProps) {
   const campusId = schoolId === 'personal' ? 'all' : schoolId;
   const importHref = `/import?kind=timetable&campus=${encodeURIComponent(campusId)}`;
   const timetableHref = `/timetable?campus=${encodeURIComponent(campusId)}`;
-  const schoolTimetable: SchoolTimetableRecords = !props.unsigned && !props.skeleton && props.platformSession &&
-      scope.scope.owner === `platform:${props.platformSession.accountId}`
-      ? props.schoolTimetableData ?? { records: [], loading: false, error: '', connected: false, emptySchedule: false }
-      : { records: [], loading: false, error: '', connected: false, emptySchedule: false };
-  const liveRecords = withScopedClassExceptions(
-    schoolTimetable.records,
-    records.classExceptions ?? [],
-    schoolId,
-  );
-  const sourceRecords = mergeSchoolTimetableRecords(
-    [...records.imported.records, ...(records.manual ?? [])], liveRecords,
-  ).filter(
+  const timetableRecords = [...records.imported.records, ...(records.manual ?? [])].filter(
     (row) => row.kind === 'timetable' && row.schoolId === schoolId,
   );
-  const displayedTerm = currentTimetableTermKey(sourceRecords, schoolId, now) ??
-    personalTimetableTerms(sourceRecords, schoolId)[0]?.key;
-  const [displayYear, displaySemester] = displayedTerm?.split('|') ?? [];
-  // The manual source already has its stored exceptions attached. Only its
-  // display term is projected alongside the live school timetable; persistence
-  // and original exception keys keep the user's untagged values.
-  const timetableRecords = liveRecords.length && displayYear && displaySemester
-    ? sourceRecords.map(row => row.id.startsWith('manual:') &&
-      row.academicYear === '未填' && row.semester === '未填'
-      ? { ...row, academicYear: displayYear, semester: displaySemester } : row)
-    : sourceRecords;
-  // 已確認的校方課次不必等個人課表儲存讀完；否則「下一件事」會先出現、找教室卻還沒有。
   const timetableStatus: TimetableStatus = scope.loading
     ? 'loading'
     : scope.scope.schoolId === 'personal'
       ? 'unsigned-scope'
-      : schoolTimetable.loading || (!records.loaded && liveRecords.length === 0)
+      : !records.loaded
         ? 'loading'
-        : records.error || schoolTimetable.error
+        : records.error
           ? 'error'
           : timetableRecords.length === 0
-            ? schoolTimetable.emptySchedule ? 'empty-school-schedule' : 'empty'
+            ? 'empty'
             : 'ready';
   const schedule = buildPersonalToday(timetableRecords, {
     schoolId,
     now,
-    termKey: displayedTerm,
+    termKey: currentTimetableTermKey(timetableRecords, schoolId, now),
   });
   // Calendar entries are read only once the signed-in account and campus are confirmed.
   const calendarReady =
@@ -934,7 +896,7 @@ export function StudentTodayPage(props: BoundProps) {
   const unplacedCount = timetableStatus === 'ready' ? schedule.unplacedCount : 0;
   let detailHref = timetableHref;
   if (nextDay || unplacedCount) {
-    const importedTerm = [...records.imported.records, ...liveRecords].some(
+    const importedTerm = records.imported.records.some(
       (row) =>
         row.kind === 'timetable' &&
         row.schoolId === schoolId &&
@@ -943,9 +905,6 @@ export function StudentTodayPage(props: BoundProps) {
     detailHref += '&term=' + encodeURIComponent(importedTerm ? schedule.termKey : 'manual');
   }
   const classes = todayClassesFromSchedule(schedule.today, now);
-  const timetableScopeKey = schoolTimetable.revision && props.platformSession
-    ? JSON.stringify([scope.scope.owner, schoolId, null, schoolTimetable.revision])
-    : records.scopeKey;
   return (
     <StudentToday
       platformSession={props.platformSession}
@@ -954,7 +913,6 @@ export function StudentTodayPage(props: BoundProps) {
       workspaces={props.workspaces}
       agent={props.agent}
       schoolTimetable={props.schoolTimetable}
-      schoolTimetableWindow={schoolTimetable.window}
       schoolCoursework={props.schoolCoursework}
       personalization={
         // Home preferences belong to a chosen campus; before that they are noise.
@@ -981,7 +939,7 @@ export function StudentTodayPage(props: BoundProps) {
         ) : null
       }
       conflict={conflict}
-      scopeKey={timetableScopeKey}
+      scopeKey={records.scopeKey}
       timetableSchoolId={schoolId}
       timetableTermKey={schedule.termKey}
       campusSearch={campusSearch}
@@ -999,7 +957,7 @@ export function StudentTodayPage(props: BoundProps) {
       todosError={props.todosError}
       lmsUnconnected={props.lmsUnconnected}
       leavingTodoIds={props.leavingTodoIds}
-      onRetryTimetable={() => { records.retry(); props.onRetrySchoolTimetable?.(); }}
+      onRetryTimetable={records.retry}
       onRetryTodos={props.onRetryTodos}
       importHref={importHref}
       weekHref={detailHref}

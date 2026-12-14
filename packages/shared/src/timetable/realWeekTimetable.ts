@@ -1,16 +1,14 @@
-import type { TronClassCourseSummary } from '../tronClassCourseIndex';
+import { tronClassCourseScheduleText, type TronClassCourseSummary } from '../tronClassCourseIndex';
 import {
   currentAcademicTerm,
   parseTronClassSchedule,
   parseTronClassSemester,
 } from '../imports/tronClassTimetable';
 import type { PersonalImportRecord } from '../imports/types';
-import { decodeTronClassDatedMeetings } from '../tronClassSchedule';
-import { classDate } from './classExceptions';
-import { mapClockToPeriodSlots, type PeriodProfileId } from './schoolPeriods';
+import { periodSlots, type PeriodProfileId } from './schoolPeriods';
 
 /**
- * The student's real school courses as a Monday–Sunday week table and as
+ * The student's real school courses as a Monday–Friday week table and as
  * calendar-export records. TronClass stores meeting times as free text, so
  * rows are read with the same parser as the timetable import; a course whose
  * text cannot be read stays visible as unscheduled instead of being dropped
@@ -20,10 +18,8 @@ import { mapClockToPeriodSlots, type PeriodProfileId } from './schoolPeriods';
 export type RealWeekRow = {
   courseId: number;
   courseName: string;
-  /** 1 = Monday … 7 = Sunday; null when the school text could not be read. */
+  /** 1 = Monday … 5 = Friday; null when the school text could not be read. */
   dayOfWeek: number | null;
-  /** An explicit date is one occurrence, never a repeating weekday. */
-  date?: string;
   startTime: string | null;
   endTime: string | null;
   location: string | null;
@@ -31,55 +27,21 @@ export type RealWeekRow = {
   scheduleText: string;
 };
 
-export const REAL_WEEK_DAY_LABELS = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'] as const;
-
-function scheduleTextOf(course: TronClassCourseSummary): string {
-  return course.schedule?.trim() || course.scheduleText?.trim() || '';
-}
-
-function weekRange(now: Date): { start: string; end: string } {
-  const today = new Date(`${classDate(now)}T00:00:00.000Z`);
-  const start = today.getTime() - ((today.getUTCDay() || 7) - 1) * 86_400_000;
-  return { start: new Date(start).toISOString().slice(0, 10), end: new Date(start + 7 * 86_400_000).toISOString().slice(0, 10) };
-}
-
-const datedWeekday = (date: string) => new Date(`${date}T00:00:00.000Z`).getUTCDay() || 7;
-
-function exactPeriods(start: string, end: string, profile: PeriodProfileId) {
-  const periods = mapClockToPeriodSlots(start, end, profile);
-  return periods.start && periods.end && periods.end >= periods.start
-    ? { startPeriod: periods.start, endPeriod: periods.end } : {};
-}
+export const REAL_WEEK_DAY_LABELS = ['週一', '週二', '週三', '週四', '週五'] as const;
 
 /** One row per weekly meeting, sorted by weekday then start time. */
 export function buildRealWeekTimetable(
   courses: readonly TronClassCourseSummary[],
   profile: PeriodProfileId = 'pu',
-  options: { now?: Date } = {},
 ): { rows: RealWeekRow[]; unscheduled: RealWeekRow[] } {
+  const slots = periodSlots(profile);
   const rows: RealWeekRow[] = [];
   const unscheduled: RealWeekRow[] = [];
-  const range = weekRange(options.now ?? new Date());
   for (const course of courses) {
-    const scheduleText = scheduleTextOf(course);
-    if (course.datedMeetings !== undefined) {
-      const dated = decodeTronClassDatedMeetings(course.datedMeetings);
-      if (dated) {
-        for (const meeting of dated.filter((item) => item.date >= range.start && item.date < range.end)) {
-          rows.push({
-            courseId: course.id, courseName: course.name, dayOfWeek: datedWeekday(meeting.date), date: meeting.date,
-            startTime: meeting.startTime, endTime: meeting.endTime, location: meeting.location ?? null,
-            teachers: course.teachers, scheduleText,
-          });
-        }
-        // A successful empty date-range read cannot resurrect weekly free text.
-        continue;
-      }
-      unscheduled.push({ courseId: course.id, courseName: course.name, dayOfWeek: null,
-        startTime: null, endTime: null, location: null, teachers: course.teachers, scheduleText });
-      continue;
-    }
-    const meetings = parseTronClassSchedule(scheduleText, profile);
+    const scheduleText = tronClassCourseScheduleText(course);
+    const meetings = parseTronClassSchedule(scheduleText, profile).filter(
+      (meeting) => meeting.dayOfWeek >= 1 && meeting.dayOfWeek <= 5,
+    );
     if (!meetings.length) {
       unscheduled.push({
         courseId: course.id,
@@ -98,8 +60,8 @@ export function buildRealWeekTimetable(
         courseId: course.id,
         courseName: course.name,
         dayOfWeek: meeting.dayOfWeek,
-        startTime: meeting.startTime,
-        endTime: meeting.endTime,
+        startTime: slots[meeting.startPeriod - 1]?.start ?? null,
+        endTime: slots[meeting.endPeriod - 1]?.end ?? null,
         location: meeting.location ?? null,
         teachers: course.teachers,
         scheduleText,
@@ -128,6 +90,7 @@ export function realCoursesToCalendarRecords(
   options: { schoolId: string; fetchedAt?: string; profile?: PeriodProfileId; now?: Date },
 ): { records: PersonalImportRecord[]; termKey: string } {
   const profile = options.profile ?? 'pu';
+  const slots = periodSlots(profile);
   const fallback = currentAcademicTerm(options.now ?? new Date());
   const records: PersonalImportRecord[] = [];
   const termCounts = new Map<string, number>();
@@ -135,14 +98,10 @@ export function realCoursesToCalendarRecords(
     const term = parseTronClassSemester(course.semester) ?? fallback;
     const termKey = `${term.academicYear}|${term.semester}`;
     termCounts.set(termKey, (termCounts.get(termKey) ?? 0) + 1);
-    const scheduleText = scheduleTextOf(course);
-    const dated = course.datedMeetings === undefined ? undefined : decodeTronClassDatedMeetings(course.datedMeetings);
-    const meetings: Array<{
-      date?: string; dayOfWeek: number; startTime: string; endTime: string;
-      startPeriod?: number; endPeriod?: number; location?: string;
-    }> = dated === undefined ? parseTronClassSchedule(scheduleText, profile) :
-      (dated ?? []).map((meeting) => ({ ...meeting, dayOfWeek: datedWeekday(meeting.date),
-        ...exactPeriods(meeting.startTime, meeting.endTime, profile) }));
+    const scheduleText = tronClassCourseScheduleText(course);
+    const meetings = parseTronClassSchedule(scheduleText, profile).filter(
+      (meeting) => meeting.dayOfWeek >= 1 && meeting.dayOfWeek <= 7,
+    );
     const base = {
       kind: 'timetable' as const,
       title: course.name.trim(),
@@ -155,26 +114,19 @@ export function realCoursesToCalendarRecords(
       batchId: 'tronclass',
       importedAt: options.fetchedAt ?? '',
     };
-    if (dated?.length === 0) continue;
     if (!meetings.length) {
       records.push({ ...base, id: `tronclass-${course.id}-unscheduled` });
       continue;
     }
     for (const meeting of meetings) {
-      // A stable clock key survives reordered upstream meetings and does not
-      // collide when two distinct clock ranges overlap the same school period.
-      let locationKey = 2166136261;
-      for (const character of meeting.location ?? '') {
-        locationKey = Math.imul(locationKey ^ character.charCodeAt(0), 16777619);
-      }
       records.push({
         ...base,
-        id: `tronclass-${course.id}-${meeting.date ?? meeting.dayOfWeek}-${meeting.startTime.replace(':', '')}-${meeting.endTime.replace(':', '')}-${(locationKey >>> 0).toString(36)}`,
-        ...(meeting.date ? { date: meeting.date } : {}),
+        id: `tronclass-${course.id}-${meeting.dayOfWeek}-${meeting.startPeriod}`,
         dayOfWeek: meeting.dayOfWeek,
-        ...(meeting.startPeriod !== undefined ? { startPeriod: meeting.startPeriod, endPeriod: meeting.endPeriod } : {}),
-        startTime: meeting.startTime,
-        endTime: meeting.endTime,
+        startPeriod: meeting.startPeriod,
+        endPeriod: meeting.endPeriod,
+        startTime: slots[meeting.startPeriod - 1]?.start,
+        endTime: slots[meeting.endPeriod - 1]?.end,
         ...(meeting.location ? { location: meeting.location } : {}),
       });
     }
