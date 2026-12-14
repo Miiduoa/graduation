@@ -850,10 +850,32 @@ it('still offers course joining when the school LMS is not connected', async () 
   render(<HomePage />);
   const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
   expect(join.getAttribute('href')).toMatch(/^\/classroom(?:\?|$)/);
-  const signIn = screen.getByRole('link', { name: '登入 TronClass' });
+  const setup = screen.getByRole('region', { name: '尚未連接校方課程' });
+  expect(within(setup).getByText('連接 TronClass 後，即可在今天頁查看校方課程與作業。')).toBeTruthy();
+  const signIn = within(setup).getByRole('link', { name: '登入 TronClass' });
   expect(signIn.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2F%3Fcampus%3Dpu');
+  expect(screen.queryByRole('region', { name: '暫時讀不到課程資料' })).toBeNull();
   expect(screen.queryByText('部分課程資料尚未讀到，請重試。')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps an unconnected school separate from an actual nuni read failure', async () => {
+  state.session = { context: 'test', platformAccountId: 'student' };
+  state.campusCatalogStatus = 'ready';
+  state.coursework.view = {
+    phase: 'disconnected',
+    connection: null,
+    snapshot: null,
+    message: '連接 TronClass 後，可在這裡查看校方作業。',
+    reconnect: false,
+  };
+  vi.mocked(loadNuniHomeSections).mockRejectedValue(new Error('offline'));
+  render(<HomePage />);
+  const failure = await screen.findByRole('region', { name: '暫時讀不到課程資料' });
+  const setup = screen.getByRole('region', { name: '尚未連接校方課程' });
+  expect(within(failure).getByRole('button', { name: '重試 nuni 課程' })).toBeTruthy();
+  expect(within(failure).queryByRole('link', { name: '登入 TronClass' })).toBeNull();
+  expect(within(setup).getByRole('link', { name: '登入 TronClass' })).toBeTruthy();
 });
 
 it('waits for the assignment response after courses arrive before choosing an empty-state action', async () => {
