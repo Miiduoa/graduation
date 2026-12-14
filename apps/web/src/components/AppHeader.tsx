@@ -345,6 +345,17 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             )}
             <NavigationLinkFeedback label="通知" />
           </Link>
+          {!(user || nuni.session || nuni.pendingLogout) && !checking ? (
+            <Link
+              href={href('/settings')}
+              className={headerStyles.guestSettings}
+              title={t('設定', 'Settings')}
+              aria-label={t('設定', 'Settings')}
+              aria-current={pathname === '/settings' ? 'page' : undefined}
+            >
+              <CampusIcon name="settings" size={20} />
+            </Link>
+          ) : null}
           {user || nuni.session || nuni.pendingLogout ? (
             <details
               ref={accountMenu}

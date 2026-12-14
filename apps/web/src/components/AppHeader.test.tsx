@@ -266,6 +266,43 @@ it('keeps the selected campus in account destinations without forwarding private
   }
 });
 
+it('gives guests a visible header settings destination and marks it current on the settings page', () => {
+  state.context = null;
+  state.pathname = '/settings';
+  state.search = 'campus=pu';
+  window.history.replaceState({}, '', '/settings?campus=pu');
+  render(<AppHeader />);
+  const banner = within(screen.getByRole('banner'));
+  expect(banner.queryByLabelText('帳號')).toBeNull();
+  expect(banner.getByRole('link', { name: '登入' })).toBeTruthy();
+  const toolbar = banner
+    .getAllByRole('link', { name: '設定' })
+    .find((link) => link.getAttribute('aria-label') === '設定');
+  expect(toolbar).toBeTruthy();
+  expect(toolbar?.getAttribute('aria-current')).toBe('page');
+  const target = new URL(toolbar!.getAttribute('href')!, window.location.origin);
+  expect(target.pathname).toBe('/settings');
+  expect(target.searchParams.get('campus')).toBe('pu');
+  expect(
+    within(banner.getByRole('navigation', { name: '主要導覽' })).queryByRole('link', {
+      current: 'page',
+    }),
+  ).toBeNull();
+});
+
+it('does not duplicate a toolbar settings icon once the account menu is available', () => {
+  state.pathname = '/settings';
+  render(<AppHeader />);
+  const banner = within(screen.getByRole('banner'));
+  expect(
+    banner
+      .getAllByRole('link', { name: '設定' })
+      .filter((link) => link.getAttribute('aria-label') === '設定'),
+  ).toHaveLength(0);
+  const account = within(screen.getByLabelText('帳號').closest('details')!);
+  expect(account.getByRole('link', { name: '設定' }).getAttribute('aria-current')).toBe('page');
+});
+
 it('keeps the assistant draft and voice session when a link has not navigated this tab', async () => {
   const start = vi.fn();
   const abort = vi.fn();

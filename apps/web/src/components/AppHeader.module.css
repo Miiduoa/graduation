@@ -240,6 +240,14 @@
   color: var(--text);
 }
 
+.account > .guestSettings {
+  color: var(--text);
+}
+
+.account > .guestSettings[aria-current='page'] {
+  color: var(--brand);
+}
+
 /* Unread notifications from every source: the account inbox, this device and nuni's replies. */
 .notificationCount {
   position: absolute;
@@ -895,9 +903,9 @@
     gap: 0;
   }
 
-  /* Settings lives in the account menu. Leave the school name the space
-     between the wordmark and the three remaining account controls. */
-  .header { padding-inline: 8px; column-gap: 2px; }
+  /* Signed-in: three account controls. Guests keep a settings icon, so
+     seven 44px targets still leave 12px for both edges on a 320px screen. */
+  .header { padding-inline: 6px; column-gap: 0; }
   .header .account > a, .header .account > button { padding-inline: 4px; }
   /* At 200% text the label fills the 44px target; padding would push the
      row past a 320px viewport. */
@@ -1133,6 +1141,11 @@
 
   :global([data-workspace-shell='true']) > .header .account {
     gap: 8px;
+  }
+
+  /* Desktop already lists settings in 工作工具; keep the guest icon for phones. */
+  :global([data-workspace-shell='true']) > .header .account > .guestSettings {
+    display: none;
   }
 
   :global([data-workspace-shell='true']) > .header .account > .voiceTrigger {
