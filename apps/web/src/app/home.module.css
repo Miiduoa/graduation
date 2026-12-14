@@ -1362,10 +1362,11 @@
   .todayPage .main {
     padding-top: 24px;
   }
-  /* Body already matches the tab bar. Extra space here is so the last row
-     can scroll fully clear of the translucent edge. */
+  /* Body already reserves the tab bar's exact height. Extra room here is so
+     the last row can scroll fully clear of the translucent edge, without
+     reserving the bar's height twice. */
   .main {
-    padding-bottom: calc(var(--mobile-nav-offset, 80px) + 24px);
+    padding-bottom: 44px;
   }
 }
 

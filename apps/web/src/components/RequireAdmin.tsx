@@ -6,6 +6,7 @@ import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNaviga
 import { schoolLoginHref } from '@/lib/navigation';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { useAuth } from './AuthGuard';
+import { SignInPrompt } from './TronClassSignedIn';
 import Link from 'next/link';
 import { Button, buttonClassName } from './ui/Button';
 import { EntryGroup, EntryRow } from './ui/EntryRow';
@@ -18,6 +19,13 @@ function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
   const campus = useCampusNavigationSearch(params);
   const classroomHref = campusServiceHref('/classroom', campus);
   const appealsHref = campusServiceHref('/teacher', campus);
+  const appealsRow = (
+    <EntryRow
+      name={signedIn ? '前往課務申訴審核' : '登入 TronClass 後查看課務申訴'}
+      href={signedIn ? appealsHref : schoolLoginHref(appealsHref)}
+      srHint="校方課務申訴需要 TronClass 帳號與該課程的審核權限。"
+    />
+  );
   return (
     <nav aria-label="教學工作入口">
       <EntryGroup>
@@ -26,11 +34,7 @@ function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
           href={classroomHref}
           srHint="從你負責的課程查看教材、作業與點名；各門課依成員資格開放。"
         />
-        <EntryRow
-          name={signedIn ? '前往課務申訴審核' : '登入 TronClass 後查看課務申訴'}
-          href={signedIn ? appealsHref : schoolLoginHref(appealsHref)}
-          srHint="校方課務申訴需要 TronClass 帳號與該課程的審核權限。"
-        />
+        {signedIn ? appealsRow : <SignInPrompt compact>{appealsRow}</SignInPrompt>}
       </EntryGroup>
     </nav>
   );

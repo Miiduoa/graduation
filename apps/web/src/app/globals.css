@@ -250,8 +250,8 @@ html {
   }
 
   body:has([data-campus-navigation='true']) {
-    /* Must match the measured tab bar. Extra room for the last row lives
-       on main; another 16px here also eats the short service panel. */
+    /* Exactly the measured tab bar height. Extra room for the last row
+       lives on main; another 16px here also eats the short service panel. */
     padding-bottom: var(--mobile-nav-offset);
   }
   html:has([data-campus-navigation='true']) {
@@ -806,6 +806,20 @@ summary {
     transition:
       height var(--duration-move) var(--ease-move),
       content-visibility 0s allow-discrete;
+  }
+
+  /* Programmatic reveal (Back restore) must not clip the focused node to
+     height 0 while the unfold interpolates. */
+  details[data-disclosure-instant]::details-content {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+
+  /* A modal that is still interpolating disclosure height can drop Tab onto
+     the document body because the next field is clipped to a 0×0 box. */
+  dialog details::details-content {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 }
 

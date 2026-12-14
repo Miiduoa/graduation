@@ -8,6 +8,7 @@ import type {
 } from '@campus/shared/src/courseVerification';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { Button } from '@/components/ui/Button';
 import {
   fetchSchoolDirectoryProfiles,
@@ -65,10 +66,10 @@ export function CourseVerificationAdmin() {
   } else if (!uid) {
     const path = '/admin/course-verifications' + campus.schoolSearch;
     content = (
-      <>
+      <SignInPrompt>
         <p>請以本校管理員的 TronClass 登入。</p>
         <Link href={schoolLoginHref(path)}>前往登入</Link>
-      </>
+      </SignInPrompt>
     );
   } else if (!schoolId) {
     content = (
