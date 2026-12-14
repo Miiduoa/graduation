@@ -762,6 +762,10 @@ export function setUserTextScale(scale: number) {
   applyTheme(_currentTheme.mode);
 }
 
+export function getUserTextScale(): number {
+  return userTextScale;
+}
+
 function scaledTypography(scale: number): ThemeTypography {
   if (scale === 1) return sharedTypography;
   return Object.fromEntries(

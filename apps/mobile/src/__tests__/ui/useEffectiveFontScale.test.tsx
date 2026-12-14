@@ -3,6 +3,7 @@ import { Text } from 'react-native';
 import { act, render, waitFor } from '@testing-library/react-native';
 import { AccessibilityProvider, useOptionalAccessibility, type TextSize } from '../../state/accessibility';
 import { useEffectiveFontScale } from '../../ui/useEffectiveFontScale';
+import { getUserTextScale, setUserTextScale } from '../../ui/theme';
 
 let setSize: ((size: TextSize) => void) | null = null;
 
@@ -21,6 +22,7 @@ function mockFontScale(fontScale: number) {
 afterEach(() => {
   jest.restoreAllMocks();
   setSize = null;
+  setUserTextScale(1);
 });
 
 it('uses the system font scale alone outside the accessibility provider', () => {
@@ -38,9 +40,14 @@ it('multiplies the system font scale by the in-app text size, so 特大 stacks c
   );
   expect(view.getByTestId('scale').props.children).toBe('1');
   await act(async () => setSize?.('xlarge'));
-  await waitFor(() => expect(view.getByTestId('scale').props.children).toBe('1.4'));
+  await waitFor(() => expect(view.getByTestId('scale').props.children).toBe('1.5'));
+  const extraLarge = Number(view.getByTestId('scale').props.children);
+  expect(extraLarge).toBeGreaterThan(1.4);
+  expect(extraLarge).toBeGreaterThanOrEqual(1.5);
   await act(async () => setSize?.('small'));
   await waitFor(() => expect(view.getByTestId('scale').props.children).toBe('0.85'));
+  view.unmount();
+  expect(getUserTextScale()).toBe(1);
 });
 
 it('falls back to 1 when the system reports no usable font scale', () => {
