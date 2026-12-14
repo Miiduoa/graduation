@@ -496,6 +496,8 @@ jobs:
             scripts/nuni-assistant/pnpm-lock.yaml
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+      - name: Build shared modules used by the Web school data source
+        run: node scripts/build-functions-shared.cjs
       - name: Install isolated assistant dependencies
         run: pnpm --dir scripts/nuni-assistant install --ignore-workspace --frozen-lockfile
       - name: Test assistant routes and web BFF integration

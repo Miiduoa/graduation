@@ -31,6 +31,7 @@
     "src/tronClassSchoolSessionGrant.ts",
     "src/tronClassProfile.ts",
     "src/tronClassSchedule.ts",
+    "src/taipeiTime.ts",
     "src/schoolMembership.ts",
     "src/assistantRequestKind.ts"
   ]
