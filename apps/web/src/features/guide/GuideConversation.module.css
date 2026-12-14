@@ -35,13 +35,16 @@
   gap: 8px;
 }
 
+/* Follow-up suggestions only fill the next question; they are not actions.
+   Dashed outline on a quiet ground keeps them apart from the solid action
+   links below an answer. */
 .chips button {
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid var(--control-border);
+  border: 1px dashed var(--control-border);
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text);
+  background: transparent;
+  color: var(--muted);
   font: inherit;
   font-size: var(--font-body-sm-size);
   cursor: pointer;
@@ -52,6 +55,7 @@
 .chips button:hover {
   border-color: var(--brand);
   background: var(--accent-soft);
+  color: var(--text);
 }
 
 .thread {
@@ -226,6 +230,8 @@
   gap: 8px;
 }
 
+/* Action links leave the conversation for a page, so they carry the brand
+   fill; follow-up chips above stay dashed and quiet. */
 .links a,
 .signinLink,
 .retry {
@@ -234,10 +240,10 @@
   gap: 6px;
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid var(--control-border);
+  border: 1px solid var(--brand);
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text);
+  background: var(--brand);
+  color: var(--on-brand);
   font: inherit;
   font-size: var(--font-body-sm-size);
   font-weight: 600;
@@ -249,7 +255,8 @@
 .links a:hover,
 .signinLink:hover,
 .retry:hover {
-  border-color: var(--brand);
+  border-color: var(--brand2);
+  background: var(--brand2);
 }
 
 .signin {
@@ -386,4 +393,16 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  /* Stick above the fixed tab bar, not under it; the microphone and sign-in
+     row below the composer gets the same clearance at the page end. */
+  .dock {
+    bottom: var(--mobile-nav-offset, 80px);
+  }
+
+  .tools {
+    padding-bottom: calc(var(--mobile-nav-offset, 80px) + 12px);
+  }
 }
