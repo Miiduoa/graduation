@@ -90,7 +90,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
   expect(serviceSet.has('/assignments')).toBe(false);
   expect(primaryNavigationSection('/assignments')).toBe('study');
   expect(getQuickCampusActions('開啟作業')[0]).toMatchObject({
-    href: '/assignments',
+    href: '/classroom?workspace=tasks&task=all',
     serviceId: 'assignments',
     name: '作業',
   });
