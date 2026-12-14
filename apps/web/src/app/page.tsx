@@ -292,6 +292,8 @@ export default function HomePage() {
       ) : (
         <StudentTodayPage
           platformSession={platformSession ?? undefined}
+          schoolCourseworkView={schoolCoursework.view}
+          onRetrySchoolTimetable={() => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')}
           courseworkScopeKey={JSON.stringify([owner, schoolCourseworkCampusId, rows.tronclass?.revision])}
           assistant={assistant}
           agent={agent}

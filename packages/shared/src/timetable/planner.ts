@@ -30,7 +30,7 @@ function scheduledCourses(courses: PersonalCourse[]): PersonalCourse[] {
   return courses.filter(
     (course) =>
       Number(course.day) >= 1 &&
-      Number(course.day) <= 5 &&
+      Number(course.day) <= 7 &&
       Number(course.start) >= 1 &&
       Number(course.end) >= Number(course.start),
   );
@@ -59,9 +59,9 @@ export function nextClass(
   profile: PeriodProfileId = 'pu',
 ): NextClassResult {
   const list = scheduledCourses(courses);
-  const day = now.getDay();
+  const day = now.getDay() || 7;
   const minute = now.getHours() * 60 + now.getMinutes();
-  if (day >= 1 && day <= 5) {
+  if (day >= 1 && day <= 7) {
     for (const course of list.filter((item) => item.day === day).sort((a, b) => a.start - b.start)) {
       const start = timeToMinutes(periodStart(course.start, profile));
       const end = timeToMinutes(periodEnd(course.end, profile));
@@ -71,7 +71,6 @@ export function nextClass(
   }
   for (let plus = 1; plus <= 7; plus += 1) {
     const nextDay = ((day + plus - 1) % 7) + 1;
-    if (nextDay > 5) continue;
     const course = list.filter((item) => item.day === nextDay).sort((a, b) => a.start - b.start)[0];
     if (course) return { kind: 'future', course };
   }
@@ -87,7 +86,7 @@ export function freeBlocks(
   const list = scheduledCourses(courses);
   const slots = periodCount(profile);
   const out: FreeBlock[] = [];
-  for (let current = day || 1; current <= (day || 5); current += 1) {
+  for (let current = day || 1; current <= (day || 7); current += 1) {
     const busy = new Set<number>();
     list
       .filter((course) => course.day === current)
@@ -138,7 +137,7 @@ export function commonFree(
 ): FreeBlock[] {
   const slots = periodCount(profile);
   const out: FreeBlock[] = [];
-  for (let current = day || 1; current <= (day || 5); current += 1) {
+  for (let current = day || 1; current <= (day || 7); current += 1) {
     const busy = new Set<number>();
     [...scheduledCourses(mine), ...scheduledCourses(theirs)]
       .filter((course) => course.day === current)
@@ -160,14 +159,14 @@ export function commonFree(
 
 function resolveDay(text: string, remembered: number | null): number | null {
   const query = String(text);
-  const match = query.match(/(?:星期|週|禮拜)\s*([一二三四五1-5])/);
+  const match = query.match(/(?:星期|週|禮拜)\s*([一二三四五六日天1-7])/);
   if (match) {
-    const map: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5 };
+    const map: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7, 天: 7 };
     return map[match[1]] || Number(match[1]);
   }
-  const today = new Date().getDay();
-  if (query.includes('今天') && today >= 1 && today <= 5) return today;
-  if (query.includes('明天') && today + 1 >= 1 && today + 1 <= 5) return today + 1;
+  const today = new Date().getDay() || 7;
+  if (query.includes('今天')) return today;
+  if (query.includes('明天')) return today % 7 + 1;
   if (/那天|那一天|那星期|那週/.test(query)) return remembered;
   return null;
 }
@@ -302,7 +301,7 @@ export class SchedulePlanner {
         .join('\n')}`;
     }
     if (/最忙|最累|哪天.*忙|哪天.*累/.test(query)) {
-      const load = [1, 2, 3, 4, 5]
+      const load = [1, 2, 3, 4, 5, 6, 7]
         .map((item) => {
           const list = scheduledCourses(this.courses).filter((courseItem) => courseItem.day === item);
           return {

@@ -11,18 +11,19 @@ const DAY_MAP: Record<string, number> = {
   三: 3,
   四: 4,
   五: 5,
+  六: 6,
+  日: 7,
+  天: 7,
   1: 1,
   2: 2,
   3: 3,
   4: 4,
   5: 5,
+  6: 6,
+  7: 7,
 };
 
-function parseDay(value: string): number {
-  const match = value.match(/(?:星期|週|禮拜)?([一二三四五1-5])/);
-  if (!match) return 0;
-  return DAY_MAP[match[1]] || 0;
-}
+const DAY_TOKEN = /(?:星期|週|周|禮拜)\s*([一二三四五六日天1-7])(?!\d)|^\s*[（(]([一二三四五六日天1-7])[）)]|^\s*([一二三四五六日天1-7])(?=\s|[:：])/;
 
 /** 把貼上的課表文字變成待確認草稿。不會寫入現有課表。 */
 export function parseTimetableText(
@@ -35,7 +36,8 @@ export function parseTimetableText(
     .filter(Boolean);
   const courses: PersonalCourse[] = [];
   for (const line of lines) {
-    const day = parseDay(line);
+    const dayToken = DAY_TOKEN.exec(line);
+    const day = dayToken ? DAY_MAP[dayToken[1] || dayToken[2] || dayToken[3]] : 0;
     const ncku = profile === 'ncku'
       ? line.match(
           /第\s*(?:0|[1-9]|[NABCD])(?:\s*節)?\s*[-–~到至]\s*(?:第\s*)?(?:0|[1-9]|[NABCD])\s*節?|第\s*(?:0|[1-9]|[NABCD])\s*節|\[(?:0|[1-9]|[NABCD])\](?:\s*\[(?:0|[1-9]|[NABCD])\])+/i,
@@ -45,7 +47,8 @@ export function parseTimetableText(
     if (!periods && /^(星期|節次|課表|注意|學年度)/.test(line) && line.length < 12) continue;
     let rest = line.replace(/\b\d{1,2}:\d{2}\s*[-–~]\s*\d{1,2}:\d{2}\b/g, ' ');
     if (periods) rest = rest.replace(periods.text, ' ');
-    rest = rest.replace(/(?:星期|週|禮拜)?[一二三四五]/, ' ').trim();
+    if (dayToken) rest = rest.replace(dayToken[0], ' ');
+    rest = rest.trim();
     const parts = rest
       .split(/\s*\/\s*/)
       .map((part) => part.trim())

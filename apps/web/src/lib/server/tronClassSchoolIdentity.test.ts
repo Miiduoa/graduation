@@ -95,8 +95,43 @@ describe('authenticated TronClass school profile', () => {
   });
 
   it('omits affiliation when the school profile carries no named unit', async () => {
-    const result = await run({ ...profile, department: null, grade: { id: 2 }, klass: 'IM3A' }).result;
+    const result = await run({ ...profile, department: null, grade: { id: 2 }, klass: { id: 9, code: 'IM3A' } }).result;
     expect(result).not.toHaveProperty('affiliation');
+  });
+
+  it.each([
+    { department: ' 資訊管理學系 ', grade: '四年級', klass: '資管四B', program: '學士班' },
+    { department_name: '資訊管理學系', grade_name: '四年級', klass_name: '資管四B', program_name: '學士班' },
+    { department: { id: 3 }, department_name: '資訊管理學系', grade: null, grade_name: '四年級',
+      class_name: '資管四B', program: { name: '學士班' } },
+    { user: { departmentName: '資訊管理學系', gradeName: '四年級', className: '資管四B', programName: '學士班' } },
+  ])('retains school affiliation labels across profile representations: %j', async fields => {
+    expect(await run({ ...profile, ...fields }).result).toMatchObject({
+      subject: '57', role: 'student', studentId: '410123456',
+      affiliation: { department: '資訊管理學系', grade: '四年級', className: '資管四B', program: '學士班' },
+    });
+  });
+
+  it('preserves a nested display name, email and relative avatar from the verified profile', async () => {
+    expect(await run({ ...profile, name: null, user: {
+      display_name: ' 校方姓名 ', email: 'Student@PU.EDU.TW', avatar_big_url: '/uploads/avatar.png',
+    } }).result).toMatchObject({ displayName: '校方姓名', email: 'student@pu.edu.tw',
+      avatarUrl: 'https://tronclass.pu.edu.tw/uploads/avatar.png' });
+  });
+
+  it.each(['javascript:alert(1)', 'data:image/png;base64,AA', 'http://images.example/avatar.png',
+    'https://user:password@images.example/avatar.png', 'https://images.example/a\nb'])
+  ('ignores an unusable avatar without discarding the school profile: %s', async avatar_url => {
+    const result = await run({ ...profile, avatar_url }).result;
+    expect(result).toMatchObject({ displayName: '測試學生', studentId: '410123456' });
+    expect(result).not.toHaveProperty('avatarUrl');
+  });
+
+  it('does not infer a grade, department, student number or role from a class label', async () => {
+    expect(await run({ id: 57, class_name: '資管四B' }).result).toMatchObject({
+      role: 'unknown', studentId: null, schoolNumber: null,
+      affiliation: { department: null, grade: null, className: '資管四B', program: null },
+    });
   });
 
   it.each([

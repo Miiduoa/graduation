@@ -1,0 +1,116 @@
+import type { PersonalImportRecord } from '@campus/shared';
+import { displayedClassMeetingKey } from '@campus/shared/src/timetable/classExceptions';
+import { realCoursesToCalendarRecords } from '@campus/shared/src/timetable/realWeekTimetable';
+import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
+import { classDate } from '@campus/shared/src/timetable/classExceptions';
+import { decodeTronClassScheduleWindow, type TronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
+import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
+import type { TronClassCourseworkView } from './useTronClassCoursework';
+import {
+  TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
+  TRONCLASS_SNAPSHOT_MAX_AGE_MS,
+} from './tronClassSnapshotContinuity';
+
+export type SchoolTimetableRecords = {
+  records: PersonalImportRecord[];
+  loading: boolean;
+  error: string;
+  connected: boolean;
+  emptySchedule: boolean;
+  window?: TronClassScheduleWindow;
+  revision?: string;
+};
+
+/** A shared range is only known when every authorized school course supplies it. */
+export function commonSchoolScheduleWindow(courses: readonly TronClassCourseSummary[]): TronClassScheduleWindow | undefined {
+  const students = courses.filter(authorizedTronClassStudentCourse);
+  if (!students.length) return undefined;
+  const first = decodeTronClassScheduleWindow(students[0].scheduleWindow);
+  if (!first || students.some(course => {
+    const value = decodeTronClassScheduleWindow(course.scheduleWindow);
+    return !value || value.startDate !== first.startDate || value.endDate !== first.endDate;
+  })) return undefined;
+  return first;
+}
+
+/** A projection of the current verified school read, never a second persisted copy. */
+export function schoolTimetableRecords(
+  view: TronClassCourseworkView | undefined,
+  schoolId: string,
+  now = Date.now(),
+): SchoolTimetableRecords {
+  const empty: SchoolTimetableRecords = {
+    records: [], loading: false, error: '', connected: false, emptySchedule: false,
+  };
+  if (!view || view.phase === 'disabled' || schoolId !== 'pu') return empty;
+  if (view.phase === 'checking' || view.phase === 'reading') {
+    return { ...empty, loading: true };
+  }
+  if (view.phase === 'disconnected') return empty;
+  if (view.phase === 'error') return { ...empty, error: view.message || '校方課表暫時讀不到，請重試。' };
+  const { connection } = view;
+  const source = view.courseIndex ?? view.snapshot;
+  const age = source ? now - Date.parse(source.fetchedAt) : NaN;
+  const verified = connection?.connected && connection.schoolId === schoolId &&
+    typeof connection.revision === 'string' && /^[a-f0-9]{32}$/.test(connection.revision) &&
+    source?.revision === connection.revision &&
+    (connection.expiresAt === null || Date.parse(connection.expiresAt) > now) &&
+    Number.isFinite(age) && age >= -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS &&
+    age < TRONCLASS_SNAPSHOT_MAX_AGE_MS;
+  if (!verified || !source) {
+    return { ...empty, error: view.message || '校方課表尚未確認，請重新讀取。' };
+  }
+  const studentCourses = source.courses.filter(authorizedTronClassStudentCourse);
+  const unresolvedRole = source.courses.some(course =>
+    course.courseRole !== 'teacher' && !authorizedTronClassStudentCourse(course));
+  const converted = realCoursesToCalendarRecords(studentCourses, {
+    schoolId,
+    fetchedAt: source.fetchedAt,
+    now: new Date(now),
+  });
+  const records = [...new Map(converted.records.map(record => {
+    const row = { ...record, id: `auto-${record.id}` };
+    return [row.id, row];
+  })).values()];
+  const courseIssue = source.errors.find(issue => issue.area === 'courses');
+  const incomplete = !!courseIssue ||
+    (source.partial && source.errors.length === 0);
+  const window = commonSchoolScheduleWindow(studentCourses);
+  const today = classDate(new Date(now));
+  const outsideWindow = !!window && (today < window.startDate || today > window.endDate);
+  return {
+    records,
+    loading: false,
+    connected: true,
+    emptySchedule: !incomplete && !unresolvedRole && !outsideWindow && studentCourses.length > 0 && records.length === 0,
+    ...(window ? { window } : {}),
+    revision: source.revision,
+    error: incomplete ? courseIssue?.message || '部分校方課程尚未取得，請重新讀取課表。'
+      : unresolvedRole ? '部分課程的修課身分尚未確認，請重新讀取課表。'
+      : outsideWindow ? '校方課表尚未涵蓋今天，請重新讀取。' : '',
+  };
+}
+
+/** Merge the live projection without changing the user's saved entries. */
+export function mergeSchoolTimetableRecords(
+  personal: readonly PersonalImportRecord[],
+  school: readonly PersonalImportRecord[],
+): PersonalImportRecord[] {
+  const meetings = new Set(personal.map(displayedClassMeetingKey).filter(Boolean));
+  const ids = new Set(personal.map(row => row.id));
+  const result = [...personal];
+  for (const row of school) {
+    const meeting = displayedClassMeetingKey(row);
+    if (ids.has(row.id) || (meeting && meetings.has(meeting))) continue;
+    ids.add(row.id);
+    if (meeting) meetings.add(meeting);
+    result.push(row);
+  }
+  return result;
+}
+
+export function automaticSchoolCourseId(id: string): number | null {
+  const match = /^auto-tronclass-([1-9]\d*)-/.exec(id);
+  const value = match ? Number(match[1]) : NaN;
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}

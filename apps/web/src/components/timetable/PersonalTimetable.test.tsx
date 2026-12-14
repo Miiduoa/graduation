@@ -492,6 +492,8 @@ describe('personal timetable data retention', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '單日' }));
     expect(screen.queryByRole('region', { name: '一週課程' })).toBeNull();
+    expect(screen.getByRole('heading', { name: '星期日' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '上課日' }), { target: { value: '1' } });
     const day = within(screen.getByRole('region', { name: '單日課程' }));
     expect(day.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
       WEEKDAY_LABELS[0],
@@ -1005,6 +1007,7 @@ describe('focus after confirmed timetable changes', () => {
   it('shows the changed day before focusing a course in the single-day view', async () => {
     await ready();
     fireEvent.click(screen.getByRole('button', { name: '單日' }));
+    fireEvent.change(screen.getByRole('combobox', { name: '上課日' }), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: /原本課程/ }));
     fireEvent.change(within(screen.getByRole('region', { name: '編輯課程' })).getByLabelText('星期'), {
       target: { value: '3' },

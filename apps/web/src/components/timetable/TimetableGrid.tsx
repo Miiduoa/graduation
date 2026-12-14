@@ -20,6 +20,7 @@ type CourseActions = {
   courses: PersonalCourse[];
   disabled: boolean;
   onEdit: (course: PersonalCourse) => void;
+  clockForCourse?: (course: PersonalCourse) => { start: string; end: string } | undefined;
 };
 type MovingCourse = { course: PersonalCourse; offset: number };
 type Slot = { day: number; period: number };
@@ -29,6 +30,7 @@ export function TimetableGrid({
   disabled,
   onEdit,
   periodProfile = 'pu',
+  clockForCourse,
 }: CourseActions & { periodProfile?: PeriodProfileId }) {
   const slots = periodSlots(periodProfile);
   const periodTotal = periodCount(periodProfile);
@@ -157,14 +159,16 @@ export function TimetableGrid({
                         {entries.length > 1 && <span className={styles.overlapLabel}>同時有 {entries.length} 門課</span>}
                         {entries.map((course) => {
                           const imported = course.id.startsWith('import:');
-                          const content = <><strong>{course.name}</strong><span>{period > course.start ? '續堂' : courseTimeLabel(course, periodProfile)}</span>{course.room && period === course.start && <span>{course.room}</span>}</>;
+                          const schoolCourse = course.id.startsWith('import:auto-tronclass-');
+                          const clock = clockForCourse?.(course);
+                          const content = <><strong>{course.name}</strong><span>{period > course.start ? '續堂' : clock ? `${clock.start}–${clock.end}` : courseTimeLabel(course, periodProfile)}</span>{course.room && period === course.start && <span>{course.room}</span>}</>;
                           return current && choosing && !dragged && !imported
                             ? <div key={course.id} className={`${styles.course} ${movement.stationary}`}>{content}</div>
                             : <button type="button" key={course.id}
                                 className={`${styles.course} ${period > course.start ? styles.continuation : ''} ${movement.draggable}`}
                                 disabled={disabled} draggable={!disabled && !choosing && !imported}
                                 data-course-focus-id={period === course.start ? course.id : undefined}
-                                aria-label={`${imported ? '檢視匯入紀錄' : '編輯'} ${course.name}，${label}第 ${periodLabelAt(period, periodProfile)} 節${period > course.start ? '，續堂' : ''}`}
+                                aria-label={`${schoolCourse ? '檢視校方課程' : imported ? '檢視匯入紀錄' : '編輯'} ${course.name}，${label}第 ${periodLabelAt(period, periodProfile)} 節${period > course.start ? '，續堂' : ''}`}
                                 onClick={() => onEdit(course)}
                                 onDragStart={(event) => {
                                   if (disabled || choosing || imported) { event.preventDefault(); return; }

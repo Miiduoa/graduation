@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
-import type { TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import type { TronClassCourseIndex, TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { invalidateTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
@@ -21,6 +21,7 @@ import {
   TRONCLASS_SNAPSHOT_MAX_AGE_MS,
 } from '@/lib/tronClassSnapshotContinuity';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { commonSchoolScheduleWindow, schoolTimetableRecords } from '@/lib/schoolTimetableRecords';
 import {
   buildRealWeekTimetable,
   realCoursesToCalendarRecords,
@@ -30,6 +31,15 @@ import { PersonalCalendarExport } from './PersonalCalendarExport';
 import styles from './TronClassTimetable.module.css';
 
 const LOGIN_HREF = '/auth/platform/campus?returnUrl=%2Ftimetable%3Fcampus%3Dpu';
+
+function schoolScheduleLabel(course: TronClassCourseSummary): string {
+  if (course.datedMeetings !== undefined) {
+    return course.datedMeetings.length
+      ? course.datedMeetings.map(meeting => `${meeting.date} ${meeting.startTime}–${meeting.endTime}${meeting.location ? `（${meeting.location}）` : ''}`).join('；')
+      : '查詢期間沒有排課';
+  }
+  return course.scheduleText?.trim() || course.schedule?.trim() || '校方未提供上課時間';
+}
 
 // Render reads a stable clock snapshot. Wall-clock changes are published by the
 // subscription, so a mounted timetable also retires stale rows without a click.
@@ -177,7 +187,8 @@ function TimetableReader({
   );
   const partial =
     sourceCurrent && !!source && source.errors.some((issue) => issue.area === 'courses');
-  const uncertainTime = !!courses?.some((course) => !course.schedule?.trim());
+  const uncertainTime = !!courses?.some((course) =>
+    course.datedMeetings === undefined && !course.scheduleText?.trim() && !course.schedule?.trim());
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const message =
     view.phase === 'disconnected'
@@ -186,7 +197,7 @@ function TimetableReader({
         ? ''
         : view.message;
   const invalidSource = view.phase === 'ready' && !!source && !sourceCurrent;
-  const week = visible?.length ? buildRealWeekTimetable(visible) : null;
+  const week = visible?.length ? buildRealWeekTimetable(visible, 'pu', { now: new Date(now) }) : null;
   const calendar = visible?.length
     ? realCoursesToCalendarRecords(visible, { schoolId: 'pu', fetchedAt: source?.fetchedAt })
     : null;
@@ -219,8 +230,9 @@ function TimetableReader({
               </thead>
               <tbody>
                 {week.rows.map((row) => (
-                  <tr key={`${row.courseId}-${row.dayOfWeek}-${row.startTime}`}>
-                    <th scope="row">{REAL_WEEK_DAY_LABELS[(row.dayOfWeek ?? 1) - 1]}</th>
+                  <tr key={`${row.courseId}-${row.date ?? row.dayOfWeek}-${row.startTime}-${row.endTime}-${row.location}`}>
+                    <th scope="row">{row.date ? <><time dateTime={row.date}>{row.date}</time>{' '}</> : null}
+                      {REAL_WEEK_DAY_LABELS[(row.dayOfWeek ?? 1) - 1]}</th>
                     <td>
                       {row.startTime}–{row.endTime}
                     </td>
@@ -256,7 +268,7 @@ function TimetableReader({
           <h2>{course.semester || '校方課程'}</h2>
           <dl className={styles.values}>
             <div>
-              <dt>{course.schedule?.trim() || '校方未提供上課時間'}</dt>
+              <dt>{schoolScheduleLabel(course)}</dt>
               <dd>{course.name}</dd>
             </div>
             <div>
@@ -310,10 +322,13 @@ type DirectoryState =
   | { phase: 'ready'; index: TronClassCourseIndex };
 
 /** The caller keys this list to a platform session and freshly checked binding revision. */
-export function TronClassCourseList({ accountId, context, revision }: { accountId: string; context: string; revision: string }) {
+export function TronClassCourseList({ accountId, context, revision, index }: {
+  accountId: string; context: string; revision: string; index?: TronClassCourseIndex;
+}) {
   const [state, setState] = useState<DirectoryState>({ phase: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (index) return;
     const controller = new AbortController();
     const client = createTronClassClient({ kind: 'platform', context });
     void client.courses(controller.signal, revision, true).then(
@@ -327,30 +342,35 @@ export function TronClassCourseList({ accountId, context, revision }: { accountI
       },
     );
     return () => controller.abort();
-  }, [accountId, attempt, context, revision]);
+  }, [accountId, attempt, context, revision, index]);
+  const visibleState: DirectoryState = index ? { phase: 'ready', index } : state;
+  const window = visibleState.phase === 'ready' ? commonSchoolScheduleWindow(visibleState.index.courses) : undefined;
 
-  return <section className={listStyles.section} aria-label="玩課雲課表" aria-busy={state.phase === 'loading'}>
+  return <section className={listStyles.section} aria-label="玩課雲課表" aria-busy={visibleState.phase === 'loading'}>
     <div className={listStyles.heading}>
       <h2>玩課雲課表</h2>
       <Link className={listStyles.link} href="/tronclass?campus=pu">查看課程內容</Link>
     </div>
-    {state.phase === 'loading' && <p role="status">正在載入課表…</p>}
-    {state.phase === 'error' && <>
-      <p role="alert">{state.message}</p>
+    {visibleState.phase === 'loading' && <p role="status">正在載入課表…</p>}
+    {visibleState.phase === 'error' && <>
+      <p role="alert">{visibleState.message}</p>
       <button className={listStyles.button} onClick={() => { setState({ phase: 'loading' }); setAttempt(value => value + 1); }}>重試載入課表</button>
     </>}
-    {state.phase === 'ready' && <>
-      {(state.index.partial || state.index.errors.length > 0) &&
+    {visibleState.phase === 'ready' && <>
+      {window && <p aria-label="校方課表查詢期間">
+        <time dateTime={window.startDate}>{window.startDate}</time>{' ～ '}<time dateTime={window.endDate}>{window.endDate}</time>
+      </p>}
+      {(visibleState.index.partial || visibleState.index.errors.length > 0) &&
         <p className={listStyles.notice} role="status">部分課程尚未載入，可前往玩課雲核對。</p>}
-      {state.index.courses.length > 0 ? <ul className={listStyles.list}>
-        {state.index.courses.map(course => <li key={course.id}>
+      {visibleState.index.courses.length > 0 ? <ul className={listStyles.list}>
+        {visibleState.index.courses.map(course => <li key={course.id}>
           <Link className={listStyles.row} href={schoolCourseHref(course.id)}>
             <span className={listStyles.title}>{course.name}</span>{' '}
-            <span>{course.scheduleText || '玩課雲未提供上課時間'}</span>{' '}
+            <span>{schoolScheduleLabel(course)}</span>{' '}
             {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
           </Link>
         </li>)}
-      </ul> : !state.index.partial && !state.index.errors.length && <p>玩課雲目前沒有進行中或即將開始的課程。</p>}
+      </ul> : !visibleState.index.partial && !visibleState.index.errors.length && <p>玩課雲目前沒有進行中或即將開始的課程。</p>}
     </>}
   </section>;
 }
@@ -376,6 +396,21 @@ export function LinkedSchoolTimetable({
   });
   const { view, load } = coursework ?? own;
   if (view.phase === 'disabled') return null;
+  if (coursework && session) {
+    const current = schoolTimetableRecords(view, schoolId ?? '');
+    const source = current.connected ? view.courseIndex ?? view.snapshot : null;
+    if (source) {
+      const errors = source.errors.filter(issue => issue.area === 'courses').map(issue => ({
+        courseId: null, area: 'courses' as const, message: issue.message,
+      }));
+      return <TronClassCourseList accountId={session.accountId} context={session.context}
+        revision={source.revision} index={{ kind: 'course-index', revision: source.revision,
+          fetchedAt: source.fetchedAt, courses: source.courses, errors, partial: errors.length > 0 }} />;
+    }
+    if (current.loading) return <p role="status">正在確認玩課雲課表…</p>;
+    if (current.error) return <div><p role="alert">{current.error}</p>
+      <button className="btn" onClick={() => void load(view.phase === 'ready')}>重試載入課表</button></div>;
+  }
   if (session && view.connection?.revision) {
     return <TronClassCourseList key={JSON.stringify([session.accountId, session.context, view.connection.revision])}
       accountId={session.accountId} context={session.context} revision={view.connection.revision} />;

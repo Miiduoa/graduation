@@ -290,6 +290,33 @@ it.each(['courses', 'sync'] as const)('returns course context only for the suppo
   else expect(scope[1]).toBe(revision);
 });
 
+it.each(['courses', 'sync'] as const)('negotiates dated meetings separately from the released %s course contract', async action => {
+  const { request, courses, read } = setup();
+  const datedMeetings = [{ date: '2026-12-14', startTime: '09:25', endTime: '11:15' }];
+  const scheduleWindow = { startDate: '2026-12-14', endDate: '2026-12-27' };
+  const row = { id: 101, name: '資料庫', code: 'CS01', teachers: [], semester: null,
+    datedMeetings, scheduleWindow, status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content',
+    courseRole: 'student', studentAuthorized: true };
+  const source = { revision, courses: [row] };
+  (action === 'courses' ? courses : read).mockResolvedValue(source);
+  const legacy = await request({ action, revision, courseContextVersion: 1 });
+  expect(legacy.status).toBe(200);
+  expect((await legacy.json()).courses[0]).toEqual({ ...row, datedMeetings: undefined, scheduleWindow: undefined });
+  const current = await request({ action, revision, courseContextVersion: 1, scheduleContextVersion: 1 });
+  expect(current.status).toBe(200);
+  expect((await current.json()).courses[0]).toEqual(row);
+  expect(source.courses[0].datedMeetings).toBe(datedMeetings);
+});
+
+it.each([0, 2, '1', null, true])('rejects unsupported dated schedule version %j before reading school data', async scheduleContextVersion => {
+  const { request, courses, read } = setup();
+  for (const action of ['courses', 'sync']) {
+    expect((await request({ action, scheduleContextVersion })).status).toBe(422);
+  }
+  expect(courses).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+});
+
 it.each([
   ['courses', 2], ['sync', 2], ['courses', '1'], ['sync', null],
   ['courses', { role: 'teacher' }], ['sync', ['teacher']],

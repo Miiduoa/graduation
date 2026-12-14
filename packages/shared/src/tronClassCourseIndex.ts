@@ -1,4 +1,6 @@
 import { consistentTronClassStudentGrant, isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
+import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow,
+  type TronClassDatedMeeting, type TronClassScheduleWindow } from './tronClassSchedule';
 
 /** A course picker can load before any homework, announcement or material feed. */
 export type TronClassCourseSummary = {
@@ -9,6 +11,9 @@ export type TronClassCourseSummary = {
   semester: string | null;
   scheduleText?: string;
   schedule?: string;
+  /** Explicit school occurrences; these dates never imply weekly recurrence. */
+  datedMeetings?: TronClassDatedMeeting[];
+  scheduleWindow?: TronClassScheduleWindow;
   status: string;
   href: string;
   /** Context only, not authorization. Omitted by older servers; treat as unknown. */
@@ -52,7 +57,7 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
   const courses: TronClassCourseSummary[] = [];
   const seen = new Set<number>();
   for (const row of value.courses) {
-    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'schedule', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
+    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'schedule', 'datedMeetings', 'scheduleWindow', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
       typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id) ||
       !text(row.name, 300) || !row.name.trim() || !text(row.code, 100) ||
       !Array.isArray(row.teachers) || row.teachers.length > 30 ||
@@ -63,6 +68,10 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       (Object.hasOwn(row, 'studentAuthorized') && typeof row.studentAuthorized !== 'boolean') ||
       !consistentTronClassStudentGrant(row) ||
       row.href !== `https://tronclass.pu.edu.tw/course/${row.id}/content`) return null;
+    const datedMeetings = row.datedMeetings === undefined ? undefined : decodeTronClassDatedMeetings(row.datedMeetings);
+    const scheduleWindow = row.scheduleWindow === undefined ? undefined : decodeTronClassScheduleWindow(row.scheduleWindow);
+    if (datedMeetings === null || scheduleWindow === null ||
+      (scheduleWindow && datedMeetings?.some(meeting => meeting.date < scheduleWindow.startDate || meeting.date > scheduleWindow.endDate))) return null;
     const teachers: string[] = [];
     for (const name of row.teachers) {
       if (!text(name, 100) || !name.trim()) return null;
@@ -74,6 +83,8 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       semester: typeof row.semester === 'string' ? row.semester : null,
       ...(typeof row.scheduleText === 'string' ? { scheduleText: row.scheduleText } : {}),
       ...(typeof row.schedule === 'string' ? { schedule: row.schedule } : {}),
+      ...(datedMeetings === undefined ? {} : { datedMeetings }),
+      ...(scheduleWindow === undefined ? {} : { scheduleWindow }),
       status: row.status, href: row.href,
       ...(isTronClassCourseRole(row.courseRole) ? { courseRole: row.courseRole } : {}),
       ...(row.studentAuthorized === true ? { studentAuthorized: true as const } : {}),

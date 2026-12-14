@@ -52,6 +52,14 @@ describe('real read-only source cancellation bridge', () => {
     expect(scraper.tcFetchCourses).toHaveBeenCalledExactlyOnceWith(cookies, { userId: 303, status: 'ongoing' }, options);
   });
 
+  it('requests missing timetable details with the same authenticated session and cancellation budget', async () => {
+    const options = { signal: new AbortController().signal, timeoutMs: 1234 };
+    const query = { userId: 303, status: 'ongoing' as const, includeSchedule: true };
+    scraper.tcFetchCourses.mockResolvedValue([]);
+    await tronClassLmsReadonlySource.fetchCourses(cookies, query, options);
+    expect(scraper.tcFetchCourses).toHaveBeenCalledExactlyOnceWith(cookies, query, options);
+  });
+
   it('forwards the operation signal and per-request timeout for every homework page', async () => {
     const options = { signal: new AbortController().signal, timeoutMs: 5678 };
     const page = { homework_activities: [], total: 0 };

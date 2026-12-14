@@ -4,6 +4,8 @@ import {
   buildPersonalToday,
   assertClassExceptions,
   classMeetingKey,
+  classExceptionOriginal,
+  displayedClassMeetingKey,
   classReminderPlan,
   saveClassException,
   withClassExceptions,
@@ -46,6 +48,20 @@ const resolve = (changes: ClassException[], date = '2026-11-02', records = [row]
   });
 
 describe('dated class exceptions', () => {
+  it('keeps dated meeting identity apart from weekly rows and other dates', () => {
+    const dated = { ...row, date: '2026-11-02' };
+    const other = { ...dated, date: '2026-11-09' };
+    expect(classMeetingKey(dated)).not.toBe(classMeetingKey(row));
+    expect(classMeetingKey(dated)).not.toBe(classMeetingKey(other));
+    expect(displayedClassMeetingKey(dated)).not.toBe(displayedClassMeetingKey(row));
+    expect(displayedClassMeetingKey(dated)).not.toBe(displayedClassMeetingKey(other));
+    expect(classExceptionOriginal(dated).date).toBe('2026-11-02');
+    const saved = saveClassException([], exception({ original: dated, courseKey: classMeetingKey(dated) }));
+    expect(saved[0].original.date).toBe('2026-11-02');
+    expect(() => saveClassException([], exception({ original: dated, courseKey: classMeetingKey(dated), originalDate: '2026-11-09' }))).toThrow('原上課日期');
+    expect(() => saveClassException([], exception({ original: dated, courseKey: classMeetingKey(row) }))).toThrow();
+  });
+
   it('keeps a makeup and the regular meeting individually addressable on the same day', () => {
     const change = exception({
       kind: 'move', date: '2026-11-09', startTime: '15:00', endTime: '16:00',

@@ -471,6 +471,19 @@ describe('personal import parsing preserves evidence', () => {
 });
 
 describe('personal import commit and undo', () => {
+  it('keeps dated occurrences distinct while preserving existing recurring import identities', () => {
+    const recurring = parsePersonalImport('課程名稱,星期,節次\n實習,星期一,2-4', timetable).rows[0];
+    const first = { ...recurring, id: 'dated-first', date: '2026-11-02' };
+    const second = { ...first, id: 'dated-second', date: '2026-11-09' };
+    expect(personalImportKey(first)).not.toBe(personalImportKey(second));
+    expect(personalImportKey(first)).not.toBe(personalImportKey(recurring));
+    const result = planPersonalImport([], [first, second, recurring], batch);
+    expect(errors(result.issues)).toEqual([]);
+    expect(result.added).toHaveLength(3);
+    expect(errors(validatePersonalImportRow({ ...first, date: '2026-02-30' }, timetable))).toContainEqual(expect.objectContaining({ code: 'invalid-class-date' }));
+    expect(errors(validatePersonalImportRow({ ...first, date: '2026-11-03' }, timetable))).toContainEqual(expect.objectContaining({ code: 'class-date-weekday-conflict' }));
+  });
+
   it('deduplicates across sources and within batches without overwriting existing records', () => {
     const row = gradeRow();
     const initial = planPersonalImport(

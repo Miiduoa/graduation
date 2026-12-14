@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
+import { LinkedSchoolTimetable, TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassCourseIndex } from '@/lib/tronClassIntegrationTypes';
 import {
@@ -21,7 +22,7 @@ const state = vi.hoisted(() => ({
     pendingLogout: false,
     refresh: vi.fn(),
   },
-  school: { selectedSchoolId: 'pu' as string | null, requestedUnavailable: false, loading: false },
+  school: { selectedSchoolId: 'pu' as string | null, requestedUnavailable: false, loading: false, catalogStatus: 'ready' },
   provider: true,
   api: { status: vi.fn(), courses: vi.fn(), sync: vi.fn() },
 }));
@@ -103,7 +104,7 @@ beforeEach(() => {
     pendingLogout: false,
     refresh: vi.fn(),
   };
-  state.school = { selectedSchoolId: 'pu', requestedUnavailable: false, loading: false };
+  state.school = { selectedSchoolId: 'pu', requestedUnavailable: false, loading: false, catalogStatus: 'ready' };
   state.provider = true;
   state.api.status.mockReset().mockResolvedValue(connection());
   state.api.courses.mockReset().mockResolvedValue(index());
@@ -116,6 +117,42 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('reuses the verified home overview for the school list without a second course or assignment read', async () => {
+  const source = index();
+  source.courses = source.courses.map(course => ({ ...course, courseRole: 'student', studentAuthorized: true }));
+  render(<TronClassConnectProvider enabled>
+    <LinkedSchoolTimetable coursework={{ view: {
+      phase: 'ready', message: '', reconnect: false, connection: connection(),
+      snapshot: { ...source, homework: [], announcements: [], materials: [] },
+    }, load: vi.fn() }} />
+  </TronClassConnectProvider>);
+  const list = within(screen.getByRole('region', { name: '玩課雲課表' }));
+  expect(list.getAllByRole('link', { name: /資料庫管理/ })).toHaveLength(1);
+  expect(list.getByText('星期五 09:10–12:00（主顧 312）')).toBeTruthy();
+  await act(async () => {});
+  expect(state.api.status).not.toHaveBeenCalled();
+  expect(state.api.courses).not.toHaveBeenCalled();
+  expect(state.api.sync).not.toHaveBeenCalled();
+});
+
+it('shows source dates in the school directory when dated lessons are available', async () => {
+  const source = index();
+  source.courses = [{ ...source.courses[0], courseRole: 'student', studentAuthorized: true, schedule: '',
+    datedMeetings: [{ date: '2026-12-12', startTime: '09:00', endTime: '11:30', location: '主顧 301' }],
+    scheduleWindow: { startDate: '2026-12-07', endDate: '2026-12-20' } }];
+  render(<TronClassConnectProvider enabled>
+    <LinkedSchoolTimetable coursework={{ view: {
+      phase: 'ready', message: '', reconnect: false, connection: connection(),
+      snapshot: { ...source, homework: [], announcements: [], materials: [] },
+    }, load: vi.fn() }} />
+  </TronClassConnectProvider>);
+  expect(screen.getByText('2026-12-12 09:00–11:30（主顧 301）')).toBeTruthy();
+  expect(screen.getByLabelText('校方課表查詢期間').textContent).toBe('2026-12-07 ～ 2026-12-20');
+  expect(screen.queryByText('校方未提供上課時間')).toBeNull();
+  await act(async () => {});
+  expect(state.api.courses).not.toHaveBeenCalled();
+});
+
 it('reads only the course index for the exact campus login revision and keeps raw school time and links', async () => {
   render(<TronClassTimetable />);
   const course = await screen.findByRole('article', { name: '資料庫管理' });
@@ -124,7 +161,7 @@ it('reads only the course index for the exact campus login revision and keeps ra
   expect(
     within(course).getByRole('link', { name: '開啟校方課程：資料庫管理' }).getAttribute('href'),
   ).toBe('/classroom/school/12?campus=pu');
-  expect(state.api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision);
+  expect(state.api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision, true);
   expect(state.api.sync).not.toHaveBeenCalled();
   const week = screen.getByRole('table');
   expect(within(week).getByText('週五')).toBeTruthy();

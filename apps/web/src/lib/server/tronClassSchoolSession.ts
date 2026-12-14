@@ -322,6 +322,8 @@ async function writeSchoolIdentity(
       ...(identity.affiliation?.department ? { department: identity.affiliation.department } : {}),
       ...(identity.affiliation?.grade ? { grade: identity.affiliation.grade } : {}),
       ...(identity.affiliation?.className ? { className: identity.affiliation.className } : {}),
+      ...(identity.affiliation?.program ? { program: identity.affiliation.program } : {}),
+      ...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
     },
     membershipFields: {
       displayName: identity.displayName || identity.account,

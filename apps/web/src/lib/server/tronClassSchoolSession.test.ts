@@ -148,6 +148,31 @@ describe('TronClass verified school session', () => {
     expect(test.store.docs.get(`schools/pu/members/${UID}`)).not.toHaveProperty('className');
   });
 
+  it('persists the complete authenticated profile from flat and nested school labels', async () => {
+    const test = setup();
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 44, user_no: '410000001', role: 'student', display_name: '校方姓名',
+      department_name: '資訊管理學系', grade: '四年級', klass: '資管四B',
+      user: { email: 'student@pu.edu.tw', avatar_big_url: '/uploads/avatar.png', program: { name: '學士班' } },
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
+    expect((await test.request()).status).toBe(200);
+    expect(test.store.docs.get(`users/${UID}`)).toMatchObject({
+      displayName: '校方姓名', studentId: '410000001', role: 'student', email: 'student@pu.edu.tw',
+      department: '資訊管理學系', grade: '四年級', className: '資管四B', program: '學士班',
+      avatarUrl: 'https://tronclass.pu.edu.tw/uploads/avatar.png',
+    });
+    expect(test.mint.mock.calls[0][1]).not.toHaveProperty('avatarUrl');
+    expect(test.mint.mock.calls[0][1]).not.toHaveProperty('program');
+  });
+
+  it('retains the saved program and avatar when the school profile supplies neither', async () => {
+    const test = setup();
+    test.store.docs.set(`users/${UID}`, { schoolId: 'pu', program: '自填學程', avatarUrl: 'https://images.example/avatar.png' });
+    expect((await test.request()).status).toBe(200);
+    expect(test.store.docs.get(`users/${UID}`)).toMatchObject({ program: '自填學程', avatarUrl: 'https://images.example/avatar.png' });
+  });
+
   it('refreshes the same grant without moving the platform account or creating another school user', async () => {
     const test = setup();
     expect((await test.request()).status).toBe(200);

@@ -13,6 +13,8 @@ type TimetableAgendaProps = {
   periodProfile: PeriodProfileId;
   disabled: boolean;
   onOpen: (course: PersonalCourse) => void;
+  clockForCourse?: (course: PersonalCourse) => { start: string; end: string } | undefined;
+  showEmptyDays?: boolean;
 };
 
 export function TimetableAgenda({
@@ -21,6 +23,8 @@ export function TimetableAgenda({
   periodProfile,
   disabled,
   onOpen,
+  clockForCourse,
+  showEmptyDays = true,
 }: TimetableAgendaProps) {
   return (
     <div className={styles.agenda} role="region" aria-label={day ? '單日課程' : '一週課程'}>
@@ -30,18 +34,21 @@ export function TimetableAgenda({
         const entries = courses
           .filter((course) => course.day === weekdayNumber)
           .sort((a, b) => a.start - b.start);
+        if (!entries.length && !showEmptyDays) return null;
         return (
           <section key={weekday} className={entries.length ? styles.day : styles.emptyDay}>
             <h3 className={styles.dayHeading}>{weekday}</h3>
             {entries.length ? (
               <ul className={styles.rows}>
                 {entries.map((course) => {
-                  const start = periodStart(course.start, periodProfile);
-                  const end = periodEnd(course.end, periodProfile);
+                  const clock = clockForCourse?.(course);
+                  const start = clock?.start ?? periodStart(course.start, periodProfile);
+                  const end = clock?.end ?? periodEnd(course.end, periodProfile);
                   const time = start && end ? `${start}–${end}` : '時間待定';
                   const room = course.room || '教室未填';
                   const locationLabel = course.room ? `教室 ${course.room}` : room;
-                  const action = course.id.startsWith('import:') ? '檢視匯入紀錄' : '編輯';
+                  const action = course.id.startsWith('import:auto-tronclass-') ? '檢視校方課程'
+                    : course.id.startsWith('import:') ? '檢視匯入紀錄' : '編輯';
                   return (
                     <li key={course.id}>
                       <button

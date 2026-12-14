@@ -12,6 +12,7 @@ import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOthe
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
 import { retryAfterMsFromFailure } from '@campus/shared/src/tronClassSchoolSession';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
@@ -174,6 +175,13 @@ function isReceipt(value: unknown): boolean {
   );
 }
 
+function isCourseSchedule(value: Record<string, unknown>): boolean {
+  const meetings = value.datedMeetings === undefined ? undefined : decodeTronClassDatedMeetings(value.datedMeetings);
+  const window = value.scheduleWindow === undefined ? undefined : decodeTronClassScheduleWindow(value.scheduleWindow);
+  return meetings !== null && window !== null &&
+    !(window && meetings?.some(meeting => meeting.date < window.startDate || meeting.date > window.endDate));
+}
+
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
   if (action === 'attendance') {
     return isTronClassAttendanceScope(input) ? parseTronClassAttendanceSnapshot(value, input) ?? invalidResponse() : invalidResponse();
@@ -259,6 +267,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           isArrayOf(item.teachers, isText, 100) &&
           isNullableText(item.semester) &&
           (item.schedule === undefined || (typeof item.schedule === 'string' && item.schedule.length <= 500)) &&
+          isCourseSchedule(item) &&
           isText(item.status) &&
           (item.courseRole === undefined || isTronClassCourseRole(item.courseRole)) &&
           (item.studentAuthorized === undefined || typeof item.studentAuthorized === 'boolean') &&
@@ -550,12 +559,14 @@ export function createTronClassClient(identity: TronClassIdentity) {
       const includeSchedule = includeScheduleOrPeriod === true;
       const coursePeriod = includeScheduleOrPeriod === 'ended' ? 'ended' as const : undefined;
       return request<TronClassCourseIndex>('courses', {
-        revision,
-        ...(includeSchedule ? { includeSchedule: true } : { courseContextVersion: 1, coursePeriod }),
+        revision, courseContextVersion: 1, coursePeriod,
+        ...(includeSchedule ? { includeSchedule: true, scheduleContextVersion: 1 } : {}),
       }, signal);
     },
     sync: (courseId?: number, signal?: AbortSignal, revision?: string, overviewContents = false, coursePeriod?: 'ended') =>
-      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1, coursePeriod, ...(overviewContents ? { overviewContents: true } : {}) }, signal),
+      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1, coursePeriod,
+        ...(courseId === undefined && coursePeriod === undefined ? { scheduleContextVersion: 1 } : {}),
+        ...(overviewContents ? { overviewContents: true } : {}) }, signal),
     /** Read-only exam list and the student's own published scores for one course. */
     exams: (courseId: number, signal?: AbortSignal, revision?: string, coursePeriod?: 'ended') =>
       request<TronClassCourseExams>('exams', { courseId, revision, ...(coursePeriod && { coursePeriod, courseContextVersion: 1 }) }, signal),

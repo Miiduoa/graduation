@@ -42,6 +42,8 @@ export function previewPersonalCalendar(
       !Number.isInteger(row.dayOfWeek) ||
       row.dayOfWeek! < 1 ||
       row.dayOfWeek! > 7 ||
+      (row.date !== undefined && (!validClassDate(row.date) ||
+        (new Date(`${row.date}T00:00:00.000Z`).getUTCDay() || 7) !== row.dayOfWeek)) ||
       !a ||
       !b ||
       !clock.test(a) ||

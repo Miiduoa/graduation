@@ -5,10 +5,12 @@ import { cleanCourse, cleanMeta, type PersonalImportRecord } from '@campus/share
 import { PersonalTimetable } from './PersonalTimetable';
 import TimetablePage from '@/app/timetable/page';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
+import type { TronClassCourseIndex } from '@/lib/tronClassIntegrationTypes';
+import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
 
 const state = vi.hoisted(() => ({
   schoolId: 'pu',
-  nuni: null as null | { platformAccountId: string; context: string },
+  nuni: null as null | { platformAccountId: string; context: string; courseworkRevision?: string },
   courses: vi.fn(),
   owner: 'guest',
   records: [] as PersonalImportRecord[],
@@ -30,7 +32,8 @@ vi.mock('@/features/nuni/Session', async original => ({
 vi.mock('@/lib/tronClassIntegrationClient', async original => ({
   ...await original<typeof import('@/lib/tronClassIntegrationClient')>(),
   createTronClassClient: () => ({
-    status: async () => ({ connected: true, revision: 'a'.repeat(32), expiresAt: null }),
+    status: async () => ({ schoolId: 'pu', connected: true, revision: 'a'.repeat(32),
+      account: 'synthetic', userName: '測試學生', expiresAt: null }),
     courses: state.courses,
   }),
 }));
@@ -81,6 +84,7 @@ function timetable(empty = false) {
 }
 
 beforeEach(() => {
+  clearTronClassSnapshotContinuity();
   vi.useFakeTimers({ now: new Date('2026-11-01T04:00:00Z'), toFake: ['Date'] });
   vi.clearAllMocks();
   state.schoolId = 'pu';
@@ -92,11 +96,13 @@ beforeEach(() => {
   state.academic = null;
   state.user = null;
   state.load.mockReset().mockResolvedValue(timetable());
+  state.courses.mockReset();
   window.history.replaceState({}, '', '/timetable?campus=pu');
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
 });
 afterEach(() => {
   cleanup();
+  clearTronClassSnapshotContinuity();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -128,21 +134,38 @@ it('hides the TronClass connect entry when the workspace is off', async () => {
   expect(screen.queryByRole('link', { name: 'TronClass 課務' })).toBeNull();
 });
 
-it('displays the verified TronClass course list ahead of the personal week without a second action', async () => {
-  state.nuni = { platformAccountId: 'account-one', context: 'session-one' };
+it('shows verified school lessons in one automatic timetable alongside manual courses without duplicate school sections', async () => {
+  const revision = 'a'.repeat(32);
+  state.nuni = { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111',
+    context: 'a'.repeat(43), courseworkRevision: revision };
+  state.owner = `platform:${state.nuni.platformAccountId}`;
   state.courses.mockResolvedValue({
+    kind: 'course-index', revision, fetchedAt: new Date(Date.now()).toISOString(),
     courses: [{ id: 4, name: '微積分', teachers: ['林老師'], href: 'https://tronclass.pu.edu.tw/course/4/content',
-      scheduleText: '星期四 10:00－12:00 · 主顧 205' },
-      { id: 5, name: '專題研究', teachers: [], href: 'https://tronclass.pu.edu.tw/course/5/content' }],
+      code: 'MATH', semester: '115-1', status: 'ongoing', courseRole: 'student', studentAuthorized: true,
+      datedMeetings: [{ date: '2026-11-05', startTime: '10:00', endTime: '12:00', location: '主顧 205' }],
+      scheduleWindow: { startDate: '2026-10-26', endDate: '2026-11-08' } },
+      { id: 5, name: '專題研究', teachers: [], href: 'https://tronclass.pu.edu.tw/course/5/content',
+        code: 'PROJECT', semester: '115-1', status: 'ongoing', courseRole: 'student', studentAuthorized: true }],
     errors: [], partial: false,
-  });
+  } satisfies TronClassCourseIndex);
   render(<TronClassConnectProvider enabled={true}><TimetablePage /></TronClassConnectProvider>);
   const week = await screen.findByRole('region', { name: '一週課程' });
-  const heading = await screen.findByRole('heading', { name: '玩課雲課表' });
-  expect(await screen.findByText('星期四 10:00－12:00 · 主顧 205')).toBeTruthy();
-  expect(screen.getByRole('link', { name: /專題研究 玩課雲未提供上課時間/ })).toBeTruthy();
-  expect(state.courses).toHaveBeenCalledWith(expect.any(AbortSignal), 'a'.repeat(32), true);
-  expect(heading.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const schoolTimes = within(await screen.findByRole('region', { name: '其他上課時間' }));
+  expect(within(week).getByRole('button', { name: /資料庫/ })).toBeTruthy();
+  expect(schoolTimes.getByRole('link', { name: '微積分' }).getAttribute('href')).toBe(`/classroom/school/4?campus=pu&revision=${revision}`);
+  expect(schoolTimes.getByText('2026-11-05')).toBeTruthy();
+  expect(schoolTimes.getByText(/星期四 · 10:00–12:00 · 主顧 205/)).toBeTruthy();
+  expect(schoolTimes.getByRole('link', { name: '專題研究' })).toBeTruthy();
+  expect(schoolTimes.getByText('星期未確認 · 上課時間未確認')).toBeTruthy();
+  expect(screen.getAllByText('微積分')).toHaveLength(1);
+  expect(screen.getAllByText('專題研究')).toHaveLength(1);
+  expect(screen.getAllByRole('region', { name: '一週課程' })).toHaveLength(1);
+  expect(screen.queryByRole('heading', { name: '玩課雲課表' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '校方課表' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '匯入我的課表' })).toBeNull();
+  expect(screen.queryByText(/連接已變更/)).toBeNull();
+  expect(state.courses).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), revision, true);
   const tronClass = screen.getByRole('link', { name: 'TronClass 課務' });
   expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');
   expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');

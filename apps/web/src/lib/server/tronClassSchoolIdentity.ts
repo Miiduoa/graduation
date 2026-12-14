@@ -2,6 +2,7 @@ import 'server-only';
 import https from 'node:https';
 import type { ClientRequest } from 'node:http';
 import { NuniError } from '@campus/shared/src/nuni';
+import { readTronClassProfileDetails, type TronClassProfileAffiliation } from '@campus/shared/src/tronClassProfile';
 import {
   getTronClassLoginSchool, listTronClassLoginSchools, normalizeTronClassLoginAccount, type TronClassLoginSchool,
 } from '@campus/shared/src/tronClassLoginSchools';
@@ -37,8 +38,10 @@ export type TronClassSchoolIdentity = Readonly<{
   /** TronClass 個人資料的信箱；只用來顯示與聯絡。 */
   email?: string | null;
   displayName: string | null;
+  /** Optional HTTPS avatar from the same verified profile; absent images leave a saved avatar intact. */
+  avatarUrl?: string;
   /**
-   * 系所、年級、班級、學程，取自同一份 `/api/profile`（`department`、`grade`、`klass`、`program` 的 name）。
+   * 系所、年級、班級、學程，取自同一份 `/api/profile` 的名稱物件、字串或 *_name 欄位。
    * 學校沒給任何一項時省略。只用來顯示與預填，不參與身分判斷。
    */
   affiliation?: TronClassSchoolAffiliation;
@@ -46,12 +49,7 @@ export type TronClassSchoolIdentity = Readonly<{
   updatedCookies?: Readonly<Record<string, string>>;
 }>;
 
-export type TronClassSchoolAffiliation = Readonly<{
-  department: string | null;
-  grade: string | null;
-  className: string | null;
-  program: string | null;
-}>;
+export type TronClassSchoolAffiliation = TronClassProfileAffiliation;
 
 export type TronClassSchoolIdentityOptions = {
   signal?: AbortSignal;
@@ -232,7 +230,11 @@ async function defaultFetch(url: string, init?: RequestInit): Promise<Response> 
   // 只有靜宜（*.pu.edu.tw）走轉送；別校直接連該校 TronClass。
   const relayed = new URL(profileUrl).hostname.endsWith('.pu.edu.tw');
   const config = relayed ? readPuEdgeRelayConfig() : null;
-  const relayUrl = config ? selectPuEdgeRelayRoute(profileUrl, config, readPuEdgeRelayAltConfig()).route.url : null;
+  // Fetch canonicalizes URLs, including the root slash and a default HTTPS port.
+  // Compare the pinned relay using the same serialization without relaxing its path or query.
+  const relayUrl = config
+    ? new URL(selectPuEdgeRelayRoute(profileUrl, config, readPuEdgeRelayAltConfig()).route.url).href
+    : null;
   const response = await createPuRelayFetch({ directFetch: boundedDirectFetch(profileUrl) })(url, init);
   if (response.redirected || (response.url && response.url !== profileUrl && response.url !== relayUrl)) {
     void response.body?.cancel().catch(() => {});
@@ -253,55 +255,6 @@ function profileRole(sources: Record<string, unknown>[]): TronClassSchoolIdentit
     }
   }
   return roles.length && roles.every(role => role === roles[0]) ? roles[0] : 'unknown';
-}
-
-const AFFILIATION_MAX_LENGTH = 100;
-
-/** TronClass 以 `{ id, code, name }` 物件表示系所、年級、班級、學程；只取可顯示的名稱。 */
-function namedLabel(sources: Record<string, unknown>[], key: string): string | null {
-  for (const source of sources) {
-    const value = record(source[key]);
-    const name = value?.name;
-    if (typeof name !== 'string') continue;
-    const label = name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, AFFILIATION_MAX_LENGTH);
-    if (label) return label;
-  }
-  return null;
-}
-
-function profileAffiliation(sources: Record<string, unknown>[]): TronClassSchoolAffiliation | null {
-  const affiliation = {
-    department: namedLabel(sources, 'department'),
-    grade: namedLabel(sources, 'grade'),
-    className: namedLabel(sources, 'klass'),
-    program: namedLabel(sources, 'program'),
-  };
-  return Object.values(affiliation).some(Boolean) ? Object.freeze(affiliation) : null;
-}
-
-const EMAIL = /^[^\s@<>"'`\\,;:()[\]]{1,64}@[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)+$/;
-
-/** TronClass 個人資料的 `user_no`（上層或 `user` 裡）。兩處不一致時不取任何一個。 */
-function profileUserNo(sources: Record<string, unknown>[]): string | null {
-  const values = new Set<string>();
-  for (const source of sources) {
-    if (!Object.hasOwn(source, 'user_no')) continue;
-    const value = source.user_no;
-    if (value === null || value === undefined || value === '') continue;
-    const text = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value)
-      : typeof value === 'string' ? value.trim() : '';
-    if (!text || text.length > 128) return null;
-    values.add(text.toLowerCase());
-  }
-  return values.size === 1 ? [...values][0]! : null;
-}
-
-function profileEmail(sources: Record<string, unknown>[]): string | null {
-  for (const source of sources) {
-    const value = typeof source.email === 'string' ? source.email.trim().toLowerCase() : '';
-    if (value.length <= 254 && EMAIL.test(value)) return value;
-  }
-  return null;
 }
 
 /**
@@ -328,20 +281,18 @@ function profileIdentity(body: unknown, bound: TronClassSchoolBoundSession): Tro
   const sources = nested ? [profile, nested] : [profile];
   const account = tronClassBoundAccountLabel(school.schoolId, bound.account);
   if (!account) return unverified();
-  const userNo = profileUserNo(sources);
+  const details = readTronClassProfileDetails(profile, school.lmsOrigin);
+  const userNo = details.userNo;
   const schoolNumber = userNo ? pu ? canonicalizePuCampusAccount(userNo) : userNo : null;
   const role = profileRole(sources);
-  const name = sources.flatMap(source => [source.name, source.display_name, source.displayName])
-    .find(value => typeof value === 'string' && value.trim());
-  const displayName = typeof name === 'string' ? name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 200) || null : null;
-  const affiliation = profileAffiliation(sources);
   const studentId = role !== 'student' || !userNo ? null
     : pu ? canonicalizePuStudentId(userNo) : OTHER_SCHOOL_STUDENT_NUMBER.test(userNo) ? userNo : null;
   return Object.freeze({
     schoolId: school.schoolId, issuer: school.lmsOrigin, subject: evidence.subject, account, role,
     studentId,
-    schoolNumber, email: profileEmail(sources), displayName,
-    ...(affiliation ? { affiliation } : {}),
+    schoolNumber, email: details.email, displayName: details.displayName,
+    ...(details.avatarUrl ? { avatarUrl: details.avatarUrl } : {}),
+    ...(details.affiliation ? { affiliation: details.affiliation } : {}),
   });
 }
 

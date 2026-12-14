@@ -153,7 +153,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
       }
       knownRevision.current = connection.revision;
       if (rejectedRevision.current !== connection.revision) rejectedRevision.current = null;
-      if (timetableOnly && connection.revision !== loginRevision) {
+      if (timetableOnly && loginRevision && connection.revision !== loginRevision) {
         publish({ ...initialView, phase: 'disconnected', reconnect: true, message: '校方連接已變更，請重新登入。' });
         return;
       }
@@ -173,7 +173,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
       }
       publish({ ...initialView, phase: 'reading', connection, snapshot: verifiedSnapshot });
       const snapshot = timetableOnly
-        ? await client.courses(controller.signal, expectedRevision)
+        ? await client.courses(controller.signal, expectedRevision, true)
         : overviewContents
           ? await client.sync(undefined, controller.signal, expectedRevision, true)
           : await client.sync(undefined, controller.signal, expectedRevision);

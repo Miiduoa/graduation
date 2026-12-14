@@ -46,6 +46,33 @@ function mockHttpsResponse({ status = 200, headers = {}, body = '{}', delayMs, a
   });
 }
 
+function mockUnavailableDatedTimetable() {
+  for (let day = 0; day < 14; day += 1) mockHttpsResponse({ status: 503 });
+}
+
+/** Route synthetic fixtures by the observed request; never call the live school. */
+function mockScheduleApi(handler) {
+  https.request.mockImplementation((options, callback) => {
+    const req = new EventEmitter();
+    let body;
+    req.write = jest.fn((value) => { body = JSON.parse(value); });
+    req.destroy = jest.fn();
+    req.end = jest.fn(() => {
+      const response = handler({ path: options.path, method: options.method, body });
+      const res = new EventEmitter();
+      res.statusCode = response.status ?? 200;
+      res.headers = response.headers ?? {};
+      callback(res);
+      if (response.hold) return;
+      process.nextTick(() => {
+        res.emit('data', Buffer.from(JSON.stringify(response.body ?? {})));
+        res.emit('end');
+      });
+    });
+    return req;
+  });
+}
+
 function mockFailedCasLogin(errorPage, indexPage = '<html>Not signed in</html>') {
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -221,6 +248,348 @@ describe('tronClassScraper', () => {
     await expect(tcFetchProfile({ session: 'expired' })).rejects.toThrow(
       'TronClass session 已失效，請重新登入',
     );
+  });
+
+  test('keeps school profile details instead of dropping affiliation and the explicit student number', async () => {
+    mockHttpsResponse({ body: JSON.stringify({
+      id: 57, user_no: '410123456', role: 'student', department: { id: 3, name: '資訊管理學系' },
+      grade_name: '四年級', klass: '資管四B', program_name: '學士班',
+      user: { name: '校方姓名', email: 'Student@PU.EDU.TW', avatar_url: '/uploads/avatar.png' },
+    }) });
+    await expect(tcFetchProfile({ session: 'fixture' })).resolves.toEqual({
+      id: 57, name: '校方姓名', login_name: '410123456', user_no: '410123456', role: 'student',
+      email: 'student@pu.edu.tw', avatar_url: 'https://tronclass.pu.edu.tw/uploads/avatar.png',
+      department: '資訊管理學系', grade: '四年級', className: '資管四B', program: '學士班',
+    });
+    expect(https.request).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not fill absent profile identity fields from a login name or class label', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ id: 57, login_name: '410123456', klass: '資管四B' }) });
+    await expect(tcFetchProfile({ session: 'fixture' })).resolves.toMatchObject({
+      id: 57, user_no: null, role: 'unknown', className: '資管四B', department: null, grade: null,
+    });
+  });
+
+  test('enriches missing course times from that listed course and retains structured schedule data', async () => {
+    const schedule = [{ day_of_week: 3, start_time: '18:00', end_time: '20:50', classroom: '任垣210' }];
+    mockHttpsResponse({ body: JSON.stringify({ courses: [
+      { id: 101, name: '資料庫', classroom_schedule: [] },
+      { id: 102, name: '統計學', classroom_schedule: '週一 09:10-12:00' },
+    ] }) });
+    mockUnavailableDatedTimetable();
+    mockHttpsResponse({ status: 404 });
+    mockHttpsResponse({ body: JSON.stringify({ id: 101, classroom_schedule: schedule, role: 'teacher', name: '不應覆蓋課名' }) });
+    const courses = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(courses[0]).toMatchObject({ id: 101, name: '資料庫', classroom_schedule: schedule });
+    expect(courses[0]).not.toHaveProperty('role');
+    expect(courses[0]).not.toHaveProperty('scheduleReadError');
+    expect(courses[1]).toMatchObject({ classroom_schedule: '週一 09:10-12:00' });
+    const paths = https.request.mock.calls.map(([options]) => options.path);
+    expect(paths[0]).toBe('/api/my-courses');
+    expect(new URL(paths[15], 'https://tronclass.pu.edu.tw').pathname).toBe('/api/courses/lesson-timetable');
+    expect(JSON.parse(new URL(paths[15], 'https://tronclass.pu.edu.tw').searchParams.get('conditions')))
+      .toEqual({ course_ids: [101] });
+    expect(paths[16]).toBe('/api/courses/101?fields=id,classroom_schedule,timetables');
+  });
+
+  test('does not fetch optional course details for permission-scoped course reads', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 101, name: '資料庫' }] }) });
+    const courses = await tcFetchCourses({ session: 'fixture' }, { userId: 57 });
+    expect(courses[0]).toMatchObject({ classroom_schedule: null });
+    expect(https.request).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    { id: 102, classroom_schedule: '週一 09:10-12:00' },
+    { classroom_schedule: '週一 09:10-12:00' },
+    { id: '101/other', classroom_schedule: '週一 09:10-12:00' },
+  ])('does not assign a timetable from a different or unidentified course: %j', async detail => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 101, name: '資料庫' }] }) });
+    mockUnavailableDatedTimetable();
+    mockHttpsResponse({ status: 404 });
+    mockHttpsResponse({ body: JSON.stringify(detail) });
+    const courses = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(courses[0]).toMatchObject({ id: 101, classroom_schedule: null, scheduleReadError: 'invalid-response' });
+  });
+
+  test('keeps a course visible when its optional detail is unavailable', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 101, name: '資料庫' }] }) });
+    mockUnavailableDatedTimetable();
+    mockHttpsResponse({ status: 503 });
+    mockHttpsResponse({ status: 503 });
+    await expect(tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true }))
+      .resolves.toEqual([expect.objectContaining({ id: 101, name: '資料庫', classroom_schedule: null,
+        scheduleReadError: 'unavailable' })]);
+  });
+
+  test('invalidates a course read when the session expires while fetching its timetable', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 101, name: '資料庫' }] }) });
+    mockHttpsResponse({ status: 401 });
+    await expect(tcFetchCourses({ session: 'expired' }, { userId: 57, includeSchedule: true }))
+      .rejects.toThrow('TronClass session 已失效，請重新登入');
+  });
+
+  test('reads the normal date timetable for this and next Taipei week without inventing recurrence', async () => {
+    // Sunday UTC is already Monday in Taipei. This must start on December 14.
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-13T17:00:00Z'));
+    const queriedDates = [];
+    mockScheduleApi(({ path, body }) => {
+      expect(path).toBe('/api/my-courses');
+      const date = body.conditions.course_date;
+      if (!date) return { body: { courses: [
+        { id: 101, name: '資料庫', role: 'student', course_code: 'CS101' },
+        { id: 102, name: '統計學', classroom_schedule: '週一 09:10-12:00' },
+      ] } };
+      queriedDates.push(date);
+      expect(body.conditions.sort_rule).toBe('time_table_sort_rule');
+      expect(body.fields).toContain('id,name,course_code,department(id,name),grade(id,name),klass(id,name)');
+      expect(body.fields).toContain('course_attributes(teaching_class_name,is_during_publish_period,copy_status,tip,data,audience_type,graduate_method)');
+      expect(body.fields).not.toContain('classroom_schedule');
+      return { body: { courses: date === '2026-12-14' || date === '2026-12-21' ? [{
+        id: 101, name: '不得覆蓋原課名', role: 'teacher', lesson_info_lst: [
+          { lesson_slot_info: { name: '第一節', start_time: '09:10', end_time: '10:00:00' } },
+          { lesson_slot_info: { name: '第三節', start_time: '11:10:00', end_time: '12:00' } },
+        ],
+      }] : [] } };
+    });
+    const courses = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(queriedDates.sort()).toEqual(Array.from({ length: 14 }, (_, index) => `2026-12-${14 + index}`));
+    expect(courses[0]).toMatchObject({ id: 101, name: '資料庫', role: 'student', course_code: 'CS101',
+      scheduleWindow: { startDate: '2026-12-14', endDate: '2026-12-27' },
+      datedMeetings: [
+        { date: '2026-12-14', startTime: '09:10', endTime: '10:00' },
+        { date: '2026-12-14', startTime: '11:10', endTime: '12:00' },
+        { date: '2026-12-21', startTime: '09:10', endTime: '10:00' },
+        { date: '2026-12-21', startTime: '11:10', endTime: '12:00' },
+      ],
+    });
+    expect(courses[0]).not.toHaveProperty('scheduleReadError');
+    expect(courses[0].classroom_schedule).toBeNull();
+    expect(courses[1]).toMatchObject({ classroom_schedule: '週一 09:10-12:00' });
+    expect(courses[1].datedMeetings).toEqual([]);
+    expect(courses[1].scheduleWindow).toEqual({ startDate: '2026-12-14', endDate: '2026-12-27' });
+    expect(https.request).toHaveBeenCalledTimes(15);
+  });
+
+  test('accepts an explicit instant only when its Taipei date agrees with the queried school date', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-14T02:00:00Z'));
+    mockScheduleApi(({ path, body }) => {
+      if (path !== '/api/my-courses') return { status: 503 };
+      if (!body.conditions.course_date) return { body: { courses: [{ id: 101, name: '資料庫' }] } };
+      return { body: { courses: body.conditions.course_date === '2026-12-14' ? [{ id: 101, name: '資料庫', lesson_info_lst: [
+        { lesson_slot_info: { start_time: '2026-12-14T01:10:00Z', end_time: '2026-12-14T02:00:00+00:00' } },
+        { lesson_slot_info: { start_time: '2026-12-15T01:10:00Z', end_time: '2026-12-15T02:00:00Z' } },
+      ] }] : [] } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course.datedMeetings).toEqual([{ date: '2026-12-14', startTime: '09:10', endTime: '10:00' }]);
+    expect(course).toHaveProperty('scheduleReadError');
+  });
+
+  test.each([
+    undefined, null, '第1節', [{ lesson_slot_info: { name: '第1節', start_time: '09:10' } }],
+    [{ lesson_slot_info: { start_time: '0910', end_time: '1000' } }],
+    [{ lesson_slot_info: { start_time: '09:10:30', end_time: '10:00:00' } }],
+    [{ lesson_slot_info: { start_time: '2026-12-14T09:10:00', end_time: '2026-12-14T10:00:00' } }],
+    [{ lesson_slot_info: { start_time: '10:00', end_time: '09:10' } }],
+    [{ course_id: 999, lesson_slot_info: { start_time: '09:10', end_time: '10:00' } }],
+  ])('keeps unknown or incomplete lesson slots partial instead of making up times: %j', async lessons => {
+    mockScheduleApi(({ path, body }) => {
+      if (path !== '/api/my-courses') return { status: 503 };
+      return { body: { courses: [{ id: 101, name: '資料庫',
+        ...(body.conditions.course_date ? { lesson_info_lst: lessons } : {}) }] } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course).toHaveProperty('scheduleReadError');
+    expect(course).not.toHaveProperty('datedMeetings');
+  });
+
+  test('treats an explicitly complete empty date window as empty and never calls fallback APIs', async () => {
+    mockScheduleApi(({ path, body }) => {
+      expect(path).toBe('/api/my-courses');
+      return { body: { courses: body.conditions.course_date ? [] : [{ id: 101, name: '資料庫' }] } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course.datedMeetings).toEqual([]);
+    expect(course).not.toHaveProperty('scheduleReadError');
+    expect(course.scheduleWindow).toBeDefined();
+    expect(https.request).toHaveBeenCalledTimes(15);
+  });
+
+  test.each([{ error: 'unavailable' }, { success: false }, { status: 503 }])(
+    'does not turn a 200 error envelope into a successful empty date window: %j', async failure => {
+      mockScheduleApi(({ path, body }) => {
+        if (path !== '/api/my-courses') return { status: 503 };
+        return { body: body.conditions.course_date ? { courses: [], ...failure } :
+          { courses: [{ id: 101, name: '資料庫' }] } };
+      });
+      const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+      expect(course).toHaveProperty('scheduleReadError');
+      expect(course).not.toHaveProperty('datedMeetings');
+    });
+
+  test('does not import another course returned by a date lookup as a successful empty timetable', async () => {
+    mockScheduleApi(({ path, body }) => {
+      if (path !== '/api/my-courses') return { status: 503 };
+      return { body: { courses: body.conditions.course_date ? [{ id: 999, name: '其他課程',
+        lesson_info_lst: [{ lesson_slot_info: { start_time: '09:10', end_time: '10:00' } }] }] :
+        [{ id: 101, name: '資料庫' }] } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course).toMatchObject({ id: 101, name: '資料庫' });
+    expect(course).toHaveProperty('scheduleReadError');
+    expect(course).not.toHaveProperty('datedMeetings');
+  });
+
+  test('recovers the general course timetable only for already-authorized course IDs', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-14T02:00:00Z'));
+    mockScheduleApi(({ path, body }) => {
+      if (path === '/api/my-courses') return body.conditions.course_date ? { status: 503 } :
+        { body: { courses: [{ id: 101, name: '資料庫' }] } };
+      const url = new URL(path, 'https://tronclass.pu.edu.tw');
+      expect(url.pathname).toBe('/api/courses/lesson-timetable');
+      expect(JSON.parse(url.searchParams.get('conditions'))).toEqual({ course_ids: [101] });
+      return { body: { course_id_timetables: { 101: [{ course_id: 101,
+        start_time: '2026-12-14T01:10:00Z', end_time: '2026-12-14T02:00:00Z', room: { room_name: '任垣210' },
+      }] } } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course.datedMeetings).toEqual([{ date: '2026-12-14', startTime: '09:10', endTime: '10:00', location: '任垣210' }]);
+    expect(course).not.toHaveProperty('scheduleReadError');
+    expect(https.request).toHaveBeenCalledTimes(16);
+  });
+
+  test('recovers explicit dated rows from the checked course-detail timetables field', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-14T02:00:00Z'));
+    mockScheduleApi(({ path, body }) => {
+      if (path === '/api/my-courses') return body.conditions.course_date ? { status: 503 } :
+        { body: { courses: [{ id: 101, name: '資料庫' }] } };
+      if (path.startsWith('/api/courses/lesson-timetable')) return { status: 503 };
+      expect(path).toBe('/api/courses/101?fields=id,classroom_schedule,timetables');
+      return { body: { id: 101, timetables: [{ start_time: '2026-12-14T09:10:00+08:00', end_time: '2026-12-14T10:00:00+08:00' }] } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course.datedMeetings).toEqual([{ date: '2026-12-14', startTime: '09:10', endTime: '10:00' }]);
+    expect(course).not.toHaveProperty('scheduleReadError');
+  });
+
+  test.each([false, true])('preserves known date occurrences and only accepts a complete superset fallback: %s', async superset => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-14T02:00:00Z'));
+    const monday = { start_time: '2026-12-14T09:10:00+08:00', end_time: '2026-12-14T10:00:00+08:00' };
+    const wednesday = { start_time: '2026-12-16T11:10:00+08:00', end_time: '2026-12-16T12:00:00+08:00' };
+    mockScheduleApi(({ path, body }) => {
+      if (path.startsWith('/api/courses/lesson-timetable')) return { body: {
+        course_id_timetables: { 101: superset ? [monday, wednesday] : [wednesday] },
+      } };
+      if (path !== '/api/my-courses') return { status: 503 };
+      const date = body.conditions.course_date;
+      if (!date) return { body: { courses: [{ id: 101, name: '資料庫' }] } };
+      if (date === '2026-12-15') return { status: 503 };
+      return { body: { courses: date === '2026-12-14' ? [{ id: 101, name: '資料庫',
+        lesson_info_lst: [{ lesson_slot_info: { start_time: '09:10', end_time: '10:00' } }],
+      }] : [] } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course.datedMeetings).toEqual([
+      { date: '2026-12-14', startTime: '09:10', endTime: '10:00' },
+      { date: '2026-12-16', startTime: '11:10', endTime: '12:00' },
+    ]);
+    if (superset) expect(course).not.toHaveProperty('scheduleReadError');
+    else expect(course.scheduleReadError).toBe('invalid-response');
+  });
+
+  test.each([
+    '週一 09:10-10:00',
+    { day_of_week: 1, start_time: '09:10' },
+    ['週一 09:10-10:00', '週三 09:10'],
+  ])('uses actual dated lessons before old or incomplete weekly text: %j', async classroomSchedule => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-14T02:00:00Z'));
+    mockScheduleApi(({ path, body }) => {
+      expect(path).toBe('/api/my-courses');
+      const date = body.conditions.course_date;
+      if (!date) return { body: { courses: [{ id: 101, name: '資料庫', classroom_schedule: classroomSchedule }] } };
+      return { body: { courses: date === '2026-12-14' ? [{ id: 101, name: '資料庫',
+        lesson_info_lst: [{ lesson_slot_info: { start_time: '13:10', end_time: '14:00' } }],
+      }] : [] } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course.datedMeetings).toEqual([{ date: '2026-12-14', startTime: '13:10', endTime: '14:00' }]);
+    expect(course).not.toHaveProperty('scheduleReadError');
+    expect(https.request).toHaveBeenCalledTimes(15);
+  });
+
+  test.each([
+    ['週一 09:10-10:00', '週三 09:10'],
+    '週一 09:10-10:00；週三 09:10',
+  ])('does not declare a partial weekly fallback complete after a date failure: %j', async classroomSchedule => {
+    mockScheduleApi(({ path, body }) => {
+      if (path === '/api/my-courses') return body.conditions.course_date ? { status: 503 } :
+        { body: { courses: [{ id: 101, name: '資料庫', classroom_schedule: classroomSchedule }] } };
+      if (path.startsWith('/api/courses/lesson-timetable')) return { status: 503 };
+      return { body: { id: 101, classroom_schedule: classroomSchedule } };
+    });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(course).toHaveProperty('scheduleReadError');
+    expect(course).not.toHaveProperty('datedMeetings');
+  });
+
+  test('does not request a present date window for ended courses', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 101, name: '舊課程' }] }) });
+    const [course] = await tcFetchCourses({ session: 'fixture' }, { userId: 57, status: 'ended', includeSchedule: true });
+    expect(https.request).toHaveBeenCalledTimes(1);
+    expect(course).not.toHaveProperty('datedMeetings');
+    expect(course).not.toHaveProperty('scheduleWindow');
+  });
+
+  test('returns already-read courses as partial within the schedule-only twelve-second budget', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    mockScheduleApi(({ path, body }) => {
+      expect(path).toBe('/api/my-courses');
+      return body.conditions.course_date ? { hold: true } : { body: { courses: [{ id: 101, name: '資料庫' }] } };
+    });
+    const pending = tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    await jest.advanceTimersByTimeAsync(12_000);
+    const [course] = await pending;
+    expect(course).toMatchObject({ id: 101, name: '資料庫', scheduleReadError: 'timeout' });
+    expect(course).not.toHaveProperty('datedMeetings');
+    // Four in-flight dates, one bounded retry round. No optional detail starts after the deadline.
+    expect(https.request).toHaveBeenCalledTimes(9);
+    const calls = https.request.mock.calls.length;
+    await jest.advanceTimersByTimeAsync(20_000);
+    expect(https.request).toHaveBeenCalledTimes(calls);
+  });
+
+  test('still rejects caller cancellation during the optional date read', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    const controller = new AbortController();
+    mockScheduleApi(({ body }) => body.conditions.course_date ? { hold: true } :
+      { body: { courses: [{ id: 101, name: '資料庫' }] } });
+    const pending = expect(tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true },
+      { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError', code: 'ABORT_ERR' });
+    await jest.advanceTimersByTimeAsync(1);
+    controller.abort();
+    await pending;
+    expect(https.request).toHaveBeenCalledTimes(5);
+  });
+
+  test('marks courses beyond the detail fallback limit instead of silently dropping their coverage', async () => {
+    const listed = Array.from({ length: 41 }, (_, index) => ({ id: index + 1, name: `課程${index + 1}` }));
+    mockScheduleApi(({ path, body }) => {
+      if (path === '/api/my-courses') return body.conditions.course_date ? { status: 503 } : { body: { courses: listed } };
+      if (path.startsWith('/api/courses/lesson-timetable')) {
+        const { course_ids } = JSON.parse(new URL(path, 'https://tronclass.pu.edu.tw').searchParams.get('conditions'));
+        expect(course_ids).toEqual(listed.slice(0, 40).map(course => course.id));
+        return { body: { course_id_timetables: Object.fromEntries(course_ids.map(id => [id, []])) } };
+      }
+      const id = Number(/^\/api\/courses\/(\d+)\?/.exec(path)?.[1]);
+      expect(id).toBeLessThan(41);
+      return { body: { id, timetables: [] } };
+    });
+    const courses = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    expect(courses).toHaveLength(41);
+    expect(courses[40]).toMatchObject({ id: 41, name: '課程41', scheduleReadError: 'course-limit' });
+    expect(courses.slice(0, 40).every(course => !course.scheduleReadError)).toBe(true);
   });
 
   test('requests the semester and timetable on the bound user course fallback', async () => {

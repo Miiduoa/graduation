@@ -16,7 +16,9 @@ import {
   freeBlocks,
   nextClass,
   parseTimetableText,
+  weekdayLabel,
 } from '@campus/shared';
+import { publicTimetableCourses } from '@campus/shared/src/timetable/publicShare';
 
 const monday = (name: string, start: number, end = start) =>
   cleanCourse({ id: name, name, day: 1, start, end, teacher: '王老師', room: '主顧101' });
@@ -40,6 +42,17 @@ describe('課表衝堂與匯入', () => {
     const drafts = [monday('資料庫', 3, 4), monday('專題', 6, 7)];
     expect(applyImport(current, drafts, 'merge').map((course) => course.name)).toEqual(['資料庫', '專題']);
     expect(applyImport(current, drafts, 'replace').map((course) => course.name)).toEqual(['資料庫', '專題']);
+  });
+
+  it('retains weekend classes through cleaning, sharing and weekday labels', () => {
+    const weekend = [
+      cleanCourse({ id: 'sat', name: '實習', day: 6, start: 2, end: 4 }),
+      cleanCourse({ id: 'sun', name: '講座', day: 7, start: 5, end: 6 }),
+    ];
+    expect(weekend.map(({ day, start, end }) => [day, start, end])).toEqual([[6, 2, 4], [7, 5, 6]]);
+    expect(publicTimetableCourses(weekend).map(({ day, start, end }) => [day, start, end])).toEqual([[6, 2, 4], [7, 5, 6]]);
+    expect(weekend.map((course) => weekdayLabel(course.day))).toEqual(['星期六', '星期日']);
+    expect(cleanCourse({ day: 8, start: 2, end: 4 }).day).toBe(0);
   });
 });
 
@@ -67,6 +80,18 @@ describe('空堂與安排', () => {
     expect(blocks.some((block) => block.start === 9 && block.end === 13)).toBe(true);
     expect(blocks.some((block) => block.start <= 3 && block.end >= 3)).toBe(false);
     expect(blocks.some((block) => block.start === 5 && block.end === 5)).toBe(false);
+  });
+
+  it('finds weekend classes as the next class and excludes them from free periods', () => {
+    const weekend = [
+      cleanCourse({ id: 'sat', name: '實習', day: 6, start: 1, end: 2 }),
+      cleanCourse({ id: 'sun', name: '講座', day: 7, start: 3, end: 4 }),
+    ];
+    expect(nextClass(weekend, new Date(2026, 11, 18, 23, 0))).toMatchObject({ kind: 'future', course: { id: 'sat' } });
+    expect(nextClass(weekend, new Date(2026, 11, 20, 9, 0))).toMatchObject({ kind: 'next', course: { id: 'sun' } });
+    expect(freeBlocks(weekend, 6)[0]).toEqual({ day: 6, start: 3, end: 13 });
+    expect(commonFree(weekend, [], 7)[0]).toEqual({ day: 7, start: 1, end: 2 });
+    expect(new SchedulePlanner(weekend).ask('星期六有哪些課')).toContain('實習');
   });
 });
 
@@ -102,6 +127,14 @@ describe('文字匯入與分享碼', () => {
     expect(courses[0]).toMatchObject({ name: '資料庫', start: 3, end: 4, room: '主顧303' });
     expect(courses[1]).toMatchObject({ name: '統計', day: 2, start: 5, end: 5, room: '任垣201' });
     expect(courses[2]).toMatchObject({ name: '網路概論', day: 4, start: 6, end: 7, room: '伯鐸 12' });
+  });
+
+  it('reads weekend text imports without converting them into unscheduled courses', () => {
+    expect(parseTimetableText('星期六 第3-4節 實習\n星期日 第5節 講座')).toEqual([
+      expect.objectContaining({ name: '實習', day: 6, start: 3, end: 4 }),
+      expect.objectContaining({ name: '講座', day: 7, start: 5, end: 5 }),
+    ]);
+    expect(parseTimetableText('日本語 第3-4節')[0]).toMatchObject({ name: '日本語', day: 0 });
   });
 
   it('分享碼可以來回', () => {

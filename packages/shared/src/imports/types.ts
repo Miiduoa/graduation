@@ -32,6 +32,7 @@ export type PersonalImportRow = {
   credits?: number;
   /** Preserves numeric, letter, and pass/fail grades without estimating earned credits. */
   grade?: string;
+  /** For timetable rows, an explicit date is one occurrence, not a recurring weekday. */
   date?: string;
   /** For all-day events, endDate is exclusive, matching iCalendar semantics. */
   endDate?: string;

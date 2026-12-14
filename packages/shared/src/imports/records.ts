@@ -53,6 +53,8 @@ export function personalImportKey(row: PersonalImportRow): string {
       : row.kind === 'events'
         ? [row.date, row.startTime, eventEnd, row.endTime, !!row.allDay]
         : [];
+  // Preserve existing recurring keys while keeping separate dated occurrences.
+  if (row.kind === 'timetable' && row.date !== undefined) specific.push(row.date);
   return JSON.stringify([...common, ...specific.map(normalized)]);
 }
 

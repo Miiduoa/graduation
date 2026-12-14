@@ -36,6 +36,35 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  it('preserves verified dated meetings and marks incomplete timing reads without losing the course list', async () => {
+    const { reader, source, bindings } = setup();
+    const datedMeetings = [{ date: '2026-12-19', startTime: '09:25', endTime: '11:15', location: '教室 A' }];
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [{ ...course, datedMeetings }, { ...course, id: 102, scheduleReadError: 'unavailable' }] : []);
+    const index = await createTronClassCourseIndexReader({ bindings, source })('platform:owner', undefined, binding.revision, true);
+    expect(index.courses.map(item => item.id)).toEqual([101, 102]);
+    expect(index.courses[0].datedMeetings).toEqual(datedMeetings);
+    expect(index.courses[1]).not.toHaveProperty('scheduleReadError');
+    expect(index.partial).toBe(true);
+    expect(index.errors).toEqual([{ courseId: null, area: 'courses', message: '部分課程的上課時間尚未完整讀取，請重新整理。' }]);
+    const snapshot = await reader('platform:owner', { revision: binding.revision });
+    expect(snapshot.courses[0].datedMeetings).toEqual(datedMeetings);
+    expect(snapshot.partial).toBe(true);
+  });
+
+  it('retains successful empty dated reads but does not publish invalid occurrences as complete', async () => {
+    const { bindings, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [{ ...course, datedMeetings: [] }, { ...course, id: 102, classroom_schedule: '週一 09:00–10:00',
+        datedMeetings: [{ date: '2026-02-30', startTime: '09:00', endTime: '10:00' }] }] : []);
+    const index = await createTronClassCourseIndexReader({ bindings, source })('platform:owner', undefined, binding.revision, true);
+    expect(index.courses[0].datedMeetings).toEqual([]);
+    expect(index.courses[1]).not.toHaveProperty('datedMeetings');
+    expect(index.courses[1]).not.toHaveProperty('schedule');
+    expect(index.courses[1]).not.toHaveProperty('scheduleText');
+    expect(index.partial).toBe(true);
+  });
+
   it('includes school schedules and private feeds for each course in a login overview', async () => {
     const { reader, source } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
@@ -350,6 +379,30 @@ describe('independent TronClass source', () => {
     expect(index.courses[1]).not.toHaveProperty('scheduleText');
   });
 
+  it('normalizes schedule arrays for both the timetable index and automatic today schedule', async () => {
+    const { reader, source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => query.status === 'ongoing'
+      ? [{ ...course, classroom_schedule: ['週一 09:00–10:00 資訊館', '週六 18:00–20:50 任垣樓'] }]
+      : []);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture', undefined, binding.revision, true);
+    const snapshot = await reader('platform:pa_fixture');
+    expect(index.courses[0].scheduleText).toBe('週一 09:00–10:00 資訊館、週六 18:00–20:50 任垣樓');
+    expect(snapshot.courses[0].schedule).toBe(index.courses[0].scheduleText);
+    expect(snapshot.courses[0]).not.toHaveProperty('scheduleText');
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === true)).toBe(true);
+  });
+
+  it('enriches direct today reads without expanding scoped Agent or selected-course reads', async () => {
+    const { reader, source, bindings } = setup();
+    await reader('platform:pa_fixture');
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === true)).toBe(true);
+    vi.mocked(source.fetchCourses).mockClear();
+    await reader('platform:pa_fixture', {}, undefined, { binding, assertGrant: vi.fn() });
+    await reader('platform:pa_fixture', { courseId: course.id });
+    await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === undefined)).toBe(true);
+  });
+
   it('returns a separate course index while an overview homework request is still waiting', async () => {
     const { reader, source, bindings } = setup();
     let finish!: (value: LmsReadResult<LmsHomeworkPage>) => void;
@@ -487,7 +540,7 @@ describe('independent TronClass source', () => {
     const { reader, bindings, source } = setup();
     const result = await reader('platform:pa_fixture');
     expect(bindings.requireBinding).toHaveBeenCalledWith('platform:pa_fixture', undefined);
-    expect(source.fetchCourses).toHaveBeenCalledWith(binding.cookies, { userId: 12, status: 'ongoing' },
+    expect(source.fetchCourses).toHaveBeenCalledWith(binding.cookies, { userId: 12, status: 'ongoing', includeSchedule: true },
       { signal: expect.any(AbortSignal), timeoutMs: expect.any(Number) });
     expect(result).toMatchObject({ revision: binding.revision, partial: false, homework: [{ id: 201, submitted: false, description: '請上傳報告' }] });
     expect(JSON.stringify(result)).not.toContain('private-cookie');

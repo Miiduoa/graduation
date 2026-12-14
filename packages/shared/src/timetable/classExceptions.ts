@@ -36,6 +36,7 @@ export function classMeetingKey(row: PersonalImportRecord): string {
   const [start, end] = classMeetingTimes(row);
   parts[7] = start ?? row.startPeriod ?? row.startTime;
   parts[8] = end ?? row.endPeriod ?? row.endTime;
+  if (row.date !== undefined) parts.push(row.date);
   return JSON.stringify(parts);
 }
 
@@ -55,10 +56,12 @@ const displayText = (value?: string) => (value ?? '').trim().normalize('NFKC');
 export function displayedClassMeetingKey(row: PersonalImportRecord): string | null {
   const [start, end] = classMeetingTimes(row);
   if (!start || !end) return null;
-  return JSON.stringify([
+  const parts: unknown[] = [
     row.schoolId, row.academicYear, row.semester, row.dayOfWeek, start, end,
     displayText(row.title), displayText(row.teacher), displayText(row.location),
-  ]);
+  ];
+  if (row.date !== undefined) parts.push(row.date);
+  return JSON.stringify(parts);
 }
 
 export function sameClassMeeting(left: PersonalImportRecord, right: PersonalImportRecord): boolean {
@@ -79,7 +82,7 @@ export function classExceptionOriginal(row: PersonalImportRecord): PersonalImpor
     title: row.title, source: { type: 'paste', line: 1, rawText: '' },
   };
   for (const key of ['courseCode', 'teacher', 'className', 'location', 'dayOfWeek',
-    'startPeriod', 'endPeriod', 'startTime', 'endTime'] as const) {
+    'startPeriod', 'endPeriod', 'startTime', 'endTime', 'date', 'endDate'] as const) {
     if (row[key] !== undefined) Object.assign(result, { [key]: row[key] });
   }
   return result;
@@ -112,12 +115,16 @@ export function validateClassException(value: ClassException): void {
     !value.id ||
     !validClassDate(value.originalDate) ||
     !value.original ||
-    (value.courseKey !== classMeetingKey(value.original) && value.courseKey !== legacyClassMeetingKey(value.original)) ||
+    (value.courseKey !== classMeetingKey(value.original) &&
+      (value.original.date !== undefined || value.courseKey !== legacyClassMeetingKey(value.original))) ||
     !['cancel', 'move', 'room'].includes(value.kind)
   )
     throw new Error('請確認原上課日期與課程。');
   const weekday = new Date(`${value.originalDate}T12:00:00+08:00`).getUTCDay() || 7;
   if (weekday !== value.original.dayOfWeek) throw new Error('原上課日期與星期不符。');
+  if (value.original.date !== undefined &&
+    (!validClassDate(value.original.date) || value.original.date !== value.originalDate))
+    throw new Error('調整日期必須是這堂課的原上課日期。');
   if (value.kind === 'room' && !value.location?.trim()) throw new Error('請填寫這次上課的教室。');
   if (value.kind === 'move') {
     if (
