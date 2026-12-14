@@ -183,6 +183,40 @@ describe('SegmentedTabs', () => {
     fireEvent.click(first);
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
+
+  it('slides one measured pill to the selected tab', () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockReturnValue(120);
+    const left = vi
+      .spyOn(HTMLElement.prototype, 'offsetLeft', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'tab' && this.textContent?.includes('已繳交')
+          ? 128
+          : 4;
+      });
+    try {
+      const tabs = [
+        { id: 'todo', label: '待完成' },
+        { id: 'done', label: '已繳交' },
+      ] as const;
+      const { rerender, container } = render(
+        <SegmentedTabs label="作業狀態" tabs={tabs} selected="todo" onSelect={vi.fn()} />,
+      );
+      const list = screen.getByRole('tablist', { name: '作業狀態' });
+      expect(list.getAttribute('data-pill')).toBe('measured');
+      const pill = container.querySelector('[aria-hidden="true"]') as HTMLElement;
+      expect(pill.style.getPropertyValue('--tab-pill-left')).toBe('4px');
+      expect(pill.style.getPropertyValue('--tab-pill-width')).toBe('120px');
+      rerender(
+        <SegmentedTabs label="作業狀態" tabs={tabs} selected="done" onSelect={vi.fn()} />,
+      );
+      expect(pill.style.getPropertyValue('--tab-pill-left')).toBe('128px');
+    } finally {
+      width.mockRestore();
+      left.mockRestore();
+    }
+  });
 });
 
 describe('rows and table', () => {
