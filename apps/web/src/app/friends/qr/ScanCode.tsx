@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { parseCampusQrAction, type CampusQrAction } from '@campus/shared/src/campusQr';
 import { GroupJoinRejectedError, joinByCode, type MemberGroup } from '@/app/groups/groupService';
 import { QrCameraScanner } from '@/components/QrCameraScanner';
+import { SignInPrompt, useTronClassSignIn } from '@/components/TronClassSignedIn';
 import { Button } from '@/components/ui/Button';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
 import { FunctionsUnconfiguredError } from '@/lib/functionsUrl';
@@ -29,6 +30,7 @@ export function ScanCode({ uid, school, login, search, onBack }: Props) {
   const input = useRef<HTMLTextAreaElement>(null);
   const active = useRef(false),
     lock = useRef(false);
+  const tronClassLinked = useTronClassSignIn().linked;
   useLayoutEffect(() => {
     active.current = true;
     return () => {
@@ -164,11 +166,13 @@ export function ScanCode({ uid, school, login, search, onBack }: Props) {
     );
   if (!uid)
     return (
-      <Panel title="請先登入">
-        <p>登入後才能查看校園成員或加入群組。</p>
-        <Link className="btn primary" href={login}>
-          登入
-        </Link>
+      <Panel title={tronClassLinked ? 'TronClass 已登入' : '請先登入'}>
+        <SignInPrompt title={false}>
+          <p>登入後才能查看校園成員或加入群組。</p>
+          <Link className="btn primary" href={login}>
+            登入
+          </Link>
+        </SignInPrompt>
         {back}
       </Panel>
     );

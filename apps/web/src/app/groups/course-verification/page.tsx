@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { StatusView } from '@/components/ui/StatusView';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { CourseVerificationDesk } from '../CourseVerificationDesk';
@@ -29,11 +30,13 @@ export default function CourseVerificationPage(props: {
       {loading ? (
         <StatusView kind="loading" title="正在確認帳號" />
       ) : !user ? (
-        <StatusView
-          kind="unavailable"
-          title="登入後處理課程認證"
-          action={{ label: '登入 TronClass', href: `/login?returnUrl=${encodeURIComponent(returnUrl)}` }}
-        />
+        <SignInPrompt>
+          <StatusView
+            kind="unavailable"
+            title="登入後處理課程認證"
+            action={{ label: '登入 TronClass', href: `/login?returnUrl=${encodeURIComponent(returnUrl)}` }}
+          />
+        </SignInPrompt>
       ) : (
         <CourseVerificationDesk
           key={`${user.uid}:${school.id}`}

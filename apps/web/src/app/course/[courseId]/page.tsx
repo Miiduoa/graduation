@@ -10,6 +10,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { ServiceBreadcrumbs } from '@/components/ServiceBreadcrumbs';
 import { StatusView } from '@/components/ui/StatusView';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import {
   loadCourseWork,
@@ -335,21 +336,23 @@ export default function CoursePage({ params }: { params: Promise<{ courseId: str
   if (!user) {
     return (
       <SiteShell title="課程內容">
-        <CourseSignInPrompt
-          title="登入後查看課程"
-          action={
-            <LoginLink
-              className="btn primary"
-              returnPath={returnPath}
-              liveReturnPath={() => campusServiceHref(
-                coursePageReturnPath(courseId, window.location.hash),
-                buildCampusNavigationSearch(new URLSearchParams(window.location.search)),
-              )}
-            >
-              登入帳號
-            </LoginLink>
-          }
-        />
+        <SignInPrompt>
+          <CourseSignInPrompt
+            title="登入後查看課程"
+            action={
+              <LoginLink
+                className="btn primary"
+                returnPath={returnPath}
+                liveReturnPath={() => campusServiceHref(
+                  coursePageReturnPath(courseId, window.location.hash),
+                  buildCampusNavigationSearch(new URLSearchParams(window.location.search)),
+                )}
+              >
+                登入帳號
+              </LoginLink>
+            }
+          />
+        </SignInPrompt>
       </SiteShell>
     );
   }

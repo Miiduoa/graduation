@@ -6,6 +6,7 @@ import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { useAuth } from '@/components/AuthGuard';
 import { CampusIcon } from '@/components/CampusIcon';
 import { SiteShell } from '@/components/SiteShell';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { MaterialBookmarks } from '@/features/nuni/MaterialBookmarks';
 import { useNuniSession } from '@/features/nuni/Session';
 import { loadCampusPostBookmarks } from '@/lib/community/bookmarks';
@@ -166,12 +167,14 @@ function SavedItems() {
               ) : !campus.schoolId ? (
                 <p>請先選擇校園。</p>
               ) : !uid && (kind === '貼文' || !account) ? (
-                <Link
-                  className="btn"
-                  href={(kind === '貼文' ? schoolLoginHref : loginHref)(destination)}
-                >
-                  登入查看{kind}收藏
-                </Link>
+                <SignInPrompt compact>
+                  <Link
+                    className="btn"
+                    href={(kind === '貼文' ? schoolLoginHref : loginHref)(destination)}
+                  >
+                    登入查看{kind}收藏
+                  </Link>
+                </SignInPrompt>
               ) : (
                 <SavedList
                   key={identity}

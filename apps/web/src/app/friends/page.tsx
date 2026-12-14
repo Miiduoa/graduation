@@ -6,6 +6,7 @@ import { friendResendCopy, meetupLabel } from '@campus/shared';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { useAuth } from '@/components/AuthGuard';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
 import {
@@ -68,10 +69,12 @@ export default function FriendsPage() {
   if (!user) {
     return (
       <SiteShell title="找人">
-        <SchoolAccountRequired
-          returnUrl={`/friends?schoolId=${encodeURIComponent(selectedSchoolId)}`}
-          alternative="找同學請先用課堂或通訊軟體聯絡。"
-        />
+        <SignInPrompt>
+          <SchoolAccountRequired
+            returnUrl={`/friends?schoolId=${encodeURIComponent(selectedSchoolId)}`}
+            alternative="找同學請先用課堂或通訊軟體聯絡。"
+          />
+        </SignInPrompt>
       </SiteShell>
     );
   }

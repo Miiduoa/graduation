@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { useAuth } from '@/components/AuthGuard';
+import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { SiteShell } from '@/components/SiteShell';
 import { CampusIcon } from '@/components/CampusIcon';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -246,7 +247,7 @@ export default function ProfilePage() {
     card = (
       <div className={styles.card}>
         <Identity name="nuni 帳號" />
-        {optionsFailure ?? <div className={styles.statusBlock}>
+        {optionsFailure ?? <SignInPrompt compact><div className={styles.statusBlock}>
           <p className={styles.status}>{nuni.session?.courseworkRevision ? 'TronClass 已登入，校園身分同步中' : '尚未確認校園身分'}</p>
           <Link
             className={buttonClassName({ variant: 'default', size: 'action' })}
@@ -258,7 +259,7 @@ export default function ProfilePage() {
           >
             確認校園身分
           </Link>
-        </div>}
+        </div></SignInPrompt>}
       </div>
     );
   else if (needsSignIn)
