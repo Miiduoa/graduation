@@ -22,7 +22,8 @@ export const appearanceBootstrap = `(function () {
       root.setAttribute('data-accent', 'custom');
     }
     var fontSize = appearance && appearance.fontSize;
-    var scale = ${JSON.stringify(fontScaleMap)}[fontSize === 'small' || fontSize === 'large' ? fontSize : 'medium'];
+    var scale = ${JSON.stringify(fontScaleMap)}[fontSize === 'small' || fontSize === 'large' || fontSize === 'xlarge' ? fontSize : 'medium'];
+    root.setAttribute('data-font-size', fontSize === 'small' || fontSize === 'large' || fontSize === 'xlarge' ? fontSize : 'medium');
     var tokens = { body: '--font-body-size', bodySm: '--font-body-sm-size', h1: '--font-h1-size', h2: '--font-h2-size', h3: '--font-h3-size', label: '--font-label-size', labelSm: '--font-label-sm-size' };
     Object.keys(tokens).forEach(function (name) { root.style.setProperty(tokens[name], scale[name]); });
   } catch (error) {}
