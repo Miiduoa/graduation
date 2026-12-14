@@ -205,7 +205,7 @@ function UnreadFeed({
             const DestinationLink = item.type === 'live_session' ? 'a' : Link;
             return (
               <li key={`${item.source}:${item.id}`}>
-                {/* Name only (AGENTS.md); the destination page shows the body. */}
+                {/* Name only (DEVELOPMENT.md); the destination page shows the body. */}
                 <DestinationLink href={href} className={styles.row}>
                   <span className={styles.rowBody}>
                     <span className={styles.rowTitle}>{item.title || destination?.label || '通知'}</span>

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import styles from './Kit.module.css';
 
 export type PageTitleProps = {
-  /** Title 30/40 bold. No intro paragraph below (AGENTS.md). */
+  /** Title 30/40 bold. No intro paragraph below (DEVELOPMENT.md). */
   title: string;
   /** One heading action (180×52 Button, e.g. 新增行程). */
   action?: ReactNode;

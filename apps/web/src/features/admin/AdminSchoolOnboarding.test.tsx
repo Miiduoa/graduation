@@ -100,7 +100,7 @@ it('creates a school in one step and hands over its identity', async () => {
       onDraftChange={onDraftChange}
     />,
   );
-  // No page intro (AGENTS.md); the limits are shown on the review step instead.
+  // No page intro (DEVELOPMENT.md); the limits are shown on the review step instead.
   expect(screen.queryByText(/建立後學校會先是「待開通」/)).toBeNull();
   // People paste whatever they have: a whole address, mixed case, stray spaces.
   fill({ 學校代號: ' Mountain ', 學校信箱網域: 'https://www.Mountain.edu.tw/about' });

@@ -29,7 +29,7 @@ export function CourseHeader({
   /** Extra quiet markers such as 「已封存」. */
   badges?: ReactNode;
   /**
-   * @deprecated Not rendered: course pages have no intro sentence (AGENTS.md). Kept so
+   * @deprecated Not rendered: course pages have no intro sentence (DEVELOPMENT.md). Kept so
    * existing callers still type-check.
    */
   description?: ReactNode;

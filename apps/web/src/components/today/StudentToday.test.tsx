@@ -444,7 +444,7 @@ it('puts a verified conflict before the task entry without replacing a draft whe
   expect(card.textContent).toContain('資料庫系統');
   expect(card.textContent).toContain('小組討論');
   expect(within(card).getByRole('link').getAttribute('href')).toBe('/calendar?campus=pu');
-  // No provenance caption under the warning (AGENTS.md).
+  // No provenance caption under the warning (DEVELOPMENT.md).
   expect(card.textContent).not.toContain('來自你儲存的個人課表與行事曆');
   const draft = screen.getByRole('textbox', { name: '助理草稿測試' });
   expect(card.compareDocumentPosition(draft) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -29,7 +29,7 @@ function Chevron({ kind }: { kind: 'next' | 'external' | 'selected' }) {
 }
 
 type EntryRowBase = {
-  /** The entry name. There is deliberately no description prop (AGENTS.md). */
+  /** The entry name. There is deliberately no description prop (DEVELOPMENT.md). */
   name: string;
   /** Decorative icon, e.g. `<CampusIcon name="settings" />`. */
   icon?: ReactNode;
