@@ -2,7 +2,8 @@
 
 import { useEffect } from 'react';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
-import type { TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import type { TronClassCourseIndex, TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
+import { splitCurrentTermCourses } from '@campus/shared/src/tronClassCourseTerm';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { invalidateTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
@@ -329,6 +330,16 @@ export function TronClassCourseList({ accountId, context, revision }: { accountI
     return () => controller.abort();
   }, [accountId, attempt, context, revision]);
 
+  // TronClass keeps old courses "ongoing"; this term's courses lead and the rest fold away.
+  const terms = state.phase === 'ready' ? splitCurrentTermCourses(state.index.courses) : null;
+  const courseRow = (course: TronClassCourseSummary) => <li key={course.id}>
+    <Link className={listStyles.row} href={schoolCourseHref(course.id)}>
+      <span className={listStyles.title}>{course.name}</span>{' '}
+      {course.scheduleText && <><span>{course.scheduleText}</span>{' '}</>}
+      {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
+    </Link>
+  </li>;
+
   return <section className={listStyles.section} aria-label="玩課雲課表" aria-busy={state.phase === 'loading'}>
     <div className={listStyles.heading}>
       <h2>玩課雲課表</h2>
@@ -342,15 +353,12 @@ export function TronClassCourseList({ accountId, context, revision }: { accountI
     {state.phase === 'ready' && <>
       {(state.index.partial || state.index.errors.length > 0) &&
         <p className={listStyles.notice} role="status">部分課程尚未載入，可前往玩課雲核對。</p>}
-      {state.index.courses.length > 0 ? <ul className={listStyles.list}>
-        {state.index.courses.map(course => <li key={course.id}>
-          <Link className={listStyles.row} href={schoolCourseHref(course.id)}>
-            <span className={listStyles.title}>{course.name}</span>{' '}
-            <span>{course.scheduleText || '玩課雲未提供上課時間'}</span>{' '}
-            {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
-          </Link>
-        </li>)}
-      </ul> : !state.index.partial && !state.index.errors.length && <p>玩課雲目前沒有進行中或即將開始的課程。</p>}
+      {terms && terms.current.length > 0 && <ul className={listStyles.list}>{terms.current.map(courseRow)}</ul>}
+      {terms && terms.other.length > 0 && <details className={listStyles.otherTerms} open={!terms.current.length}>
+        <summary>其他學期的課程</summary>
+        <ul className={listStyles.list}>{terms.other.map(courseRow)}</ul>
+      </details>}
+      {!state.index.courses.length && !state.index.partial && !state.index.errors.length && <p>玩課雲目前沒有進行中或即將開始的課程。</p>}
     </>}
   </section>;
 }
