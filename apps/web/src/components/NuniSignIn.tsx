@@ -226,7 +226,7 @@ export function NuniSignIn({
   const canStartCampusLogin = !disabled && !auth.session && !auth.pendingLogout && !auth.loading && !auth.error &&
     (!selection || (!selection.loading && !selection.requestedUnavailable && selection.catalogStatus === 'ready')) &&
     (!schoolId || schoolId === 'all' || getTronClassLoginSchool(schoolId) !== null) &&
-    taskPath !== '/school/admin' && !taskPath.startsWith('/admin') && !taskPath.startsWith('/merchant');
+    isStudentLoginDestination(taskPath);
   // 選了 TronClass 登入清單上的學校就看那間學校有沒有開放；沒選學校時沿用靜宜。
   const campusSchoolId = schoolId && schoolId !== 'all' ? getTronClassLoginSchool(schoolId)?.schoolId ?? null : null;
   const campusOptions = useSignInOptions(

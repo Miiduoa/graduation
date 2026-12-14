@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   replace: vi.fn(),
   refresh: vi.fn(),
+  logout: vi.fn(),
   requestLock: vi.fn(),
   auth: {
     session: null as null | {
@@ -43,7 +44,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 vi.mock('@/features/nuni/Session', () => ({
-  useNuniSession: () => ({ ...mocks.auth, refresh: mocks.refresh }),
+  useNuniSession: () => ({ ...mocks.auth, refresh: mocks.refresh, logout: mocks.logout }),
 }));
 
 function response(body: unknown, status = 200) {
@@ -101,6 +102,7 @@ beforeEach(() => {
   mocks.fetch.mockReset();
   mocks.replace.mockReset();
   mocks.refresh.mockReset().mockResolvedValue(undefined);
+  mocks.logout.mockReset().mockResolvedValue(undefined);
   const currentLocks = { held: false };
   lockState = currentLocks;
   mocks.requestLock
@@ -1185,4 +1187,211 @@ it('asks the user to recover their existing account if it expired on the way to 
   expect(screen.getByRole('status').textContent).toContain('請先登入原本的 nuni 帳號');
   expect(screen.queryByRole('form')).toBeNull();
   expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+describe('fresh original-account login before linking TronClass', () => {
+  async function requireOriginalLogin(props: Partial<Parameters<typeof CampusAccountEntry>[0]> = {}) {
+    signedIn();
+    mocks.fetch.mockResolvedValueOnce(response({ error: 'CAMPUS_LOGIN_REAUTH_REQUIRED' }, 401));
+    const view = render(entry({ linkExistingOnly: true, ...props }));
+    fill();
+    submit();
+    await screen.findByRole('button', { name: '重新登入原帳號' });
+    return view;
+  }
+
+  it('requires an explicit action to log out the original nuni account instead of refreshing the old session', async () => {
+    await requireOriginalLogin();
+    expect(screen.getByRole('alert').textContent).toContain('重新登入原本的 nuni 帳號');
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.queryByRole('button', { name: '重新確認帳號' })).toBeNull();
+    expect(mocks.logout).not.toHaveBeenCalled();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it.each(['link-existing', 'sign-in'] as const)(
+    'shows the permanent operator restriction without a logout or refresh loop (%s)',
+    async (mode) => {
+      if (mode === 'link-existing') signedIn();
+      else mocks.fetch.mockResolvedValueOnce(response(started()));
+      mocks.fetch.mockResolvedValueOnce(response({ error: 'CAMPUS_LOGIN_REAUTH_REQUIRED' }, 403));
+      render(entry());
+      fill();
+      submit();
+      expect((await screen.findByRole('alert')).textContent).toContain('平台管理帳號無法使用 TronClass 登入或連結');
+      expect(screen.queryByRole('form')).toBeNull();
+      expect(screen.queryByRole('button', { name: '重新登入原帳號' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '重新確認帳號' })).toBeNull();
+      expect(mocks.logout).not.toHaveBeenCalled();
+      expect(mocks.refresh).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
+      expect(mocks.fetch).toHaveBeenCalledTimes(mode === 'link-existing' ? 1 : 2);
+    },
+  );
+
+  it.each([
+    ['CAMPUS_LOGIN_REAUTH_REQUIRED', 500],
+    ['SESSION_CHANGED', 401],
+  ])('requires both the freshness code and HTTP 401 before offering logout (%s / %s)', async (code, status) => {
+    signedIn();
+    mocks.fetch.mockResolvedValueOnce(response({ error: code }, Number(status)));
+    render(entry());
+    fill();
+    submit();
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: '重新登入原帳號' })).toBeNull();
+    expect(screen.getByRole('button', { name: '重新確認帳號' })).toBeTruthy();
+    expect(mocks.logout).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it.each(['promise-first', 'session-first'] as const)(
+    'opens original-account login only after both logout and a cleared session settle (%s)',
+    async (order) => {
+      const logout = pending<void>();
+      mocks.logout.mockReturnValueOnce(logout.promise);
+      const view = await requireOriginalLogin();
+      fireEvent.click(screen.getByRole('button', { name: '重新登入原帳號' }));
+      expect(mocks.logout).toHaveBeenCalledTimes(1);
+      expect(mocks.replace).not.toHaveBeenCalled();
+      expect(screen.queryByRole('link', { name: '其他登入方式' })).toBeNull();
+
+      mocks.auth.session = null;
+      mocks.auth.loading = true;
+      mocks.auth.pendingLogout = true;
+      view.rerender(entry({ linkExistingOnly: true }));
+      if (order === 'promise-first') await act(async () => logout.resolve());
+      expect(mocks.replace).not.toHaveBeenCalled();
+
+      mocks.auth.loading = false;
+      mocks.auth.pendingLogout = false;
+      view.rerender(entry({ linkExistingOnly: true }));
+      if (order === 'session-first') {
+        expect(mocks.replace).not.toHaveBeenCalled();
+        await act(async () => logout.resolve());
+      }
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
+      expect(mocks.replace).toHaveBeenCalledWith(
+        `/classroom/login?${new URLSearchParams({ issue: 'expired', returnUrl: destination })}`,
+      );
+      expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ['/tronclass?campus=pu&tab=homework&homeworkId=42#from-student-card', '/tronclass?campus=pu&tab=homework&homeworkId=42#from-student-card'],
+    ['/classroom/school/18?campus=pu&tab=homework&homework=42#submission', '/classroom/school/18?campus=pu&tab=homework&homework=42#submission'],
+    ['https://untrusted.example/next', '/classroom'],
+    ['/grades?tab=semester', '/classroom'],
+  ])('preserves only a safe original task through the Google login entry (%s)', async (returnUrl, expected) => {
+    const props = { linkExistingOnly: true, returnUrl };
+    const view = await requireOriginalLogin(props);
+    mocks.logout.mockImplementationOnce(async () => {
+      mocks.auth.session = null;
+    });
+    fireEvent.click(screen.getByRole('button', { name: '重新登入原帳號' }));
+    view.rerender(entry(props));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
+    const target = new URL(mocks.replace.mock.calls[0][0], 'https://nuni.tw');
+    expect(target.pathname).toBe('/classroom/login');
+    expect(target.searchParams.get('returnUrl')).toBe(expected);
+    expect(target.searchParams.get('issue')).toBe('expired');
+  });
+
+  it('keeps the selected school task instead of the fallback task during reauthentication', async () => {
+    const selectedReturn = '/classroom/school/18?campus=pu&tab=homework&homework=42#submission';
+    const props = {
+      linkExistingOnly: true,
+      capability: { ...capability, schools: [{ schoolId: 'pu', name: '靜宜大學', returnUrl: selectedReturn }] },
+    };
+    const view = await requireOriginalLogin(props);
+    mocks.logout.mockImplementationOnce(async () => { mocks.auth.session = null; });
+    fireEvent.click(screen.getByRole('button', { name: '重新登入原帳號' }));
+    view.rerender(entry(props));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
+    expect(new URL(mocks.replace.mock.calls[0][0], 'https://nuni.tw').searchParams.get('returnUrl')).toBe(selectedReturn);
+  });
+
+  it.each(['pendingLogout', 'error'] as const)(
+    'retains a failed logout recovery and never redirects merely because %s later clears',
+    async (failure) => {
+      const logout = pending<void>();
+      mocks.logout.mockReturnValueOnce(logout.promise);
+      const view = await requireOriginalLogin();
+      fireEvent.click(screen.getByRole('button', { name: '重新登入原帳號' }));
+      mocks.auth.session = null;
+      if (failure === 'pendingLogout') mocks.auth.pendingLogout = true;
+      mocks.auth.error = 'private-session-failure';
+      view.rerender(entry({ linkExistingOnly: true }));
+      await act(async () => logout.resolve());
+      expect(screen.getByRole('alert').textContent).not.toContain('private-session-failure');
+      expect(mocks.replace).not.toHaveBeenCalled();
+      expect(screen.queryByRole('link', { name: '其他登入方式' })).toBeNull();
+
+      mocks.auth.pendingLogout = false;
+      mocks.auth.error = '';
+      view.rerender(entry({ linkExistingOnly: true }));
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(mocks.replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows an explicit retry after the controller reports an incomplete logout', async () => {
+    const view = await requireOriginalLogin();
+    mocks.logout.mockImplementationOnce(async () => {
+      mocks.auth.session = null;
+      mocks.auth.pendingLogout = true;
+      mocks.auth.error = '登出尚未完成';
+    });
+    fireEvent.click(screen.getByRole('button', { name: '重新登入原帳號' }));
+    view.rerender(entry({ linkExistingOnly: true }));
+    const retry = await screen.findByRole('button', { name: '重試登出' });
+    await waitFor(() => expect(retry).not.toHaveProperty('disabled', true));
+    expect(mocks.replace).not.toHaveBeenCalled();
+
+    mocks.logout.mockImplementationOnce(async () => {
+      mocks.auth.pendingLogout = false;
+      mocks.auth.error = '';
+    });
+    fireEvent.click(retry);
+    view.rerender(entry({ linkExistingOnly: true }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
+    expect(mocks.logout).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not treat a rejected logout promise as permission to start another login', async () => {
+    const view = await requireOriginalLogin();
+    mocks.logout.mockImplementationOnce(async () => {
+      mocks.auth.session = null;
+      throw new Error('private-logout-failure');
+    });
+    fireEvent.click(screen.getByRole('button', { name: '重新登入原帳號' }));
+    view.rerender(entry({ linkExistingOnly: true }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(document.body.textContent).not.toContain('private-logout-failure');
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it.each(['account', 'context', 'destination', 'capability', 'unmount'] as const)(
+    'ignores an old logout completion after %s changes',
+    async (change) => {
+      const logout = pending<void>();
+      mocks.logout.mockReturnValueOnce(logout.promise);
+      const view = await requireOriginalLogin();
+      fireEvent.click(screen.getByRole('button', { name: '重新登入原帳號' }));
+      let props: Partial<Parameters<typeof CampusAccountEntry>[0]> = { linkExistingOnly: true };
+      if (change === 'account') signedIn(accountB, contextB);
+      if (change === 'context') signedIn(accountA, contextB);
+      if (change === 'destination') props = { ...props, returnUrl: '/classroom' };
+      if (change === 'capability') props = { ...props, capability: { ...capability, available: false } };
+      if (change === 'unmount') view.unmount();
+      else view.rerender(entry(props));
+
+      mocks.auth.session = null;
+      if (change !== 'unmount') view.rerender(entry(props));
+      await act(async () => logout.resolve());
+      expect(mocks.replace).not.toHaveBeenCalled();
+    },
+  );
 });
