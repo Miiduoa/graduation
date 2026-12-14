@@ -355,22 +355,20 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       try {
         const previous = await wait(() => binding!.getStatus(ownerKey));
         check();
-        if (previous.account && canonicalizePuCampusAccount(previous.account) !== canonicalizePuCampusAccount(input.account)) {
-          lms = { status: 'needs-connection', reason: 'TRONCLASS_ACCOUNT_CONFLICT' };
-        } else {
-          if (previous.connected) {
-            const current = await wait(() => binding!.requireBinding(ownerKey, previous.revision!));
-            check();
-            if (current.userId !== source.userId) throw new NuniError(409, 'TRONCLASS_ACCOUNT_CONFLICT');
-          }
-          const connected = await wait(() => binding!.connect(ownerKey, {
-            schoolId: 'pu', account: input.account, password: input.password, expectedRevision: previous.revision,
-          }, signal));
-          if (!connected.connected || !connected.revision) throw new NuniError(503, 'TRONCLASS_CONNECTION_UNAVAILABLE');
-          bound = { ownerKey, revision: connected.revision };
+        // 同一個人換一種帳號寫法（學號、帳號、信箱）登入時，只比對 TronClass 回傳的使用者編號，
+        // 不比對輸入的帳號字串。不同的人仍由編號不符、平台帳號與學校身分的檢查擋下。
+        if (previous.connected) {
+          const current = await wait(() => binding!.requireBinding(ownerKey, previous.revision!));
           check();
-          lms = { status: 'connected', revision: connected.revision };
+          if (current.userId !== source.userId) throw new NuniError(409, 'TRONCLASS_ACCOUNT_CONFLICT');
         }
+        const connected = await wait(() => binding!.connect(ownerKey, {
+          schoolId: 'pu', account: input.account, password: input.password, expectedRevision: previous.revision,
+        }, signal));
+        if (!connected.connected || !connected.revision) throw new NuniError(503, 'TRONCLASS_CONNECTION_UNAVAILABLE');
+        bound = { ownerKey, revision: connected.revision };
+        check();
+        lms = { status: 'connected', revision: connected.revision };
       } catch (error) {
         check();
         if (error instanceof NuniError && ['SIGN_IN_REQUIRED', 'ACCOUNT_UNAVAILABLE'].includes(error.code)) throw error;

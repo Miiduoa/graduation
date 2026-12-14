@@ -118,8 +118,13 @@ export function TronClassSchoolSessionBridge() {
     state.noticeScopeKey === JSON.stringify([accountId, context]) &&
     (state.status === 'error' || state.status === 'unverified' ||
       (state.status === 'syncing' && !!state.message));
-  useLayoutEffect(() => publishNotice(showNotice
-    ? { message: state.message, retry, busy: state.status === 'syncing' } : null),
-    [publishNotice, retry, showNotice, state.message, state.status]);
+  const publishable = enabled && !paused && !platform.pendingLogout && !!accountId && !!context &&
+    state.noticeScopeKey === JSON.stringify([accountId, context]);
+  useLayoutEffect(() => publishNotice(publishable
+    ? {
+        message: state.message, retry, busy: state.status === 'syncing',
+        status: state.status, scopeKey: state.noticeScopeKey, visible: showNotice,
+      } : null),
+    [publishNotice, retry, showNotice, publishable, state.message, state.status, state.noticeScopeKey]);
   return null;
 }

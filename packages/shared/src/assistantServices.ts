@@ -229,7 +229,7 @@ const services = [
     summary: '查看可授權給助理的操作，變更設定由你確認。', mobileRoute: 'AssistantPermissions',
   },
   {
-    id: 'assistant', label: '校園助理', href: '/ai-assistant', category: 'account', access: 'personal',
+    id: 'assistant', label: '問 nuni', href: '/ai-assistant', category: 'account', access: 'personal',
     summary: '查詢可用的課務資料與校園服務，排課可從課表的「幫我安排」進行。',
   },
   {
@@ -399,7 +399,7 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'announcement-watch': ['公告關鍵字追蹤', '公告追蹤設定', '公告關鍵字設定'],
   'library-due-watch': ['借閱到期提醒設定', '借書提醒設定', '還書提醒設定'],
   'assistant-permissions': ['助理權限', 'AI 助理權限', '助理權限設定', 'assistant permissions'],
-  assistant: ['校園助理', 'AI 助理', '人工智慧助理', 'assistant', 'AI assistant'],
+  assistant: ['nuni', '校園助理', 'AI 助理', '人工智慧助理', 'assistant', 'AI assistant'],
   merchant: ['店家工作區', '店家後台', '商家工作區', '店家合作', 'merchant'],
   admin: ['平台管理', '平台管理後台', '平台管理員工作區', '管理員入口', 'admin'],
   support: ['使用說明', '支援', '服務支援', '使用說明與支援', 'support'],

@@ -51,6 +51,7 @@ it.each([
   ['/profile', 'me'],
   ['/services', 'me'],
   ['/auth/account', 'me'],
+  ['/school/account', 'me'],
   ['/auth/platform/class-workspace/cw_123', 'study'],
   ['/settings', 'more'],
   ['/classroom/account', 'me'],

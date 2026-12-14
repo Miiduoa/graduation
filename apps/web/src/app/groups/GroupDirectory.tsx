@@ -392,19 +392,13 @@ export function GroupDirectory({
       schoolCode={school.code}
       title={mode === 'clubs' ? '我的社團' : '我的群組'}
     >
-      <nav className={styles.navigation} aria-label="校園群組">
-        <Link
-          href={`/groups?schoolId=${encodeURIComponent(school.id)}`}
-          aria-current={mode === 'groups' ? 'page' : undefined}
-        >
-          我的群組
-        </Link>
-        <Link
-          href={`/clubs?schoolId=${encodeURIComponent(school.id)}&tab=mine`}
-          aria-current={mode === 'clubs' ? 'page' : undefined}
-        >
-          我的社團
-        </Link>
+      {/* 群組在課務、社團在校園：另一邊是相關連結，不排成同一組分頁。 */}
+      <nav className={styles.related} aria-label="相關頁面">
+        {mode === 'clubs' ? (
+          <Link href={`/groups?schoolId=${encodeURIComponent(school.id)}`}>我的群組</Link>
+        ) : (
+          <Link href={`/clubs?schoolId=${encodeURIComponent(school.id)}&tab=mine`}>我的社團</Link>
+        )}
         {user ? <CourseVerificationLink uid={user.uid} schoolId={school.id} /> : null}
       </nav>
       {loading ? (

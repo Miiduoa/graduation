@@ -549,7 +549,6 @@ export function AssistantThread({
     observer.observe(node);
     return () => observer.disconnect();
   }, [question, fullWorkspace]);
-  const schoolQuery = '?schoolId=' + encodeURIComponent(schoolId);
   const navigation = taskProfile === 'student' && !!tronClassExplicitNavigationQuestion(question);
   const tronClass = taskProfile === 'student' && canAnswerTronClassQuestion(question);
   const publicCompound = !tronClass && publicCourseCompoundRequest(question, schoolId);
@@ -718,7 +717,7 @@ export function AssistantThread({
   }
   const consentDescription = (
     <>
-      同意在本次對話將問題、對話紀錄、你明確保存的相關記憶，以及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要{deviceSituationShared ? '，以及這台裝置整理的目前處境摘要（下一堂課、近期待繳、你設定的提醒與記下的偏好）' : ''}傳送
+      同意將問題、對話紀錄、你明確保存的相關記憶，以及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要{deviceSituationShared ? '，以及這台裝置整理的目前處境摘要（下一堂課、近期待繳、你設定的提醒與記下的偏好）' : ''}傳送
       Groq
       {fallback ? '；若主要模型無法連線，可能改送到 Cloudflare Workers AI' : ''}
     </>
@@ -777,16 +776,16 @@ export function AssistantThread({
             aria-describedby={`${fieldId}-data-use`}
             onChange={(event) => onConsent(event.target.checked)}
           />
-          同意在本次對話使用 Groq 雲端回答
+          同意使用 Groq 雲端回答
         </label>
         <details ref={dataUse} className={styles.consentSettings}>
-          <summary>本次對話的資料使用設定</summary>
+          <summary>資料使用設定</summary>
           <p id={`${fieldId}-data-use`} className={styles.workspaceHint}>
             {consentDescription}
           </p>
           <p>語音聽寫可能由瀏覽器的語音服務處理。</p>
           <p className={styles.workspaceHint}>
-            工作情境只調整任務建議；資料查詢和操作仍依你原有的權限開放。可隨時取消上方同意。
+            同意後，這次開啟期間換新對話不用再同意；重新整理或換帳號、換學校會再問。取消勾選就會停止。工作情境只調整任務建議；資料查詢和操作仍依你原有的權限開放。
           </p>
           {!ready && <p className={styles.workspaceHint}>{unavailableDetail}</p>}
         </details>
@@ -853,7 +852,7 @@ export function AssistantThread({
             <EntryRow name="最近的任務" href="/ai-assistant/tasks" srHint="這個瀏覽器保留、尚未核對的助理操作" />
           </EntryGroup>
         )}
-        {moreStarters.length > 0 || !inline ? (
+        {moreStarters.length > 0 ? (
           <details
             className={styles.more}
             open={usesOpen}
@@ -865,19 +864,6 @@ export function AssistantThread({
                 <div className={styles.starters} role="group" aria-label="其他問法">
                   {moreStarters.map(starterButton)}
                 </div>
-              )}
-              {!inline && (
-                <nav className={styles.services} aria-label="校園服務入口">
-                  <AssistantReplyLink href={'/map' + schoolQuery}>
-                    校園地圖<span aria-hidden="true"> →</span>
-                  </AssistantReplyLink>
-                  <AssistantReplyLink href={'/bus' + schoolQuery}>
-                    公車資訊<span aria-hidden="true"> →</span>
-                  </AssistantReplyLink>
-                  <AssistantReplyLink href={'/cafeteria' + schoolQuery}>
-                    餐廳資訊<span aria-hidden="true"> →</span>
-                  </AssistantReplyLink>
-                </nav>
               )}
             </div>
           </details>
@@ -935,7 +921,7 @@ export function AssistantThread({
   const consentStep = showConsentStep ? (
     <div className={styles.consentStep} role="group" aria-labelledby={`${fieldId}-consent`}>
       <p id={`${fieldId}-consent`} className={styles.consentStepText}>
-        這個問題需要雲端回答，同意後本次對話會傳送 Groq
+        這個問題需要雲端回答，同意後會傳送 Groq
         {fallback ? '（必要時改送 Cloudflare Workers AI）' : ''}。
       </p>
       <div className={styles.consentStepActions}>

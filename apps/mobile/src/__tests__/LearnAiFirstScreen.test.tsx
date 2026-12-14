@@ -239,12 +239,13 @@ test('課務 is one page with 課程／待辦／課表 segments in the Figma ord
     screen: 'PersonalTimetable',
     params: undefined,
   });
+  // The entry opens the personal calendar, whose scope switch also reaches 校園行事曆 and 課表.
   const calendar = view.getByRole('button', { name: '行事曆' });
-  expect(calendar.props.accessibilityHint).toBe('學校行事曆與自己的安排');
+  expect(calendar.props.accessibilityHint).toBe('開啟個人行事曆，上方可切換校園行事曆與我的課表');
   fireEvent.press(calendar);
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
-    screen: 'Calendar',
+    screen: 'PersonalCalendar',
     params: undefined,
   });
   expect(view.queryByRole('button', { name: '成績與學分' })).toBeNull();

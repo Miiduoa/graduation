@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SERVICE_OPERATOR, SUPPORT_EMAIL } from '@/lib/legal';
 import { publicPageMetadata } from '@/lib/publicPageMetadata';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export const metadata: Metadata = publicPageMetadata({
   title: '營運資訊',
@@ -18,8 +19,15 @@ const sections: PolicySection[] = [
       <p>
         {SERVICE_OPERATOR}{' '}
         來自靜宜大學資訊管理學系，公開專題成員為楊世堅、周攸晨、顧晉瑋與吳容陞。程式儲存庫由顧晉瑋（Miiduoa）維護。團隊資訊見{' '}
-        <a href="https://github.com/Miiduoa/graduation#專題團隊">專案介紹</a>。nuni
-        為專題服務，並非學校官方行政機關。
+        <a
+          href="https://github.com/Miiduoa/graduation#專題團隊"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          專案介紹
+          <ExternalMark />
+        </a>
+        。nuni 為專題服務，並非學校官方行政機關。
       </p>
     ),
   },
