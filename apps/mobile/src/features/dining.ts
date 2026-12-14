@@ -17,6 +17,8 @@ export type DiningVenue = {
   location: string;
   orderingEnabled: boolean;
   reviewStatus: CafeteriaReviewStatus;
+  openingHours?: string;
+  distanceMeters?: number;
 };
 export type DiningMenu = {
   id: string;
@@ -129,6 +131,7 @@ async function loadDiningCatalogFromApi(schoolId: string): Promise<DiningCatalog
     location: row.location ?? '',
     orderingEnabled: row.merchantMode === 'native_order',
     reviewStatus: row.reviewStatus,
+    ...(row.openingHours ? { openingHours: row.openingHours } : {}),
   }));
   const menus = items.map((item) => {
       const venue = venues.find((row) => row.id === item.cafeteriaId);
@@ -196,6 +199,14 @@ export async function loadDiningCatalog(
       name: typeof data.name === 'string' ? data.name : '未提供店名',
       location: typeof data.location === 'string' ? data.location : '',
       orderingEnabled: data.pilotStatus === 'live' && data.orderingEnabled === true,
+      ...(typeof data.openingHours === 'string' && data.openingHours
+        ? { openingHours: data.openingHours }
+        : {}),
+      ...(typeof data.distanceMeters === 'number' &&
+      Number.isFinite(data.distanceMeters) &&
+      data.distanceMeters >= 0
+        ? { distanceMeters: data.distanceMeters }
+        : {}),
       reviewStatus: parseCafeteriaReviewStatus(
         data.reviewStatus ?? data.verificationStatus ?? data.catalogReview,
       ),

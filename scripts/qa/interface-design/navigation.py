@@ -10,10 +10,10 @@ def link_name(label):
 
 
 async def check_campus_directory(page, capture):
-    # The 校園 tab (Figma M26) shows search plus name-only tiles and keeps main's
-    # entry into the full categorised directory at /life/services.
+    # The 校園 tab (Figma M20) shows one search plus the 生活 and 校務 lists; the
+    # 全部服務 row in 校務 opens the full categorised directory at /life/services.
     await expect(page.locator('main').get_by_role('navigation', name='校園服務', exact=True)).to_be_visible()
-    entry = page.get_by_role('link', name='搜尋校園服務', exact=True)
+    entry = page.get_by_role('link', name='全部服務', exact=True)
     await entry.click()
     content = page.locator('#campus-services-result')
     search = page.locator('main').get_by_role('searchbox', name='搜尋服務', exact=True)

@@ -34,6 +34,7 @@ import {
   type DiningSection,
 } from './cafeteriaBrowse';
 import { useCounterAccepting } from '@/features/foodCounter/useCounterAccepting';
+import { diningOpenState } from '@campus/shared/src/diningSort';
 import styles from './cafeteria.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
@@ -267,6 +268,7 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
                   changeFilters({ sort: event.target.value as DiningFilters['sort'] })
                 }
               >
+                <option value="open">營業中優先</option>
                 <option value="name">店名順序</option>
                 <option value="price">餐點價格由低到高</option>
               </select>
@@ -464,7 +466,16 @@ function RestaurantCard({
           {cafeteria.openingHours ? (
             <p>
               <CampusIcon name="calendar" size={16} />
-              <span>營業時間：{cafeteria.openingHours}</span>
+              <span>
+                營業時間：{cafeteria.openingHours}
+                {diningOpenState(cafeteria.openingHours) === 'open' ? '（營業中）' : ''}
+              </span>
+            </p>
+          ) : null}
+          {typeof cafeteria.distanceMeters === 'number' ? (
+            <p>
+              <CampusIcon name="map" size={16} />
+              <span>距離約 {Math.round(cafeteria.distanceMeters)} 公尺</span>
             </p>
           ) : null}
         </div>
