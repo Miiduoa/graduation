@@ -33,18 +33,18 @@ describe('timetable-only document parser', () => {
     expect(result).toEqual({
       success: true, semester: '1151', partial: false,
       courses: [
-        { code: 'IM201', name: '資料庫', meetings: [
+        { code: 'IM201', name: '資料庫', credit: 3, meetings: [
           { dayOfWeek: 2, startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00', location: 'PH303' },
           { dayOfWeek: 4, startPeriod: 7, endPeriod: 8, startTime: '15:10', endTime: '17:00', location: 'PH301' },
         ] },
-        { code: 'IM202', name: '週末專題', meetings: [
+        { code: 'IM202', name: '週末專題', credit: 2, meetings: [
           { dayOfWeek: 6, startPeriod: 1, endPeriod: 1, startTime: '08:10', endTime: '09:00', location: '圖資101' },
           { dayOfWeek: 6, startPeriod: 3, endPeriod: 3, startTime: '10:10', endTime: '11:00', location: '圖資101' },
           { dayOfWeek: 7, startPeriod: 10, endPeriod: 11, startTime: '18:05', endTime: '19:50', location: '資訊202' },
         ] },
       ],
     });
-    expect(JSON.stringify(result)).not.toMatch(/412345678|測試同學|資管三A|@|credits|studentInfo|teacher/);
+    expect(JSON.stringify(result)).not.toMatch(/412345678|測試同學|資管三A|@|earnedCredits|grade|studentInfo|teacher/);
   });
 
   test.each([
@@ -68,7 +68,7 @@ describe('timetable-only document parser', () => {
   test('keeps a course with unknown time as partial without inventing a meeting', () => {
     const result = parse(fixture.replace('二(Tue) 3, 4:PH303<br>四(Thu) 7, 8:PH301', '另行公告'));
     expect(result).toMatchObject({ success: true, partial: true });
-    expect(result.courses[0]).toEqual({ code: 'IM201', name: '資料庫', meetings: [] });
+    expect(result.courses[0]).toEqual({ code: 'IM201', name: '資料庫', credit: 3, meetings: [] });
     expect(result.courses[1].meetings).toHaveLength(3);
   });
 
@@ -79,6 +79,24 @@ describe('timetable-only document parser', () => {
     expect(parse(fixture.replace(STUDENT, '499999999') + `<span hidden>學號(Student No.)：${STUDENT}</span>`))
       .toMatchObject({ success: false, code: 'identity-mismatch' });
     expect(parse(fixture + '<script>學號(Student No.)：499999999</script>')).toMatchObject({ success: true });
+  });
+
+  test.each([['0', 0], ['2.5', 2.5], ['３．０', 3], ['', undefined], ['未提供', undefined],
+    ['1e1', undefined], ['40.000000000000000001', undefined]])(
+    'reads the credit column %s without inferring earned credits', (raw, expected) => {
+      const result = parse(fixture.replace('<td>3</td>', `<td>${raw}</td>`));
+      expect(result.success).toBe(true);
+      expect(result.courses[0].credit).toBe(expected);
+      expect(result.courses[0].meetings).toHaveLength(2);
+      expect(result.courses[0]).not.toHaveProperty('score');
+    });
+
+  test('merges duplicate meetings once and leaves conflicting course credits unknown', () => {
+    const row = '<tr><td>IM201</td><td></td><td>資料庫</td><td></td><td>4</td><td>五(Fri) 3:A</td><td></td></tr>';
+    const result = parse(fixture.replace('</table>', row + row.replace('<td>4</td>', '<td>3</td>') + '</table>'));
+    expect(result.courses).toHaveLength(2);
+    expect(result.courses[0]).not.toHaveProperty('credit');
+    expect(result.courses[0].meetings).toHaveLength(3);
   });
 
   test('marks a missing semester partial and never chooses the current semester', () => {

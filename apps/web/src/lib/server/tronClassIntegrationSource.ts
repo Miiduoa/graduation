@@ -5,6 +5,7 @@ import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/sh
 import { authorizedTronClassStudentRole, intersectDuplicateTronClassCourse, listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { normalizeTronClassScheduleText } from '@campus/shared/src/imports/tronClassTimetable';
+import { readCourseCredit } from '@campus/shared/src/courseCredits';
 import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
 import {
   HOMEWORK_MAX_PAGES,
@@ -106,6 +107,7 @@ function parseCourses(
     const teachers = Array.isArray(row.teachers) && row.teachers.length ? row.teachers
       : Array.isArray(row.instructors) ? row.instructors : [];
     const semester = record(row.semester);
+    const credit = readCourseCredit(row.credit ?? row.credits);
     const datedMeetings = row.datedMeetings === undefined ? undefined : decodeTronClassDatedMeetings(row.datedMeetings);
     const scheduleWindow = row.scheduleWindow === undefined ? undefined : decodeTronClassScheduleWindow(row.scheduleWindow);
     const invalidSchedule = datedMeetings === null || scheduleWindow === null ||
@@ -122,6 +124,7 @@ function parseCourses(
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
+      ...(credit === null ? {} : { credit }),
       status: text(row.status, 40), href: tronClassCourseHref(id, origin),
       courseRole,
       ...(studentAuthorized ? { studentAuthorized: true as const } : {}),

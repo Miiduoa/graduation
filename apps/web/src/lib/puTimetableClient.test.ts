@@ -13,7 +13,7 @@ it('connects only the authenticated account and directly accepts the timetable r
   expect(fetcher).toHaveBeenCalledTimes(1);
   const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe('/api/fn/puTimetable');
-  expect(JSON.parse(init.body as string)).toEqual({ data: { action: 'connect', password: 'fixture-password' } });
+  expect(JSON.parse(init.body as string)).toEqual({ data: { action: 'connect', password: 'fixture-password', creditContextVersion: 1 } });
   expect(init).toMatchObject({ cache: 'no-store', redirect: 'error', method: 'POST' });
 });
 it.each([401, 403])('treats %i as authoritative denial without exposing the server message', async status => {
@@ -57,7 +57,7 @@ it('claims an opaque login token with the authenticated school owner and no extr
   const client = createPuTimetableClient(() => user);
   expect(await client.claimLogin!(new AbortController().signal, 't'.repeat(43))).toEqual(result);
   const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-  expect(JSON.parse(init.body as string)).toEqual({ data: { action: 'claim-login', token: 't'.repeat(43) } });
+  expect(JSON.parse(init.body as string)).toEqual({ data: { action: 'claim-login', token: 't'.repeat(43), creditContextVersion: 1 } });
   expect(init.headers).toMatchObject({ Authorization: 'Bearer fixture-token' });
   expect(fetcher).toHaveBeenCalledTimes(1);
 });

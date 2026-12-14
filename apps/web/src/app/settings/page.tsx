@@ -43,6 +43,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { StatusView } from '@/components/ui/StatusView';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { buttonClassName } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { CampusIcon } from '@/components/CampusIcon';
 import { NuniAccountPanel } from '@/components/NuniAccountPanel';
 import { useNuniSession } from '@/features/nuni/Session';
@@ -121,6 +122,16 @@ type ProfileFormState = {
   phone: string;
   bio: string;
 };
+
+type SchoolProfileFields = { className: string; program: string };
+
+/** School-supplied display fields are kept outside the editable profile payload. */
+function schoolProfileFields(profile?: Record<string, unknown>): SchoolProfileFields {
+  return {
+    className: typeof profile?.className === 'string' ? profile.className.trim() : '',
+    program: typeof profile?.program === 'string' ? profile.program.trim() : '',
+  };
+}
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'general', label: '一般' },
@@ -388,6 +399,7 @@ function SettingsContent({
   const [signingOut, setSigningOut] = useState(false);
   const assistantLock = useRef(false);
   const [profileForm, setProfileForm] = useState<ProfileFormState>(emptyProfileForm(null));
+  const [schoolProfile, setSchoolProfile] = useState<SchoolProfileFields>(() => schoolProfileFields());
   // The last values read back from the server; a group is dirty when its form differs.
   const [baselines, setBaselines] = useState<{
     profile: ProfileFormState;
@@ -477,6 +489,7 @@ function SettingsContent({
         const defaultAssistant = createDefaultAssistantWritePermissions();
         setBaselines((current) => ({ ...current, profile: emptyProfile }));
         setProfileForm(emptyProfile);
+        setSchoolProfile(schoolProfileFields());
         notificationBaseline.current = defaultNotificationPreferences;
         setBaselines((current) => ({ ...current, notifications: defaultNotificationPreferences }));
         setInvalidTimes([]);
@@ -506,6 +519,7 @@ function SettingsContent({
         const loadedProfile = emptyProfileForm(user, profileDoc.data() as UserProfile);
         setBaselines((current) => ({ ...current, profile: loadedProfile }));
         setProfileForm(loadedProfile);
+        setSchoolProfile(schoolProfileFields(profileDoc.data()));
         const loadedPrefs = pickNotificationPreferences(
           prefsDoc.exists() ? prefsDoc.data() : defaultNotificationPreferences,
         );
@@ -529,6 +543,7 @@ function SettingsContent({
         const fallbackAssistant = createDefaultAssistantWritePermissions();
         setBaselines((current) => ({ ...current, profile: fallbackProfile }));
         setProfileForm(fallbackProfile);
+        setSchoolProfile(schoolProfileFields());
         notificationBaseline.current = defaultNotificationPreferences;
         setBaselines((current) => ({ ...current, notifications: defaultNotificationPreferences }));
         setInvalidTimes([]);
@@ -591,6 +606,7 @@ function SettingsContent({
     const data = snapshot.data();
     return {
       stored: emptyProfileForm(owner, data as UserProfile),
+      schoolFields: schoolProfileFields(data),
       matches: Object.entries(expected).every(([key, value]) => data[key] === value),
     };
   }
@@ -605,9 +621,10 @@ function SettingsContent({
     profileLock.current = true;
     setCheckingProfile(true);
     try {
-      const { stored, matches } = await readProfileReceipt(user, expected);
+      const { stored, schoolFields, matches } = await readProfileReceipt(user, expected);
       if (!isCurrent()) return;
       setBaselines((current) => ({ ...current, profile: stored }));
+      setSchoolProfile(schoolFields);
       if (matches) {
         setProfileForm(stored);
         markSaved('profile');
@@ -792,8 +809,9 @@ function SettingsContent({
         throw new Error(result.error ?? 'Unknown profile update error');
       }
 
-      const { stored: savedProfile, matches } = await readProfileReceipt(user, expected);
+      const { stored: savedProfile, schoolFields, matches } = await readProfileReceipt(user, expected);
       if (!isCurrent()) return;
+      setSchoolProfile(schoolFields);
       if (!matches) throw new Error('Profile changes were not confirmed');
       setBaselines((current) => ({ ...current, profile: savedProfile }));
       setProfileForm(savedProfile);
@@ -1610,6 +1628,20 @@ function SettingsContent({
                 placeholder="目前年級"
               />
             </label>
+            <Input
+              label="班級"
+              value={schoolProfile.className}
+              readOnly
+              disabled={!cloudEnabled}
+              placeholder={!loadingProfile && !profileLoadError ? '學校尚未提供' : undefined}
+            />
+            <Input
+              label="學程"
+              value={schoolProfile.program}
+              readOnly
+              disabled={!cloudEnabled}
+              placeholder={!loadingProfile && !profileLoadError ? '學校尚未提供' : undefined}
+            />
             <label className={styles.field}>
               <span>電話</span>
               <input

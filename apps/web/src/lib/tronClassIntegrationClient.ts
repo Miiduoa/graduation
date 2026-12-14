@@ -12,6 +12,7 @@ import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOthe
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { isCourseCredit } from '@campus/shared/src/courseCredits';
 import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
 import {
   getTronClassLoginSchool,
@@ -274,6 +275,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           isText(item.code) &&
           isArrayOf(item.teachers, isText, 100) &&
           isNullableText(item.semester) &&
+          (item.credit === undefined || isCourseCredit(item.credit)) &&
           (item.schedule === undefined || (typeof item.schedule === 'string' && item.schedule.length <= 500)) &&
           isCourseSchedule(item) &&
           isText(item.status) &&
@@ -592,12 +594,12 @@ export function createTronClassClient(identity: TronClassIdentity) {
       const includeSchedule = includeScheduleOrPeriod === true;
       const coursePeriod = includeScheduleOrPeriod === 'ended' ? 'ended' as const : undefined;
       return request<TronClassCourseIndex>('courses', {
-        revision, courseContextVersion: 1, coursePeriod,
+        revision, courseContextVersion: 1, creditContextVersion: 1, coursePeriod,
         ...(includeSchedule ? { includeSchedule: true, scheduleContextVersion: 1 } : {}),
       }, signal);
     },
     sync: (courseId?: number, signal?: AbortSignal, revision?: string, overviewContents = false, coursePeriod?: 'ended') =>
-      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1, coursePeriod,
+      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1, creditContextVersion: 1, coursePeriod,
         ...(courseId === undefined && coursePeriod === undefined ? { scheduleContextVersion: 1 } : {}),
         ...(overviewContents ? { overviewContents: true } : {}) }, signal),
     /** Read-only exam list and the student's own published scores for one course. */

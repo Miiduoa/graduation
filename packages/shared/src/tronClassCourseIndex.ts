@@ -1,4 +1,5 @@
 import { tronClassListedOriginOf } from './tronClassLoginSchools';
+import { isCourseCredit } from './courseCredits';
 import { consistentTronClassStudentGrant, isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
 import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow,
   type TronClassDatedMeeting, type TronClassScheduleWindow } from './tronClassSchedule';
@@ -10,6 +11,8 @@ export type TronClassCourseSummary = {
   code: string;
   teachers: string[];
   semester: string | null;
+  /** School-provided course weight; omitted when unknown, never earned credits. */
+  credit?: number;
   scheduleText?: string;
   schedule?: string;
   /** Explicit school occurrences; these dates never imply weekly recurrence. */
@@ -72,12 +75,13 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
     return true;
   };
   for (const row of value.courses) {
-    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'schedule', 'datedMeetings', 'scheduleWindow', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
+    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'credit', 'scheduleText', 'schedule', 'datedMeetings', 'scheduleWindow', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
       typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id) ||
       !text(row.name, 300) || !row.name.trim() || !text(row.code, 100) ||
       !Array.isArray(row.teachers) || row.teachers.length > 30 ||
       (row.scheduleText !== undefined && !text(row.scheduleText, 300)) ||
       !(row.semester === null || text(row.semester, 100)) ||
+      (row.credit !== undefined && !isCourseCredit(row.credit)) ||
       (row.schedule !== undefined && !text(row.schedule, 500)) || !text(row.status, 40) ||
       (Object.hasOwn(row, 'courseRole') && !isTronClassCourseRole(row.courseRole)) ||
       (Object.hasOwn(row, 'studentAuthorized') && typeof row.studentAuthorized !== 'boolean') ||
@@ -96,6 +100,7 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
     courses.push({
       id: row.id, name: row.name, code: row.code, teachers,
       semester: typeof row.semester === 'string' ? row.semester : null,
+      ...(isCourseCredit(row.credit) ? { credit: row.credit } : {}),
       ...(typeof row.scheduleText === 'string' ? { scheduleText: row.scheduleText } : {}),
       ...(typeof row.schedule === 'string' ? { schedule: row.schedule } : {}),
       ...(datedMeetings === undefined ? {} : { datedMeetings }),

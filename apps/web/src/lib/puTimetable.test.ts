@@ -44,6 +44,21 @@ it('requires a revision and explicit expiry for a connected status', () => {
   expect(decodePuTimetableConnection({ ...status, revision: null })).toBeNull();
   expect(decodePuTimetableConnection({ ...status, expiresAt: null })).toBeNull();
 });
+
+it.each([0, 2.5])('preserves %s credits through the source and saved display records', credit => {
+  const input = { ...value, courses: [{ ...value.courses[0], credit }] };
+  const decoded = decodePuTimetableSnapshot(input)!;
+  expect(decoded.courses[0].credit).toBe(credit);
+  const records = puTimetableToRecords(decoded);
+  expect(records[0].credits).toBe(credit);
+  expect(decodePuTimetableRecords(records, value.semester)).toEqual(records);
+  expect(records[0].id).toBe(puTimetableToRecords(value)[0].id);
+});
+it.each([null, '', '3', -1, 41, Infinity, NaN, 3.141])('rejects invalid public or stored credit %j', credit => {
+  expect(decodePuTimetableSnapshot({ ...value, courses: [{ ...value.courses[0], credit }] })).toBeNull();
+  expect(decodePuTimetableRecords([{ ...puTimetableToRecords(value)[0], credits: credit }], value.semester)).toBeNull();
+});
+
 it('accepts only opaque account-bound login receipts and owner-consistent claim results', () => {
   const receipt = {
     kind: 'pu-timetable-login', token: 't'.repeat(43),

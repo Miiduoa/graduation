@@ -70,6 +70,27 @@ function fixture(options: { legacy?: boolean; connected?: boolean; signal?: Abor
 }
 
 describe('PU timetable only connection', () => {
+  it.each(['read', 'connect'])('negotiates course credits for %s without changing released timetable shapes', async action => {
+    const f = fixture({ connected: true });
+    const withCredit = { ...timetable(), courses: [{ ...courses[0], credit: 0 }] };
+    f.read.mockResolvedValue(withCredit);
+    f.connect.mockResolvedValue({ cookies: { portal: 'fresh-secret' }, timetable: withCredit });
+    const data = action === 'read' ? { action, expectedRevision: revision } : { action, password: 'fixture-password' };
+    const legacy = await f.call(data);
+    expect(legacy.kind).toBe('pu-timetable');
+    if (legacy.kind === 'pu-timetable') expect(legacy.courses[0]).not.toHaveProperty('credit');
+    const current = await f.call({ ...data, creditContextVersion: 1 });
+    expect(current.kind).toBe('pu-timetable');
+    if (current.kind === 'pu-timetable') expect(current.courses[0].credit).toBe(0);
+    expect(withCredit.courses[0].credit).toBe(0);
+  });
+
+  it.each([0, 2, '1', null, true])('rejects unsupported credit contract %j without reading the school', async creditContextVersion => {
+    const f = fixture({ connected: true });
+    await expect(f.call({ action: 'read', expectedRevision: revision, creditContextVersion })).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(f.read).not.toHaveBeenCalled(); expect(f.connect).not.toHaveBeenCalled();
+  });
+
   it('checks the server session without reading the school and keeps the endpoint same-origin', async () => {
     const f = fixture();
     expect(await f.call({ action: 'status' })).toEqual({ kind: 'pu-timetable-connection', ownerUid: UID,

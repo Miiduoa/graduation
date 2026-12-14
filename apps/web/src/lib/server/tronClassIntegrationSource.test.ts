@@ -36,6 +36,21 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  it.each([[0, 0], ['0', 0], ['3.50', 3.5], [null, undefined], ['', undefined],
+    [false, undefined], ['1e1', undefined], ['40.0000000000000000001', undefined]])(
+    'keeps source credit %j through both course readers as %j', async (raw, credit) => {
+      const { reader, source, bindings } = setup();
+      const row = normalizeTcCourse({ ...course, credit: raw }, 'ongoing');
+      vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing' ? [row] : []);
+      const index = await createTronClassCourseIndexReader({ bindings, source })('platform:owner');
+      const snapshot = await reader('platform:owner', { include: {} });
+      for (const result of [index, snapshot]) {
+        expect(result.courses[0].credit).toBe(credit);
+        if (credit === undefined) expect(result.courses[0]).not.toHaveProperty('credit');
+        expect(result.courses[0]).not.toHaveProperty('earnedCredits');
+      }
+    });
+
   it('preserves verified dated meetings and marks incomplete timing reads without losing the course list', async () => {
     const { reader, source, bindings } = setup();
     const datedMeetings = [{ date: '2026-12-19', startTime: '09:25', endTime: '11:15', location: '教室 A' }];

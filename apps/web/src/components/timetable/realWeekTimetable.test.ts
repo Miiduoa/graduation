@@ -40,6 +40,14 @@ const courses = [
 ];
 
 describe('real week timetable', () => {
+  it.each([0, 2.5])('retains %s credits for every meeting and unknown-time rows without altering class identities', credit => {
+    const input = [course({ credit, schedule: '週二 第3-4節；週四 第7-8節' }), course({ id: 2, credit: 0 })];
+    const records = realCoursesToCalendarRecords(input, { schoolId: 'pu' }).records;
+    expect(records.map(row => row.credits)).toEqual([credit, credit, 0]);
+    expect(records.map(row => row.id)).toEqual(realCoursesToCalendarRecords(input.map(row => ({ ...row, credit: undefined })), { schoolId: 'pu' }).records.map(row => row.id));
+    expect(records.every(row => row.kind === 'timetable' && !Object.hasOwn(row, 'grade'))).toBe(true);
+  });
+
   it('builds Monday–Friday rows with time and location, sorted by day', () => {
     const { rows, unscheduled } = buildRealWeekTimetable(courses);
     expect(rows.map((row) => [row.dayOfWeek, row.courseName, row.startTime, row.endTime, row.location])).toEqual([

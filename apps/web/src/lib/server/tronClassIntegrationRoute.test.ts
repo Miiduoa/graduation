@@ -192,6 +192,29 @@ it('gets status for the verified platform account without asking for a school po
   expect(response.headers.get('cache-control')).toBe('no-store, private');
 });
 
+it.each(['courses', 'sync'])('returns credits for the opted-in %s client while preserving released decoder contracts', async action => {
+  const { request, read, courses } = setup();
+  const value = { revision, fetchedAt: '2026-12-14T00:00:00.000Z',
+    courses: [{ id: 101, name: '零學分課程', credit: 0 }], errors: [], partial: false };
+  read.mockResolvedValue({ ...value, homework: [] });
+  courses.mockResolvedValue({ ...value, kind: 'course-index' });
+  const legacy = await request({ action, revision, courseContextVersion: 1, scheduleContextVersion: 1 });
+  expect(legacy.status).toBe(200);
+  expect((await legacy.json()).courses[0]).not.toHaveProperty('credit');
+  const current = await request({ action, revision, courseContextVersion: 1, creditContextVersion: 1 });
+  expect(current.status).toBe(200);
+  expect((await current.json()).courses[0].credit).toBe(0);
+  expect(value.courses[0].credit).toBe(0);
+});
+
+it.each([0, 2, '1', null, true])('rejects unknown credit context %j before a school read', async creditContextVersion => {
+  const { request, read, courses } = setup();
+  for (const action of ['sync', 'courses']) {
+    expect((await request({ action, revision, creditContextVersion })).status).toBe(422);
+  }
+  expect(read).not.toHaveBeenCalled(); expect(courses).not.toHaveBeenCalled();
+});
+
 it('requires authentication before any binding or school access', async () => {
   const { request, authenticate, read, bindings } = setup();
   authenticate.mockRejectedValue(new NuniError(401, 'SIGN_IN_REQUIRED'));

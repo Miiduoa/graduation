@@ -1,6 +1,7 @@
 import { sha256 } from 'js-sha256';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { periodSlots } from '@campus/shared/src/timetable/schoolPeriods';
+import { isCourseCredit } from '@campus/shared/src/courseCredits';
 
 export type PuTimetableMeeting = {
   dayOfWeek: number;
@@ -10,7 +11,7 @@ export type PuTimetableMeeting = {
   endTime: string;
   location: string;
 };
-export type PuTimetableCourse = { code: string; name: string; meetings: PuTimetableMeeting[] };
+export type PuTimetableCourse = { code: string; name: string; credit?: number; meetings: PuTimetableMeeting[] };
 export type PuTimetableConnection = {
   kind: 'pu-timetable-connection';
   ownerUid: string;
@@ -92,12 +93,14 @@ export function decodePuTimetableSnapshot(value: unknown): PuTimetableSnapshot |
   let count = 0;
   const courses: PuTimetableCourse[] = [];
   for (const course of value.courses) {
-    if (!object(course) || !only(course, ['code', 'name', 'meetings']) ||
+    if (!object(course) || !only(course, ['code', 'name', 'credit', 'meetings']) ||
       !text(course.code, 100) || !text(course.name, 300) || !Array.isArray(course.meetings) ||
+      (course.credit !== undefined && !isCourseCredit(course.credit)) ||
       course.meetings.some(value => !meeting(value))) return null;
     count += Math.max(1, course.meetings.length);
     if (count > PU_TIMETABLE_MAX_ROWS) return null;
     courses.push({ code: course.code, name: course.name,
+      ...(isCourseCredit(course.credit) ? { credit: course.credit } : {}),
       meetings: [...new Map((course.meetings as PuTimetableMeeting[]).map(item => [JSON.stringify(item), { ...item }])).values()] });
   }
   return { kind: 'pu-timetable', ownerUid: value.ownerUid, schoolId: 'pu', revision: value.revision,
@@ -134,7 +137,8 @@ export function puTimetableToRecords(snapshot: PuTimetableSnapshot): PersonalImp
     for (const time of course.meetings.length ? course.meetings : [null]) {
       const id = `auto-pu-ecampus-${sha256(JSON.stringify([snapshot.semester, course.code, course.name, time]))}`;
       records.set(id, { id, kind: 'timetable', title: course.name, schoolId: 'pu', ...term,
-        courseCode: course.code, ...(time ?? {}), source: { type: 'file', name: 'E 校園', line: 1, rawText: '' },
+        courseCode: course.code, ...(isCourseCredit(course.credit) ? { credits: course.credit } : {}),
+        ...(time ?? {}), source: { type: 'file', name: 'E 校園', line: 1, rawText: '' },
         batchId: 'pu-ecampus', importedAt: snapshot.fetchedAt });
     }
   }
@@ -147,11 +151,12 @@ export function decodePuTimetableRecords(value: unknown, semester: string | null
   const term = puTimetableTerm(semester) ?? { academicYear: '', semester: '' };
   const result: PersonalImportRecord[] = [];
   for (const row of value) {
-    if (!object(row) || !only(row, ['id', 'kind', 'title', 'schoolId', 'academicYear', 'semester', 'courseCode',
+    if (!object(row) || !only(row, ['id', 'kind', 'title', 'schoolId', 'academicYear', 'semester', 'courseCode', 'credits',
       'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime', 'location', 'source', 'batchId', 'importedAt']) ||
       typeof row.id !== 'string' || !/^auto-pu-ecampus-[a-f0-9]{64}$/.test(row.id) ||
       row.kind !== 'timetable' || row.schoolId !== 'pu' || row.academicYear !== term.academicYear || row.semester !== term.semester ||
       !text(row.title, 300) || !text(row.courseCode, 100) || row.batchId !== 'pu-ecampus' || !isPuTimetableInstant(row.importedAt) ||
+      (row.credits !== undefined && !isCourseCredit(row.credits)) ||
       !object(row.source) || !only(row.source, ['type', 'name', 'line', 'rawText']) ||
       row.source.type !== 'file' || row.source.name !== 'E 校園' || row.source.line !== 1 || row.source.rawText !== '') return null;
     const keys = ['dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime', 'location'];

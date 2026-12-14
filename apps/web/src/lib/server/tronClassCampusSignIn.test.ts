@@ -821,7 +821,7 @@ describe('one-time e-campus timetable handoff at login', () => {
       ownerKey: `platform:${ACCOUNT}`, bindingRevision: REVISION, studentId: '411012345',
       result: { cookies: { SID: 'server-only-ecampus-cookie' }, fetchedAt: NOW,
         timetable: { success: true, semester: '1141', partial: false, courses: [{
-          code: '1234', name: '資料庫系統Database Systems', meetings: [{ dayOfWeek: 5,
+          code: '1234', name: '資料庫系統Database Systems', credit: 3, meetings: [{ dayOfWeek: 5,
             startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00', location: '主顧樓306' }],
         }] } },
     }));

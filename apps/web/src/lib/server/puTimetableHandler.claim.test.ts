@@ -137,6 +137,32 @@ function fixture(options: { result?: PuTimetableLoginCapture | null; connected?:
 }
 
 describe('PU login timetable handoff', () => {
+  it.each([undefined, 1])('negotiates course credits on the already-read login snapshot: %s', async version => {
+    const result: PuTimetableLoginCapture = { ...capture(), timetable: {
+      success: true, semester: '1151', partial: false,
+      courses: [{ code: '1234', name: '資料庫', credit: 0, meetings: [] }],
+    } };
+    const f = fixture({ result });
+    const response = await f.call({ action: 'claim-login', token: TOKEN,
+      ...(version === undefined ? {} : { creditContextVersion: version }) });
+    if (response.kind !== 'pu-timetable-login-result') throw new Error('Expected login claim result');
+    const course = response.snapshot?.courses[0];
+    if (version === 1) expect(course).toHaveProperty('credit', 0);
+    else expect(course).not.toHaveProperty('credit');
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it.each([null, '1', 2])('rejects unsupported credit versions before redeeming a login receipt: %s', async version => {
+    const f = fixture();
+    await expect(f.call({ action: 'claim-login', token: TOKEN, creditContextVersion: version }))
+      .rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(f.docs.get(PENDING)).not.toHaveProperty('claimedUid');
+    expect(f.docs.has(SESSION)).toBe(false);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
   it('claims the already-read response without reading school or granting identity', async () => {
     const f = fixture({ connected: true });
     const protectedDocuments = [PROFILE, MEMBER, GRANT, BINDING].map(path => [path, structuredClone(f.docs.get(path))] as const);

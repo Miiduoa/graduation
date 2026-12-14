@@ -26,7 +26,7 @@ const terminalCodes = new Set(['PU_TIMETABLE_SESSION_EXPIRED', 'PU_TIMETABLE_IDE
 
 /** Same-origin callable. The server selects the student's account and session. */
 export function createPuTimetableClient(currentUser: () => PuTimetableAuthUser | null): PuTimetableClient {
-  async function request(data: Record<string, string>, signal: AbortSignal) {
+  async function request(data: Record<string, string | number>, signal: AbortSignal) {
     const user = currentUser();
     if (!user) throw new PuTimetableRequestError('PU_TIMETABLE_IDENTITY_MISMATCH', true);
     const controller = new AbortController();
@@ -74,8 +74,8 @@ export function createPuTimetableClient(currentUser: () => PuTimetableAuthUser |
   }
   return {
     status: signal => request({ action: 'status' }, signal) as Promise<PuTimetableConnection>,
-    read: (signal, expectedRevision) => request({ action: 'read', expectedRevision }, signal) as Promise<PuTimetableSnapshot>,
-    connect: (signal, password) => request({ action: 'connect', password }, signal) as Promise<PuTimetableSnapshot>,
-    claimLogin: (signal, token) => request({ action: 'claim-login', token }, signal) as Promise<PuTimetableLoginClaimResult>,
+    read: (signal, expectedRevision) => request({ action: 'read', expectedRevision, creditContextVersion: 1 }, signal) as Promise<PuTimetableSnapshot>,
+    connect: (signal, password) => request({ action: 'connect', password, creditContextVersion: 1 }, signal) as Promise<PuTimetableSnapshot>,
+    claimLogin: (signal, token) => request({ action: 'claim-login', token, creditContextVersion: 1 }, signal) as Promise<PuTimetableLoginClaimResult>,
   };
 }

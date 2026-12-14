@@ -117,6 +117,8 @@ beforeEach(() => {
       studentId: 'A001',
       department: 'Dept A',
       grade: '3',
+      className: '資管三 A',
+      program: '學士班',
       phone: '111',
       bio: 'A private bio',
     },
@@ -125,6 +127,8 @@ beforeEach(() => {
       studentId: 'B001',
       department: 'Dept B',
       grade: '2',
+      className: '資工二 B',
+      program: '碩士班',
       phone: '222',
       bio: 'B private bio',
     },
@@ -294,6 +298,8 @@ it('clears old profile fields immediately on account switch and waits for the ne
   const { rerender } = render(<SettingsPage />);
   await openProfile();
   expect((screen.getByLabelText('姓名') as HTMLInputElement).value).toBe('A private name');
+  expect((screen.getByLabelText('班級') as HTMLInputElement).value).toBe('資管三 A');
+  expect((screen.getByLabelText('學程') as HTMLInputElement).value).toBe('學士班');
   let finish!: (value: unknown) => void;
   state.read.mockImplementation((path: string) =>
     path.endsWith('/notifications') || path.endsWith('/assistantPermissions')
@@ -306,9 +312,46 @@ it('clears old profile fields immediately on account switch and waits for the ne
   rerender(<SettingsPage />);
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
   expect(screen.queryByDisplayValue('A private name')).toBeNull();
+  expect(screen.queryByDisplayValue('資管三 A')).toBeNull();
+  expect(screen.queryByDisplayValue('學士班')).toBeNull();
   expect((screen.getByLabelText('姓名') as HTMLInputElement).disabled).toBe(true);
   await act(async () => finish({ exists: () => true, data: () => state.profiles.b }));
   expect((screen.getByLabelText('姓名') as HTMLInputElement).value).toBe('B private name');
+  expect((screen.getByLabelText('班級') as HTMLInputElement).value).toBe('資工二 B');
+  expect((screen.getByLabelText('學程') as HTMLInputElement).value).toBe('碩士班');
+});
+
+it('shows the saved school class and program without submitting them as editable profile fields', async () => {
+  state.saveProfile.mockImplementation(async (uid: string, values: Record<string, string>) => {
+    state.profiles[uid] = { ...state.profiles[uid], ...values, className: '資管四 A' };
+    return { success: true };
+  });
+  render(<SettingsPage />);
+  await openProfile();
+  expect((screen.getByLabelText('班級') as HTMLInputElement).value).toBe('資管三 A');
+  expect((screen.getByLabelText('班級') as HTMLInputElement).readOnly).toBe(true);
+  expect((screen.getByLabelText('學程') as HTMLInputElement).value).toBe('學士班');
+  expect((screen.getByLabelText('學程') as HTMLInputElement).readOnly).toBe(true);
+  fireEvent.change(screen.getByLabelText('自我介紹'), { target: { value: '我的介紹' } });
+  fireEvent.click(screen.getByRole('button', { name: '儲存資料' }));
+  await expectSaved('profile-save-status');
+  expect(state.saveProfile).toHaveBeenCalledTimes(1);
+  expect(state.saveProfile.mock.calls[0][1]).not.toHaveProperty('className');
+  expect(state.saveProfile.mock.calls[0][1]).not.toHaveProperty('program');
+  expect((screen.getByLabelText('班級') as HTMLInputElement).value).toBe('資管四 A');
+  expect((screen.getByLabelText('學程') as HTMLInputElement).value).toBe('學士班');
+});
+
+it('leaves missing class and program empty instead of inferring them from the department or grade', async () => {
+  delete state.profiles.a.className;
+  delete state.profiles.a.program;
+  render(<SettingsPage />);
+  await openProfile();
+  for (const label of ['班級', '學程']) {
+    const field = screen.getByLabelText(label) as HTMLInputElement;
+    expect(field.value).toBe('');
+    expect(field.placeholder).toBe('學校尚未提供');
+  }
 });
 it('does not report saved when the server readback differs from the draft', async () => {
   render(<SettingsPage />);
@@ -368,6 +411,11 @@ it('disables account writes when the initial server read fails', async () => {
   expect((screen.getByRole('button', { name: '儲存資料' }) as HTMLButtonElement).disabled).toBe(
     true,
   );
+  for (const label of ['班級', '學程']) {
+    const field = screen.getByLabelText(label) as HTMLInputElement;
+    expect(field.value).toBe('');
+    expect(field.placeholder).toBe('');
+  }
   expect(state.saveProfile).not.toHaveBeenCalled();
 });
 it('does not show an old save result after switching accounts', async () => {

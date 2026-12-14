@@ -621,18 +621,23 @@ describe('tronClassScraper', () => {
     expect(courses.slice(0, 40).every(course => !course.scheduleReadError)).toBe(true);
   });
 
-  test('requests the semester and timetable on the bound user course fallback', async () => {
+  test.each([['2.5', 2.5], ['0', 0]])('requests semester, timetable and credit on the bound user course fallback: %s', async (credit, expectedCredit) => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
-    mockHttpsResponse({ status: 404 });
-    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 101, name: '資料庫', classroom_schedule: ['週三 11:00'],
-      semester: { id: 19, name: '113-1' } }] }) });
+    mockScheduleApi(({ path }) => {
+      if (path === '/api/my-courses') return { status: 404 };
+      const url = new URL(path, 'https://tronclass.pu.edu.tw/');
+      expect(url.pathname).toBe('/api/users/12/courses');
+      expect(JSON.parse(url.searchParams.get('conditions'))).toEqual({ status: ['ended'] });
+      const fields = url.searchParams.get('fields');
+      expect(fields).toContain('semester(id,name,code)');
+      expect(fields).toContain('classroom_schedule');
+      // A selected-field endpoint only returns a course weight when requested.
+      return { body: { courses: [{ id: 101, name: '資料庫', classroom_schedule: ['週三 11:00'],
+        semester: { id: 19, name: '113-1' }, ...(fields.split(',').includes('credit') ? { credit } : {}) }] } };
+    });
     const rows = await tcFetchCourses({ session: 'fixture' }, { userId: 12, status: 'ended' });
-    const url = new URL(https.request.mock.calls[1][0].path, 'https://tronclass.pu.edu.tw/');
-    expect(url.pathname).toBe('/api/users/12/courses');
-    expect(JSON.parse(url.searchParams.get('conditions'))).toEqual({ status: ['ended'] });
-    expect(url.searchParams.get('fields')).toContain('semester(id,name,code)');
-    expect(url.searchParams.get('fields')).toContain('classroom_schedule');
-    expect(rows[0]).toMatchObject({ id: 101, semester: { name: '113-1' }, classroom_schedule: ['週三 11:00'] });
+    expect(rows[0]).toMatchObject({ id: 101, semester: { name: '113-1' }, classroom_schedule: ['週三 11:00'], credit: expectedCredit });
+    expect(https.request).toHaveBeenCalledTimes(2);
   });
 
   test.each([

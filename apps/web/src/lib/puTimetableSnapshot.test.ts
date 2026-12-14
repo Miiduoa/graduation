@@ -3,6 +3,7 @@ import { PuTimetableRequestError, type PuTimetableClient } from './puTimetableCl
 import { clearPuTimetableSnapshots, decodeSavedPuTimetable, PuTimetableStore, type PuTimetableScope } from './puTimetableSnapshot';
 import type { PuTimetableConnection, PuTimetableSnapshot, PuTimetableLoginClaimResult } from './puTimetable';
 import { pendingPuTimetableLogin, stashPuTimetableLogin } from './ecampusCourseTimes';
+import { schoolEnrollmentCredits } from './schoolEnrollmentCredits';
 
 const NOW = Date.parse('2026-12-14T00:00:00Z'), A = 'a'.repeat(32), B = 'b'.repeat(32);
 const scope: PuTimetableScope = { uid: 'student-a', schoolId: 'pu', loginScope: 'fixture-owner-context' };
@@ -36,6 +37,17 @@ it('restores a saved login after reload without another school read or a new suc
   expect(second.client.status).toHaveBeenCalledTimes(1); expect(second.client.read).not.toHaveBeenCalled();
   expect(second.store.getSnapshot().snapshot?.fetchedAt).toBe(new Date(NOW).toISOString());
 });
+
+it('restores enrolled course credits with the saved timetable without another source read', async () => {
+  const first = create();
+  const value = snapshot(); value.courses[0].credit = 2.5;
+  first.client.read.mockResolvedValue(value);
+  await first.store.load(); first.store.retire();
+  const second = create(); await second.store.load();
+  expect(second.client.read).not.toHaveBeenCalled();
+  expect(second.store.getSnapshot().snapshot?.records[0]).toMatchObject({ kind: 'timetable', credits: 2.5 });
+  expect(second.store.getSnapshot().snapshot?.records[0]).not.toHaveProperty('grade');
+});
 it('coalesces automatic and simultaneous manual calls across a pending request', async () => {
   const { store, client } = create(); let finish!: (value: PuTimetableSnapshot) => void;
   client.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
@@ -54,8 +66,81 @@ it('preserves rows and the last success time on timeout or partial manual update
   const { store, client } = create(); await store.load(); const original = store.getSnapshot().snapshot;
   vi.setSystemTime(NOW + 60_000); client.read.mockRejectedValueOnce(new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE'));
   await store.load(true); expect(store.getSnapshot().snapshot).toEqual(original);
-  client.read.mockResolvedValueOnce(snapshot(A, true, 'OTHER')); await store.load(true);
+  client.read.mockResolvedValueOnce(snapshot(A, true)); await store.load(true);
   expect(store.getSnapshot().snapshot).toEqual(original); expect(store.getSnapshot().message).toContain('部分');
+});
+
+it('fills newly confirmed same-term course credits without replacing the retained complete meetings or timestamp', async () => {
+  const { store, client } = create(); await store.load();
+  const before = store.getSnapshot().snapshot!;
+  const incoming = snapshot(A, true); incoming.courses[0].credit = 3; incoming.courses[0].meetings = [];
+  vi.setSystemTime(NOW + 60_000); client.read.mockResolvedValue(incoming);
+  await store.load(true);
+  const saved = store.getSnapshot().snapshot!;
+  expect(saved.records[0]).toEqual({ ...before.records[0], credits: 3 });
+  expect(saved.fetchedAt).toBe(before.fetchedAt);
+});
+it('keeps a newly confirmed course without meetings after a complete timetable, including reload and later partial failures', async () => {
+  const first = create();
+  const complete = snapshot(); complete.courses[0].credit = 3;
+  first.client.read.mockResolvedValueOnce(complete); await first.store.load();
+  const original = first.store.getSnapshot().snapshot!;
+  vi.setSystemTime(NOW + 60_000);
+  const partial = snapshot(A, true);
+  partial.courses = [{ ...partial.courses[0], credit: 3, meetings: [] },
+    { code: 'B102', name: '非同步課程', credit: 2, meetings: [] }];
+  first.client.read.mockResolvedValueOnce(partial); await first.store.load(true);
+  const saved = first.store.getSnapshot().snapshot!;
+  expect(saved.records).toEqual([original.records[0], expect.objectContaining({ courseCode: 'B102', credits: 2 })]);
+  expect(saved.records[1].startTime).toBeUndefined();
+  expect(saved).toMatchObject({ partial: true, fetchedAt: original.fetchedAt });
+  expect(schoolEnrollmentCredits({ semester: '1151', ecampus: saved })).toMatchObject({ knownCredits: 5, complete: false });
+
+  first.store.retire();
+  const next = create(); await next.store.load();
+  expect(next.client.read).not.toHaveBeenCalled();
+  expect(next.store.getSnapshot().snapshot).toEqual(saved);
+  // Missing rows and missing credit fields in another partial response cannot undo either source observation.
+  vi.setSystemTime(NOW + 120_000);
+  next.client.read.mockResolvedValueOnce(snapshot(A, true)); await next.store.load(true);
+  const retained = next.store.getSnapshot().snapshot!;
+  expect(retained.records.map(row => [row.courseCode, row.credits, row.startTime])).toEqual([
+    ['DB101', 3, '09:10'], ['B102', 2, undefined],
+  ]);
+  expect(retained.fetchedAt).toBe(original.fetchedAt);
+  expect(schoolEnrollmentCredits({ semester: '1151', ecampus: retained })).toMatchObject({ knownCredits: 5, complete: false });
+  next.client.read.mockRejectedValueOnce(new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE'));
+  await next.store.load(true);
+  expect(next.store.getSnapshot().snapshot).toEqual(retained);
+  const fresh = snapshot(); fresh.courses[0].credit = 3;
+  next.client.read.mockResolvedValueOnce(fresh); await next.store.load(true);
+  expect(next.store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['DB101']);
+  expect(schoolEnrollmentCredits({ semester: '1151', ecampus: next.store.getSnapshot().snapshot })).toMatchObject({ knownCredits: 3, complete: true });
+});
+it.each(['1142', null, '1152'])('never merges a partial enrollment from semester %s into the retained complete semester', async semester => {
+  const { store, client } = create();
+  const complete = snapshot(); complete.courses[0].credit = 3;
+  client.read.mockResolvedValueOnce(complete); await store.load();
+  const original = store.getSnapshot().snapshot!;
+  vi.setSystemTime(NOW + 60_000);
+  const other = snapshot(A, true, 'B102', semester); other.courses[0].credit = 2; other.courses[0].meetings = [];
+  client.read.mockResolvedValueOnce(other); await store.load(true);
+  const saved = store.getSnapshot().snapshot!;
+  if (semester === '1152') {
+    expect(saved.semester).toBe('1152');
+    expect(saved.records.map(row => row.courseCode)).toEqual(['B102']);
+  } else expect(saved).toEqual(original);
+});
+it.each(['revision', 'owner'] as const)('rejects a partial enrollment with a changed %s before merging course weights', async boundary => {
+  const { store, client } = create();
+  const complete = snapshot(); complete.courses[0].credit = 3;
+  client.read.mockResolvedValueOnce(complete); await store.load();
+  const incoming = snapshot(A, true, 'B102'); incoming.courses[0].credit = 2; incoming.courses[0].meetings = [];
+  if (boundary === 'revision') incoming.revision = B;
+  else incoming.ownerUid = 'other-owner';
+  client.read.mockResolvedValueOnce(incoming);
+  expect(await store.load(true)).toBe(false);
+  expect(store.getSnapshot()).toMatchObject({ phase: 'disconnected', snapshot: null });
 });
 it('adds verified rows to an earlier partial response without dropping earlier meetings', async () => {
   const { store, client } = create(); client.read.mockResolvedValueOnce(snapshot(A, true)); await store.load();

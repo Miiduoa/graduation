@@ -17,6 +17,7 @@ vi.mock('@/components/academic/AcademicPage', () => ({
   ),
 }));
 vi.mock('@/components/academic/CreditPlannerWorkspace', () => ({ CreditPlannerWorkspace: () => null }));
+vi.mock('@/components/academic/SchoolEnrollmentCredits', () => ({ SchoolEnrollmentCredits: () => null }));
 
 beforeEach(() => {
   navigation.search = '';

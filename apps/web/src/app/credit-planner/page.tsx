@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { AcademicPage } from '@/components/academic/AcademicPage';
 import { CreditPlannerWorkspace } from '@/components/academic/CreditPlannerWorkspace';
 import { GradesTabs } from '@/components/academic/GradesTabs';
+import { SchoolEnrollmentCredits } from '@/components/academic/SchoolEnrollmentCredits';
 import {
   calculateGradeSummary,
   formatSemester,
@@ -114,7 +115,7 @@ export default function CreditPlannerPage() {
       kind="grades"
       title="學分規劃"
       closedAlternative="學分紀錄尚未開通"
-      lead={<GradesTabs active="credits" />}
+      lead={<><GradesTabs active="credits" /><SchoolEnrollmentCredits /></>}
       workspace={({ userId, schoolId, schoolName }) => (
         <>
           {schoolId === 'pu' ? (

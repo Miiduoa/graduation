@@ -14,6 +14,7 @@ const https = require('https');
 const { parseFragment } = require('parse5');
 const { sendWithCampusFetch, setCampusHttpFetch } = require('./lib/puCampusTransport');
 const { readTronClassProfileDetails } = require('./generated/shared/tronClassProfile');
+const { readCourseCredit } = require('./generated/shared/courseCredits');
 const { decodeTronClassDatedMeetings, isTronClassMeetingDate, MAX_TRONCLASS_DATED_MEETINGS } = require('./generated/shared/tronClassSchedule');
 const { parseTronClassSchedule, normalizeTronClassScheduleText } = require('./generated/shared/imports/tronClassTimetable');
 const { taipeiDayKey, taipeiParts } = require('./generated/shared/taipeiTime');
@@ -713,7 +714,7 @@ async function tcFetchCourses(cookies, { userId, status = 'ongoing', includeSche
 
     const conditions = JSON.stringify({ status: [status === 'upcoming' ? 'notStarted' : status] });
     const fields =
-      'id,name,course_code,department(id,name),teachers(id,name,avatar_url),cover_image_url,student_count,status,role,semester(id,name,code),classroom_schedule';
+      'id,name,course_code,department(id,name),teachers(id,name,avatar_url),cover_image_url,student_count,status,role,semester(id,name,code),classroom_schedule,credit';
     items = await tcFetchCoursePages(async (page, pageSize) => {
       const query = new URLSearchParams({ conditions, fields, page: String(page), page_size: String(pageSize) });
       return tcFetchJson(`${tcBase()}/api/users/${resolvedUserId}/courses?${query}`, cookies, courseRequestLimits(deadline, signal));
@@ -1107,10 +1108,7 @@ function normalizeTcCourse(course, fallbackStatus) {
     course.department && typeof course.department === 'object' ? course.department : null;
   const rawTeachers = courseInstructorAlias(course, 'teachers');
   const rawInstructors = courseInstructorAlias(course, 'instructors');
-  const rawCredit = course.credit ?? course.credits ?? null;
-  const parsedCredit = typeof rawCredit === 'string' && /^\d+(?:\.\d+)?$/.test(rawCredit.trim())
-    ? Number(rawCredit) : typeof rawCredit === 'number' ? rawCredit : null;
-  const credit = parsedCredit !== null && Number.isFinite(parsedCredit) && parsedCredit >= 0 ? parsedCredit : null;
+  const credit = readCourseCredit(course.credit ?? course.credits);
 
   return {
     id: course.id,

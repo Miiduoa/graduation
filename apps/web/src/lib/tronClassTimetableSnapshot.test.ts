@@ -115,6 +115,19 @@ it('restores the same saved timetable after reload and five minutes without refr
   });
 });
 
+it('restores explicit course credits without school refetch or action grants', async () => {
+  const first = create();
+  const source = index(); source.courses[0].credit = 0;
+  first.api.courses.mockResolvedValue(source);
+  await first.store.load(); first.store.retire();
+  const second = create(); await second.store.load();
+  expect(second.api.courses).not.toHaveBeenCalled();
+  expect(second.store.getSnapshot().snapshot?.courses[0]).toMatchObject({ credit: 0 });
+  const [row] = savedSchoolTimetableRecords(second.store.getSnapshot(), 'pu').records;
+  expect(row.credits).toBe(0);
+  expect(row).not.toHaveProperty('studentAuthorized');
+});
+
 it('rejects a listed foreign-school live index in the PU store and retries only on manual refresh', async () => {
   const { store, api } = create();
   const foreign = index();
@@ -214,6 +227,19 @@ it('preserves a complete snapshot when a manual update is partial', async () => 
   await store.load(true);
   expect(store.getSnapshot().snapshot).toEqual(before);
   expect(store.getSnapshot().message).toBe('部分課表未完成');
+});
+
+it.each(['115-1', '114-2', null])('only fills newly read credits into a retained complete timetable for the same explicit term %s', async semester => {
+  const { store, api } = create(); await store.load();
+  const before = store.getSnapshot().snapshot!;
+  const incoming = index(12, A, true);
+  incoming.courses[0] = { ...incoming.courses[0], semester, credit: 3, schedule: '' };
+  vi.setSystemTime(NOW + 60_000); api.courses.mockResolvedValue(incoming);
+  await store.load(true);
+  const saved = store.getSnapshot().snapshot!;
+  expect(saved.courses[0].credit).toBe(semester === '115-1' ? 3 : undefined);
+  expect(saved.courses[0].schedule).toBe(before.courses[0].schedule);
+  expect(saved.fetchedAt).toBe(before.fetchedAt);
 });
 
 it('enriches an existing partial snapshot without losing confirmed courses or dated meetings', async () => {

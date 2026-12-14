@@ -149,6 +149,15 @@ function snapshotOf(value: unknown, uid: string, revision: string, expiresAt: nu
   return decoded;
 }
 
+function creditResponse(snapshot: PuTimetableSnapshot, version: unknown): PuTimetableSnapshot {
+  if (version === 1) return snapshot;
+  return { ...snapshot, courses: snapshot.courses.map(course => {
+    const legacy = { ...course };
+    delete legacy.credit;
+    return legacy;
+  }) };
+}
+
 /** No profile, membership, grades or LMS grants are created by this connection. */
 export function createPuTimetableHandler({ db, source, now = Date.now, signal }: {
   db: PuTimetableFirestore;
@@ -160,7 +169,10 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
     const uid = uidOf(request);
     const data = request.data;
     if (!object(data) || !['status', 'read', 'connect', 'claim-login'].includes(String(data.action)) ||
-        Object.keys(data).some(key => !['action', ...(data.action === 'connect' ? ['password'] : data.action === 'read' ? ['expectedRevision'] : data.action === 'claim-login' ? ['token'] : [])].includes(key)) ||
+        Object.keys(data).some(key => !['action', ...(data.action === 'connect' ? ['password', 'creditContextVersion']
+          : data.action === 'read' ? ['expectedRevision', 'creditContextVersion']
+          : data.action === 'claim-login' ? ['token', 'creditContextVersion'] : [])].includes(key)) ||
+        (data.creditContextVersion !== undefined && data.creditContextVersion !== 1) ||
         (data.action === 'read' && (typeof data.expectedRevision !== 'string' || !REVISION.test(data.expectedRevision))) ||
         (data.action === 'claim-login' && !puTimetableLoginHandoffPath(data.token)) ||
         (data.action === 'connect' && (typeof data.password !== 'string' || !data.password || data.password.length > 1024 || /[\r\n\u0000]/.test(data.password)))) {
@@ -262,7 +274,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
           return response(ownedSession(ref, sessionData, uid, studentId, claimedAt), snapshot);
         });
         stopped(signal);
-        return result;
+        return { ...result, snapshot: result.snapshot ? creditResponse(result.snapshot, data.creditContextVersion) : null };
       } catch (error) {
         sourceFailure(error);
       }
@@ -296,7 +308,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
             digest(JSON.stringify(Object.entries(current.cookies).sort())) !== digest(JSON.stringify(Object.entries(session.cookies).sort()))) expired();
         stopped(signal);
       });
-      return result;
+      return creditResponse(result, data.creditContextVersion);
     }
 
     const revision = randomBytes(16).toString('hex');
@@ -344,7 +356,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         });
       });
       stopped(signal);
-      return result;
+      return creditResponse(result, data.creditContextVersion);
     } catch (error) {
       // Only undo this attempt. A newer login or a deleted session stays intact.
       await db.runTransaction(async tx => {

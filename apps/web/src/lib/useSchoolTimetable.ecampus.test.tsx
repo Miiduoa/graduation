@@ -134,6 +134,31 @@ it('refreshes only E campus when its completed timetable is the displayed source
   expect(hook.result.current.records).toHaveLength(2);
 });
 
+it('keeps a complete E campus enrollment update to its authoritative source', async () => {
+  const hook = renderHook(() => useSchoolTimetable('pu'));
+  await waitFor(() => expect(hook.result.current.source).toBe('pu-ecampus'));
+  await waitFor(() => expect(state.tronclass.courses).toHaveBeenCalledTimes(1));
+  await act(async () => { await hook.result.current.reload({ includeTronClass: true }); });
+  expect(state.pu.read).toHaveBeenCalledTimes(2);
+  expect(state.tronclass.courses).toHaveBeenCalledTimes(1);
+});
+
+it.each([false, true])('refreshes credits from both sources for a partial enrollment even with an empty TronClass meeting list (empty courses: %s)', async emptyCourses => {
+  state.pu.read.mockResolvedValue({ ...puSnapshot(), partial: true });
+  const index = tronclassIndex();
+  index.courses = emptyCourses ? [] : [{ ...index.courses[0], id: 23, code: 'AS101', name: '非同步課程', credit: 2,
+    href: 'https://tronclass.pu.edu.tw/course/23/content', schedule: '', datedMeetings: [] }];
+  state.tronclass.courses.mockResolvedValue(index);
+  const hook = renderHook(() => useSchoolTimetable('pu'));
+  await waitFor(() => expect(hook.result.current.ecampus.view.phase).toBe('ready'));
+  await waitFor(() => expect(hook.result.current.view.phase).toBe('ready'));
+  expect(hook.result.current.records.every(row => row.id.startsWith('auto-pu-ecampus-'))).toBe(true);
+  await act(async () => { await hook.result.current.reload({ includeTronClass: true }); });
+  expect(state.pu.read).toHaveBeenCalledTimes(2);
+  expect(state.tronclass.courses).toHaveBeenCalledTimes(2);
+  expect(state.pu.connect).not.toHaveBeenCalled();
+});
+
 it('keeps the verified TronClass timetable when E campus has no connection', async () => {
   state.pu.status.mockResolvedValue({ ...puConnection, connected: false, revision: null, expiresAt: null });
   const hook = renderHook(() => useSchoolTimetable('pu'));

@@ -2,6 +2,7 @@
 
 import { sha256 } from 'js-sha256';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
+import { isCourseCredit } from '@campus/shared/src/courseCredits';
 import {
   decodePuTimetableConnection, decodePuTimetableRecords, decodePuTimetableSnapshot, decodePuTimetableLoginClaimResult,
   isPuTimetableInstant, puTimetableTerm, puTimetableToRecords,
@@ -128,9 +129,35 @@ function chooseSnapshot(previous: SavedPuTimetable | null, incoming: SavedPuTime
   if (Date.parse(incoming.fetchedAt) < Date.parse(previous.fetchedAt))
     return { snapshot: previous, retained: 'older-response' };
   if (!incoming.partial) return { snapshot: incoming };
-  if (!previous.partial || previous.semester !== incoming.semester) return { snapshot: previous };
+  if (!previous.partial || previous.semester !== incoming.semester) {
+    if (previousTerm === null || incomingTerm !== previousTerm) return { snapshot: previous };
+    const weights = new Map<string, number | null>();
+    for (const row of incoming.records) {
+      if (!row.courseCode || !isCourseCredit(row.credits)) continue;
+      const prior = weights.get(row.courseCode);
+      weights.set(row.courseCode, prior === undefined ? row.credits : prior === row.credits ? prior : null);
+    }
+    const records = previous.records.map(row => {
+      const credit = row.courseCode ? weights.get(row.courseCode) : undefined;
+      return isCourseCredit(credit) && credit !== row.credits ? { ...row, credits: credit } : row;
+    });
+    const knownCodes = new Set(previous.records.map(row => row.courseCode));
+    const additional = incoming.records.filter(row => row.courseCode && !knownCodes.has(row.courseCode));
+    if (additional.length) {
+      // A newly confirmed course invalidates the old enrollment's completeness,
+      // even if its meetings are unavailable. Keep every earlier verified meeting.
+      const rows = new Map(records.map(row => [row.id, row]));
+      for (const row of additional) if (rows.has(row.id) || rows.size < PU_TIMETABLE_MAX_ROWS) rows.set(row.id, row);
+      return { snapshot: { ...previous, records: [...rows.values()], partial: true } };
+    }
+    return { snapshot: records.some((row, index) => row !== previous.records[index]) ? { ...previous, records } : previous };
+  }
   const rows = new Map(previous.records.map(row => [row.id, row]));
-  for (const row of incoming.records) if (rows.has(row.id) || rows.size < PU_TIMETABLE_MAX_ROWS) rows.set(row.id, row);
+  for (const row of incoming.records) {
+    if (!rows.has(row.id) && rows.size >= PU_TIMETABLE_MAX_ROWS) continue;
+    const priorCredit = rows.get(row.id)?.credits;
+    rows.set(row.id, !isCourseCredit(row.credits) && isCourseCredit(priorCredit) ? { ...row, credits: priorCredit } : row);
+  }
   return { snapshot: { ...previous, records: [...rows.values()], partial: true } };
 }
 
