@@ -339,4 +339,74 @@ test('walking preview frames both endpoints without GPS updates stealing the vie
   post({ type: 'clearRoute' });
   post({ type: 'location', lat: 24.2, lng: 120.5 });
   expect(setView).toHaveBeenCalledWith([24.2, 120.5], 17);
+
+  // Invalid bridge coordinates must not produce a false route or move the map.
+  for (const invalid of [{ lat: 91, lng: 120 }, { lat: 24, lng: 181 }, { lat: 0, lng: 0 }]) {
+    fitBounds.mockClear();
+    setView.mockClear();
+    post({ type: 'route', start: { lat: 24.2, lng: 120.5 }, end: invalid });
+    expect(fitBounds).not.toHaveBeenCalled();
+    post({ type: 'focus', ...invalid });
+    post({ type: 'location', ...invalid });
+    expect(setView).not.toHaveBeenCalled();
+  }
+});
+
+test('map bridge ignores malformed and duplicate POIs without losing valid markers', () => {
+  const html = buildCampusMapHtml(
+    { background: '#fff', accent: '#314D40', surface: '#fff', text: '#000' },
+    false, { lat: 24.2, lng: 120.5 },
+  );
+  const script = html.match(/<script>\s*if\(typeof L!==[\s\S]*?<\/script>/)?.[0];
+  expect(script).toBeDefined();
+  type Marker = { label: { textContent: string }; click?: () => void };
+  const markers: Marker[] = [];
+  const map = { setView: jest.fn().mockReturnThis(), removeLayer: jest.fn(), fitBounds: jest.fn() };
+  const group = { addTo: jest.fn().mockReturnThis(), clearLayers: () => { markers.length = 0; } };
+  const circleMarker = jest.fn((_coords: number[], _options: object) => {
+    const marker: Marker = { label: { textContent: '' } };
+    return {
+      addTo: () => {
+        markers.push(marker);
+        return {
+          bindTooltip: (label: Marker['label']) => { marker.label = label; },
+          on: (_name: string, click: () => void) => { marker.click = click; },
+        };
+      },
+    };
+  });
+  const leaflet = {
+    latLng: () => ({ distanceTo: () => 100 }), map: () => map,
+    tileLayer: () => ({ addTo: jest.fn().mockReturnThis(), on: jest.fn() }),
+    layerGroup: () => group, circleMarker,
+  };
+  let receive: ((event: { data: string }) => void) | undefined;
+  const doc = {
+    addEventListener: (_name: string, handler: typeof receive) => { receive = handler; },
+    createElement: () => ({ textContent: '' }),
+  };
+  const send = jest.fn();
+  new Function('L', 'document', 'send', script!.slice(8, -9))(leaflet, doc, send);
+  const post = (data: object) => receive!({ data: JSON.stringify(data) });
+  const a = { id: 'a', name: '圖書館', lat: 24.2, lng: 120.5 };
+  const b = { id: 'b', name: '<img onerror=alert(1)>', lat: 24.21, lng: 120.51 };
+  const invalidIds = [' a', 'a ', '.', '..', 'a/room', 42].map(id => ({ ...a, id }));
+  post({ type: 'places', selectedId: a.id, places: [null, { ...a, lat: 91 }, ...invalidIds, a, { ...a }, b] });
+  expect(markers.map((marker) => marker.label.textContent)).toEqual([a.name, b.name]);
+  expect(circleMarker).toHaveBeenCalledTimes(2);
+  expect(circleMarker).toHaveBeenNthCalledWith(1, [a.lat, a.lng], expect.objectContaining({ radius: 10 }));
+  markers[1].click!();
+  expect(send).toHaveBeenLastCalledWith({ type: 'select', id: b.id });
+  post({ type: 'places', places: null });
+  expect(markers).toHaveLength(2);
+  for (const conflicting of [{ ...a, lat: 24.3 }, { ...a, name: '其他地點' }]) {
+    post({ type: 'places', selectedId: a.id, places: [a, conflicting, a, b] });
+    expect(markers.map((marker) => marker.label.textContent)).toEqual([b.name]);
+    post({ type: 'places', selectedId: a.id, places: [conflicting, a, b] });
+    expect(markers.map((marker) => marker.label.textContent)).toEqual([b.name]);
+  }
+  post({ type: 'places', places: [a, { ...a }, { ...a, id: b.id }] });
+  expect(markers.map((marker) => marker.label.textContent)).toEqual([a.name, a.name]);
+  post({ type: 'places', places: [] });
+  expect(markers).toHaveLength(0);
 });

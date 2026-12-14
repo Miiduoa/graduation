@@ -1334,6 +1334,7 @@ it.each(['pu', 'tw-pu', 'other-school'])('lets visitors choose a campus route an
   expect(url.searchParams.get('origin')).toBe('24.2275,120.5635');
   expect(url.searchParams.get('destination')).toBe('24.22495,120.56535');
   expect(screen.getByText(/兩地直線距離約/)).toBeTruthy();
+  expect(within(routeCard).getByText(/nuni 目前僅提供起終點預覽；實際步行路線與時間由外部地圖服務規劃/)).toBeTruthy();
   const markerState = JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
   expect(markerState.route.map((entry: MapLocation) => entry.id)).toEqual(['library', 'gate']);
   const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' }).getAttribute('href')!);
@@ -1446,6 +1447,17 @@ it('does not offer a classroom route shortcut from a co-located marker', async (
   expect(screen.queryByRole('region', { name: '步行導航' })).toBeNull();
   expect(card.getByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' })).toBeTruthy();
 });
+
+it.each([' gate,library', 'gate ,library', 'gate, library', 'gate,library '])(
+  'does not normalize a malformed shared route identity (%s)', async (route) => {
+    vi.mocked(loadMapLocations).mockResolvedValue([library, gate]);
+    render(<MapClient school="other-school" route={route} />);
+    const markers = await screen.findByLabelText('地圖狀態');
+    expect(screen.queryByRole('region', { name: '步行導航' })).toBeNull();
+    expect(JSON.parse(markers.textContent!).route).toBeNull();
+    expect(screen.getByText(/這個連結的起點或終點已不在目前地點資料中/)).toBeTruthy();
+  },
+);
 
 it('does not resolve a shared route with duplicate endpoint IDs', async () => {
   vi.mocked(loadMapLocations).mockResolvedValue([

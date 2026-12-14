@@ -337,8 +337,10 @@ function MapContent({
   const deepLinkRoute = useMemo<[MapLocation, MapLocation] | null>(() => {
     // A shared route is not an explicit confirmation of provisional bundled markers.
     if (placeState.source !== 'ready') return null;
-    const ids = route?.split(',').map((id) => id.trim());
-    if (!ids || ids.length !== 2 || ids[0] === ids[1]) return null;
+    // Link identities must match the published IDs exactly; never trim into another place.
+    const ids = route?.split(',');
+    if (!ids || ids.length !== 2 || ids[0] === ids[1] ||
+        ids.some((id) => !id || id.trim() !== id || id === '.' || id === '..' || id.includes('/'))) return null;
     const from = confirmedRoutePlace(locations, locations.find((location) => location.id === ids[0]) ?? null);
     const to = confirmedRoutePlace(locations, locations.find((location) => location.id === ids[1]) ?? null);
     return from && to && distinctWalkingPlaces(from, to) ? [from, to] : null;
@@ -722,7 +724,7 @@ function MapContent({
             </h2>
             <p>
               兩地直線距離約 {formatDistance(distanceMeters(routeLocations[0], routeLocations[1]))}；
-              實際步行路線與時間以地圖服務為準。
+              nuni 目前僅提供起終點預覽；實際步行路線與時間由外部地圖服務規劃。
             </p>
             <p id={routeNoteId}>
               起點與終點均為地點標記，不代表已核實的建築入口、可通行道路或無障礙動線。

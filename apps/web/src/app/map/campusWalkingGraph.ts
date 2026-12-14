@@ -70,9 +70,14 @@ function utcMillis(value: string | undefined) {
   return Number.isFinite(ms) && new Date(ms).toISOString().replace('.000Z', 'Z') === value ? ms : NaN;
 }
 
+/** Exclusive display deadline for a snapshot; invalid dates return NaN. */
+export function campusWalkingSnapshotDeadline(osmBaseAt: string | undefined): number {
+  return utcMillis(osmBaseAt) + MAX_OSM_LAG_MS;
+}
+
 export function osmSnapshotIsFresh(osmBaseAt: string | undefined, now: number) {
   const base = utcMillis(osmBaseAt);
-  return Number.isFinite(now) && Number.isFinite(base) && base <= now + MAX_CLOCK_SKEW_MS && now - base <= MAX_OSM_LAG_MS;
+  return Number.isFinite(now) && Number.isFinite(base) && base <= now + MAX_CLOCK_SKEW_MS && now <= campusWalkingSnapshotDeadline(osmBaseAt);
 }
 
 /** Reject malformed cached route geometry before a school-scoped UI resumes it.

@@ -59,6 +59,19 @@ it('applies a deep-linked destination after Leaflet finishes loading and cleans 
   expect(remove).toHaveBeenCalledTimes(1);
 });
 
+it('describes the dashed preview without claiming a walking route and removes the description when cleared', () => {
+  const select = vi.fn();
+  const props = { locations: [library, gate], selected: null, onSelect: select };
+  const view = render(<MapCanvas {...props} route={[gate, library]} />);
+  const map = screen.getByRole('region', { name: '校園地點地圖' });
+  const legend = screen.getByText('虛線僅連接起終點，不是已驗證的步行路線。');
+  expect(legend.id).toBeTruthy();
+  expect(map.getAttribute('aria-describedby')).toBe(legend.id);
+  view.rerender(<MapCanvas {...props} route={null} />);
+  expect(map.hasAttribute('aria-describedby')).toBe(false);
+  expect(screen.queryByText('虛線僅連接起終點，不是已驗證的步行路線。')).toBeNull();
+});
+
 it('replaces markers when equal-length source data changes and treats tooltip names as plain text', async () => {
   const select = vi.fn();
   const view = render(

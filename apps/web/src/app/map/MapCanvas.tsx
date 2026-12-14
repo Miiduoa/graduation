@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { LeafletKeyboardEvent, Map as LeafletMap } from 'leaflet';
 import type { MapCoordinate, MapLocation } from './mapService';
 import styles from './map.module.css';
@@ -25,6 +25,7 @@ export default function MapCanvas({
   /** Changes only for explicit user requests to focus a place again. */
   focusRevision?: number;
 }) {
+  const routePreviewId = useId();
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [runtime, setRuntime] = useState<{ map: LeafletMap; L: LeafletModule } | null>(null);
   const [error, setError] = useState(false);
@@ -242,9 +243,15 @@ export default function MapCanvas({
           className={styles.map}
           role="region"
           aria-label="校園地點地圖"
+          aria-describedby={route ? routePreviewId : undefined}
           data-map-canvas="true"
         />
       </div>
+      {route && (
+        <p id={routePreviewId} className={styles.routePreviewLegend}>
+          虛線僅連接起終點，不是已驗證的步行路線。
+        </p>
+      )}
       {error && (
         <div className={styles.mapNotice} role="status">
           <p>底圖暫時無法載入。仍可使用下方地點列表與步行導航。</p>

@@ -245,6 +245,20 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.routePreviewLegend {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.routePreviewLegend::before {
+  content: '';
+  flex: 0 0 24px;
+  border-top: 2px dashed currentColor;
+  align-self: center;
+}
 .mapNotice {
   border-radius: 0;
   border: 0;

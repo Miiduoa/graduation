@@ -147,12 +147,34 @@ var failedTiles=0;
 tileLayer.on('tileerror',function(){if(++failedTiles>=4)send({type:'error'});});
 tileLayer.on('tileload',function(){failedTiles=0;});
 var markers=L.layerGroup().addTo(map),userMarker=null,routeLine=null;
+function validPlaceId(id){
+ return typeof id==='string'&&id.length>0&&id.trim()===id&&id!=='.'&&id!=='..'&&!id.includes('/');
+}
+function validCoordinate(point){
+ return !!point&&Number.isFinite(point.lat)&&Number.isFinite(point.lng)&&
+  Math.abs(point.lat)<=90&&Math.abs(point.lng)<=180&&!(point.lat===0&&point.lng===0);
+}
 document.addEventListener('message',function(event){
  try{
   var data=JSON.parse(event.data);
   if(data.type==='places'){
-   markers.clearLayers();
+   if(!Array.isArray(data.places))return;
+   // Conflicting valid records must not select an arbitrary place by input order.
+   var uniquePlaces=new Map(),ambiguousIds=new Set();
    data.places.forEach(function(place){
+    if(!validCoordinate(place)||!validPlaceId(place.id)||typeof place.name!=='string'||!place.name.trim())return;
+    if(ambiguousIds.has(place.id))return;
+    var previous=uniquePlaces.get(place.id);
+    if(previous){
+     if(previous.name!==place.name||previous.lat!==place.lat||previous.lng!==place.lng){
+      uniquePlaces.delete(place.id);ambiguousIds.add(place.id);
+     }
+     return;
+    }
+    uniquePlaces.set(place.id,place);
+   });
+   markers.clearLayers();
+   uniquePlaces.forEach(function(place){
     var marker=L.circleMarker([place.lat,place.lng],{radius:place.id===data.selectedId?10:6,color:colors.surface,weight:2,fillColor:colors.accent,fillOpacity:1}).addTo(markers);
     var label=document.createElement('span');label.textContent=place.name;
     marker.bindTooltip(label);
@@ -163,16 +185,17 @@ document.addEventListener('message',function(event){
   if(data.type==='route'){
    if(routeLine){map.removeLayer(routeLine);routeLine=null;}
    var start=data.start,end=data.end;
-   if(start&&end&&[start.lat,start.lng,end.lat,end.lng].every(Number.isFinite)){
+   if(validCoordinate(start)&&validCoordinate(end)){
     routeLine=L.polyline([[start.lat,start.lng],[end.lat,end.lng]],{color:colors.accent,weight:3,opacity:.85,dashArray:'6 9',interactive:false}).addTo(map);
     // Show both selected endpoints; the dashed line is a location preview, not a verified route.
     map.fitBounds(routeLine.getBounds(),{padding:[28,28],maxZoom:18});
    }
   }
-  if(data.type==='focus')map.setView([data.lat,data.lng],18);
+  if(data.type==='focus'&&validCoordinate(data))map.setView([data.lat,data.lng],18);
   if(data.type==='clearLocation'&&userMarker){map.removeLayer(userMarker);userMarker=null;}
   if(data.type==='location'){
-   if(userMarker)map.removeLayer(userMarker);
+   if(userMarker){map.removeLayer(userMarker);userMarker=null;}
+   if(!validCoordinate(data))return;
    userMarker=L.circleMarker([data.lat,data.lng],{radius:8,color:colors.surface,weight:3,fillColor:'#2563eb',fillOpacity:1}).addTo(map);
    userMarker.bindTooltip('目前位置');
    if(!routeLine&&campusCenter.distanceTo([data.lat,data.lng])<=2000)map.setView([data.lat,data.lng],17);
