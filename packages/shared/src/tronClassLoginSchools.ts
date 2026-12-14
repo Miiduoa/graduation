@@ -74,6 +74,10 @@ export function enabledTronClassLoginSchoolIds(setting: string | undefined | nul
 export function normalizeTronClassLoginAccount(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const account = value.trim();
-  if (!account || account.length > 128 || /[\s\x00-\x1f\x7f]/u.test(account)) return null;
+  if (!account || account.length > 128 || /\s/u.test(account)) return null;
+  for (const char of account) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) return null;
+  }
   return account;
 }

@@ -59,6 +59,10 @@ describe('TronClass 登入學校清單', () => {
     expect(normalizeTronClassLoginAccount('')).toBeNull();
     expect(normalizeTronClassLoginAccount('x'.repeat(129))).toBeNull();
     expect(normalizeTronClassLoginAccount(123)).toBeNull();
+    expect(normalizeTronClassLoginAccount('ab\u0000c')).toBeNull();
+    expect(normalizeTronClassLoginAccount('ab\u001fc')).toBeNull();
+    expect(normalizeTronClassLoginAccount('ab\u007fc')).toBeNull();
+    expect(normalizeTronClassLoginAccount('學生01')).toBe('學生01');
   });
 
   it('學生證號：靜宜是 7 到 10 位數字，其他學校是 TronClass 回傳的英數學號', () => {
