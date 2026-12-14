@@ -1715,7 +1715,7 @@ it('v2 preserves the sign-in gate and seeds a shared q only as an editable draft
   const fetcher = vi.fn(async () => json({ enabled: true, ready: false, version: 2 }));
   vi.stubGlobal('fetch', fetcher);
   const view = render(<Assistant />);
-  const login = screen.getByRole('link', { name: '請先登入以使用校園助理' });
+  const login = screen.getByRole('link', { name: '登入後就能問 nuni' });
   const returnTo = new URL(login.getAttribute('href')!, 'https://nuni.tw').searchParams.get(
     'returnTo',
   );

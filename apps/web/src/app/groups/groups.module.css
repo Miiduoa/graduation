@@ -1,21 +1,21 @@
 .page {
   max-width: 980px;
 }
-.navigation {
+/* Related pages: plain links, not a tab strip (群組 and 社團 live in different sections). */
+.related {
   display: flex;
   flex-wrap: wrap;
-  gap: 28px;
-  border-bottom: 1px solid var(--border);
+  gap: 4px 24px;
   margin-bottom: 24px;
 }
-.navigation a {
-  padding: 12px 0;
-  color: var(--muted);
-}
-.navigation a[aria-current] {
-  border-bottom: 2px solid var(--brand);
-  color: var(--text);
+.related a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .availability {
   color: var(--muted);

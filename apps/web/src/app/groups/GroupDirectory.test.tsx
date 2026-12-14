@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import GroupsPage from './page';
 import ClubsPage from '../clubs/page';
@@ -328,4 +328,24 @@ it('加入確認期間切換分段，回到我的社團仍呈現已確認的結�
   expect(screen.getByText('已加入「新加入社團」。')).toBeTruthy();
   expect(joinByCode).toHaveBeenCalledTimes(1);
   expect(loadMyGroups).toHaveBeenCalledTimes(1);
+});
+
+it('links from 我的群組 to 我的社團 as a related page, not as a tab of the same page', async () => {
+  render(<GroupsPage />);
+  await screen.findByText('本人課程群組 ↗');
+  const related = screen.getByRole('navigation', { name: '相關頁面' });
+  const links = within(related).getAllByRole('link');
+  expect(links.map((link) => link.textContent)).toEqual(['我的社團']);
+  expect(links[0].getAttribute('href')).toBe('/clubs?schoolId=pu&tab=mine');
+  expect(related.querySelector('[aria-current]')).toBeNull();
+});
+
+it('links from 我的社團 back to 我的群組 as a related page', async () => {
+  render(<ClubsPage />);
+  await screen.findByText('本人社團');
+  const related = screen.getByRole('navigation', { name: '相關頁面' });
+  const links = within(related).getAllByRole('link');
+  expect(links.map((link) => link.textContent)).toEqual(['我的群組']);
+  expect(links[0].getAttribute('href')).toBe('/groups?schoolId=pu');
+  expect(related.querySelector('[aria-current]')).toBeNull();
 });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   AssignmentFilePreview,
   AssignmentFilePicker,
+  SubmittedFileList,
   collectLocalFiles,
   useAssignmentFilePreviews,
   type LocalAssignmentFile,
@@ -288,4 +289,27 @@ it('requires review when every file is rejected or a selected file is chosen aga
   expect(within(accepted).getAllByRole('listitem')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: '確認附件清單' }));
   expect(screen.queryByRole('button', { name: '確認附件清單' })).toBeNull();
+});
+
+it('opens a submitted file in a new tab and keeps download in place', () => {
+  render(
+    <SubmittedFileList
+      files={[
+        {
+          id: 'file-1',
+          originalName: '報告.pdf',
+          contentType: 'application/pdf',
+          byteSize: 2048,
+          kind: 'file',
+          downloadPath: '/files/file-1',
+          downloadExp: '1',
+          downloadSig: 'sig',
+        },
+      ]}
+    />,
+  );
+  const view = screen.getByRole('link', { name: '查看（另開分頁）' });
+  expect(view.getAttribute('target')).toBe('_blank');
+  expect(view.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(screen.getByRole('link', { name: '下載' }).hasAttribute('target')).toBe(false);
 });

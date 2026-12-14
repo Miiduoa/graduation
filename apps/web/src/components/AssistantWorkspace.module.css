@@ -16,8 +16,8 @@
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 22px;
-  box-shadow: 0 16px 64px rgb(0 0 0 / 0.16);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.12);
 }
 
 /* Opening: a short rise and fade, only when the panel is opened. */
@@ -123,14 +123,12 @@
 
 .wsClose:active,
 .wsExpand:active,
-.wsHandoffActions button:active,
-.wsResume:active:not(:disabled) {
+.wsHandoffActions button:active {
   transform: scale(0.97);
 }
 
 .wsClose:focus-visible,
-.wsExpand:focus-visible,
-.wsResume:focus-visible {
+.wsExpand:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
@@ -164,10 +162,8 @@
 
 .wsHandoff {
   margin-bottom: 20px;
-  padding: 16px;
-  border: 1px solid var(--control-border);
-  border-radius: 14px;
-  background: var(--surface);
+  padding: 4px 0 16px;
+  border-bottom: 1px solid var(--border);
   font-size: var(--font-body-sm-size);
   line-height: 1.6;
 }
@@ -209,40 +205,6 @@
   outline-offset: 3px;
 }
 
-.wsResume {
-  position: fixed;
-  z-index: 60;
-  inset-inline-end: 24px;
-  inset-block-end: 24px;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 48px;
-  max-width: calc(100vw - 32px);
-  padding: 12px 18px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
-  background: var(--text);
-  color: var(--bg);
-  font: inherit;
-  font-size: var(--font-body-sm-size, 14px);
-  font-weight: 500;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform var(--duration-instant, 100ms) var(--ease-standard, ease);
-  animation: wsAppear var(--duration-enter, 240ms) var(--ease-enter, ease-out) backwards;
-}
-
-.wsResume svg {
-  flex: none;
-}
-
-.wsResume:disabled {
-  opacity: 0.55;
-  cursor: wait;
-}
-
 @keyframes wsAppear {
   from {
     opacity: 0;
@@ -261,7 +223,7 @@
     width: 100%;
     height: min(78dvh, 760px);
     max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
-    border-radius: 24px 24px 0 0;
+    border-radius: 12px 12px 0 0;
     border-bottom: 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -274,15 +236,10 @@
     padding: 14px 16px 20px;
   }
 
-  .wsResume {
-    inset-inline-end: 16px;
-    inset-block-end: calc(var(--mobile-nav-offset, 76px) + 12px);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wsPanel,
-  .wsResume {
+  .wsPanel {
     animation: none;
   }
 
@@ -292,13 +249,12 @@
 
   .wsClose,
   .wsExpand,
-  .wsHandoffActions button,
-  .wsResume {
+  .wsHandoffActions button {
     transform: none !important;
   }
 }
 
-:global(html[data-reduced-motion='true']) :is(.wsPanel, .wsResume) {
+:global(html[data-reduced-motion='true']) .wsPanel {
   animation: none;
 }
 
@@ -307,7 +263,7 @@
 }
 
 :global(html[data-reduced-motion='true'])
-  :is(.wsClose, .wsExpand, .wsHandoffActions button, .wsResume) {
+  :is(.wsClose, .wsExpand, .wsHandoffActions button) {
   transform: none !important;
 }
 
@@ -337,7 +293,7 @@
   );
   max-height: none;
   margin: 0;
-  border-radius: 20px;
+  border-radius: 0;
   box-shadow: none;
   animation: none;
   padding-bottom: 0;
@@ -425,8 +381,7 @@
     overflow: visible;
   }
 
-  .wsHeaderActions,
-  .wsResume {
+  .wsHeaderActions {
     display: none;
   }
 }
@@ -447,7 +402,9 @@
   height: min(72dvh, 760px);
   max-height: none;
   margin: 0;
-  border-radius: 20px;
+  /* The actions sit above the panel, on Today's heading row. */
+  overflow: visible;
+  border-radius: 0;
   box-shadow: none;
   animation: none;
 }
@@ -462,14 +419,26 @@
   white-space: nowrap;
 }
 
+/* No bar of its own: 展開 and 收合 share the row of Today's「問 nuni」heading,
+   so the conversation starts at the panel's top edge. */
 .wsInlinePanel .wsHeader {
-  justify-content: flex-end;
-  padding-block: 8px;
+  position: absolute;
+  inset-block-end: calc(100% + 2px);
+  inset-inline-end: 0;
+  padding: 0;
+  border: 0;
 }
 
 .wsInlinePanel .wsBody {
   flex: 1;
   min-height: 0;
+  border-radius: inherit;
+}
+
+/* A composer pinned to the bottom of this scroller sits on its bottom edge:
+   no strip under it where the end of the answer shows through. */
+.wsBody:has([data-assistant-pinned-dock]) {
+  padding-bottom: 0;
 }
 
 @media (max-width: 760px) {

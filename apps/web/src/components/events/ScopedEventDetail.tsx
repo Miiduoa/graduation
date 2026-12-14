@@ -4,7 +4,12 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { EventDetail } from './EventDetail';
-import { buildCampusEventListHref, type CampusEventFilters } from './eventPresentation';
+import {
+  buildCalendarCampusEventsHref,
+  buildCampusEventListHref,
+  type CampusEventFilters,
+  type CampusEventListHost,
+} from './eventPresentation';
 import styles from './events.module.css';
 
 export function ScopedEventDetail({
@@ -12,11 +17,13 @@ export function ScopedEventDetail({
   eventId,
   source,
   filters,
+  listHost = 'events',
 }: {
   context: CampusBrowseContext;
   eventId: string;
   source: string | undefined;
   filters: CampusEventFilters;
+  listHost?: CampusEventListHost;
 }) {
   const [boundSchoolId, setBoundSchoolId] = useState(context.schoolId);
   if (!boundSchoolId && context.status === 'ready' && context.schoolId) {
@@ -42,7 +49,15 @@ export function ScopedEventDetail({
       <section className={styles.status}>
         <h2>瀏覽校園已變更</h2>
         <p>請從目前校園的活動列表選擇活動。</p>
-        <Link href={buildCampusEventListHref(context.schoolSearch)}>前往活動列表</Link>
+        <Link
+          href={
+            listHost === 'calendar'
+              ? buildCalendarCampusEventsHref(context.schoolSearch)
+              : buildCampusEventListHref(context.schoolSearch)
+          }
+        >
+          {listHost === 'calendar' ? '回到行事曆' : '前往活動列表'}
+        </Link>
       </section>
     );
   }
@@ -54,6 +69,7 @@ export function ScopedEventDetail({
       eventId={eventId}
       sourceParam={source}
       listFilters={filters}
+      listHost={listHost}
     />
   );
 }

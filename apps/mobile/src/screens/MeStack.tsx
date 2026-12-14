@@ -29,6 +29,8 @@ import SavedScreen from './SavedScreen';
 import { NuniTimetableAssistantScreen } from './NuniTimetableAssistantScreen';
 import PersonalImportScreen from './PersonalImportScreen';
 import { StackTitledPersonalTimetable } from './PersonalTimetableScreen';
+import PersonalCalendarScreen from './PersonalCalendarScreen';
+import { UnifiedCalendarScreen } from './UnifiedCalendarScreen';
 import { DataExportScreen } from './DataExportScreen';
 import { AccountDeletionScreen } from './AccountDeletionScreen';
 import { BlockedUsersScreen } from './BlockedUsersScreen';
@@ -49,11 +51,9 @@ import { PostLoginDebugScreen } from './PostLoginDebugScreen';
 import { CreditAuditStack } from './CreditAuditStack';
 import { MessagesStack } from './MessagesStack';
 import { useThemeMode } from '../state/theme';
-import { useOptionalNuniSession } from '../state/nuniSession';
 import { useAppStackChrome } from '../components/AppTopBar';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
-import { AIButton } from '../ui/aiFirst';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
@@ -172,9 +172,6 @@ export function MeStack({ navigation }: {
 } = {}) {
   useThemeMode();
   const { screenOptions, screenLayout } = useAppStackChrome();
-  const platform = useOptionalNuniSession();
-  const platformReady =
-    !!platform?.session && !platform.loading && !platform.error && !platform.pendingLogout;
 
   return (
     <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions} screenLayout={screenLayout}>
@@ -209,7 +206,7 @@ export function MeStack({ navigation }: {
       <Stack.Screen
         name="NuniTimetableAssistant"
         component={NuniTimetableAssistantScreen}
-        options={{ title: '課表助理', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
       <Stack.Screen
         name="PersonalImport"
@@ -221,22 +218,22 @@ export function MeStack({ navigation }: {
         component={StackTitledPersonalTimetable}
         options={{ title: '我的課表' }}
       />
+      {/* 我的課表上方的「校園」「個人」在本分頁內切換，返回回到課表。 */}
+      <Stack.Screen
+        name="SmartCalendarScreen"
+        component={UnifiedCalendarScreen}
+        options={{ title: '行事曆', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PersonalCalendar"
+        component={PersonalCalendarScreen}
+        options={{ title: '行事曆', headerShown: false }}
+      />
       <Stack.Screen
         name="NuniWorkspace"
         component={NuniWorkspaceScreen}
-        options={({ navigation }) => ({
-          title: 'nuni',
-          headerRight: platformReady
-            ? () => (
-                <AIButton
-                  label="問課表"
-                  variant="ghost"
-                  style={{ minHeight: 44 }}
-                  onPress={() => navigation.navigate('NuniTimetableAssistant')}
-                />
-              )
-            : undefined,
-        })}
+        // The top bar's 「問 nuni」 already opens the one assistant; no second button here.
+        options={{ title: 'nuni' }}
       />
       <Stack.Screen name="Saved" component={SavedScreen} options={{ title: '收藏', headerShown: false }} />
       <Stack.Screen

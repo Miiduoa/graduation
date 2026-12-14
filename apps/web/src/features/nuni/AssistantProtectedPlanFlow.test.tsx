@@ -91,7 +91,7 @@ const callsFor = (calls: Call[], action: string) => calls.filter(call => call.ac
 const instruction = '把未保留的程式練習改到 21:00–22:00';
 async function start() {
   const composer = await screen.findByLabelText('問題') as HTMLTextAreaElement;
-  fireEvent.click(screen.getByRole('checkbox', { name: /^同意在本次對話/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /^同意(使用 Groq|將問題)/ }));
   fireEvent.change(composer, { target: { value: '幫我安排讀書時間' } });
   fireEvent.click(screen.getByRole('button', { name: '送出' }));
   fireEvent.click(await screen.findByRole('button', { name: '修改時間或條件' }));

@@ -86,7 +86,7 @@ export function AssistantWorkspacePage({ children }: { children: ReactNode }) {
       {!workspace.open && (
         <header className={workspaceStyles.wsPageRecovery}>
           {campus.schoolName && <p className={workspaceStyles.wsEyebrow}>{campus.schoolName}</p>}
-          <h1>{workspace.hasStarted ? '接續剛才的任務' : '問 nuni'}</h1>
+          <h1>問 nuni</h1>
         </header>
       )}
       {prompt && sameIdentity && !seed.consumed && !seed.invalidated && campus.status !== 'ready' && !workspace.guest && (
@@ -114,7 +114,11 @@ export function AssistantWorkspacePage({ children }: { children: ReactNode }) {
       <button type="button" className={styles.primary} disabled={workspace.paused}
         data-assistant-workspace-trigger aria-controls="campus-assistant-workspace"
         aria-expanded={workspace.open} onClick={() => workspace.openWorkspace()}>
-        {workspace.paused ? '正在確認登入與校園…' : '開啟目前任務'}
+        {workspace.paused
+          ? '正在確認登入與校園…'
+          : workspace.hasStarted
+            ? '繼續對話'
+            : '開始對話'}
       </button>
       )}
     </AppFrame>

@@ -52,7 +52,13 @@ export function primaryNavigationSection(
     pathname === '/shops'
   )
     return 'life';
-  if (pathname === '/me' || pathname === '/services' || includesRoute(pathname, '/auth/account')) return 'me';
+  if (
+    pathname === '/me' ||
+    pathname === '/services' ||
+    includesRoute(pathname, '/auth/account') ||
+    pathname === '/school/account'
+  )
+    return 'me';
   if (includesRoute(pathname, '/auth/platform/class-workspace')) return 'study';
   // 課務 hub and the cross-app 收藏 page (g03) are not catalogue services.
   if (pathname === '/study') return 'study';

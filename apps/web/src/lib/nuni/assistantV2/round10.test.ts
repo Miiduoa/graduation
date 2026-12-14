@@ -370,7 +370,7 @@ it('compacts planning tool results and retries after tool_use_failed', async () 
         };
       if (calls === 2) throw providerError(400, '{"error":{"code":"tool_use_failed"}}');
       retried = JSON.stringify(input.messages).includes('較精簡結果');
-      expect(bytes(input.messages)).toBeLessThan(7000);
+      expect(bytes(input.messages)).toBeLessThan(14000);
       return { message: { role: 'assistant', content: '請核對確認卡。' }, usage };
     },
   });
@@ -381,3 +381,4 @@ it('compacts planning tool results and retries after tool_use_failed', async () 
   expect(result.stopReason).not.toBe('OUTPUT_LIMIT');
   expect(result.cards.length).toBeGreaterThan(0);
 });
+

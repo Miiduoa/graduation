@@ -132,7 +132,7 @@ export default function SavedPage() {
           kind="empty"
           size="compact"
           title="還沒有收藏的貼文"
-          action={{ label: '前往交流', href: href('/community') }}
+          action={{ label: '前往交流', href: href('/connect?tab=campus') }}
         />
       ) : null;
     return (

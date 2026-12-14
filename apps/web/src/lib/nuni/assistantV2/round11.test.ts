@@ -312,7 +312,8 @@ it('compacts oversized get_transit payloads before the next model call', async (
       return ++calls === 1 ? transitCall : { message: { role: 'assistant', content: '請至 /bus 確認。' }, usage };
     },
   });
-  expect(bytes(requests[1]!.messages)).toBeLessThan(4400);
+  // Whole follow-up incl. the cross-domain system prompt; the transit payload itself stays under TRANSIT_COMPACT_MAX_BYTES above.
+  expect(bytes(requests[1]!.messages)).toBeLessThan(4900);
   expect(JSON.stringify(requests[1]!.messages)).not.toMatch(/taichung-open-data|24\.226/);
 });
 

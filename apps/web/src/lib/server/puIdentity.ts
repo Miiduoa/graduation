@@ -68,6 +68,14 @@ export function buildPuTeacherUid(account: string): string {
   return `pu-t-${account.toLowerCase()}`;
 }
 
+/**
+ * 第一次用 TronClass 登入的人：學校代號加 TronClass 回傳的使用者編號。
+ * 不從使用者輸入的帳號產生，因為每間學校的帳號格式都不同。
+ */
+export function buildPuTronClassUid(subject: string): string | null {
+  return /^[1-9][0-9]{0,15}$/.test(subject) ? `pu-tc-${subject}` : null;
+}
+
 export function buildPuStudentEmail(studentId: string): string {
   return `${studentId.toLowerCase()}@pu.edu.tw`;
 }

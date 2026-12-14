@@ -887,7 +887,7 @@ function LostFoundPostContent({
                 statusMessage={statusMessage}
                 onChange={onFieldsChange}
                 onSubmit={() => void onSubmit()}
-                onCancel={() => router.push(listHref)}
+                onCancel={() => router.replace(listHref)}
               />
             ) : !corruptBlocked && !storageBlocked ? (
               <p className={styles.error} role="alert">

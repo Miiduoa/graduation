@@ -93,6 +93,10 @@ it('lets the owner publish and browse their public posts, media and private save
     '/community/post/new?schoolId=pu',
   );
   expect(screen.getByRole('link', { name: '發布限動' })).toBeTruthy();
+  // Straight to the 交流 校園 feed, without the /community redirect hop.
+  expect(screen.getByRole('link', { name: '返回校園動態' }).getAttribute('href')).toBe(
+    '/connect?schoolId=pu&tab=campus',
+  );
   fireEvent.click(screen.getByRole('tab', { name: '相片與影片' }));
   expect(screen.getByRole('link', { name: '觀看 週末校園散步 的第 1 則媒體' })).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: '我的收藏' }));
