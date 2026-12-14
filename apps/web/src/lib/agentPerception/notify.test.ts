@@ -194,6 +194,27 @@ describe('showAgentNotification', () => {
     expect(FakeNotification.created).toHaveLength(0);
   });
 
+  it('drops the notice when the caller no longer wants it after the service worker lookup', async () => {
+    FakeNotification.permission = 'granted';
+    let wanted = true;
+    const { registration, showNotification } = activeRegistration();
+    installServiceWorker(async () => {
+      wanted = false;
+      return registration;
+    });
+
+    await expect(showAgentNotification(notice, () => wanted)).resolves.toBe(false);
+    expect(showNotification).not.toHaveBeenCalled();
+
+    installServiceWorker(async () => {
+      wanted = false;
+      return null;
+    });
+    wanted = true;
+    await expect(showAgentNotification(notice, () => wanted)).resolves.toBe(false);
+    expect(FakeNotification.created).toHaveLength(0);
+  });
+
   it('opens the home page when the notice has nowhere to go, and keeps the tag within 120 characters', async () => {
     FakeNotification.permission = 'granted';
     const { registration, showNotification } = activeRegistration();

@@ -16,6 +16,7 @@ import {
   notificationStatusPill,
   notificationTimeLabel,
 } from '@campus/shared/src/notificationPresentation';
+import type { NotificationCenterRow } from '@campus/shared/src/notificationCenter';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -42,8 +43,9 @@ import {
   kitSize,
   kitType,
 } from '../ui/kit';
+import { useNotificationCenter } from '../hooks/useNotificationCenter';
 import { useAuth } from '../state/auth';
-import { useNotifications } from '../state/notifications';
+import { useNotifications, type Notification } from '../state/notifications';
 import { applyNotificationDestination } from '../utils/applyNotificationDestination';
 import { resolveNotificationRow } from '../utils/notificationDestination';
 import { isRouteRegistered } from '../utils/routeRegistry';
@@ -74,6 +76,19 @@ function blockedTitle(code: string | undefined): string {
   return '通知缺少目的地資料';
 }
 
+/** One entry of the list: an inbox notification, or a row this phone keeps (noticed here, or a reply). */
+type Listed =
+  | { local: false; key: string; createdAt: unknown; row: Notification }
+  | { local: true; key: string; createdAt: unknown; row: NotificationCenterRow };
+
+/** Newest first, keeping the order of entries from the same moment; undated ones last. */
+function newestFirst(items: Listed[]): Listed[] {
+  return items
+    .map((item, index) => ({ item, index, at: notificationCreatedMs(item.createdAt) ?? 0 }))
+    .sort((a, b) => b.at - a.at || a.index - b.index)
+    .map((entry) => entry.item);
+}
+
 export default function NotificationsAiFirstScreen() {
   const s = useThemeStyleSheet(createStyles);
   useThemeVersion();
@@ -96,6 +111,7 @@ export default function NotificationsAiFirstScreen() {
     loadMore,
     reload,
   } = useNotifications();
+  const center = useNotificationCenter();
   const scrollRef = useRef<ScrollView>(null);
   const scrollPositions = useRef({ all: 0, unread: 0 });
   const [filter, setFilter] = useState<NotificationListMode>('all');
@@ -133,7 +149,9 @@ export default function NotificationsAiFirstScreen() {
   const mounted = useRef(false);
   const focusGeneration = useRef(0);
   const visibleUnreadCount =
-    unreadCount + notifications.filter((row) => row.read && reads.get(row.id)?.unconfirmed).length;
+    unreadCount +
+    notifications.filter((row) => row.read && reads.get(row.id)?.unconfirmed).length +
+    center.unreadCount;
   const filteredRows = notificationListFilter(
     notifications,
     filter,
@@ -142,6 +160,14 @@ export default function NotificationsAiFirstScreen() {
     (row) =>
       matchesNotificationSegment(row, segment) && matchesNotificationFilter(row, query, category),
   );
+  // Classes, coursework and replies this phone keeps sit in the same list as the inbox.
+  const localRows = center.rows.filter(
+    (row) =>
+      (filter !== 'unread' || !row.read) &&
+      matchesNotificationSegment(row, segment) &&
+      matchesNotificationFilter(row, query, category),
+  );
+  const hasAny = notifications.length > 0 || center.rows.length > 0;
   const update = useCallback((generation: number) => {
     if (mounted.current && currentSession.current.generation === generation)
       refresh((value) => value + 1);
@@ -252,6 +278,7 @@ export default function NotificationsAiFirstScreen() {
 
   const markAllExplicit = async () => {
     if (session.batchPending || [...reads.values()].some((result) => result.pending)) return;
+    center.markAllRead();
     const ids = notifications.filter((row) => !row.read).map((row) => row.id);
     session.batchPending = true;
     const results = ids.map((id) => {
@@ -273,7 +300,11 @@ export default function NotificationsAiFirstScreen() {
 
   const anyPending = batchPending || [...reads.values()].some((result) => result.pending);
   const now = Date.now();
-  const groups = groupNotificationsByDay(filteredRows, now);
+  const listed = newestFirst([
+    ...filteredRows.map((row): Listed => ({ local: false, key: row.id, createdAt: row.createdAt, row })),
+    ...localRows.map((row): Listed => ({ local: true, key: row.id, createdAt: row.createdAt, row })),
+  ]);
+  const groups = groupNotificationsByDay(listed, now);
   const batchFailed = notifications.some((row) => reads.get(row.id)?.error === 'batchFailed');
   const rowIssues = focused
     ? filteredRows.flatMap((row) => {
@@ -327,7 +358,7 @@ export default function NotificationsAiFirstScreen() {
             testID="notifications-segments"
           />
         </View>
-        {notifications.length > 0 ? (
+        {hasAny ? (
           <ActionPressable
             accessibilityRole="button"
             accessibilityLabel="篩選通知"
@@ -349,7 +380,7 @@ export default function NotificationsAiFirstScreen() {
         ) : null}
       </View>
 
-      {notifications.length > 0 && filterPanelOpen ? (
+      {hasAny && filterPanelOpen ? (
         <View style={s.filterPanel} testID="notifications-filter-panel">
           <Text style={s.filterLabel}>顯示範圍</Text>
           <View accessibilityRole="radiogroup" accessibilityLabel="通知篩選" style={s.chipRow}>
@@ -436,7 +467,7 @@ export default function NotificationsAiFirstScreen() {
           message="請確認網路後重新讀取。"
           primaryAction={{ label: '重新讀取通知', onPress: reload }}
         />
-      ) : notifications.length === 0 ? (
+      ) : !hasAny ? (
         <StatePanel
           kind="empty"
           title="目前沒有通知"
@@ -446,7 +477,7 @@ export default function NotificationsAiFirstScreen() {
         <View style={s.ledger}>
           {hasSearchFilters ? (
             <Text style={s.searchCount} accessibilityLiveRegion="polite">
-              {`符合 ${filteredRows.length} 則，共載入 ${notifications.length} 則`}
+              {`符合 ${listed.length} 則，共載入 ${notifications.length + center.rows.length} 則`}
             </Text>
           ) : null}
 
@@ -530,7 +561,7 @@ export default function NotificationsAiFirstScreen() {
             );
           })}
 
-          {filteredRows.length === 0 ? (
+          {listed.length === 0 ? (
             <View style={s.filteredEmpty}>
               {hasSearchFilters || segment !== 'all' ? (
                 <>
@@ -563,7 +594,21 @@ export default function NotificationsAiFirstScreen() {
                   {group.label}
                 </Text>
                 <View style={s.list}>
-                  {group.rows.map((row) => {
+                  {group.rows.map((item) => {
+                    if (item.local === true) {
+                      return (
+                        <LocalNotificationCard
+                          key={item.key}
+                          row={item.row}
+                          now={now}
+                          disabled={batchPending}
+                          onPress={() => {
+                            if (!batchPending) center.open(item.row);
+                          }}
+                        />
+                      );
+                    }
+                    const row = item.row;
                     const time = notificationTimeLabel(notificationCreatedMs(row.createdAt), now);
                     const source = notificationSource({
                       schoolId: row.schoolId,
@@ -658,6 +703,59 @@ export default function NotificationsAiFirstScreen() {
 
       <EntryRow name="通知設定" icon="settings-outline" onPress={openSettings} />
     </ScrollView>
+  );
+}
+
+/** A row this phone keeps: a class or coursework reminder it noticed, or a reply nuni finished. */
+function LocalNotificationCard({
+  row,
+  now,
+  disabled,
+  onPress,
+}: {
+  row: NotificationCenterRow;
+  now: number;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const s = useThemeStyleSheet(createStyles);
+  const isUnread = !row.read;
+  const label = notificationTypeLabel(row.type);
+  const time = notificationTimeLabel(notificationCreatedMs(row.createdAt), now);
+  const pill = notificationStatusPill({ type: row.type, data: {} }, isUnread);
+  const meta = [label, time].filter(Boolean).join(' · ');
+  const title = row.title || label;
+  return (
+    <View accessibilityState={{ disabled }} testID={`notification-local-${row.id}`}>
+      <ActionPressable
+        accessibilityRole="button"
+        accessibilityLabel={[title, label, row.body, time, isUnread ? '未讀' : '已讀']
+          .filter(Boolean)
+          .join('，')}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        pressScale={1}
+        onPress={onPress}
+        style={({ pressed }) => [
+          s.card,
+          pill ? s.cardWithPill : null,
+          disabled && s.cardMuted,
+          pressed && !disabled && s.pressed,
+        ]}
+      >
+        <View style={s.cardTop}>
+          <Text numberOfLines={2} style={[s.cardTitle, !isUnread && s.cardTitleRead]}>
+            {title}
+          </Text>
+          {pill ? <StatusPill label={pill.label} tone={pill.tone} /> : null}
+        </View>
+        {meta ? (
+          <Text numberOfLines={1} style={s.cardMeta}>
+            {meta}
+          </Text>
+        ) : null}
+      </ActionPressable>
+    </View>
   );
 }
 

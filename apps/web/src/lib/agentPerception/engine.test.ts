@@ -41,7 +41,9 @@ vi.mock('./notify', () => ({
   answerAgentPresence: presence.answer,
 }));
 
-import { PERSONAL_IMPORT_CHANGE } from '@/lib/personalImports';
+import { PERSONAL_IMPORT_CHANGE, personalImportsStorageKey } from '@/lib/personalImports';
+import { defaultNotificationPreferences } from '@campus/shared/src/notifications';
+import { rememberNotificationPopupPrefs } from '../notificationCenterStore';
 import type { AgentPerceptionIdentity } from './collect';
 import {
   AGENT_ANNOUNCEMENTS_EVERY_MS,
@@ -743,6 +745,75 @@ describe('system notifications', () => {
     expect(raisedKinds(onRaised).filter((kind) => kind === 'reminder')).toHaveLength(2);
     expect(presence.show).toHaveBeenCalledTimes(2);
     expect(presence.show.mock.lastCall?.[0].title).toContain('去宿舍拿包裹');
+  });
+
+  /** A class on today's imported timetable that starts in 15 minutes, as the import center stores it. */
+  function storeClassSoon() {
+    window.localStorage.setItem(
+      personalImportsStorageKey({ owner: SCOPE.owner, schoolId: SCHOOL }),
+      JSON.stringify({
+        version: 1,
+        records: [
+          {
+            id: 'r-class',
+            batchId: 'b-1',
+            importedAt: '2026-11-01T00:00:00.000Z',
+            kind: 'timetable',
+            schoolId: SCHOOL,
+            academicYear: '115',
+            semester: '1',
+            title: '演算法',
+            teacher: '李老師',
+            location: '主顧101',
+            dayOfWeek: 1,
+            startTime: '10:10',
+            endTime: '12:00',
+            source: { type: 'paste', line: 1, rawText: '' },
+          },
+        ],
+      }),
+    );
+  }
+
+  /** Raises the class reminder in a hidden tab while the other tabs have not answered yet. */
+  async function raiseClassReminderWhileAsking() {
+    let answer: (seen: boolean) => void = () => {};
+    presence.another.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
+    const { engine, onRaised } = makeEngine();
+    engine.start();
+    setSettings(engine, { systemNotify: true });
+    setVisibility('hidden', true);
+    storeClassSoon();
+    window.dispatchEvent(new Event(PERSONAL_IMPORT_CHANGE));
+    await vi.advanceTimersByTimeAsync(4 * SECOND);
+    expect(raisedKinds(onRaised)).toContain('class_soon');
+    expect(presence.another).toHaveBeenCalledTimes(1);
+    return { answer };
+  }
+
+  it('a class reminder is shown when 上課提醒 stays on while the other tabs are asked', async () => {
+    const { answer } = await raiseClassReminderWhileAsking();
+    answer(false);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(presence.show).toHaveBeenCalledTimes(1);
+    expect(presence.show.mock.calls[0][0].title).toContain('演算法');
+    // The switch is asked again right before the notice goes up, after the service worker lookup.
+    const stillWanted = presence.show.mock.calls[0][1] as () => boolean;
+    expect(stillWanted()).toBe(true);
+    rememberNotificationPopupPrefs(SCOPE.owner, { ...defaultNotificationPreferences, classReminders: false });
+    expect(stillWanted()).toBe(false);
+  });
+
+  it.each([
+    ['上課提醒 is turned off', { classReminders: false }],
+    ['all notifications are turned off', { enabled: false }],
+    ['quiet hours now cover the class', { quietHoursEnabled: true, quietHoursStart: '09:00', quietHoursEnd: '11:00' }],
+  ])('a class reminder is not shown when %s while the other tabs are asked', async (_label, patch) => {
+    const { answer } = await raiseClassReminderWhileAsking();
+    rememberNotificationPopupPrefs(SCOPE.owner, { ...defaultNotificationPreferences, ...patch });
+    answer(false);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(presence.show).not.toHaveBeenCalled();
   });
 
   async function expectNoUnhandledRejection(run: () => Promise<void>) {

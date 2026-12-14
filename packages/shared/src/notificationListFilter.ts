@@ -3,7 +3,14 @@ import { toInternalSchoolId, toPublicSchoolId } from './schoolIds';
 
 export type NotificationListMode = 'all' | 'unread';
 
-export type NotificationCategory = 'all' | 'course' | 'campus' | 'social' | 'services' | 'other';
+export type NotificationCategory =
+  | 'all'
+  | 'course'
+  | 'campus'
+  | 'social'
+  | 'services'
+  | 'assistant'
+  | 'other';
 
 export const NOTIFICATION_CATEGORIES: ReadonlyArray<{
   value: NotificationCategory;
@@ -26,6 +33,7 @@ export const NOTIFICATION_CATEGORIES: ReadonlyArray<{
       'course_material',
       'live_session',
       'assignment_submission',
+      'class_reminder',
     ],
   },
   { value: 'campus', label: '公告與活動', types: ['announcement', 'event'] },
@@ -44,9 +52,10 @@ export const NOTIFICATION_CATEGORIES: ReadonlyArray<{
   {
     value: 'services',
     label: '訂單與生活',
-    types: ['order', 'menu_subscription', 'leave', 'library_due'],
+    types: ['order', 'menu_subscription', 'leave', 'library_due', 'reminder'],
   },
-  { value: 'other', label: '其他通知', types: ['system', 'ai_proactive'] },
+  { value: 'assistant', label: '助理回覆', types: ['assistant_reply', 'ai_proactive'] },
+  { value: 'other', label: '其他通知', types: ['system'] },
 ];
 
 export function notificationListFilter<T extends { read: boolean }>(
@@ -83,6 +92,9 @@ const TYPE_LABELS: Record<string, string> = {
   friend_invite: '好友邀請',
   friend_accepted: '好友回覆',
   library_due: '借閱提醒',
+  class_reminder: '上課提醒',
+  reminder: '提醒',
+  assistant_reply: '助理回覆',
 };
 
 export function notificationTypeLabel(type: string): string {
