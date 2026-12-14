@@ -78,6 +78,7 @@ const messagesLinking: PathConfig<MessagesStackParamList> = {
   initialRouteName: 'ConnectHome',
   screens: {
     ConnectHome: 'connect',
+    ConnectServices: 'connect/services',
     CampusSocialScreen: 'community',
     BoardDetail: 'board/:boardId',
     PostCompose: 'post/new',

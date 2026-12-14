@@ -1421,23 +1421,27 @@ test('Notifications mounts the live inbox instead of hardcoded samples', async (
 });
 test('message landing reaches live private conversations and its old alias has no synthetic people', async () => {
   const { view, navigation } = await mount(MessagesStack);
-  fireEvent.press(view.getByRole('tab', { name: '跨校' }));
+  // 跨校與追蹤從「限時動態與社群服務」進入，舊的 ?tab= 連結仍開在交流首頁。
+  act(() => navigation.navigate('ConnectHome', { tab: 'public' }));
   expect(view.getByText('登入 nuni 查看跨校交流')).toBeTruthy();
-  expect(view.queryByRole('button', { name: '發表' })).toBeNull();
+  expect(view.queryByRole('button', { name: '發布貼文' })).toBeNull();
   expect(view.getByRole('button', { name: '跨校發表（網頁）' })).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '回到校園' }));
-  fireEvent.press(view.getByRole('tab', { name: '追蹤' }));
-  expect(view.getByRole('tab', { name: '追蹤' })).toHaveAccessibilityState({ selected: true });
-  // 交流首頁（ConnectHome）以發表／訊息為主要動作；對話清單在「訊息」頁，不再嵌在首頁。
-  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
-  expect(view.getByTestId('community-messages')).toBeTruthy();
+  expect(view.getByRole('button', { name: '發布貼文' })).toBeTruthy();
+  fireEvent.press(view.getByTestId('community-services'));
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectServices');
+  fireEvent.press(view.getByTestId('community-following'));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome'));
+  expect(view.getByRole('header', { name: '追蹤的動態' })).toBeTruthy();
+  // 交流首頁（ConnectHome）以校園／社團／訊息切換；對話清單在「訊息」頁，不再嵌在首頁。
+  expect(view.getByTestId('community-tabs-messages')).toBeTruthy();
   expect(view.queryByText('DmsScreen')).toBeNull();
   expect(view.queryByTestId('messages-back')).toBeNull();
-  fireEvent.press(view.getByTestId('community-messages'));
+  fireEvent.press(view.getByTestId('community-tabs-messages'));
   await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Dms'));
   expect(view.getAllByText('DmsScreen').length).toBeGreaterThan(0);
   act(() => navigation.navigate('MessagesHome'));
-  await waitFor(() => expect(view.getAllByTestId('community-messages').length).toBeGreaterThan(0));
+  await waitFor(() => expect(view.getAllByTestId('community-tabs-messages').length).toBeGreaterThan(0));
   expect(view.queryByText('林助教')).toBeNull();
   act(() => navigation.navigate('Groups'));
   await waitFor(() => expect(view.getByText('GroupsScreen')).toBeTruthy());
@@ -1573,7 +1577,9 @@ test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊',
   const { view, navigation } = await mount(MessagesStack);
   expect(view.getByText('交流')).toBeTruthy();
   expect(view.queryByRole('button', { name: '前往校園社群' })).toBeNull();
-  // 看板與動態 on the 交流 home is the in-app entry to the campus community.
+  // 社群服務（限時動態與社群服務）is the in-app entry to the campus community.
+  fireEvent.press(view.getByTestId('community-services'));
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectServices');
   fireEvent.press(view.getByTestId('community-boards'));
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
   expect(view.getByText('CommunityScreen')).toBeTruthy();
@@ -1585,6 +1591,8 @@ test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊',
   expect(navigation.getCurrentRoute()?.name).toBe('BoardDetail');
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
+  act(() => navigation.goBack());
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectServices');
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
   expect(view.getByTestId('community-compose')).toBeTruthy();
@@ -1599,7 +1607,7 @@ test('交流的通知入口留在同一堆疊，返回仍保有對話入口', as
   expect(view.getByText('NotificationsAiFirstScreen')).toBeTruthy();
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
-  expect(view.getByTestId('community-messages')).toBeTruthy();
+  expect(view.getByTestId('community-tabs-messages')).toBeTruthy();
 });
 
 test.each([

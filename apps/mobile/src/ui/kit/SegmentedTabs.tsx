@@ -11,6 +11,8 @@ export type SegmentedTab<Id extends string> = {
   label: string;
   /** Optional count shown only while it is real (e.g. unread); screen readers hear it. */
   badge?: number;
+  /** Spoken unit after the badge count, e.g. 「則未讀」; defaults to 「項」. */
+  badgeUnit?: string;
   disabled?: boolean;
 };
 
@@ -52,7 +54,7 @@ export function SegmentedTabs<Id extends string>({
     >
       {tabs.map((tab) => {
         const isSelected = tab.id === selected;
-        const label = tab.badge ? `${tab.label}，${tab.badge} 項` : tab.label;
+        const label = tab.badge ? `${tab.label}，${tab.badge} ${tab.badgeUnit ?? '項'}` : tab.label;
         return (
           <ActionPressable
             key={tab.id}

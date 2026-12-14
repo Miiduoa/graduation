@@ -32,7 +32,7 @@ tags: [smoke, navigation]
     visible:
       id: community-tabs
     timeout: 30000
-- assertVisible: '^發表$'
+- assertVisible: '^社團$'
 - assertVisible: '^訊息$'
 - tapOn:
     id: tab-Today

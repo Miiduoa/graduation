@@ -1479,22 +1479,31 @@ async def visit_fresh_directory(page, journey):
 
 
 async def check_connect_board(page, guest=True):
-    # 2026.12 redesign (Figma M38): 發表 | 訊息, then 校園／跨校／追蹤 tabs, then
-    # 我的社團 and 朋友. 通知 moved to the header bell; there is no 交流工具 nav.
+    # 2026.12 redesign (Figma M31): 校園／社團／訊息 sections (社團 and 訊息 open
+    # their pages), the campus feed, then 發布貼文 and 限時動態與社群服務.
+    # 通知 moved to the header bell; there is no 交流工具 nav.
     await expect(page.get_by_role('heading', name='交流', exact=True)).to_be_visible()
     main = page.get_by_role('main')
     await expect(main.get_by_role('navigation', name='交流工具')).to_have_count(0)
+    sections = main.get_by_role('navigation', name='社群分類')
+    await expect(sections.get_by_role('link')).to_have_text(['校園', '社團', '訊息'])
+    await expect(sections.get_by_role('link', name='校園', exact=True)).to_have_attribute('aria-current', 'page')
+    await expect(sections.get_by_role('link', name='社團', exact=True)).to_have_attribute(
+        'href', re.compile(r'^/clubs(?:\?|$)')
+    )
     await expect(main.get_by_role('link', name='訊息', exact=True)).to_have_attribute(
         'href', re.compile(r'^/dms(?:\?|$)')
     )
+    await expect(main.get_by_role('tablist')).to_have_count(0)
     await expect(main.get_by_role('link', name='通知', exact=True)).to_have_count(0)
     await expect(page.get_by_role('banner').get_by_role('link', name='通知', exact=True)).to_have_attribute(
         'href', re.compile(r'^/messages(?:\?|$)')
     )
-    tabs = main.get_by_role('tablist', name='交流分類')
-    await expect(tabs.get_by_role('tab')).to_have_text(['校園', '跨校', '追蹤'])
+    await expect(main.get_by_role('link', name='限時動態與社群服務', exact=True)).to_have_attribute(
+        'href', re.compile(r'^/connect/services(?:\?|$)')
+    )
     if guest:
-        await expect(main.get_by_role('heading', name='登入學校以查看校園貼文', exact=True)).to_be_visible()
+        await expect(main.get_by_role('heading', name='登入 TronClass 查看校園貼文', exact=True)).to_be_visible()
     await check_primary_navigation(page, '交流')
 
 
@@ -1516,23 +1525,31 @@ async def check_connect_board_history(page):
 
 
 async def check_connect_entry_return(page):
-    """Back from a 交流 entry (朋友) restores the campus-scoped board."""
+    """Back from 社群服務 restores the campus-scoped board; its entries keep the campus."""
     await goto_path(page, '/?campus=pu')
     await visit_fresh_directory(page, 'connect')
     await check_connect_board(page)
     board_url = page.url
-    friends = page.get_by_role('main').get_by_role('link', name=link_name('朋友'))
-    destination = urlparse(await friends.get_attribute('href'))
-    assert destination.path == '/friends', destination
+    services = page.get_by_role('main').get_by_role('link', name='限時動態與社群服務', exact=True)
+    destination = urlparse(await services.get_attribute('href'))
+    assert destination.path == '/connect/services', destination
     assert parse_qs(destination.query).get('campus') == ['pu'], destination
-    await friends.focus()
-    await friends.press('Enter')
-    await page.wait_for_url(lambda value: urlparse(value).path == '/friends')
+    await services.focus()
+    await services.press('Enter')
+    await page.wait_for_url(lambda value: urlparse(value).path == '/connect/services')
+    await expect(page.get_by_role('heading', level=1, name='社群服務', exact=True)).to_be_visible()
+    for name, path in [('追蹤的動態', '/connect'), ('朋友', '/friends'), ('我的社團', '/clubs')]:
+        entry = urlparse(await page.get_by_role('main').get_by_role(
+            'link', name=link_name(name)
+        ).get_attribute('href'))
+        assert entry.path == path, entry
+        assert parse_qs(entry.query).get('campus') == ['pu'], entry
+    await check_primary_navigation(page, '交流')
     await page.go_back(wait_until='domcontentloaded')
     await page.wait_for_url(board_url)
     await check_connect_board(page)
     await page.go_forward(wait_until='domcontentloaded')
-    await page.wait_for_url(lambda value: urlparse(value).path == '/friends')
+    await page.wait_for_url(lambda value: urlparse(value).path == '/connect/services')
 
 
 async def check_directory_keyboard_return(page, journey, group, query, service_path, title):
@@ -2052,9 +2069,13 @@ async def main():
                 await goto_path(page, '/connect?campus=pu')
                 await check_connect_board(page)
                 # The old 找人與聊天 service directory is gone; the board ends
-                # with campus-scoped 我的社團 and 朋友 entries.
+                # with campus-scoped 發布貼文 and 限時動態與社群服務.
                 await expect(page.locator('#connect-service-results')).to_have_count(0)
-                for name, path in [('我的社團', '/clubs'), ('朋友', '/friends')]:
+                for name, path in [
+                    ('社團', '/clubs'),
+                    ('發布貼文', '/community/post/new'),
+                    ('限時動態與社群服務', '/connect/services'),
+                ]:
                     entry = urlparse(await page.get_by_role('main').get_by_role(
                         'link', name=link_name(name)
                     ).get_attribute('href'))
@@ -2065,7 +2086,7 @@ async def main():
                 await page.screenshot(path=str(OUT / f'connect-{label}.png'), full_page=True, animations='disabled')
                 if width <= 760:
                     await check_mobile_navigation(page)
-                results.append(f'connect board opens 發表／訊息, tabs and 社團／朋友 entries at {width}px')
+                results.append(f'connect board opens 校園／社團／訊息, 發布貼文 and 社群服務 at {width}px')
 
                 await goto_path(page, '/life?campus=pu')
                 await check_campus_tiles(page)
@@ -2118,7 +2139,7 @@ async def main():
             await check_connect_board_history(page)
             results.append('connect board Back and Forward restore the discussion home')
             await check_connect_entry_return(page)
-            results.append('connect entry Back and Forward restore the campus-scoped board')
+            results.append('connect 社群服務 Back and Forward restore the campus-scoped board')
             await check_directory_child_return(page)
             results.append('returning to a directory child restores its disclosure and focus only in the original history entry')
             await check_career_directory_return(page)
@@ -2248,9 +2269,8 @@ async def main():
             await goto_path(page, '/settings?campus=pu&section=appearance#reading')
             settings_nav = page.get_by_role('navigation', name='設定分類')
             await expect(page.get_by_role('heading', name='外觀設定', exact=True)).to_be_visible()
-            await expect(settings_nav.get_by_role('button', name='外觀', exact=True)).to_have_attribute(
-                'aria-current', 'page'
-            )
+            # Phones follow Figma M37: the overview list replaces the category strip.
+            await expect(settings_nav).to_be_hidden()
             # Settings has its own header destination, not the profile tab.
             settings_link = page.get_by_role('banner').get_by_role('link', name=link_name('設定'))
             await expect(settings_link).to_be_visible()
@@ -2263,21 +2283,40 @@ async def main():
             )).to_have_count(0)
             await no_overflow(page)
             await page.screenshot(path=str(OUT / 'settings-mobile.png'), full_page=True, animations='disabled')
-            await settings_nav.get_by_role('button', name='隱私', exact=True).click()
+            await page.get_by_role('link', name=link_name('返回設定')).click()
+            assert parse_qs(urlparse(page.url).query) == {'campus': ['pu']}
+            assert urlparse(page.url).fragment == 'reading'
+            overview = page.get_by_role('list', name='設定', exact=True)
+            await expect(overview).to_be_visible()
+            for row in ['帳號', '通知偏好', '外觀', '語言', '資料與隱私', '平台權限', '說明與支援']:
+                await expect(overview.get_by_role('link', name=re.compile(f'^{row}'))).to_be_visible()
+            for action in ['助理權限', '持續留意', '記憶']:
+                await expect(page.get_by_role('link', name=action, exact=True)).to_be_visible()
+            await no_overflow(page)
+            await page.screenshot(path=str(OUT / 'settings-overview-mobile.png'), full_page=True, animations='disabled')
+            await overview.get_by_role('link', name=re.compile('^資料與隱私')).click()
             assert parse_qs(urlparse(page.url).query) == {'campus': ['pu'], 'section': ['privacy']}
             assert urlparse(page.url).fragment == 'reading'
+            await expect(page.get_by_role('heading', name='隱私與個人資料', exact=True)).to_be_visible()
+            await page.go_back()
+            await expect(overview).to_be_visible()
             await page.go_back()
             await expect(page.get_by_role('heading', name='外觀設定', exact=True)).to_be_visible()
             await page.go_forward()
+            await expect(overview).to_be_visible()
+            # Wide screens keep the category list beside the content, with keyboard movement.
+            await page.set_viewport_size({'width': 1440, 'height': 1000})
+            await goto_path(page, '/settings?campus=pu&section=privacy#reading')
             await expect(settings_nav.get_by_role('button', name='隱私', exact=True)).to_have_attribute(
                 'aria-current', 'page'
             )
             await settings_nav.get_by_role('button', name='隱私', exact=True).press('Home')
             await expect(settings_nav.get_by_role('button', name='一般', exact=True)).to_be_focused()
-            assert parse_qs(urlparse(page.url).query) == {'campus': ['pu']}
+            assert parse_qs(urlparse(page.url).query) == {'campus': ['pu'], 'section': ['general']}
             await page.keyboard.press('End')
             await expect(settings_nav.get_by_role('button', name='隱私', exact=True)).to_be_focused()
             await no_overflow(page)
+            await page.set_viewport_size({'width': 390, 'height': 844})
             results.append('settings deep links, history and keyboard sections preserve campus and fragment')
 
             await goto_path(page, '/?campus=pu')
