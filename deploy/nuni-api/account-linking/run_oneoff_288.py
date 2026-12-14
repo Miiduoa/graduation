@@ -46,7 +46,10 @@ Modes:
                0f920ad8…, pending is exactly 287 then 289 (no 286 or other),
                unexpected is empty after dropping the API's known 001_initial
                baseline, that baseline matches dist/schema.sql, and
-               checksumDrift is empty. Needs a probe-root
+               checksumDrift is empty. platform_assistant_permissions must be
+               owned by nuni_migrator and neondb_owner must already have SET
+               privilege on that role; the migrate transaction then SET LOCAL
+               ROLE nuni_migrator. Needs a probe-root
                record and --confirm=run-287289-oneoff. --mode=migrate and
                --mode=migrate290 both refuse this pending set.
 
@@ -150,6 +153,9 @@ ASSIGNMENT_MIGRATION_CHECKSUM = 'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b
 TRONCLASS_PERMISSION_ID = '289_platform_assistant_tronclass_permission'
 TRONCLASS_PERMISSION_CHECKSUM = 'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75'
 PENDING_287_289 = (ASSIGNMENT_MIGRATION_ID, TRONCLASS_PERMISSION_ID)
+SET_OBJECT_OWNER_ENV = 'NUNI_287289_SET_OBJECT_OWNER'
+ALTER_TABLES_287289 = ('platform_assistant_permissions',)
+MANIFEST_TABLE = 'schema_migrations'
 # apps/api database.ts initialSchemaMigrationId. schema.sql bootstrap, not a
 # file under dist/migrations. Boot verify expects this one id with
 # schemaMigrationChecksum(utf8(dist/schema.sql)); any other registered id
@@ -401,7 +407,7 @@ def load_serving_tls_env(runner):
     return serving_tls_env(parse_machines_list(stdout + '\n' + stderr))
 
 
-def machine_env(mode, tls_env=None):
+def machine_env(mode, tls_env=None, parent_mode=None):
     if mode == 'probe-root':
         return {}
     name = {
@@ -430,6 +436,8 @@ def machine_env(mode, tls_env=None):
     if mode in ('migrate', 'timeout-preflight'):
         env['NUNI_288_REQUIRED_ROLE'] = REQUIRED_ROLE
         env['NUNI_288_FORBIDDEN_ROLE'] = FORBIDDEN_ROLE
+    if parent_mode == 'migrate287289' and mode == 'migrate':
+        env[SET_OBJECT_OWNER_ENV] = '1'
     assert_tls_enforced(env)
     return env
 
@@ -737,7 +745,7 @@ def validate_owner_files(mode, files, inherited_migration_url=APP_HAS_MIGRATION_
     return 'neon-api'
 
 
-def file_locals(mode, files=None):
+def file_locals(mode, files=None, parent_mode=None):
     grants = HERE / 'apply-288-grants.mjs'
     sql = HERE / '288_runtime_grants.review-only.sql'
     readonly = HERE / 'readonly-288.mjs'
@@ -749,6 +757,7 @@ def file_locals(mode, files=None):
     fly_migrate = COMPOSED / 'fly-migrate.mjs'
     verifier = COMPOSED / 'verify-migration-session.mjs'
     timeout_preflight = HERE / 'timeout-preflight-288.mjs'
+    object_owner = HERE / 'object-owner-287289.mjs'
     files = files or {'url': None, 'token': None, 'request': None}
     inject = bool(files['url'] or files['token'] or files['request'])
     if mode == 'precheck':
@@ -762,6 +771,7 @@ def file_locals(mode, files=None):
         rows = [
             ('/opt/release/readonly-290.mjs', readonly290),
             ('/opt/release/apply-288-grants.mjs', grants),
+            ('/opt/release/object-owner-287289.mjs', object_owner),
         ]
         # readonly-290.mjs imports inject-owner-url.mjs for its TLS options.
         if not inject:
@@ -783,6 +793,8 @@ def file_locals(mode, files=None):
             ('/opt/release/verify-migration-session.mjs', verifier),
             ('/opt/release/fly-migrate.mjs', fly_migrate),
         ]
+        if parent_mode == 'migrate287289':
+            rows.append(('/opt/release/object-owner-287289.mjs', object_owner))
     elif mode == 'grantsB':
         rows = [
             ('/opt/release/apply-288-grants.mjs', grants),
@@ -823,9 +835,9 @@ def root_exec_config(cmd, env, *, ignore_app_secrets=False):
     return config
 
 
-def machine_config(mode, inject=True, tls_env=None):
+def machine_config(mode, inject=True, tls_env=None, parent_mode=None):
     cmd = machine_cmd(mode, inject=inject)
-    env = machine_env(mode, tls_env=tls_env)
+    env = machine_env(mode, tls_env=tls_env, parent_mode=parent_mode)
     if mode in ('migrate', 'timeout-preflight', 'probe-root'):
         # flyctl v0.4.118 MachineInit has no user field. processes[].user must
         # sit on the same process that has the full exec override. Empty
@@ -852,7 +864,7 @@ def machine_config(mode, inject=True, tls_env=None):
     return config
 
 
-def fly_run_argv(mode, image, name, files):
+def fly_run_argv(mode, image, name, files, parent_mode=None):
     argv = [
         'fly', 'machine', 'run', image,
         '-a', APP, '--region', REGION,
@@ -860,7 +872,7 @@ def fly_run_argv(mode, image, name, files):
         '--skip-dns-registration', '--detach',
         '--machine-config', f'/tmp/nuni-288-{mode}-machine.json',
     ]
-    for remote, local in file_locals(mode, files):
+    for remote, local in file_locals(mode, files, parent_mode=parent_mode):
         argv.extend(['--file-local', f'{remote}={local_file_arg(local)}'])
     refuse_forbidden_target(' '.join(argv))
     if URL_RE.search(' '.join(argv)):
@@ -896,8 +908,12 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file', tls_en
             'mode': step,
             'name': step_name,
             'image': step_image,
-            'argv': fly_run_argv(step, step_image, step_name, step_files),
-            'config': machine_config(step, inject=inject, tls_env=tls_env),
+            'argv': fly_run_argv(
+                step, step_image, step_name, step_files, parent_mode=mode,
+            ),
+            'config': machine_config(
+                step, inject=inject, tls_env=tls_env, parent_mode=mode,
+            ),
             'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
                      '--wait-timeout', WAIT_SLICE_DEFAULT],
             'status': ['fly', 'machines', 'list', '-a', APP, '--json'],
@@ -1160,6 +1176,21 @@ def parse_readonly290_logs(text, machine_id=None):
                 'checksumDrift': drift,
                 'imageCount': event.get('imageCount'),
                 'registeredCount': event.get('registeredCount'),
+                'objectOwners': _object_owner_rows(event.get('objectOwners')),
+                'objectOwnerRole': (
+                    event.get('objectOwnerRole')
+                    if isinstance(event.get('objectOwnerRole'), str) else None
+                ),
+                'objectOwnerSettable': event.get('objectOwnerSettable') is True,
+                'manifestOwner': (
+                    event.get('manifestOwner')
+                    if isinstance(event.get('manifestOwner'), str) else None
+                ),
+                'manifestInsertHeld': event.get('manifestInsertHeld') is True,
+                'objectOwnerGate': (
+                    event.get('objectOwnerGate')
+                    if isinstance(event.get('objectOwnerGate'), str) else None
+                ),
             }
         if name == 'migration.290.readonly_failed':
             failed = True
@@ -1168,6 +1199,46 @@ def parse_readonly290_logs(text, machine_id=None):
     if report is None:
         raise ValueError('readonly290-unconfirmed')
     return report
+
+
+def _object_owner_rows(value):
+    if not isinstance(value, list):
+        return None
+    rows = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        name = item.get('name')
+        owner = item.get('owner')
+        rows.append({
+            'schema': item.get('schema') if isinstance(item.get('schema'), str) else None,
+            'name': name if isinstance(name, str) else None,
+            'kind': item.get('kind') if isinstance(item.get('kind'), str) else None,
+            'owner': owner if isinstance(owner, str) else None,
+        })
+    return rows
+
+
+def object_owner_gate_reason(report):
+    """Refuse 287/289 unless the ALTER target is nuni_migrator and SET-able."""
+    objects = report.get('objectOwners')
+    if not isinstance(objects, list) or not objects:
+        return 'object-owner-unreported'
+    by_name = {row.get('name'): row for row in objects if isinstance(row, dict)}
+    for name in ALTER_TABLES_287289:
+        row = by_name.get(name)
+        if not row or not row.get('owner'):
+            return 'object-missing'
+        if row.get('owner') != FORBIDDEN_ROLE:
+            return 'object-owner-mismatch'
+    if report.get('objectOwnerSettable') is not True:
+        return 'owner-role-not-settable'
+    manifest = by_name.get(MANIFEST_TABLE)
+    if not manifest or not manifest.get('owner'):
+        return 'object-missing'
+    if manifest.get('owner') != FORBIDDEN_ROLE and report.get('manifestInsertHeld') is not True:
+        return 'schema-migrations-insert-not-held'
+    return None
 
 
 def blocking_unexpected(report):
@@ -1262,6 +1333,9 @@ def migrate287289_refusals(report):
     baseline_reason = baseline_gate_reason(report)
     if baseline_reason:
         reasons.append(baseline_reason)
+    owner_reason = object_owner_gate_reason(report)
+    if owner_reason:
+        reasons.append(owner_reason)
     return reasons
 
 
@@ -1305,6 +1379,12 @@ def readonly290_summary(report):
         'checksumDrift': list(report.get('checksumDrift') or []),
         'expectedChecksum288': MIGRATION_CHECKSUM,
         'expectedChecksum290': SCHOOLS_MIGRATION_CHECKSUM,
+        'objectOwners': list(report.get('objectOwners') or []),
+        'objectOwnerRole': report.get('objectOwnerRole'),
+        'objectOwnerSettable': report.get('objectOwnerSettable'),
+        'manifestOwner': report.get('manifestOwner'),
+        'manifestInsertHeld': report.get('manifestInsertHeld'),
+        'objectOwnerGate': report.get('objectOwnerGate'),
     }
 
 

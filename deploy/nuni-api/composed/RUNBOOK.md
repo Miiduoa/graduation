@@ -271,6 +271,8 @@ chmod 0600 /path/outside/repo/neondb-owner-url
 
 `--mode=migrate` 在 288 已登記時拒絕；`--mode=migrate290` 要求 pending 恰好為 `[290]`，因此 287／289 缺口補齊不可走那兩條閘。改用 `--mode=migrate287289`（同一套 inject／`launch-288-migrate.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`），閘門要求 288／290 已以固定 checksum 登記、pending 恰好為 287 然後 289、沒有 286、沒有 checksum drift。`schema_migrations` 的 `001_initial` 是 API `database.ts` 的 `initialSchemaMigrationId`（`schema.sql` 基準，不是 `dist/migrations/*.sql`）。boot verify 要求這一筆存在，且 checksum 等於 `schemaMigrationChecksum`（UTF-8 SHA-256）對映像 `/app/apps/api/dist/schema.sql` 的雜湊；缺紀錄、讀不到 schema.sql、或 drift 都拒絕，且不把 `001_initial` 當成待執行 runtime migration。其他 unexpected 紀錄仍拒絕。`--mode=readonly290`／`migrate290` 同一條規則。probe-root 不讀 `schema_migrations`。
 
+287／289 只 `ALTER TABLE public.platform_assistant_permissions` 加欄，該表由 `nuni_migrator` 建立（283）。登入角色仍是 `neondb_owner`；readonly 會查出表與 `schema_migrations` 的 owner，以及 `pg_has_role(session_user, owner, 'SET')`。owner 不是 `nuni_migrator` 就拒絕；是但沒有 SET 權限就以 `owner-role-not-settable` 拒絕，不改 GRANT／OWNER／ROLE。通過後 migrate 交易在每個 `BEGIN` 之後 `SET LOCAL ROLE nuni_migrator`，新物件 owner 與 281–285 相同。timeout-preflight 不切角色。候選映像不用重包。
+
 ```sh
 # python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly290 --confirm=run-290-oneoff \
 #   --image registry.fly.io/nuni-api@sha256:<campus-login-assignment-candidate> \

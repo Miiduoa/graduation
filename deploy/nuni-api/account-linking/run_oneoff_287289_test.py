@@ -202,6 +202,14 @@ class Oneoff287289Tests(unittest.TestCase):
         self.assertTrue(dry['restorePointFirst'])
         self.assertTrue(dry['restorePoint'].startswith('pre-287289-prod-'))
         self.assertEqual(dry['expectedPending'], [ID_287, ID_289])
+        migrate_plan = next(plan for plan in plans if plan['mode'] == 'migrate')
+        preflight = next(plan for plan in plans if plan['mode'] == 'timeout-preflight')
+        readonly = next(plan for plan in plans if plan['mode'] == 'readonly290')
+        self.assertIn(oneoff.SET_OBJECT_OWNER_ENV, migrate_plan['envKeys'])
+        self.assertNotIn(oneoff.SET_OBJECT_OWNER_ENV, preflight['envKeys'])
+        self.assertIn('object-owner-287289.mjs', ' '.join(migrate_plan['argv']))
+        self.assertIn('object-owner-287289.mjs', ' '.join(readonly['argv']))
+        self.assertNotIn('object-owner-287289.mjs', ' '.join(preflight['argv']))
         self.assertNotIn('placeholder', output)
         self.assertNotIn('postgresql://', output)
 
@@ -263,6 +271,44 @@ class Oneoff287289Tests(unittest.TestCase):
         self.assertEqual(completed['checksum287'], oneoff.ASSIGNMENT_MIGRATION_CHECKSUM)
         self.assertEqual(completed['checksum289'], oneoff.TRONCLASS_PERMISSION_CHECKSUM)
         self.assertFalse(completed['switchImage'])
+
+    def test_gate_refuses_when_the_object_owner_is_not_settable(self):
+        report = oneoff.parse_readonly290_logs(
+            pending_287_289_logs(object_owner_settable=False))
+        self.assertEqual(oneoff.migrate287289_refusals(report), ['owner-role-not-settable'])
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=pending_287_289_logs(object_owner_settable=False))))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(runner, directory)
+            self.assertFalse((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+        self.assertEqual(code, oneoff.EXIT_FAILED, output)
+        refused = next(event for event in self.events(output)
+                       if event['event'] == 'oneoff.287289.migrate_refused')
+        self.assertIn('owner-role-not-settable', refused['reasons'])
+        self.assertFalse(refused['restorePointCreated'])
+        self.assertEqual(runner.neon_calls, [])
+
+    def test_gate_refuses_when_the_object_owner_is_another_role(self):
+        owners = two90.default_object_owners('cloud_admin')
+        report = oneoff.parse_readonly290_logs(
+            pending_287_289_logs(object_owners=owners))
+        self.assertEqual(oneoff.migrate287289_refusals(report), ['object-owner-mismatch'])
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=pending_287_289_logs(object_owners=owners))))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(runner, directory)
+            self.assertFalse((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+        self.assertEqual(code, oneoff.EXIT_FAILED, output)
+        refused = next(event for event in self.events(output)
+                       if event['event'] == 'oneoff.287289.migrate_refused')
+        self.assertIn('object-owner-mismatch', refused['reasons'])
+
+    def test_nuni_migrator_settable_owner_opens_the_287289_gate(self):
+        report = oneoff.parse_readonly290_logs(pending_287_289_logs())
+        self.assertEqual(report['objectOwnerRole'], 'nuni_migrator')
+        self.assertTrue(report['objectOwnerSettable'])
+        self.assertEqual(oneoff.object_owner_gate_reason(report), None)
+        self.assertEqual(oneoff.migrate287289_refusals(report), [])
 
     def test_restore_point_name_uses_taipei_time(self):
         moment = datetime(2026, 12, 14, 16, 5, tzinfo=timezone.utc)

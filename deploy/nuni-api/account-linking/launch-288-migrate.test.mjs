@@ -14,9 +14,11 @@ import {
   PREFLIGHT_TLS_FLAG,
   PROBE_ROOT_FLAG,
   PROTECTED_DIR,
+  PROTECTED_OBJECT_OWNER,
   PROTECTED_OWNER,
   PROTECTED_VERIFIER,
   SECRET_PATHS,
+  SOURCE_OBJECT_OWNER,
   SOURCE_OWNER,
   SOURCE_VERIFIER,
   assertDroppedPrivileges,
@@ -81,8 +83,10 @@ test('protected dest is a root-owned dir, not the Fly 1000:1000 file-local paths
   assert.equal(PROTECTED_DIR, '/opt/release/root-readonly');
   assert.equal(PROTECTED_OWNER, '/opt/release/root-readonly/verify-288-owner.mjs');
   assert.equal(PROTECTED_VERIFIER, '/opt/release/root-readonly/verify-migration-session.mjs');
+  assert.equal(PROTECTED_OBJECT_OWNER, '/opt/release/root-readonly/object-owner-287289.mjs');
   assert.equal(SOURCE_OWNER, '/opt/release/verify-288-owner.mjs');
   assert.equal(SOURCE_VERIFIER, '/opt/release/verify-migration-session.mjs');
+  assert.equal(SOURCE_OBJECT_OWNER, '/opt/release/object-owner-287289.mjs');
   assert.equal(LAUNCHER_PATH, '/opt/release/launch-288-migrate.mjs');
   assert.notEqual(PROTECTED_OWNER, SOURCE_OWNER);
   assert.notEqual(PROTECTED_VERIFIER, SOURCE_VERIFIER);
@@ -118,6 +122,22 @@ test('protectPreloads copies uid-1000 file-local files then chown root:root chmo
   assert.ok(ops.some((row) => row[0] === 'chown' && row[1] === PROTECTED_VERIFIER && row[2] === 0 && row[3] === 0));
   assert.ok(ops.some((row) => row[0] === 'chmod' && row[1] === PROTECTED_OWNER && row[2] === 0o444));
   assert.ok(ops.some((row) => row[0] === 'chmod' && row[1] === PROTECTED_VERIFIER && row[2] === 0o444));
+  assert.equal(ops.some((row) => row[0] === 'copy' && row[1] === SOURCE_OBJECT_OWNER), false);
+});
+
+test('protectPreloads copies the 287289 object-owner preload when that file-local is present', () => {
+  const ops = [];
+  const dests = protectPreloads({
+    mkdir: (dir, opts) => ops.push(['mkdir', dir, opts]),
+    copyFile: (from, to) => ops.push(['copy', from, to]),
+    chown: (path, uid, gid) => ops.push(['chown', path, uid, gid]),
+    chmod: (path, mode) => ops.push(['chmod', path, mode]),
+    exists: (path) => path === SOURCE_OBJECT_OWNER,
+  });
+  assert.deepEqual(dests, [PROTECTED_OWNER, PROTECTED_VERIFIER, PROTECTED_OBJECT_OWNER]);
+  assert.ok(ops.some((row) => row[0] === 'copy' && row[1] === SOURCE_OBJECT_OWNER && row[2] === PROTECTED_OBJECT_OWNER));
+  assert.ok(ops.some((row) => row[0] === 'chown' && row[1] === PROTECTED_OBJECT_OWNER && row[2] === 0 && row[3] === 0));
+  assert.ok(ops.some((row) => row[0] === 'chmod' && row[1] === PROTECTED_OBJECT_OWNER && row[2] === 0o444));
   assert.equal(ops.every((row) => !String(row).includes('postgresql://')), true);
 });
 

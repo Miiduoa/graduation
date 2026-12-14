@@ -40,13 +40,51 @@ OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_data
 RESTORE_ID = 'br-quiet-lake-a1b2c3d4'
 
 
+def default_object_owners(owner='nuni_migrator'):
+    return [
+        {
+            'schema': 'public',
+            'name': 'platform_assistant_permissions',
+            'kind': 'table',
+            'owner': owner,
+        },
+        {
+            'schema': 'public',
+            'name': 'schema_migrations',
+            'kind': 'table',
+            'owner': owner,
+        },
+    ]
+
+
 def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290=False,
                      checksum290=None, image288=CHECKSUM_288, image290=CHECKSUM_290,
                      pending=None, unexpected=None, drift=None, role='neondb_owner',
                      baseline_registered=True, baseline_checksum=BASELINE_CHECKSUM,
-                     baseline_expected=BASELINE_CHECKSUM):
+                     baseline_expected=BASELINE_CHECKSUM,
+                     object_owners=None, object_owner_settable=True,
+                     manifest_insert_held=True, object_owner_gate=None,
+                     object_owner_role=None, manifest_owner=None):
     if pending is None:
         pending = [] if registered290 else [ID_290]
+    owners = default_object_owners() if object_owners is None else object_owners
+    alter_owner = None
+    for row in owners:
+        if row.get('name') == 'platform_assistant_permissions':
+            alter_owner = row.get('owner')
+            break
+    if object_owner_role is None:
+        object_owner_role = alter_owner
+    if manifest_owner is None:
+        for row in owners:
+            if row.get('name') == 'schema_migrations':
+                manifest_owner = row.get('owner')
+                break
+    if object_owner_gate is None:
+        if alter_owner != 'nuni_migrator':
+            object_owner_gate = 'object-owner-mismatch'
+        elif object_owner_settable is not True:
+            object_owner_gate = 'owner-role-not-settable'
     event = {
         'event': 'migration.290.readonly_completed',
         'role': role,
@@ -78,6 +116,12 @@ def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290
         'checksumDrift': drift or [],
         'imageCount': 290,
         'registeredCount': 289,
+        'objectOwners': owners,
+        'objectOwnerRole': object_owner_role,
+        'objectOwnerSettable': object_owner_settable,
+        'manifestOwner': manifest_owner,
+        'manifestInsertHeld': manifest_insert_held,
+        'objectOwnerGate': object_owner_gate,
     }
     return json.dumps(event) + '\n'
 
@@ -253,6 +297,10 @@ class Oneoff290Tests(unittest.TestCase):
         self.assertEqual(
             dry['restorePointArgv'][dry['restorePointArgv'].index('--parent') + 1],
             oneoff.NEON_PRODUCTION_BRANCH)
+        migrate_plan = next(plan for plan in plans if plan['mode'] == 'migrate')
+        self.assertNotIn(oneoff.SET_OBJECT_OWNER_ENV, migrate_plan['envKeys'])
+        self.assertNotIn('object-owner-287289.mjs', ' '.join(migrate_plan['argv']))
+        self.assertIn('object-owner-287289.mjs', ' '.join(plans[0]['argv']))
         self.assertNotIn('placeholder', output)
         self.assertNotIn('postgresql://', output)
         for machine in oneoff.FORBIDDEN_MACHINES:

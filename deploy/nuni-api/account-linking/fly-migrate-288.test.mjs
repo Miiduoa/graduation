@@ -7,8 +7,10 @@ import {
   MIGRATE_JS,
   NODE_GID,
   NODE_UID,
+  OBJECT_OWNER_PRELOAD,
   OWNER_PRELOAD,
   SESSION_VERIFIER,
+  SET_OBJECT_OWNER_ENV,
   TIMEOUT_PREFLIGHT_FLAG,
   TIMEOUT_PREFLIGHT_JS,
   assertDroppedPrivileges,
@@ -16,6 +18,7 @@ import {
   assertVerifiersNotWritable,
   reasonCode,
   run,
+  setObjectOwnerEnabled,
 } from './fly-migrate-288.mjs';
 
 const OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_database';
@@ -56,9 +59,12 @@ function uid1000Preloads(mode) {
 test('protected preload paths stay under root-readonly, not the Fly 1000:1000 copies', () => {
   assert.equal(OWNER_PRELOAD, '/opt/release/root-readonly/verify-288-owner.mjs');
   assert.equal(SESSION_VERIFIER, '/opt/release/root-readonly/verify-migration-session.mjs');
+  assert.equal(OBJECT_OWNER_PRELOAD, '/opt/release/root-readonly/object-owner-287289.mjs');
   assert.equal(MIGRATE_JS, '/app/apps/api/dist/migrate.js');
   assert.equal(OWNER_PRELOAD.startsWith('/opt/release/verify-'), false);
   assert.equal(SESSION_VERIFIER.startsWith('/opt/release/verify-'), false);
+  assert.equal(setObjectOwnerEnabled({}), false);
+  assert.equal(setObjectOwnerEnabled({ [SET_OBJECT_OWNER_ENV]: '1' }), true);
 });
 
 test('uid-1000-owned 0644 file-local preloads fail verifier-is-writable and never spawn migrate', () => {
@@ -115,6 +121,49 @@ test('chmod 0444 preloads pass the writable check and spawn dist/migrate.js', ()
   assert.equal(seen[0].env.DATABASE_URL, OWNER_URI);
   assert.equal(seen[0].env.MIGRATION_DATABASE_URL, OWNER_URI);
   assert.equal(seen[0].env.DATABASE_TLS_MODE, 'verify-full');
+});
+
+test('NUNI_287289_SET_OBJECT_OWNER imports the object-owner preload after the session verifier', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nuni-288-file-local-'));
+  const owner = join(dir, 'verify-288-owner.mjs');
+  const verifier = join(dir, 'verify-migration-session.mjs');
+  const objectOwner = join(dir, 'object-owner-287289.mjs');
+  writeFileSync(owner, 'export {}\n');
+  writeFileSync(verifier, 'export {}\n');
+  writeFileSync(objectOwner, 'export {}\n');
+  chmodSync(owner, 0o444);
+  chmodSync(verifier, 0o444);
+  chmodSync(objectOwner, 0o444);
+  const access = process.getuid() === 0
+    ? (_path, mode) => {
+      if (mode === constants.W_OK) {
+        throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      }
+    }
+    : undefined;
+  const seen = [];
+  const { code, err } = captureRun({
+    owner,
+    verifier,
+    objectOwner,
+    access,
+    env: {
+      MIGRATION_DATABASE_URL: OWNER_URI,
+      DATABASE_URL: OWNER_URI,
+      [SET_OBJECT_OWNER_ENV]: '1',
+    },
+    spawn: (_bin, argv) => {
+      seen.push({ argv });
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 0, err);
+  assert.deepEqual(seen[0].argv, [
+    '--import', owner,
+    '--import', verifier,
+    '--import', objectOwner,
+    MIGRATE_JS,
+  ]);
 });
 
 test('--timeout-preflight spawns the preflight script with the same owner and verifier imports', () => {

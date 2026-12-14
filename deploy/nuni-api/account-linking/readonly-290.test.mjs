@@ -259,6 +259,39 @@ function fakeClient(rows, options = {}) {
       if (text === 'COMMIT') { transaction = 'committed'; return { rows: [] }; }
       if (text === 'ROLLBACK') { transaction = 'rolled-back'; return { rows: [] }; }
       if (text.startsWith('SELECT current_user')) return { rows: [{ role: options.role ?? 'neondb_owner' }] };
+      if (text.includes('nuni-287289-pg-class-owner')) {
+        return {
+          rows: options.objectOwners ?? [
+            {
+              schema: 'public',
+              name: 'platform_assistant_permissions',
+              kind: 'table',
+              owner: options.tableOwner ?? 'nuni_migrator',
+            },
+            {
+              schema: 'public',
+              name: 'schema_migrations',
+              kind: 'table',
+              owner: options.manifestOwner ?? 'nuni_migrator',
+            },
+          ],
+        };
+      }
+      if (text.includes('nuni-287289-role-settable')) {
+        const settable = options.settable ?? true;
+        return {
+          rows: [{
+            session_user: options.role ?? 'neondb_owner',
+            current_user: options.role ?? 'neondb_owner',
+            can_set_role: settable,
+            is_member: settable,
+            auth_member: settable,
+          }],
+        };
+      }
+      if (text.includes('nuni-287289-manifest-privilege')) {
+        return { rows: [{ can_insert: options.manifestInsertHeld ?? true }] };
+      }
       if (text.includes('FROM public.schema_migrations')) {
         if (options.failRead) throw new Error('relation missing');
         return { rows };
@@ -290,11 +323,46 @@ test('reportMigrations runs inside BEGIN READ ONLY and only reads', async () => 
   assert.equal(value.role, 'neondb_owner');
   assert.equal(client.transactionState, 'committed');
   assert.equal(client.statements[0], 'BEGIN READ ONLY');
+  assert.equal(value.objectOwnerSettable, true);
+  assert.equal(value.objectOwnerRole, 'nuni_migrator');
+  assert.deepEqual(value.objectOwners.map(row => row.name).sort(), [
+    'platform_assistant_permissions',
+    'schema_migrations',
+  ]);
   for (const statement of client.statements) {
     assert.doesNotMatch(statement, /\b(INSERT|UPDATE|DELETE|ALTER|CREATE|DROP|GRANT)\b/i);
+    assert.doesNotMatch(statement, /\bSET\s+LOCAL\s+ROLE\b/i);
   }
   const events = lines.map(line => JSON.parse(line).event);
   assert.deepEqual(events, ['migration.290.readonly', 'migration.290.readonly_completed']);
+  const completed = lines.map(line => JSON.parse(line))
+    .find(event => event.event === 'migration.290.readonly_completed');
+  assert.equal(completed.objectOwnerSettable, true);
+  assert.equal(completed.objectOwnerGate, null);
+});
+
+test('reportMigrations records when the object owner is not settable or is the wrong role', async () => {
+  const closed = fakeClient([{ id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }], {
+    settable: false,
+  });
+  const closedReport = await captureLogs(() => reportMigrations({
+    query: closed.query.bind(closed),
+    image: candidateImage(),
+    baselineChecksum: BASELINE_CHECKSUM,
+  }));
+  assert.equal(closedReport.value.objectOwnerSettable, false);
+  assert.equal(closedReport.value.objectOwnerGate, 'owner-role-not-settable');
+
+  const other = fakeClient([{ id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }], {
+    tableOwner: 'cloud_admin',
+  });
+  const otherReport = await captureLogs(() => reportMigrations({
+    query: other.query.bind(other),
+    image: candidateImage(),
+    baselineChecksum: BASELINE_CHECKSUM,
+  }));
+  assert.equal(otherReport.value.objectOwnerRole, 'cloud_admin');
+  assert.equal(otherReport.value.objectOwnerGate, 'object-owner-mismatch');
 });
 
 test('reportMigrations rolls back when the read fails', async () => {

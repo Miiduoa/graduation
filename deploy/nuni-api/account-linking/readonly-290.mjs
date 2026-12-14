@@ -34,6 +34,7 @@ import {
   loadPg,
 } from './apply-288-grants.mjs';
 import { postgresTlsClientOptions } from './inject-owner-url.mjs';
+import { inspectObjectOwners, publicInspection } from './object-owner-287289.mjs';
 
 export { MIGRATION_CHECKSUM, MIGRATION_ID };
 export const SCHOOLS_MIGRATION_ID = '290_platform_tronclass_login_schools';
@@ -181,7 +182,17 @@ export async function reportMigrations({ query, image, baselineChecksum }) {
     begun = true;
     const role = await currentRole(query);
     const recorded = await query('SELECT id, checksum FROM public.schema_migrations ORDER BY id');
-    const report = { role, ...compareMigrations(image, recorded.rows, { baselineChecksum }) };
+    const owners = publicInspection(await inspectObjectOwners(query));
+    const report = {
+      role,
+      ...compareMigrations(image, recorded.rows, { baselineChecksum }),
+      objectOwners: owners.objects,
+      objectOwnerRole: owners.objectOwnerRole,
+      objectOwnerSettable: owners.objectOwnerSettable,
+      manifestOwner: owners.manifestOwner,
+      manifestInsertHeld: owners.manifestInsertHeld,
+      objectOwnerGate: owners.gate,
+    };
     logEvent('migration.290.readonly', {
       ...report,
       expectedChecksum288: MIGRATION_CHECKSUM,
