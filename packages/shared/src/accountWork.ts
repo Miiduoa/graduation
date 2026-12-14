@@ -193,23 +193,18 @@ export async function loadAccountWorkEvidence(
     readTeaching
       ? settle(async () =>
           (await classes.list())
+            // nuni 課程成員只有 owner-teacher／co-teacher／student（見 NuniRole）；
+            // moderator 是學校課程的角色，不會出現在這裡，解析器也會拒絕。
             .filter(
               (course) =>
                 course.state === 'active' &&
-                (course.memberRole === 'owner-teacher' ||
-                  course.memberRole === 'co-teacher' ||
-                  course.memberRole === 'moderator'),
+                (course.memberRole === 'owner-teacher' || course.memberRole === 'co-teacher'),
             )
             .map(
               (course): AccountTeachingCourse => ({
                 courseId: course.id,
                 title: course.title,
-                role:
-                course.memberRole === 'owner-teacher'
-                  ? 'owner-teacher'
-                  : course.memberRole === 'moderator'
-                    ? 'moderator'
-                    : 'co-teacher',
+                role: course.memberRole === 'owner-teacher' ? 'owner-teacher' : 'co-teacher',
               }),
             ),
         )

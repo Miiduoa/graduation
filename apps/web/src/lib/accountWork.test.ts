@@ -340,7 +340,7 @@ describe('loadAccountWorkEvidence', () => {
             course('1', 'owner-teacher'),
             course('2', 'student'),
             course('3', 'co-teacher', 'archived'),
-            course('4', 'moderator'),
+            course('4', 'co-teacher'),
           ],
         };
       if (path === 'merchant-applications') return { applications: [] };
@@ -352,7 +352,7 @@ describe('loadAccountWorkEvidence', () => {
       status: 'ok',
       items: [
         { courseId: course('1', '').id, title: '課程 1', role: 'owner-teacher' },
-        { courseId: course('4', '').id, title: '課程 4', role: 'moderator' },
+        { courseId: course('4', '').id, title: '課程 4', role: 'co-teacher' },
       ],
     });
     expect(evidence.stores).toEqual({ status: 'ok', items: [] });
