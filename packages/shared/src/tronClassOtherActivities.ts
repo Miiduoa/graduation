@@ -1,3 +1,5 @@
+import { tronClassListedOriginOf } from './tronClassLoginSchools';
+
 /** Explicitly supported source identifiers with a course entry, not a native action contract. */
 export const TRONCLASS_OTHER_ACTIVITY_TYPES = [
   'attendance', 'survey', 'forum', 'discussion', 'classroom', 'live',
@@ -42,13 +44,20 @@ export function decodeTronClassOtherActivities(
   const courses = new Set(expected.courseIds);
   const seen = new Set<string>();
   const rows: TronClassOtherActivity[] = [];
+  // One payload comes from one school's TronClass: every link uses the same listed school origin.
+  let origin: string | null = null;
+  const sameOrigin = (found: string | null): boolean => {
+    if (!found || (origin !== null && found !== origin)) return false;
+    origin = found;
+    return true;
+  };
   for (const row of value) {
     if (!record(row) || Object.keys(row).some(key => !['id', 'courseId', 'title', 'type', 'href'].includes(key)) ||
       !id(row.id) || !id(row.courseId) || !courses.has(row.courseId) ||
       (expected.courseId !== undefined && row.courseId !== expected.courseId) ||
       typeof row.title !== 'string' || !row.title.trim() || row.title.length > 300 ||
       normalizeTronClassOtherActivityType(row.type) !== row.type ||
-      row.href !== `https://tronclass.pu.edu.tw/course/${row.courseId}/content`) return null;
+      typeof row.href !== 'string' || !sameOrigin(tronClassListedOriginOf(row.href, `/course/${row.courseId}/content`))) return null;
     const type = normalizeTronClassOtherActivityType(row.type);
     if (!type) return null;
     const key = `${row.courseId}:${row.id}`;
