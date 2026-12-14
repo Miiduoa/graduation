@@ -105,6 +105,9 @@ function gateway(result: { studentId?: string; coursePage?: string } | Error) {
       if (result instanceof Error) throw result;
       return { cookies: { PHPSESSID: 'never-kept' }, ...result };
     }),
+    loginStudentTimetable: vi.fn(async () => {
+      throw new Error('login must not open the timetable connection');
+    }),
   };
 }
 
@@ -120,6 +123,7 @@ it('reads the course page once with the typed account and keeps only the times',
   expect(campus.loginStudent).toHaveBeenCalledTimes(1);
   expect(campus.loginStudent.mock.calls[0]?.slice(0, 2)).toEqual(['s411012345', 'typed-password']);
   expect(campus.loginStudent.mock.calls[0]?.[2]).toMatchObject({ coursePage: true });
+  expect(campus.loginStudentTimetable).not.toHaveBeenCalled();
   expect(JSON.stringify(result)).not.toMatch(/typed-password|never-kept|411012345|s411012345/);
 });
 

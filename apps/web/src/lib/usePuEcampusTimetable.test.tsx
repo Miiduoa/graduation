@@ -47,6 +47,17 @@ it('waits for the school bridge and keeps persistence during a temporary identit
   await waitFor(() => expect(hook.result.current.records).toHaveLength(1));
   expect(state.api.read).toHaveBeenCalledTimes(1);
 });
+it('does not connect E-campus on a first login that has no saved timetable session', async () => {
+  state.api.status.mockResolvedValue({ ...status, connected: false, revision: null, expiresAt: null });
+  const hook = renderHook(() => usePuEcampusTimetable('pu'));
+  await act(async () => {});
+  expect(hook.result.current.connected).toBe(false);
+  expect(hook.result.current.records).toEqual([]);
+  expect(state.api.status).toHaveBeenCalledTimes(1);
+  expect(state.api.read).not.toHaveBeenCalled();
+  expect(state.api.connect).not.toHaveBeenCalled();
+});
+
 it('does not require a TronClass login revision and does not request unsupported schools', async () => {
   state.nuni = { session: { platformAccountId: 'pa_a', context: 'context-a' }, loading: false, error: '', pendingLogout: false };
   const hook = renderHook(({ school }) => usePuEcampusTimetable(school), { initialProps: { school: 'other' } });
