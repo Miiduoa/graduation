@@ -12,6 +12,12 @@ import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOthe
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import {
+  getTronClassLoginSchool,
+  isTronClassLoginSchoolId,
+  isTronClassLoginSchoolOrigin,
+  PU_TRONCLASS_LOGIN_SCHOOL,
+} from '@campus/shared/src/tronClassLoginSchools';
 import { retryAfterMsFromFailure } from '@campus/shared/src/tronClassSchoolSession';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
@@ -54,7 +60,7 @@ export function safeTronClassHref(value: string | null | undefined): string | nu
   if (!value) return null;
   try {
     const url = new URL(value);
-    return url.origin === 'https://tronclass.pu.edu.tw' && !url.username && !url.password
+    return isTronClassLoginSchoolOrigin(url.origin) && !url.username && !url.password
       ? url.href
       : null;
   } catch {
@@ -67,7 +73,8 @@ export function tronClassUploadKey(value: string | null | undefined): string | n
   if (!safe) return null;
   try {
     const url = new URL(safe);
-    if (url.search || url.hash) return null;
+    // Links may point at any listed school, but nuni's download proxy only serves PU files.
+    if (url.origin !== PU_TRONCLASS_LOGIN_SCHOOL.lmsOrigin || url.search || url.hash) return null;
     const match = /^\/api\/uploads\/([^/]+)\/blob$/.exec(url.pathname);
     const key = match ? decodeURIComponent(match[1]) : '';
     return /^[A-Za-z0-9._-]{1,200}$/.test(key) && key !== '.' && key !== '..' ? key : null;
@@ -227,7 +234,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
   }
   if (['status', 'connect', 'disconnect'].includes(action)) {
     if (
-      value.schoolId !== 'pu' ||
+      !isTronClassLoginSchoolId(value.schoolId) ||
       typeof value.connected !== 'boolean' ||
       !(value.revision === null || isRevision(value.revision)) ||
       !isNullableText(value.account) ||
@@ -531,13 +538,18 @@ export function createTronClassClient(identity: TronClassIdentity) {
 
   return {
     status: (signal?: AbortSignal) => request<TronClassConnection>('status', {}, signal),
-    connect: (account: string, password: string, expectedRevision: string | null, signal?: AbortSignal) =>
-      request<TronClassConnection>('connect', {
-        schoolId: 'pu',
+    connect: (account: string, password: string, expectedRevision: string | null, schoolId: string, signal?: AbortSignal) => {
+      const school = getTronClassLoginSchool(schoolId);
+      if (!school) {
+        return Promise.reject(new TronClassRequestError('INVALID_REQUEST', '請選擇學校後再連接。'));
+      }
+      return request<TronClassConnection>('connect', {
+        schoolId: school.schoolId,
         account,
         password,
         expectedRevision,
-      }, signal),
+      }, signal);
+    },
     disconnect: (expectedRevision: string | null) =>
       request<TronClassConnection>('disconnect', { expectedRevision }),
     courseGrades: (input: { courseId: number; revision: string; coursePeriod?: 'ended' }, signal?: AbortSignal) => {

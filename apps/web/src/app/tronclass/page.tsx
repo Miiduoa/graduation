@@ -1,5 +1,6 @@
 import { TronClassWorkspace } from '@/features/tronclass/TronClassWorkspace';
 import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
+import { enabledTronClassLoginSchools } from '@/lib/server/tronClassLoginSchoolPolicy';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
 import { parseTronClassWorkLanding } from '@/lib/tronClassWorkLanding';
 import { parseSchoolCourseQuery } from '@/lib/schoolCourseRoutes';
@@ -22,6 +23,8 @@ export default async function TronClassPage({ searchParams }: {
   const initialTab = values.tab === 'attendance' ? 'attendance' : 'homework';
   const workLanding = parseTronClassWorkLanding(search) ?? parseSchoolCourseQuery(search);
   const { available } = await getTronClassCampusLoginCapability();
+  const workspaceSchoolId = [values.schoolId, values.school, values.campus]
+    .find((value): value is string => typeof value === 'string') ?? null;
   return <TronClassWorkspace
     campusLoginAvailable={available}
     googleManagementEnabled={googleAccountManagementEnabled()}
@@ -29,5 +32,7 @@ export default async function TronClassPage({ searchParams }: {
     workLanding={workLanding}
     destination={parseTronClassWorkspaceDestination(values)}
     initialTab={initialTab}
+    workspaceSchoolId={workspaceSchoolId}
+    tronClassLoginSchoolIds={enabledTronClassLoginSchools().map(school => school.schoolId)}
   />;
 }

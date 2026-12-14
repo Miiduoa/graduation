@@ -34,7 +34,7 @@ describe('TronClass client response boundary', () => {
     const controller = new AbortController();
     controller.abort();
     await expect(createTronClassClient({ kind: 'firebase', getIdToken })
-      .connect('student', 'synthetic-password', null, controller.signal)).rejects.toThrow();
+      .connect('student', 'synthetic-password', null, 'pu', controller.signal)).rejects.toThrow();
     expect(getIdToken).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -46,11 +46,33 @@ describe('TronClass client response boundary', () => {
     vi.stubGlobal('fetch', fetch);
     const controller = new AbortController();
     const pending = createTronClassClient({ kind: 'firebase', getIdToken: () => token })
-      .connect('student', 'synthetic-password', null, controller.signal);
+      .connect('student', 'synthetic-password', null, 'pu', controller.signal);
     controller.abort();
     finish('synthetic-token');
     await expect(pending).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('sends the given schoolId on connect instead of always using Providence', async () => {
+    const connection = {
+      schoolId: 'thu', connected: true, revision: 'a'.repeat(32), account: 'student',
+      userName: '同學', expiresAt: '2026-11-14T01:00:00.000Z', studentKey: 'd'.repeat(64),
+    };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(connection));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' })
+      .connect('student', 'secret', null, 'thu')).resolves.toMatchObject({ schoolId: 'thu' });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      action: 'connect', schoolId: 'thu', account: 'student',
+    });
+  });
+
+  it('does not send a connect request for a school outside the TronClass login list', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' })
+      .connect('student', 'secret', null, 'example')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   const courseIndex = { kind: 'course-index', revision: 'a'.repeat(32), fetchedAt: '2026-11-18T00:00:00.000Z',

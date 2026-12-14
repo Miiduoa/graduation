@@ -14,8 +14,29 @@ const https = require('https');
 const { parseFragment } = require('parse5');
 const { sendWithCampusFetch, setCampusHttpFetch } = require('./lib/puCampusTransport');
 
-const TC_BASE = 'https://tronclass.pu.edu.tw';
-const TC_LOGIN_ENTRY_URL = `${TC_BASE}/login?next=/user/index`;
+const { AsyncLocalStorage } = require('async_hooks');
+
+const PU_TC_BASE = 'https://tronclass.pu.edu.tw';
+/**
+ * 讀取時的 TronClass 網址。預設靜宜；別校的讀取由呼叫端用
+ * runWithTronClassOrigin 指定該校網址，整段讀取（含 await 之後）都用同一個網址。
+ * 登入流程（tcLogin 等）仍只走靜宜。
+ */
+const tcOriginStore = new AsyncLocalStorage();
+const TRONCLASS_ORIGIN_PATTERN = /^https:\/\/[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+function tcBase() {
+  return tcOriginStore.getStore() || PU_TC_BASE;
+}
+/**
+ * 在指定學校的 TronClass 網址下執行一段讀取。網址必須是純 https 來源
+ * （不含路徑、帳密、連接埠），學校名單由呼叫端檢查。
+ */
+function runWithTronClassOrigin(origin, run) {
+  if (typeof origin !== 'string' || !TRONCLASS_ORIGIN_PATTERN.test(origin) || typeof run !== 'function') {
+    throw new Error('TronClass origin is invalid');
+  }
+  return tcOriginStore.run(origin, run);
+}
 /** @typedef {{ signal?: AbortSignal, timeoutMs?: number }} TronClassReadOptions */
 const COMMON_HEADERS = {
   'User-Agent':
@@ -383,7 +404,7 @@ async function tcFetchAllPages(basePath, dataKey, cookies, params = {}, pageSize
       page: String(page),
       page_size: String(pageSize),
     });
-    const url = `${TC_BASE}/${basePath}?${query.toString()}`;
+    const url = `${tcBase()}/${basePath}?${query.toString()}`;
     const data = await tcFetchJson(url, cookies);
     const items = data?.[dataKey];
     if (!Array.isArray(items) || items.length === 0) {
@@ -412,7 +433,7 @@ async function tcEnsureUserId(cookies, knownUserId = null, requestLimits = {}) {
   assertReadActive(limits().signal);
   if (knownUserId) return knownUserId;
 
-  const profile = await tcFetchJson(`${TC_BASE}/api/profile`, cookies, limits()).catch((error) => {
+  const profile = await tcFetchJson(`${tcBase()}/api/profile`, cookies, limits()).catch((error) => {
     assertReadActive(limits().signal);
     if (isSessionExpiredError(error) || error?.name === 'AbortError' || error?.code === 'ABORT_ERR') {
       throw error;
@@ -422,7 +443,7 @@ async function tcEnsureUserId(cookies, knownUserId = null, requestLimits = {}) {
   const profileUserId = toNumberOrNull(profile?.id ?? profile?.user_id ?? profile?.userId);
   if (profileUserId) return profileUserId;
 
-  const indexPage = await httpsRequest(`${TC_BASE}/user/index`, {
+  const indexPage = await httpsRequest(`${tcBase()}/user/index`, {
     ...limits(),
     cookies,
     headers: {
@@ -452,7 +473,7 @@ async function tcEnsureUserId(cookies, knownUserId = null, requestLimits = {}) {
  */
 async function tcLoginNativeApi(uid, password) {
   const body = JSON.stringify({ user_name: uid, password });
-  const result = await httpsRequest(`${TC_BASE}/api/login`, {
+  const result = await httpsRequest(`${tcBase()}/api/login`, {
     method: 'POST',
     body,
     headers: {
@@ -513,7 +534,7 @@ async function tcLoginNativeApi(uid, password) {
  * 傳統 redirect chain：TronClass → Keycloak form → POST credentials → redirect back
  */
 async function tcLoginCas(uid, password) {
-  const loginPage = await requestFollowRedirects(TC_LOGIN_ENTRY_URL, {
+  const loginPage = await requestFollowRedirects(`${PU_TC_BASE}/login?next=/user/index`, {
     headers: { Accept: 'text/html' },
     maxRedirects: 5,
   });
@@ -547,7 +568,7 @@ async function tcLoginCas(uid, password) {
     maxRedirects: 8,
   });
 
-  const indexPage = await requestFollowRedirects(`${TC_BASE}/user/index`, {
+  const indexPage = await requestFollowRedirects(`${tcBase()}/user/index`, {
     cookies: loginResult.cookies,
     headers: { Accept: 'text/html' },
     maxRedirects: 3,
@@ -556,7 +577,7 @@ async function tcLoginCas(uid, password) {
   let userId = parseUserIdFromHtml(indexPage.body);
   let userName = parseUserNameFromHtml(indexPage.body, uid);
   if (!userId) {
-    const profile = await tcFetchJson(`${TC_BASE}/api/profile`, indexPage.cookies).catch(() => null);
+    const profile = await tcFetchJson(`${tcBase()}/api/profile`, indexPage.cookies).catch(() => null);
     const profileUserId = toNumberOrNull(profile?.id ?? profile?.user_id ?? profile?.userId);
     if (profileUserId) {
       userId = profileUserId;
@@ -691,7 +712,7 @@ async function tcFetchCourses(cookies, { userId, status = 'ongoing' } = {}, read
       'id,name,course_code,department(id,name),teachers(id,name,avatar_url),cover_image_url,student_count,status,role,semester(id,name,code),classroom_schedule';
     items = await tcFetchCoursePages(async (page, pageSize) => {
       const query = new URLSearchParams({ conditions, fields, page: String(page), page_size: String(pageSize) });
-      return tcFetchJson(`${TC_BASE}/api/users/${resolvedUserId}/courses?${query}`, cookies, courseRequestLimits(deadline, signal));
+      return tcFetchJson(`${tcBase()}/api/users/${resolvedUserId}/courses?${query}`, cookies, courseRequestLimits(deadline, signal));
     });
   }
   courseRequestLimits(deadline, signal);
@@ -754,7 +775,7 @@ async function tcFetchCoursePages(fetchPage) {
 
 async function tcFetchMyCourses(cookies, status = 'ongoing', deadline, signal) {
   const tronStatus = status === 'upcoming' ? 'notStarted' : status;
-  return tcFetchCoursePages((page, pageSize) => tcFetchJson(`${TC_BASE}/api/my-courses`, cookies, {
+  return tcFetchCoursePages((page, pageSize) => tcFetchJson(`${tcBase()}/api/my-courses`, cookies, {
     ...courseRequestLimits(deadline, signal),
     method: 'POST',
     body: JSON.stringify({ conditions: { status: [tronStatus] }, page, page_size: pageSize }),
@@ -812,7 +833,7 @@ function normalizeTcCourse(course, fallbackStatus) {
 
 async function tcFetchModules(cookies, courseId) {
   try {
-    const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/modules`, cookies);
+    const data = await tcFetchJson(`${tcBase()}/api/courses/${courseId}/modules`, cookies);
     const modules = data?.modules;
     if (Array.isArray(modules) && modules.length > 0) {
       return modules.map((module) => ({
@@ -833,11 +854,11 @@ async function tcFetchModules(cookies, courseId) {
 
 async function tcFetchActivities(cookies, courseId) {
   const activityData = await tcFetchJson(
-    `${TC_BASE}/api/courses/${courseId}/activities?sub_course_id=0`,
+    `${tcBase()}/api/courses/${courseId}/activities?sub_course_id=0`,
     cookies,
   ).catch(() => ({ activities: [] }));
 
-  const examData = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies)
+  const examData = await tcFetchJson(`${tcBase()}/api/courses/${courseId}/exams`, cookies)
     .catch(() => ({ exams: [] }));
 
   const seen = new Set();
@@ -894,7 +915,7 @@ async function tcFetchAttendance(cookies, { userId: _userId } = {}) {
 }
 
 async function tcFetchProfile(cookies, { userId } = {}) {
-  const profile = await tcFetchJson(`${TC_BASE}/api/profile`, cookies).catch((error) => {
+  const profile = await tcFetchJson(`${tcBase()}/api/profile`, cookies).catch((error) => {
     if (isSessionExpiredError(error)) {
       throw error;
     }
@@ -931,7 +952,7 @@ async function tcFetchProfile(cookies, { userId } = {}) {
 // Account linking requires a fresh authenticated profile, not tcFetchProfile's
 // display-only fallback constructed from a previously known numeric user ID.
 async function tcFetchIdentityProfile(cookies) {
-  const response = await httpsRequest(`${TC_BASE}/api/profile`, {
+  const response = await httpsRequest(`${tcBase()}/api/profile`, {
     cookies,
     headers: { Accept: 'application/json' },
     timeoutMs: 8000,
@@ -941,7 +962,7 @@ async function tcFetchIdentityProfile(cookies) {
 }
 
 async function tcFetchTodos(cookies) {
-  const data = await tcFetchJson(`${TC_BASE}/api/todos`, cookies).catch((error) => {
+  const data = await tcFetchJson(`${tcBase()}/api/todos`, cookies).catch((error) => {
     if (String(error?.message || '').includes('session 已失效')) {
       throw error;
     }
@@ -971,7 +992,7 @@ async function tcFetchTodos(cookies) {
 
 async function tcFetchCourseDetail(cookies, courseId) {
   try {
-    const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}`, cookies);
+    const data = await tcFetchJson(`${tcBase()}/api/courses/${courseId}`, cookies);
     return data;
   } catch (error) {
     if (String(error?.message || '').includes('session 已失效')) {
@@ -984,7 +1005,7 @@ async function tcFetchCourseDetail(cookies, courseId) {
 async function readCourseGradeJson(cookies, path, key, readOptions) {
   let data;
   try {
-    data = await tcFetchJson(`${TC_BASE}${path}`, cookies, {
+    data = await tcFetchJson(`${tcBase()}${path}`, cookies, {
       method: 'GET', ...checkedReadOptions(readOptions, 8000), maxResponseBytes: 64 * 1024,
     });
   } catch (error) {
@@ -1012,7 +1033,7 @@ async function tcFetchAnnounceScoreSettingsStrict(cookies, courseId, readOptions
 
 async function tcFetchExams(cookies, courseId) {
   try {
-    const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies);
+    const data = await tcFetchJson(`${tcBase()}/api/courses/${courseId}/exams`, cookies);
     return data?.exams ?? [];
   } catch (error) {
     if (String(error?.message || '').includes('session 已失效')) {
@@ -1024,7 +1045,7 @@ async function tcFetchExams(cookies, courseId) {
 
 async function tcFetchScoreItems(cookies, courseId) {
   try {
-    const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/score-items`, cookies);
+    const data = await tcFetchJson(`${tcBase()}/api/courses/${courseId}/score-items`, cookies);
     return data?.items ?? [];
   } catch (error) {
     if (String(error?.message || '').includes('session 已失效')) {
@@ -1036,7 +1057,7 @@ async function tcFetchScoreItems(cookies, courseId) {
 
 async function tcFetchSelfScore(cookies, courseId) {
   try {
-    const data = await tcFetchJson(`${TC_BASE}/api/course/${courseId}/student-self-score`, cookies);
+    const data = await tcFetchJson(`${tcBase()}/api/course/${courseId}/student-self-score`, cookies);
     return data?.self_score ?? null;
   } catch (error) {
     if (String(error?.message || '').includes('session 已失效')) {
@@ -1081,7 +1102,7 @@ function homeworkPaginationNumber(value, required = true) {
 async function tcFetchHomeworkActivitiesPage(cookies, courseId, page, pageSize = 50, readOptions) {
   const strict = readOptions !== undefined;
   const data = await tcFetchJson(
-    `${TC_BASE}/api/courses/${courseId}/homework-activities?page=${page}&page_size=${pageSize}`,
+    `${tcBase()}/api/courses/${courseId}/homework-activities?page=${page}&page_size=${pageSize}`,
     cookies,
     strict
       ? { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 }
@@ -1120,7 +1141,7 @@ async function tcFetchHomeworkActivitiesPage(cookies, courseId, page, pageSize =
 /** @param {TronClassReadOptions=} readOptions */
 async function tcFetchActivitiesRaw(cookies, courseId, query = '', readOptions) {
   const suffix = query ? `?${query}` : '';
-  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/activities${suffix}`, cookies,
+  const data = await tcFetchJson(`${tcBase()}/api/courses/${courseId}/activities${suffix}`, cookies,
     readOptions !== undefined
       ? { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 }
       : {});
@@ -1166,7 +1187,7 @@ async function readHomeworkJson(url, cookies, readOptions = {}) {
 /** @param {TronClassReadOptions} readOptions */
 async function tcFetchHomeworkActivityStrict(cookies, activityId, readOptions = {}) {
   requireHomeworkReadId(activityId);
-  const data = await readHomeworkJson(`${TC_BASE}/api/activities/${activityId}`, cookies, readOptions);
+  const data = await readHomeworkJson(`${tcBase()}/api/activities/${activityId}`, cookies, readOptions);
   const id = isHomeworkResponseObject(data) && (
     typeof data.id === 'number' ? data.id : typeof data.id === 'string' && /^[1-9]\d*$/.test(data.id) ? Number(data.id) : NaN
   );
@@ -1180,7 +1201,7 @@ async function tcFetchHomeworkActivityStrict(cookies, activityId, readOptions = 
 /** @param {TronClassReadOptions} readOptions @returns {Promise<string>} */
 async function tcFetchCoursePageForAuthorization(cookies, courseId, readOptions = {}) {
   requireHomeworkReadId(courseId);
-  const response = await httpsRequest(`${TC_BASE}/course/${courseId}`, {
+  const response = await httpsRequest(`${tcBase()}/course/${courseId}`, {
     method: 'GET', cookies,
     headers: { Accept: 'text/html', 'Accept-Encoding': 'identity' },
     ...checkedReadOptions(readOptions, 8000),
@@ -1209,7 +1230,7 @@ async function tcFetchCoursePageForAuthorization(cookies, courseId, readOptions 
 async function tcFetchStudentHomeworkSubmissionList(cookies, activityId, studentId, readOptions = {}) {
   requireHomeworkReadId(activityId);
   requireHomeworkReadId(studentId);
-  return readSubmissionList(`${TC_BASE}/api/activities/${activityId}/students/${studentId}/submission_list`, cookies, readOptions);
+  return readSubmissionList(`${tcBase()}/api/activities/${activityId}/students/${studentId}/submission_list`, cookies, readOptions);
 }
 
 async function readSubmissionList(url, cookies, readOptions) {
@@ -1223,14 +1244,14 @@ async function readSubmissionList(url, cookies, readOptions) {
 /** @param {TronClassReadOptions} readOptions */
 async function tcFetchMyHomeworkGroup(cookies, groupSetId, readOptions = {}) {
   requireHomeworkReadId(groupSetId);
-  return readHomeworkJson(`${TC_BASE}/api/group-sets/${groupSetId}/group`, cookies, readOptions);
+  return readHomeworkJson(`${tcBase()}/api/group-sets/${groupSetId}/group`, cookies, readOptions);
 }
 
 /** @param {TronClassReadOptions} readOptions */
 async function tcFetchGroupHomeworkSubmissionList(cookies, activityId, groupId, readOptions = {}) {
   requireHomeworkReadId(activityId);
   requireHomeworkReadId(groupId);
-  return readSubmissionList(`${TC_BASE}/api/activities/${activityId}/groups/${groupId}/submission_list`, cookies, readOptions);
+  return readSubmissionList(`${tcBase()}/api/activities/${activityId}/groups/${groupId}/submission_list`, cookies, readOptions);
 }
 
 // Official student homeworkRepository / homeworkApi in 55200.e380810d.js.
@@ -1242,7 +1263,7 @@ async function readStudentHomeworkPermissionRecord(cookies, activityId, studentI
   requireHomeworkReadId(activityId);
   requireHomeworkReadId(studentId);
   const key = kind === 'make-up' ? 'make_up_record' : 'resubmit_record';
-  const data = await readHomeworkJson(`${TC_BASE}/api/homework/${activityId}/students/${studentId}/${kind}-record`, cookies, readOptions);
+  const data = await readHomeworkJson(`${tcBase()}/api/homework/${activityId}/students/${studentId}/${kind}-record`, cookies, readOptions);
   if (!isHomeworkResponseObject(data)) throw homeworkReadError('TC_HOMEWORK_RESPONSE_INVALID', 502);
   if (Object.keys(data).length === 0) return data;
   if (!Object.prototype.hasOwnProperty.call(data, key) || !(data[key] === null || isHomeworkResponseObject(data[key]))) {
@@ -1264,7 +1285,7 @@ async function tcFetchStudentResubmitHomeworkRecord(cookies, activityId, student
 async function tcFetchHomeworkStatus(cookies, courseId) {
   try {
     const data = await tcFetchJson(
-      `${TC_BASE}/api/course/${courseId}/homework-student-status`,
+      `${tcBase()}/api/course/${courseId}/homework-student-status`,
       cookies,
     );
     return data;
@@ -1278,7 +1299,7 @@ async function tcFetchHomeworkStatus(cookies, courseId) {
 
 async function tcFetchHomeworkScores(cookies, courseId) {
   try {
-    const data = await tcFetchJson(`${TC_BASE}/api/course/${courseId}/homework-scores`, cookies);
+    const data = await tcFetchJson(`${tcBase()}/api/course/${courseId}/homework-scores`, cookies);
     return data;
   } catch (error) {
     if (String(error?.message || '').includes('session 已失效')) {
@@ -1291,7 +1312,7 @@ async function tcFetchHomeworkScores(cookies, courseId) {
 async function tcFetchExamStatus(cookies, courseId) {
   try {
     const data = await tcFetchJson(
-      `${TC_BASE}/api/course/${courseId}/exam-student-status`,
+      `${tcBase()}/api/course/${courseId}/exam-student-status`,
       cookies,
     );
     return data;
@@ -1317,7 +1338,7 @@ async function tcFetchAnnouncements(cookies) {
 /** @param {TronClassReadOptions=} readOptions */
 async function tcFetchAnnouncementsStrict(cookies, readOptions) {
   // 未帶讀取選項的舊呼叫端維持原本行為，不套用新的逾時與大小上限。
-  const data = await tcFetchJson(`${TC_BASE}/api/announcement`, cookies,
+  const data = await tcFetchJson(`${tcBase()}/api/announcement`, cookies,
     readOptions === undefined ? {}
       : { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
   const items = data?.announcements;
@@ -1336,7 +1357,7 @@ async function tcFetchAnnouncementsStrict(cookies, readOptions) {
  * @param {TronClassReadOptions=} readOptions
  */
 async function tcFetchCourseAnnouncementsStrict(cookies, courseId, readOptions) {
-  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/bulletins`, cookies,
+  const data = await tcFetchJson(`${tcBase()}/api/courses/${courseId}/bulletins`, cookies,
     readOptions === undefined ? {}
       : { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
   const items =
@@ -1353,7 +1374,7 @@ async function tcFetchCourseAnnouncementsStrict(cookies, courseId, readOptions) 
  */
 async function tcFetchExamsStrict(cookies, courseId, readOptions) {
   if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
-  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies,
+  const data = await tcFetchJson(`${tcBase()}/api/courses/${courseId}/exams`, cookies,
     { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
   const exams = data?.exams;
   const total = data?.total;
@@ -1374,7 +1395,7 @@ async function tcFetchExamSubmissionsStrict(cookies, examId, readOptions) {
   requireHomeworkReadId(examId);
   let data;
   try {
-    data = await tcFetchJson(`${TC_BASE}/api/exams/${examId}/submissions`, cookies,
+    data = await tcFetchJson(`${tcBase()}/api/exams/${examId}/submissions`, cookies,
       { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 1024 * 1024 });
   } catch (error) {
     // A parser error can quote the student's own answers; never echo it.
@@ -1395,7 +1416,7 @@ async function tcFetchExamSubmissionsStrict(cookies, examId, readOptions) {
 async function tcFetchActivityDetail(cookies, courseId, activityId) {
   try {
     const data = await tcFetchJson(
-      `${TC_BASE}/api/courses/${courseId}/activities/${activityId}`,
+      `${tcBase()}/api/courses/${courseId}/activities/${activityId}`,
       cookies,
     );
     return data ?? null;
@@ -1411,7 +1432,7 @@ async function tcFetchActivityDetail(cookies, courseId, activityId) {
 async function tcFetchHomeworkDetail(cookies, courseId, homeworkId) {
   try {
     const data = await tcFetchJson(
-      `${TC_BASE}/api/courses/${courseId}/homework-activities/${homeworkId}`,
+      `${tcBase()}/api/courses/${courseId}/homework-activities/${homeworkId}`,
       cookies,
     );
     return data ?? null;
@@ -1421,7 +1442,7 @@ async function tcFetchHomeworkDetail(cookies, courseId, homeworkId) {
     // 部分版本用 activities 端點
     try {
       const fallback = await tcFetchJson(
-        `${TC_BASE}/api/courses/${courseId}/activities/${homeworkId}`,
+        `${tcBase()}/api/courses/${courseId}/activities/${homeworkId}`,
         cookies,
       );
       return fallback ?? null;
@@ -1437,9 +1458,9 @@ async function tcFetchHomeworkDetail(cookies, courseId, homeworkId) {
  */
 async function tcFetchHomeworkSubmissions(cookies, courseId, homeworkId) {
   const endpoints = [
-    `${TC_BASE}/api/courses/${courseId}/homework-activities/${homeworkId}/student-submissions`,
-    `${TC_BASE}/api/courses/${courseId}/homework-activities/${homeworkId}/submissions`,
-    `${TC_BASE}/api/courses/${courseId}/activities/${homeworkId}/student-submissions`,
+    `${tcBase()}/api/courses/${courseId}/homework-activities/${homeworkId}/student-submissions`,
+    `${tcBase()}/api/courses/${courseId}/homework-activities/${homeworkId}/submissions`,
+    `${tcBase()}/api/courses/${courseId}/activities/${homeworkId}/student-submissions`,
   ];
 
   for (const url of endpoints) {
@@ -1463,7 +1484,7 @@ async function tcFetchHomeworkSubmissions(cookies, courseId, homeworkId) {
  */
 async function tcFetchExamDetail(cookies, courseId, examId) {
   try {
-    const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams/${examId}`, cookies);
+    const data = await tcFetchJson(`${tcBase()}/api/courses/${courseId}/exams/${examId}`, cookies);
     return data ?? null;
   } catch (error) {
     if (String(error?.message || '').includes('session 已失效')) throw error;
@@ -1476,9 +1497,9 @@ async function tcFetchExamDetail(cookies, courseId, examId) {
  */
 async function tcFetchExamAttempts(cookies, courseId, examId) {
   const endpoints = [
-    `${TC_BASE}/api/courses/${courseId}/exams/${examId}/student-submissions`,
-    `${TC_BASE}/api/courses/${courseId}/exams/${examId}/submissions`,
-    `${TC_BASE}/api/courses/${courseId}/exams/${examId}/attempts`,
+    `${tcBase()}/api/courses/${courseId}/exams/${examId}/student-submissions`,
+    `${tcBase()}/api/courses/${courseId}/exams/${examId}/submissions`,
+    `${tcBase()}/api/courses/${courseId}/exams/${examId}/attempts`,
   ];
 
   for (const url of endpoints) {
@@ -1504,9 +1525,9 @@ async function tcFetchExamAttempts(cookies, courseId, examId) {
  */
 async function tcFetchDiscussions(cookies, courseId) {
   const endpoints = [
-    `${TC_BASE}/api/courses/${courseId}/discussions`,
-    `${TC_BASE}/api/courses/${courseId}/forums`,
-    `${TC_BASE}/api/courses/${courseId}/activities?type=forum`,
+    `${tcBase()}/api/courses/${courseId}/discussions`,
+    `${tcBase()}/api/courses/${courseId}/forums`,
+    `${tcBase()}/api/courses/${courseId}/activities?type=forum`,
   ];
 
   for (const url of endpoints) {
@@ -1529,9 +1550,9 @@ async function tcFetchDiscussions(cookies, courseId) {
  */
 async function tcFetchDiscussionPosts(cookies, courseId, discussionId) {
   const endpoints = [
-    `${TC_BASE}/api/courses/${courseId}/discussions/${discussionId}/posts`,
-    `${TC_BASE}/api/courses/${courseId}/forums/${discussionId}/posts`,
-    `${TC_BASE}/api/courses/${courseId}/activities/${discussionId}/posts`,
+    `${tcBase()}/api/courses/${courseId}/discussions/${discussionId}/posts`,
+    `${tcBase()}/api/courses/${courseId}/forums/${discussionId}/posts`,
+    `${tcBase()}/api/courses/${courseId}/activities/${discussionId}/posts`,
   ];
 
   for (const url of endpoints) {
@@ -1553,10 +1574,10 @@ async function tcFetchDiscussionPosts(cookies, courseId, discussionId) {
  */
 async function tcFetchCourseAnnouncements(cookies, courseId) {
   const endpoints = [
-    `${TC_BASE}/api/courses/${courseId}/bulletins`,
-    `${TC_BASE}/api/courses/${courseId}/announcements`,
-    `${TC_BASE}/api/courses/${courseId}/notifications`,
-    `${TC_BASE}/api/courses/${courseId}/activities?type=announcement`,
+    `${tcBase()}/api/courses/${courseId}/bulletins`,
+    `${tcBase()}/api/courses/${courseId}/announcements`,
+    `${tcBase()}/api/courses/${courseId}/notifications`,
+    `${tcBase()}/api/courses/${courseId}/activities?type=announcement`,
   ];
 
   for (const url of endpoints) {
@@ -1583,9 +1604,9 @@ async function tcFetchCourseAnnouncements(cookies, courseId) {
  */
 async function tcFetchMaterials(cookies, courseId) {
   const endpoints = [
-    `${TC_BASE}/api/courses/${courseId}/resources`,
-    `${TC_BASE}/api/courses/${courseId}/materials`,
-    `${TC_BASE}/api/courses/${courseId}/activities?type=material`,
+    `${tcBase()}/api/courses/${courseId}/resources`,
+    `${tcBase()}/api/courses/${courseId}/materials`,
+    `${tcBase()}/api/courses/${courseId}/activities?type=material`,
   ];
 
   for (const url of endpoints) {
@@ -1612,9 +1633,9 @@ async function tcFetchMaterials(cookies, courseId) {
  */
 async function tcFetchGradeDetails(cookies, courseId) {
   const endpoints = [
-    `${TC_BASE}/api/courses/${courseId}/gradebook`,
-    `${TC_BASE}/api/courses/${courseId}/grade-items`,
-    `${TC_BASE}/api/courses/${courseId}/score-groups`,
+    `${tcBase()}/api/courses/${courseId}/gradebook`,
+    `${tcBase()}/api/courses/${courseId}/grade-items`,
+    `${tcBase()}/api/courses/${courseId}/score-groups`,
   ];
 
   for (const url of endpoints) {
@@ -1665,7 +1686,7 @@ async function tcFetchCourseMembers(cookies, courseId) {
 async function tcFetchLearningActivities(cookies, courseId) {
   try {
     const data = await tcFetchJson(
-      `${TC_BASE}/api/courses/${courseId}/learning-activities`,
+      `${tcBase()}/api/courses/${courseId}/learning-activities`,
       cookies,
     );
     return data?.learning_activities ?? data?.activities ?? (Array.isArray(data) ? data : []);
@@ -1680,8 +1701,8 @@ async function tcFetchLearningActivities(cookies, courseId) {
  */
 async function tcFetchSyllabus(cookies, courseId) {
   const endpoints = [
-    `${TC_BASE}/api/courses/${courseId}/syllabus`,
-    `${TC_BASE}/api/courses/${courseId}/outline`,
+    `${tcBase()}/api/courses/${courseId}/syllabus`,
+    `${tcBase()}/api/courses/${courseId}/outline`,
   ];
 
   for (const url of endpoints) {
@@ -1738,6 +1759,7 @@ async function tcFetchCourseFullData(cookies, courseId) {
 }
 
 module.exports = {
+  runWithTronClassOrigin,
   setCampusHttpFetch,
   tcLogin,
   tcFetchCourses,

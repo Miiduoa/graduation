@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { tcBuildScoreUrl } from '@campus/shared/src/tronClassCourseLinks';
+import { PU_TRONCLASS_LOGIN_SCHOOL, tronClassListedOriginOf } from '@campus/shared/src/tronClassLoginSchools';
 import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import type { TronClassClient } from '@/lib/tronClassIntegrationClient';
 import type { TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
@@ -15,6 +16,8 @@ type Props = {
   courseId: number;
   coursePeriod?: 'ended';
   courseName: string;
+  /** The course index link, which names the bound school's TronClass; Providence when omitted. */
+  courseHref?: string;
   revision: string;
   courseRole?: TronClassCourseRole;
   snapshot: TronClassSnapshot | null;
@@ -30,8 +33,9 @@ const activityTypeLabels: Record<string, string> = {
   classroom: '課堂活動', live: '直播活動',
 };
 
-function CourseActivityLinks({ client, courseId, courseName, revision, courseRole, coursePeriod,
+function CourseActivityLinks({ client, courseId, courseName, courseHref, revision, courseRole, coursePeriod,
   snapshot, loading, readError, onRefresh, onConnectionChanged, onReturn }: Props) {
+  const schoolOrigin = tronClassListedOriginOf(courseHref, `/course/${courseId}/content`) ?? PU_TRONCLASS_LOGIN_SCHOOL.lmsOrigin;
   const headingId = useId();
   const waitForReturn = useTronClassSchoolReturn();
   const [visit, setVisit] = useState<'waiting' | 'returned' | null>(null);
@@ -98,11 +102,11 @@ function CourseActivityLinks({ client, courseId, courseName, revision, courseRol
     {!loading && !readError && activities !== undefined && currentSnapshot &&
       <p className={styles.sourceStamp}>活動清單讀取於 {tronClassTime(currentSnapshot.fetchedAt)}</p>}
     <div className={styles.actions}>
-      <SourceLink href={tcBuildScoreUrl(courseId)}
+      <SourceLink href={tcBuildScoreUrl(courseId, schoolOrigin)}
         label={`查看 ${courseName} 的課程成績（校方頁面，另開分頁）`} onOpen={open}>
         查看校方完整成績
       </SourceLink>
-      <SourceLink href={`https://tronclass.pu.edu.tw/course/${courseId}/content`}
+      <SourceLink href={`${schoolOrigin}/course/${courseId}/content`}
         label={`開啟 ${courseName} 的課程活動（校方頁面，另開分頁）`} onOpen={open}>
         開啟課程活動
       </SourceLink>
