@@ -28,12 +28,26 @@ const storedSnapshot: AccessibilitySettings = {
   colorBlindMode: 'none',
 };
 
+const preservedSnapshot: AccessibilitySettings = {
+  ...storedSnapshot,
+  contrastMode: 'high',
+};
+
+const preservedFields = {
+  textSize: 'xlarge',
+  reduceMotion: true,
+  boldText: true,
+  contrastMode: 'high',
+} as const;
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 function holdAccessibilityLoad(snapshot: string) {
@@ -57,6 +71,31 @@ function holdAccessibilityLoad(snapshot: string) {
   };
 }
 
+function recoverAfterGetItemFailure(snapshot: string) {
+  const first = deferred<string | null>();
+  const recovered = deferred<string | null>();
+  let calls = 0;
+  let disk = snapshot;
+  jest.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+    if (key !== STORAGE_KEY) return null;
+    calls += 1;
+    if (calls === 1) return first.promise;
+    return recovered.promise;
+  });
+  jest.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => {
+    if (key === STORAGE_KEY) disk = String(value);
+  });
+  return {
+    readStore: () => JSON.parse(disk) as Partial<AccessibilitySettings>,
+    rejectFirst: async () => {
+      await act(async () => first.reject(new Error('unavailable')));
+    },
+    recover: async () => {
+      await act(async () => recovered.resolve(snapshot));
+    },
+  };
+}
+
 function SettingsProbe() {
   const accessibility = useAccessibility();
   return (
@@ -65,6 +104,7 @@ function SettingsProbe() {
         textSize: accessibility.settings.textSize,
         reduceMotion: accessibility.settings.reduceMotion,
         boldText: accessibility.settings.boldText,
+        contrastMode: accessibility.settings.contrastMode,
       })}
     </Text>
   );
@@ -114,18 +154,21 @@ test('choosing 特大 before hydration keeps the choice and the stored reduceMot
     textSize: 'xlarge',
     reduceMotion: true,
     boldText: true,
+    contrastMode: 'normal',
   });
   await waitFor(() => {
     expect(held.readStore()).toMatchObject({
       textSize: 'xlarge',
       reduceMotion: true,
       boldText: true,
+      contrastMode: 'normal',
     });
   });
   expect(latest?.settings).toMatchObject({
     textSize: 'xlarge',
     reduceMotion: true,
     boldText: true,
+    contrastMode: 'normal',
   });
 });
 
@@ -151,12 +194,14 @@ test('rapid taps before hydration keep the last size and do not persist defaults
     textSize: 'xlarge',
     reduceMotion: true,
     boldText: true,
+    contrastMode: 'normal',
   });
   await waitFor(() => {
     expect(held.readStore()).toMatchObject({
       textSize: 'xlarge',
       reduceMotion: true,
       boldText: true,
+      contrastMode: 'normal',
     });
   });
 });
@@ -175,6 +220,7 @@ test('loading without a change keeps the stored snapshot on screen and disk', as
     textSize: 'small',
     reduceMotion: true,
     boldText: true,
+    contrastMode: 'normal',
   });
   expect(held.readStore()).toMatchObject(storedSnapshot);
 });
@@ -199,14 +245,147 @@ test('after hydration a later size change persists onto the loaded settings', as
     textSize: 'xlarge',
     reduceMotion: true,
     boldText: true,
+    contrastMode: 'normal',
   });
   await waitFor(() => {
     expect(held.readStore()).toMatchObject({
       textSize: 'xlarge',
       reduceMotion: true,
       boldText: true,
+      contrastMode: 'normal',
     });
   });
+});
+
+test('choosing 特大 before a rejected read keeps stored contrast and motion after recovery', async () => {
+  const snapshot = JSON.stringify(preservedSnapshot);
+  await AsyncStorage.setItem(STORAGE_KEY, snapshot);
+  const held = recoverAfterGetItemFailure(snapshot);
+  const view = render(
+    <AccessibilityProvider>
+      <AppearanceSettingsScreen />
+      <SettingsProbe />
+    </AccessibilityProvider>,
+  );
+
+  fireEvent.press(view.getByRole('tab', { name: '特大' }));
+  await held.rejectFirst();
+  expect(view.getByRole('tab', { name: '特大' })).toHaveAccessibilityState({ selected: true });
+  expect(held.readStore()).toMatchObject({
+    textSize: 'small',
+    reduceMotion: true,
+    boldText: true,
+    contrastMode: 'high',
+  });
+
+  await held.recover();
+  await waitFor(() => {
+    expect(JSON.parse(String(view.getByTestId('settings').props.children))).toEqual(preservedFields);
+    expect(held.readStore()).toMatchObject(preservedFields);
+  });
+});
+
+test('choosing 特大 after a rejected read still merges onto the recovered snapshot', async () => {
+  const snapshot = JSON.stringify(preservedSnapshot);
+  await AsyncStorage.setItem(STORAGE_KEY, snapshot);
+  const held = recoverAfterGetItemFailure(snapshot);
+  const view = render(
+    <AccessibilityProvider>
+      <AppearanceSettingsScreen />
+      <SettingsProbe />
+    </AccessibilityProvider>,
+  );
+
+  await held.rejectFirst();
+  fireEvent.press(view.getByRole('tab', { name: '特大' }));
+  expect(held.readStore()).toMatchObject({
+    textSize: 'small',
+    reduceMotion: true,
+    boldText: true,
+    contrastMode: 'high',
+  });
+
+  await held.recover();
+  await waitFor(() => {
+    expect(JSON.parse(String(view.getByTestId('settings').props.children))).toEqual(preservedFields);
+    expect(held.readStore()).toMatchObject(preservedFields);
+  });
+});
+
+test('a later successful reread after load failures persists the latest size onto stored values', async () => {
+  const snapshot = JSON.stringify(preservedSnapshot);
+  await AsyncStorage.setItem(STORAGE_KEY, snapshot);
+  const held = recoverAfterGetItemFailure(snapshot);
+  const view = render(
+    <AccessibilityProvider>
+      <AppearanceSettingsScreen />
+      <SettingsProbe />
+    </AccessibilityProvider>,
+  );
+
+  await held.rejectFirst();
+  fireEvent.press(view.getByRole('tab', { name: '大' }));
+  fireEvent.press(view.getByRole('tab', { name: '特大' }));
+  expect(held.readStore()).toMatchObject(preservedSnapshot);
+
+  await held.recover();
+  await waitFor(() => {
+    expect(JSON.parse(String(view.getByTestId('settings').props.children))).toEqual(preservedFields);
+    expect(held.readStore()).toMatchObject(preservedFields);
+  });
+});
+
+test('reset before a recovered read writes defaults instead of the failed snapshot', async () => {
+  const snapshot = JSON.stringify(preservedSnapshot);
+  await AsyncStorage.setItem(STORAGE_KEY, snapshot);
+  const held = recoverAfterGetItemFailure(snapshot);
+  let latest: ReturnType<typeof useAccessibility> | null = null;
+  function Capture() {
+    latest = useAccessibility();
+    return <SettingsProbe />;
+  }
+  const view = render(
+    <AccessibilityProvider>
+      <Capture />
+    </AccessibilityProvider>,
+  );
+
+  await held.rejectFirst();
+  await act(async () => latest?.resetToDefaults());
+  expect(JSON.parse(String(view.getByTestId('settings').props.children))).toEqual({
+    textSize: 'medium',
+    reduceMotion: false,
+    boldText: false,
+    contrastMode: 'normal',
+  });
+  expect(held.readStore()).toMatchObject(preservedSnapshot);
+
+  await held.recover();
+  await waitFor(() => {
+    expect(held.readStore()).toMatchObject({
+      textSize: 'medium',
+      reduceMotion: false,
+      boldText: false,
+      contrastMode: 'normal',
+    });
+  });
+});
+
+test('unmount after a rejected read cancels retry and leaves stored settings untouched', async () => {
+  const snapshot = JSON.stringify(preservedSnapshot);
+  await AsyncStorage.setItem(STORAGE_KEY, snapshot);
+  const held = recoverAfterGetItemFailure(snapshot);
+  const view = render(
+    <AccessibilityProvider>
+      <AppearanceSettingsScreen />
+    </AccessibilityProvider>,
+  );
+  fireEvent.press(view.getByRole('tab', { name: '特大' }));
+  await held.rejectFirst();
+  view.unmount();
+  await held.recover();
+  await act(async () => {});
+  expect(held.readStore()).toMatchObject(preservedSnapshot);
 });
 
 test('unmount restores the process-wide text scale after choosing 特大', async () => {

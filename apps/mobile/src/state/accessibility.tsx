@@ -18,6 +18,8 @@ export type AccessibilitySettings = {
 };
 
 const STORAGE_KEY = '@accessibility_settings';
+const LOAD_ATTEMPTS = 5;
+const LOAD_RETRY_MS = 20;
 
 const DEFAULT_SETTINGS: AccessibilitySettings = {
   textSize: 'medium',
@@ -58,6 +60,28 @@ function persistSettings(settings: AccessibilitySettings): void {
   });
 }
 
+type LoadedSnapshot =
+  | { kind: 'value'; loaded: AccessibilitySettings }
+  | { kind: 'empty' }
+  | { kind: 'unavailable'; error: unknown };
+
+async function readAccessibilitySnapshot(): Promise<LoadedSnapshot> {
+  try {
+    const stored = await AsyncStorage.getItem(STORAGE_KEY);
+    if (stored == null || stored === '') return { kind: 'empty' };
+    const parsed: unknown = JSON.parse(stored);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { kind: 'unavailable', error: new Error('invalid accessibility snapshot') };
+    }
+    return {
+      kind: 'value',
+      loaded: { ...DEFAULT_SETTINGS, ...(parsed as Partial<AccessibilitySettings>) },
+    };
+  } catch (error) {
+    return { kind: 'unavailable', error };
+  }
+}
+
 export function AccessibilityProvider(props: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<AccessibilitySettings>(DEFAULT_SETTINGS);
   const settingsRef = useRef(settings);
@@ -75,18 +99,9 @@ export function AccessibilityProvider(props: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      let loaded = DEFAULT_SETTINGS;
-      try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (cancelled) return;
-        if (stored) {
-          loaded = { ...DEFAULT_SETTINGS, ...JSON.parse(stored) };
-        }
-      } catch (e) {
-        console.warn('[accessibility] Failed to load settings:', e);
-        if (cancelled) return;
-      }
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const hydrate = (loaded: AccessibilitySettings) => {
       const pending = pendingPatchesRef.current;
       pendingPatchesRef.current = {};
       const hadReset = resetBeforeHydrateRef.current;
@@ -95,9 +110,30 @@ export function AccessibilityProvider(props: { children: React.ReactNode }) {
       const merged = { ...base, ...pending };
       hydratedRef.current = true;
       applySettings(merged, Object.keys(pending).length > 0 || hadReset);
-    })();
+    };
+
+    const attemptLoad = (remaining: number) => {
+      void (async () => {
+        const snapshot = await readAccessibilitySnapshot();
+        if (cancelled) return;
+        if (snapshot.kind === 'value') {
+          hydrate(snapshot.loaded);
+          return;
+        }
+        if (snapshot.kind === 'empty') {
+          hydrate(DEFAULT_SETTINGS);
+          return;
+        }
+        console.warn('[accessibility] Failed to load settings:', snapshot.error);
+        if (remaining <= 1) return;
+        retryTimer = setTimeout(() => attemptLoad(remaining - 1), LOAD_RETRY_MS);
+      })();
+    };
+
+    attemptLoad(LOAD_ATTEMPTS);
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [applySettings]);
 
