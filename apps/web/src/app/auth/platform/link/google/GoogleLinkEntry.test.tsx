@@ -80,9 +80,9 @@ describe('Google link status confirmation', () => {
       response(available({ currentMethod: 'tronclass', methods: ['tronclass'] })),
     );
     render(<GoogleLinkEntry result="" />);
-    expect(await screen.findByText('目前使用 靜宜校園帳號 登入。')).toBeTruthy();
+    expect(await screen.findByText('目前使用 TronClass 帳號 登入。')).toBeTruthy();
     expect(screen.getByRole('list', { name: '已連結的登入方式' }).textContent).toContain(
-      '靜宜校園帳號 已連結',
+      'TronClass 帳號 已連結',
     );
     expect(screen.getByRole('checkbox', { name: consentLabel })).toBeTruthy();
     expect(screen.queryByText('學生認證成功')).toBeNull();

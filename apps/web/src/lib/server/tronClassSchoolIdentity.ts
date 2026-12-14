@@ -2,29 +2,35 @@ import 'server-only';
 import https from 'node:https';
 import type { ClientRequest } from 'node:http';
 import { NuniError } from '@campus/shared/src/nuni';
-import type { TronClassBoundSession } from './tronClassBinding';
+import {
+  getTronClassLoginSchool, listTronClassLoginSchools, normalizeTronClassLoginAccount, type TronClassLoginSchool,
+} from '@campus/shared/src/tronClassLoginSchools';
+import type { TronClassSchoolBoundSession } from './tronClassBinding';
 import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
 import {
   createPuRelayFetch, readPuEdgeRelayAltConfig, readPuEdgeRelayConfig, selectPuEdgeRelayRoute,
   type FetchLike,
 } from './puEdgeRelay';
-import { parseTronClassProfileIdentity, TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
+import { parseTronClassProfileIdentity } from './tronClassIdentityEvidence';
 
 export const TRONCLASS_SCHOOL_IDENTITY_TIMEOUT_MS = 10_000;
 export const TRONCLASS_SCHOOL_IDENTITY_MAX_BYTES = 64 * 1024;
-const PROFILE_URL = `${TRONCLASS_IDENTITY_ORIGIN}/api/profile`;
+/** 別校學生的學號：每間學校格式不同，只接受 TronClass 回傳的英數字。 */
+const OTHER_SCHOOL_STUDENT_NUMBER = /^[a-z0-9]{4,20}$/;
 const COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,200}$/;
 const COOKIE_VALUE = /^[\x21-\x3a\x3c-\x7e]+$/u;
 const TEACHER_ROLES = new Set(['teacher', 'instructor', 'faculty', 'professor']);
 const ROLE_FIELDS = ['role', 'user_type', 'userType'] as const;
 
 export type TronClassSchoolIdentity = Readonly<{
-  schoolId: 'pu';
-  issuer: typeof TRONCLASS_IDENTITY_ORIGIN;
+  /** 學校清單上的代號。 */
+  schoolId: string;
+  /** 該校 TronClass 網址，也就是發出這個身分的來源。 */
+  issuer: string;
   subject: string;
   account: string;
   role: 'student' | 'teacher' | 'unknown';
-  /** 學生的學號，只取 TronClass 個人資料的 `user_no`；不是學生或學校沒給時為 null。 */
+  /** 學生的學號，只取 TronClass 個人資料的 `user_no`；不是學生或學校沒給時為 null。不解析輸入的帳號。 */
   studentId: string | null;
   /** TronClass 個人資料的 `user_no`，用來找回 TronClass 前就登入過的舊帳號；不參與身分判斷。 */
   schoolNumber?: string | null;
@@ -64,11 +70,21 @@ function record(value: unknown): Record<string, unknown> | null {
   return prototype === Object.prototype || prototype === null ? value as Record<string, unknown> : null;
 }
 
-function checkedCookies(bound: TronClassBoundSession, now: number): string {
+/** 連線所屬學校；不在學校清單上的連線一律要求重新連線。 */
+function boundSchool(bound: TronClassSchoolBoundSession): TronClassLoginSchool {
+  const school = getTronClassLoginSchool(bound?.schoolId);
+  if (!school || school.schoolId !== bound.schoolId) throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
+  return school;
+}
+
+function profileUrlOf(school: TronClassLoginSchool): string { return `${school.lmsOrigin}/api/profile`; }
+
+function checkedCookies(bound: TronClassSchoolBoundSession, now: number): string {
   const jar = record(bound?.cookies);
-  if (bound?.schoolId !== 'pu' || !/^[a-f0-9]{32}$/.test(bound.revision) ||
+  boundSchool(bound);
+  if (!/^[a-f0-9]{32}$/.test(bound.revision) ||
       !Number.isSafeInteger(bound.userId) || bound.userId <= 0 ||
-      !canonicalizePuCampusAccount(bound.account) || !Number.isFinite(now) ||
+      typeof bound.account !== 'string' || !normalizeTronClassLoginAccount(bound.account) || !Number.isFinite(now) ||
       !Number.isFinite(Date.parse(bound.expiresAt)) || Date.parse(bound.expiresAt) <= now) {
     throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
   }
@@ -95,8 +111,9 @@ function checkLength(headers: Headers): void {
  * cannot safely be reconstructed from the encrypted legacy jar.
  */
 function rotatedCookies(
-  headers: Headers, bound: TronClassBoundSession, now: number,
+  headers: Headers, bound: TronClassSchoolBoundSession, now: number,
 ): Readonly<Record<string, string>> | undefined {
+  const host = new URL(boundSchool(bound).lmsOrigin).hostname;
   const listed = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : [];
   const fallback = headers.get('set-cookie');
   const lines = listed.length ? listed : fallback ? [fallback] : [];
@@ -129,7 +146,7 @@ function rotatedCookies(
     const domain = scoped.get('domain')?.replace(/^\./, '').toLowerCase();
     // The default path for /api/profile is /api, which cannot replace a root cookie.
     const path = scoped.get('path') ?? '/api';
-    if (malformed || (domain !== undefined && domain !== 'tronclass.pu.edu.tw') || path !== '/') {
+    if (malformed || (domain !== undefined && domain !== host) || path !== '/') {
       invalid(); continue;
     }
     if (updated.has(name)) unverified();
@@ -157,8 +174,8 @@ function rotatedCookies(
 }
 
 /** IPv4 remains usable on PU; stop buffering at the profile limit, before constructing Response. */
-const boundedDirectFetch: FetchLike = (url, init = {}) => new Promise((resolve, reject) => {
-  if (url !== PROFILE_URL || init.method !== 'GET' || init.body) { reject(unavailable()); return; }
+const boundedDirectFetch = (profileUrl: string): FetchLike => (url, init = {}) => new Promise((resolve, reject) => {
+  if (url !== profileUrl || init.method !== 'GET' || init.body) { reject(unavailable()); return; }
   if (init.signal?.aborted) { reject(cancelled()); return; }
   let request: ClientRequest | undefined;
   let settled = false;
@@ -173,8 +190,8 @@ const boundedDirectFetch: FetchLike = (url, init = {}) => new Promise((resolve, 
   const headers: Record<string, string> = {};
   new Headers(init.headers).forEach((value, key) => { headers[key] = value; });
   try {
-    request = https.request(PROFILE_URL, {
-      servername: 'tronclass.pu.edu.tw', method: 'GET', family: 4, headers,
+    request = https.request(profileUrl, {
+      servername: new URL(profileUrl).hostname, method: 'GET', family: 4, headers,
     }, response => {
       response.on('error', error => finish(error));
       response.on('aborted', () => finish(unavailable()));
@@ -209,10 +226,15 @@ const boundedDirectFetch: FetchLike = (url, init = {}) => new Promise((resolve, 
 });
 
 async function defaultFetch(url: string, init?: RequestInit): Promise<Response> {
-  const config = readPuEdgeRelayConfig();
-  const relayUrl = config ? selectPuEdgeRelayRoute(PROFILE_URL, config, readPuEdgeRelayAltConfig()).route.url : null;
-  const response = await createPuRelayFetch({ directFetch: boundedDirectFetch })(url, init);
-  if (response.redirected || (response.url && response.url !== PROFILE_URL && response.url !== relayUrl)) {
+  // 只連學校清單上某間學校的 TronClass 個人資料網址。
+  const profileUrl = listTronClassLoginSchools().map(profileUrlOf).find(candidate => candidate === url);
+  if (!profileUrl) return unverified();
+  // 只有靜宜（*.pu.edu.tw）走轉送；別校直接連該校 TronClass。
+  const relayed = new URL(profileUrl).hostname.endsWith('.pu.edu.tw');
+  const config = relayed ? readPuEdgeRelayConfig() : null;
+  const relayUrl = config ? selectPuEdgeRelayRoute(profileUrl, config, readPuEdgeRelayAltConfig()).route.url : null;
+  const response = await createPuRelayFetch({ directFetch: boundedDirectFetch(profileUrl) })(url, init);
+  if (response.redirected || (response.url && response.url !== profileUrl && response.url !== relayUrl)) {
     void response.body?.cancel().catch(() => {});
     return unverified();
   }
@@ -282,28 +304,42 @@ function profileEmail(sources: Record<string, unknown>[]): string | null {
   return null;
 }
 
-function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClassSchoolIdentity {
+/**
+ * 連線帳號的顯示寫法：靜宜的舊連線沿用原本的寫法，別校只去掉前後空白。
+ * 只用來顯示與比對同一筆連線，不參與身分判斷。
+ */
+export function tronClassBoundAccountLabel(schoolId: string, account: unknown): string | null {
+  if (typeof account !== 'string') return null;
+  return schoolId === 'pu' ? canonicalizePuCampusAccount(account) ?? normalizeTronClassLoginAccount(account)
+    : normalizeTronClassLoginAccount(account);
+}
+
+function profileIdentity(body: unknown, bound: TronClassSchoolBoundSession): TronClassSchoolIdentity {
   const profile = record(body);
+  const school = boundSchool(bound);
+  const pu = school.schoolId === 'pu';
   // Same rule as login: the person is TronClass's own profile id for this
   // bound session. The typed account is never parsed into a student number
   // or compared with profile fields; the student number is TronClass's own
   // `user_no` for this same authenticated profile.
-  const evidence = parseTronClassProfileIdentity(body);
+  const evidence = parseTronClassProfileIdentity(body, school);
   if (!profile || !evidence || evidence.subject !== String(bound.userId)) return unverified();
   const nested = record(profile.user);
   const sources = nested ? [profile, nested] : [profile];
-  const account = canonicalizePuCampusAccount(bound.account);
+  const account = tronClassBoundAccountLabel(school.schoolId, bound.account);
   if (!account) return unverified();
   const userNo = profileUserNo(sources);
-  const schoolNumber = userNo ? canonicalizePuCampusAccount(userNo) : null;
+  const schoolNumber = userNo ? pu ? canonicalizePuCampusAccount(userNo) : userNo : null;
   const role = profileRole(sources);
   const name = sources.flatMap(source => [source.name, source.display_name, source.displayName])
     .find(value => typeof value === 'string' && value.trim());
   const displayName = typeof name === 'string' ? name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 200) || null : null;
   const affiliation = profileAffiliation(sources);
+  const studentId = role !== 'student' || !userNo ? null
+    : pu ? canonicalizePuStudentId(userNo) : OTHER_SCHOOL_STUDENT_NUMBER.test(userNo) ? userNo : null;
   return Object.freeze({
-    schoolId: 'pu', issuer: TRONCLASS_IDENTITY_ORIGIN, subject: evidence.subject, account, role,
-    studentId: role === 'student' && userNo ? canonicalizePuStudentId(userNo) : null,
+    schoolId: school.schoolId, issuer: school.lmsOrigin, subject: evidence.subject, account, role,
+    studentId,
     schoolNumber, email: profileEmail(sources), displayName,
     ...(affiliation ? { affiliation } : {}),
   });
@@ -314,12 +350,14 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
  * owner/revision after this read and before committing a school identity.
  */
 export async function verifyTronClassSchoolIdentity(
-  bound: TronClassBoundSession,
+  bound: TronClassSchoolBoundSession,
   options: TronClassSchoolIdentityOptions = {},
 ): Promise<TronClassSchoolIdentity> {
   if (options.signal?.aborted) throw cancelled();
   const now = options.now ?? Date.now;
   const cookie = checkedCookies(bound, now());
+  const school = boundSchool(bound);
+  const profileUrl = profileUrlOf(school);
   const snapshot = Object.freeze({ ...bound, cookies: Object.freeze({ ...bound.cookies }) });
   const controller = new AbortController();
   let timedOut = false;
@@ -348,17 +386,17 @@ export async function verifyTronClassSchoolIdentity(
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
     check();
-    response = await wait<Response>((options.fetch ?? defaultFetch)(PROFILE_URL, {
+    response = await wait<Response>((options.fetch ?? defaultFetch)(profileUrl, {
       method: 'GET', redirect: 'error', cache: 'no-store', credentials: 'omit', signal: controller.signal,
       headers: { Accept: 'application/json', 'Accept-Encoding': 'identity', 'X-Requested-With': 'XMLHttpRequest',
-        Referer: `${TRONCLASS_IDENTITY_ORIGIN}/user/index`, Cookie: cookie },
+        Referer: `${school.lmsOrigin}/user/index`, Cookie: cookie },
     }).then(value => {
       try { check(); }
       catch (error) { void value.body?.cancel().catch(() => {}); throw error; }
       return value;
     }));
     if (response.status === 401 || response.status === 403) throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
-    if (response.status !== 200 || response.redirected || (response.url && response.url !== PROFILE_URL) ||
+    if (response.status !== 200 || response.redirected || (response.url && response.url !== profileUrl) ||
         response.headers.has('location') || !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '') ||
         !response.body) return unverified();
     checkLength(response.headers);

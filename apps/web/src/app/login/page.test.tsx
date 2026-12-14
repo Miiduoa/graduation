@@ -1321,7 +1321,7 @@ it('opens the external TronClass institution directory without a selected nuni s
   expect(directory.closest('form')).toBeNull();
   expect(screen.queryByText(/在 TronClass 官網搜尋學校或機構/)).toBeNull();
   expect(screen.queryByLabelText('密碼')).toBeNull();
-  expect(screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 nuni 連接 TronClass' })).toBeNull();
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
 });
 
@@ -1330,7 +1330,7 @@ function loginParamsFromTab(returnPath: string) {
 }
 
 function expectPuWorkspacePrimary() {
-  const workspace = screen.getByRole('link', { name: '在 nuni 連接靜宜玩課雲' });
+  const workspace = screen.getByRole('link', { name: '在 nuni 連接 TronClass' });
   const external = screen.getByRole('link', { name: /前往 玩課雲 WOW Class/ });
   expect(workspace.getAttribute('href')).toBe('/tronclass');
   expect(workspace.className.split(/\s+/)).toContain('primary');
@@ -1361,7 +1361,7 @@ it('offers the internal workspace only for an enabled, confirmed Providence camp
   state.user = null;
   state.selectedSchoolId = 'pu';
   const view = render(<LoginPage />);
-  const workspace = () => screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' });
+  const workspace = () => screen.queryByRole('link', { name: '在 nuni 連接 TronClass' });
   expect(workspace()).toBeNull();
   state.tronClassWorkspace = true;
   view.rerender(<LoginPage />);
@@ -1406,7 +1406,7 @@ it('hides the in-nuni workspace link when the selected campus is not Providence'
   state.selectedSchoolId = 'ttu';
   state.params = loginParamsFromTab('/timetable');
   render(<LoginPage />);
-  expect(screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 nuni 連接 TronClass' })).toBeNull();
   expect(screen.getByRole('link', { name: /大同大學 TronClass/ })).toBeTruthy();
   expect(
     screen.queryByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'),
@@ -1531,7 +1531,7 @@ it('keeps the development emulator fixture usable while actual PU student login 
 });
 
 function tronClassLoginReturn(): string | null {
-  const link = screen.getByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const link = screen.getByRole('link', { name: '使用 TronClass 登入' });
   const href = new URL(link.getAttribute('href')!, 'https://campus.local');
   expect(href.pathname).toBe('/auth/platform/campus');
   return href.searchParams.get('returnUrl');
@@ -1549,7 +1549,7 @@ it('offers TronClass as the first login method when campus sign-in is available'
   expect(entry.getAttribute('data-campus-login')).not.toBe('true');
   expect(entry.getAttribute('data-return-url')).toBe('/student-card?campus=pu');
   expect(screen.queryByRole('heading', { name: '我的學校課程' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 nuni 連接 TronClass' })).toBeNull();
 });
 
 it('opens campus login with the home destination when the login URL has no returnUrl', () => {
@@ -1633,7 +1633,7 @@ it('offers TronClass sign-in for a school-only task instead of the paused studen
   expect(screen.queryByRole('heading', { name: 'TronClass 登入目前未開放' })).toBeNull();
   expect(notOpenState()).toBeNull();
   const link = new URL(
-    screen.getByRole('link', { name: '使用靜宜 TronClass 登入' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '使用 TronClass 登入' }).getAttribute('href')!,
     'https://campus.local',
   );
   expect(link.pathname).toBe('/auth/platform/campus');
@@ -1651,7 +1651,7 @@ it.each([
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   const link = new URL(
-    screen.getByRole('link', { name: '使用靜宜 TronClass 登入' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '使用 TronClass 登入' }).getAttribute('href')!,
     'https://campus.local',
   );
   expect(link.pathname).toBe('/auth/platform/campus');
@@ -1666,7 +1666,7 @@ it('sends a nuni account without a school identity to connect TronClass for a sc
   state.campusAccountLogin = true;
   render(<LoginPage />);
   expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe('/tronclass?campus=pu');
-  expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '使用 TronClass 登入' })).toBeNull();
 });
 
 it('returns a TronClass school identity to a school task without asking again', async () => {
@@ -1685,6 +1685,6 @@ it('keeps the paused notice when TronClass sign-in is not offered', () => {
   state.selectedSchoolId = 'pu';
   state.campusAccountLogin = false;
   render(<LoginPage />);
-  expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '使用 TronClass 登入' })).toBeNull();
   expectSchoolLoginClosed();
 });

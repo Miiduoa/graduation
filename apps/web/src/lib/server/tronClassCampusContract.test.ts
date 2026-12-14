@@ -76,7 +76,7 @@ function fixture(subject: number, options: { keyId?: string; apiNow?: number } =
     getStatus: async () => disconnected,
     connect: async (_owner, input) => ({ ...disconnected, connected: true, revision: REVISION, account: input.account,
       userName: source.userName, expiresAt: new Date(NOW + 3600_000).toISOString() }),
-    requireBinding: async () => { throw new Error('No pre-existing binding in this test'); },
+    requireSchoolBinding: async () => { throw new Error('No pre-existing binding in this test'); },
     disconnect: async () => disconnected,
   }));
   return { verifier, verified, request, login, createBinding, get captured() { return captured; },
@@ -87,12 +87,14 @@ describe('Web signer to the actual platform assertion verifier', () => {
   it.each([
     { account: 's1234567', subject: 57, route: 'student' },
     { account: 'synthetic.staff@pu.edu.tw', subject: 2301, route: 'teacher' },
-  ])('accepts the real $route account assertion without granting a campus role', async ({ account, subject, route }) => {
+  ])('accepts the real $route account assertion without granting a campus role', async ({ account, subject }) => {
     const f = fixture(subject);
     const result = await f.signIn({ schoolId: 'pu', account, password: PASSWORD, consent: true, mode: 'sign-in' });
     expect(f.verified).toEqual([{ issuer: 'https://tronclass.pu.edu.tw', subject: String(subject),
       schoolId: 'pu', source: 'authenticated-profile' }]);
-    expect(f.login).toHaveBeenCalledWith(account, PASSWORD, expect.objectContaining({ route, requireCampusIdentityEvidence: true }));
+    expect(f.login).toHaveBeenCalledWith(account, PASSWORD, expect.objectContaining({ requireCampusIdentityEvidence: true }));
+    // 不從輸入的帳號猜學生或老師（$route 只是測試名稱），身分看 TronClass 回傳的資料。
+    expect(f.login.mock.calls[0]?.[2]).not.toHaveProperty('route');
     expect(result).toMatchObject({ platformAccountId: ACCOUNT, created: true, session: { sessionHandle: HANDLE, expiresAt: NOW + 180_000 } });
     const proof = f.captured!;
     const [header, claims] = proof.assertion.split('.');

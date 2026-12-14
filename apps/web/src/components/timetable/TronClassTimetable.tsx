@@ -124,7 +124,7 @@ export function TronClassTimetable() {
     return (
       <section className={styles.card} aria-label="校方課表">
         <h2>校方課表</h2>
-        <Entry href={LOGIN_HREF}>登入校園帳號</Entry>
+        <Entry href={LOGIN_HREF}>使用 TronClass 登入</Entry>
       </section>
     );
   }
@@ -181,7 +181,7 @@ function TimetableReader({
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const message =
     view.phase === 'disconnected'
-      ? '校方課表的登入已失效，請重新登入校園帳號。'
+      ? '校方課表的登入已失效，請重新用 TronClass 登入。'
       : view.message === '顯示上次讀取的課務，可重新讀取以更新。'
         ? ''
         : view.message;
@@ -298,7 +298,7 @@ function TimetableReader({
             重新讀取課表
           </Button>
         )}
-        {view.phase === 'disconnected' && <Entry href={LOGIN_HREF}>重新登入校園帳號</Entry>}
+        {view.phase === 'disconnected' && <Entry href={LOGIN_HREF}>重新用 TronClass 登入</Entry>}
       </section>
     </section>
   );

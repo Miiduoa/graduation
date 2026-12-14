@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TronClassSnapshot } from '../../tronClassIntegrationTypes';
-import type { TronClassBoundSession } from '../../server/tronClassBinding';
+import type { TronClassBoundSession, TronClassSchoolBoundSession } from '../../server/tronClassBinding';
 import type { TronClassSchoolIdentity } from '../../server/tronClassSchoolIdentity';
 import type { TronClassAgentGrant, TronClassRequiredAgentGrant } from '@campus/shared/src/tronClassAgentPermissions';
 import type { CourseworkWorkloadRequest } from '@campus/shared/src/courseworkWorkload';
@@ -50,7 +50,7 @@ function schoolSource() {
       if (bound.revision !== expected || (studentId !== undefined && bound.userId !== studentId))
         throw new V2Error(409, 'TRONCLASS_BINDING_CHANGED');
     }),
-    refreshCookies: vi.fn(async (key: string, expected: TronClassBoundSession, updated: Readonly<Record<string, string>>) => {
+    refreshCookies: vi.fn(async (key: string, expected: TronClassSchoolBoundSession, updated: Readonly<Record<string, string>>) => {
       expect(key).toBe(owner);
       expect(expected).toEqual(bound);
       bound.cookies = { ...updated };

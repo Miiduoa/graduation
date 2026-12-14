@@ -144,7 +144,7 @@ it.each([{ origin: 'https://outside.example' }, { method: 'GET' }, { query: '?st
 
 function campus(store: ReturnType<typeof ledger>) {
   const campusHandle = 'ps_' + 'c'.repeat(43), state = 'c'.repeat(43);
-  const deps = { capability: async () => ({ available: true, schoolId: 'pu' as const, provider: 'tronclass' as const }),
+  const deps = { capability: async () => ({ available: true, schoolIds: ['pu'], provider: 'tronclass' as const }),
     signIn: async () => ({ session: { sessionHandle: campusHandle, expiresAt: Date.now() + 180_000 }, platformAccountId: accountId,
       created: true, lms: { status: 'needs-connection' as const, reason: 'TRONCLASS_CONNECTION_UNAVAILABLE' as const } }),
     rateLimit: async () => {}, beginHandoff: store.begin, createHandoff: store.create, consumeHandoff: store.consume,
