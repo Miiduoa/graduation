@@ -634,6 +634,20 @@ it('does not suggest the question that was just asked', async () => {
   expect(answer.followups).toContain('哪裡有咖啡');
 });
 
+it('says plainly when it has no library hours, and does not re-suggest the same question', async () => {
+  const answer = await answerGuideQuestion('圖書館幾點關門？', context());
+  expect(texts(answer)).toContain('沒有');
+  expect(texts(answer)).toContain('開館時間資料');
+  expect(texts(answer)).not.toContain('為準');
+  expect(answer.followups).not.toContain('圖書館開到幾點');
+});
+
+it('gives a signed-out private question one next step, not sign-in plus choose-school', async () => {
+  const answer = await answerGuideQuestion('我的作業有哪些，圖書館在哪', context({ schoolId: null }));
+  expect(kinds(answer)).toEqual(['signin']);
+  expect(answer.needsSchool).toBe(false);
+});
+
 it('answers English help and waits for a campus before looking up an English starter', async () => {
   const guest = context({ schoolId: null, language: 'en-US' });
   const help = await answerGuideQuestion('What can you do?', guest);

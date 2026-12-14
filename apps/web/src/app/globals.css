@@ -250,7 +250,9 @@ html {
   }
 
   body:has([data-campus-navigation='true']) {
-    padding-bottom: var(--mobile-nav-offset);
+    /* Clear the fixed tab bar plus breathing room, so the last control on a
+       page never sits half under the translucent bar. */
+    padding-bottom: calc(var(--mobile-nav-offset) + 16px);
   }
   html:has([data-campus-navigation='true']) {
     scroll-padding-top: 80px;
@@ -599,29 +601,10 @@ button,
   border-color: var(--control-border);
 }
 
-/* Rows that scroll sideways (tabs, filter chips) show no scrollbar. Where the
-   browser can follow the scroll, the side that still has items fades out, so a
-   cut-off chip reads as more to swipe to rather than a broken edge. */
-@property --scroll-row-fade-start {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@property --scroll-row-fade-end {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes scroll-row-fade {
-  from {
-    --scroll-row-fade-start: 0px;
-    --scroll-row-fade-end: 32px;
-  }
-  to {
-    --scroll-row-fade-start: 32px;
-    --scroll-row-fade-end: 0px;
-  }
-}
+/* Rows that scroll sideways (tabs, filter chips) show no scrollbar.
+   No mask fade on these rows: engines with partial scroll-timeline or
+   @property support rendered the whole row as a black bar with the labels
+   hidden, which is worse than a hard edge on a cut-off chip. */
 [data-scroll-row] {
   overflow-x: auto;
   overflow-y: hidden;
@@ -629,19 +612,6 @@ button,
 }
 [data-scroll-row]::-webkit-scrollbar {
   display: none;
-}
-@supports (animation-timeline: scroll(self inline)) {
-  [data-scroll-row] {
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      #000 var(--scroll-row-fade-start),
-      #000 calc(100% - var(--scroll-row-fade-end)),
-      transparent 100%
-    );
-    animation: scroll-row-fade linear both;
-    animation-timeline: scroll(self inline);
-  }
 }
 
 :where(button, input, textarea, select, summary, a):focus-visible {

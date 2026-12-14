@@ -510,7 +510,7 @@ function answerLibrary(question: string, ctx: GuideContext, schoolId: string): G
   if (wayfinding) links.unshift(...mapLinks(ctx, schoolId));
   const name = library?.name ?? `${ctx.schoolName}圖書館`;
   const lead = /幾點|開到|開館|閉館|時間|有開|\b(?:hours|open|close[sd]?)\b/i.test(question)
-    ? `${name}的開館時間會隨學期與假日調整，以館方當天公告為準：`
+    ? `我這裡沒有${name}的開館時間資料，不能直接告訴你幾點關。館方公布的時間在這裡：`
     : keyword
       ? `可以直接到${name}的館藏系統查「${keyword}」：`
       : cards.length
@@ -730,7 +730,32 @@ function answerAnnouncements(question: string, ctx: GuideContext, schoolId: stri
 const HELP_TEXT =
   '可以直接問我校園裡的事：哪裡有東西吃、某棟樓怎麼走、公車怎麼搭、圖書館的入口，還有你存在這台裝置的課表。作業、成績這類個人資料，登入後我才看得到。';
 
-function topicFollowups(topics: readonly GuideTopic[], schoolId: string | null): string[] {
+/** Same intent in different words: asking when the library closes must not
+ * suggest asking when it is open until. A follow-up is dropped when it shares
+ * a subject and an intent group with the question just asked. */
+const FOLLOWUP_SUBJECTS = ['圖書館', '公車', '課表', '影印', '停車', '咖啡'] as const;
+const FOLLOWUP_INTENTS = [
+  /幾點|開到|開館|閉館|關門|開門|有開|開放時間|營業時間/,
+  /在哪|怎麼走|位置|怎麼去/,
+  /有什麼課|上什麼課|下一堂/,
+] as const;
+
+function repeatsQuestion(followup: string, asked: string): boolean {
+  if (asked.includes(followup)) return true;
+  const subject = FOLLOWUP_SUBJECTS.some(
+    (word) => asked.includes(word) && followup.includes(word),
+  );
+  return (
+    subject &&
+    FOLLOWUP_INTENTS.some((intent) => intent.test(asked) && intent.test(followup))
+  );
+}
+
+function topicFollowups(
+  topics: readonly GuideTopic[],
+  schoolId: string | null,
+  asked = '',
+): string[] {
   // Only suggest what this campus can answer: named buildings need its place
   // data, and the two stations are where Providence students actually go.
   const mapped = schoolId !== null && campusPlaceCategories(schoolId).length > 0;
@@ -750,11 +775,11 @@ function topicFollowups(topics: readonly GuideTopic[], schoolId: string | null):
   const seen = new Set<string>();
   const result: string[] = [];
   for (const topic of topics) for (const item of pool[topic]) {
-    if (!seen.has(item)) { seen.add(item); result.push(item); }
+    if (!seen.has(item) && !repeatsQuestion(item, asked)) { seen.add(item); result.push(item); }
   }
   for (const item of GUIDE_STARTERS) {
     if (result.length >= 3) break;
-    if (!seen.has(item)) { seen.add(item); result.push(item); }
+    if (!seen.has(item) && !repeatsQuestion(item, asked)) { seen.add(item); result.push(item); }
   }
   return result.slice(0, 4);
 }
@@ -864,14 +889,17 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
   const topics = takesBackLibrary(asked, actions) ? detected.filter((topic) => topic !== 'library') : detected;
   if (!ctx.schoolId && (topics.length === 0 || topics.some(topicNeedsSchool))) {
     const priv = topics.includes('private');
+    // One next step only: a private question needs sign-in (which settles the
+    // campus), a public one needs the campus. Never both at once.
     return {
-      blocks: [
-        ...(priv ? [{ kind: 'signin' as const, reason: privateReason }] : []),
-        text(english ? 'Choose your campus so I can look this up.' : '先告訴我你的學校，我就直接回答這一題。'),
-        { kind: 'choose-school' },
-      ],
+      blocks: priv
+        ? [{ kind: 'signin' as const, reason: privateReason }]
+        : [
+            text(english ? 'Choose your campus so I can look this up.' : '先告訴我你的學校，我就直接回答這一題。'),
+            { kind: 'choose-school' as const },
+          ],
       followups: [],
-      needsSchool: true,
+      needsSchool: !priv,
     };
   }
   const schoolId = ctx.schoolId ?? '';
@@ -967,6 +995,14 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
       },
     );
   }
-  // Never suggest what was just asked, alone or as part of a longer sentence.
-  return { blocks, followups: topicFollowups(answering, ctx.schoolId).filter((item) => !asked.includes(item)) };
+  // Never suggest what was just asked, in the same words or a synonym.
+  // After a sign-in step, only public questions are suggested, so the next
+  // step never contradicts itself.
+  const followups = topicFollowups(answering, ctx.schoolId, asked);
+  return {
+    blocks,
+    followups: blocks.some((block) => block.kind === 'signin')
+      ? followups.filter((item) => !/有什麼課|下一堂|作業|成績/.test(item))
+      : followups,
+  };
 }

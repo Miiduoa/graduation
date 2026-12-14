@@ -216,16 +216,20 @@
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
+  /* Same breakpoint as the fixed tab bar: the panel stops above it instead
+     of sliding under it, so the composer and account row stay reachable. */
   .wsPanel {
-    inset-block: auto 0;
+    inset-block: auto var(--mobile-nav-offset, 80px);
     inset-inline: 0;
     width: 100%;
     height: min(78dvh, 760px);
-    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
+    max-height: calc(
+      100dvh - var(--mobile-nav-offset, 80px) - max(12px, env(safe-area-inset-top))
+    );
     border-radius: 12px 12px 0 0;
     border-bottom: 0;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: 0;
   }
 
   .wsHeader {
