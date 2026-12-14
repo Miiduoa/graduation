@@ -551,6 +551,48 @@ it('orders the unified flow as next action, due work, classes, then notification
   );
 });
 
+it('moves a guest timetable out of the side column after the last class ends', () => {
+  const props = { unsigned: true, classes: [klass()] };
+  const page = view(props);
+  expect(screen.getByTestId('today-unified-flow').classList.contains(styles.boardColumns)).toBe(true);
+  expect(screen.getByTestId('next-action')).toBeTruthy();
+
+  page.rerender(todayElement({ ...props, now: new Date('2026-10-25T13:00:00+08:00') }));
+  const flow = screen.getByTestId('today-unified-flow');
+  expect(flow.classList.contains(styles.boardColumns)).toBe(false);
+  expect(within(flow).queryByTestId('next-action')).toBeNull();
+  expect(within(flow).queryByTestId('today-work')).toBeNull();
+  expect(within(flow).getByText('已結束')).toBeTruthy();
+  expect(flow.querySelector(`.${styles.slotTime}`)).toBe(flow.firstElementChild);
+});
+
+it('keeps the signed-in work and timetable columns when there are no due assignments', () => {
+  view({ classes: [klass()], inProgress: <section>進行中的行程</section> });
+  const flow = screen.getByTestId('today-unified-flow');
+  expect(flow.classList.contains(styles.boardColumns)).toBe(true);
+  expect(within(flow).getByTestId('today-work')).toBeTruthy();
+  expect(within(flow).getByTestId('today-classes')).toBeTruthy();
+  expect(within(flow).getByText('進行中的行程')).toBeTruthy();
+});
+
+it('does not reserve empty columns for setup with only work or only progress', () => {
+  const page = view({ timetableStatus: 'empty' });
+  let flow = screen.getByTestId('today-unified-flow');
+  expect(flow.classList.contains(styles.boardColumns)).toBe(false);
+  expect(within(flow).getByTestId('today-work')).toBeTruthy();
+  expect(within(flow).queryByTestId('today-classes')).toBeNull();
+
+  page.rerender(todayElement({
+    timetableStatus: 'empty',
+    lmsUnconnected: true,
+    inProgress: <section>進行中的行程</section>,
+  }));
+  flow = screen.getByTestId('today-unified-flow');
+  expect(flow.classList.contains(styles.boardColumns)).toBe(false);
+  expect(flow.querySelector(`.${styles.slotWork}`)).toBeNull();
+  expect(within(flow).getByText('進行中的行程')).toBeTruthy();
+});
+
 it('puts the due-work row before later classes and keeps one task with separate detail and submit links', () => {
   view({
     now: new Date('2026-10-25T08:00:00+08:00'),
