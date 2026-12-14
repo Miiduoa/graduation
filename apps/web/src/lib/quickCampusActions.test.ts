@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getQuickCampusActions } from './quickCampusActions';
 import { CAMPUS_SERVICES } from './campusServices';
 import { CAMPUS_QUICK_DESTINATIONS } from '@campus/shared/src/campusIntent';
+import { primaryNavigationSection } from './primaryNavigation';
 
 describe('natural-language campus shortcuts', () => {
   it.each([
@@ -59,11 +60,12 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
   // These entries are outside the legacy destination suggestion list of 34.
   // Explicit service-open requests are covered separately by assistantServices;
   // publishing a directory entry does not authorize a mutation through speech.
+  // 作業 in the catalog is the classroom task workspace; saved /assignments URLs stay live.
   expect(serviceRoutes.filter(href => !shortcutSet.has(href)).sort()).toEqual([
     '/account-deletion/status',
-    '/assignments',
     '/career',
     '/classroom/material-bookmarks',
+    '/classroom?workspace=tasks&task=all',
     '/cookies',
     '/dms?inbox=platform',
     '/leave',
@@ -84,6 +86,14 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/tronclass?tab=attendance',
     '/unsubscribe',
   ]);
+  expect(serviceSet.has('/classroom?workspace=tasks&task=all')).toBe(true);
+  expect(serviceSet.has('/assignments')).toBe(false);
+  expect(primaryNavigationSection('/assignments')).toBe('study');
+  expect(getQuickCampusActions('開啟作業')[0]).toMatchObject({
+    href: '/assignments',
+    serviceId: 'assignments',
+    name: '作業',
+  });
 });
 
 it.each(['school', 'platform'] as const)(

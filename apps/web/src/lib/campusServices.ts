@@ -731,16 +731,17 @@ export function searchCampusServices(
   });
   if (!terms.length) return matches;
 
-  // A named destination beats incidental mentions in another service's description.
-  // Keep equal matches in catalogue order so typing does not shuffle unrelated rows.
-  const phrase = terms.join(' ');
+  // Rank against the typed query. Synonym expansion is only for recall, so
+  // 「課表」 still prefers the service named 課表 over 行事曆 in its keywords.
+  const rankTerms = expanded ? [normalized] : terms;
+  const phrase = rankTerms.join(' ');
   const relevance = (service: CampusService) => {
     const name = service.name.normalize('NFKC').toLocaleLowerCase('zh-TW');
     if (name === phrase) return 4;
     if (name.startsWith(phrase)) return 3;
-    if (terms.every((term) => name.includes(term))) return 2;
+    if (rankTerms.every((term) => name.includes(term))) return 2;
     const keywords = service.keywords.normalize('NFKC').toLocaleLowerCase('zh-TW');
-    return terms.every((term) => keywords.includes(term)) ? 1 : 0;
+    return rankTerms.every((term) => keywords.includes(term)) ? 1 : 0;
   };
   return matches.sort((first, second) => relevance(second) - relevance(first));
 }

@@ -561,7 +561,7 @@ it('offers the named result before description matches and keeps keyboard select
   fireEvent.change(search, { target: { value: '作業' } });
   const results = within(screen.getByRole('region', { name: '搜尋結果' }));
   const links = results.getAllByRole('link');
-  expect(links[0]).toBe(results.getByRole('link', { name: '作業', exact: true }));
+  expect(links[0]).toBe(results.getByRole('link', { name: /^作業$/ }));
   expect(links[0].getAttribute('href')).toBe('/classroom?workspace=tasks&task=all&campus=nthu');
   fireEvent.keyDown(search, { key: 'ArrowDown' });
   expect(document.activeElement).toBe(links[0]);
