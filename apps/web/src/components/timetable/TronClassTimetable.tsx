@@ -34,7 +34,7 @@ function schoolScheduleLabel(course: TronClassCourseSummary): string {
       ? course.datedMeetings.map(meeting => `${meeting.date} ${meeting.startTime}–${meeting.endTime}${meeting.location ? `（${meeting.location}）` : ''}`).join('；')
       : '查詢期間沒有排課';
   }
-  return course.scheduleText?.trim() || course.schedule?.trim() || '校方未提供上課時間';
+  return tronClassCourseScheduleText(course) || '校方未提供上課時間';
 }
 
 // Render reads a stable clock snapshot. Wall-clock changes are published by the
@@ -314,9 +314,6 @@ function TimetableReader({
         {view.phase === 'disconnected' && <Entry href={LOGIN_HREF}>重新用 TronClass 登入</Entry>}
       </section>
     </section>
-  );
-}
-
   );
 }
 

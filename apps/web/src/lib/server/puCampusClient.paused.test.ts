@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
 import {
+  isPuEcampusDataFetchEnabled,
+  isPuEcampusLoginCourseReadEnabled,
+  isPuEcampusTimetableFetchEnabled,
   PU_ECAMPUS_DATA_PAUSED_CODE,
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
 } from '@campus/shared/src/puEcampusDataPolicy';
@@ -69,6 +72,12 @@ it('returns an explicit pause without retrying credentials, creating sessions or
   expect(fetch).not.toHaveBeenCalled();
   expect(signCustomToken).not.toHaveBeenCalled();
   expect([...store.docs.keys()].some(path => /^(users|_puSessions|_puTronClassSessions)\//.test(path))).toBe(false);
+});
+
+it('keeps both authorized E-campus exceptions enabled without opening other reads', () => {
+  expect(isPuEcampusDataFetchEnabled()).toBe(false);
+  expect(isPuEcampusLoginCourseReadEnabled()).toBe(true);
+  expect(isPuEcampusTimetableFetchEnabled()).toBe(true);
 });
 
 it('lets only the one-time course read at TronClass login reach the e-campus portal', async () => {

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import {
   isPuEcampusDataFetchEnabled,
+  isPuEcampusLoginCourseReadEnabled,
+  isPuEcampusTimetableFetchEnabled,
   isPuEcampusTimetableRequestAllowed,
 } from '@campus/shared/src/puEcampusDataPolicy';
 import { createPuCampusGateway } from './puCampusClient';
@@ -26,6 +28,8 @@ function transport(post: () => Response = () => new Response('登入完成'), ht
 
 it('keeps broad E-campus reads paused and only allows the dedicated method/path capability', () => {
   expect(isPuEcampusDataFetchEnabled()).toBe(false);
+  expect(isPuEcampusLoginCourseReadEnabled()).toBe(true);
+  expect(isPuEcampusTimetableFetchEnabled()).toBe(true);
   expect(isPuEcampusTimetableRequestAllowed(COURSE)).toBe(true);
   expect(isPuEcampusTimetableRequestAllowed('https://alcat.pu.edu.tw/', 'GET', 'login')).toBe(true);
   expect(isPuEcampusTimetableRequestAllowed('https://alcat.pu.edu.tw/index_check.php', 'POST', 'login')).toBe(true);
@@ -103,6 +107,21 @@ it('does not open the broad login or student profile reader after a scoped login
   const fetch = transport();
   const gateway = createPuCampusGateway({ fetch });
   await gateway.loginStudentTimetable(STUDENT, SECRET, options);
+  fetch.mockClear();
+  await expect(gateway.loginStudent(STUDENT, SECRET)).rejects.toMatchObject({ kind: 'paused' });
+  await expect(gateway.fetchStudentInfo({ SID: 'fixture' })).rejects.toMatchObject({ kind: 'paused' });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('keeps the one-shot login course read and the timetable fetch on the same gateway', async () => {
+  const fetch = transport();
+  const gateway = createPuCampusGateway({ fetch, ecampusLoginCourseRead: true });
+  const login = await gateway.loginStudent(STUDENT, SECRET, { coursePage: true });
+  expect(login.studentId).toBe(STUDENT);
+  expect(login.coursePage).toContain('選課代號');
+  fetch.mockClear();
+  const timetable = await gateway.loginStudentTimetable(STUDENT, SECRET, options);
+  expect(timetable.timetable).toMatchObject({ success: true, semester: '1151', partial: false });
   fetch.mockClear();
   await expect(gateway.loginStudent(STUDENT, SECRET)).rejects.toMatchObject({ kind: 'paused' });
   await expect(gateway.fetchStudentInfo({ SID: 'fixture' })).rejects.toMatchObject({ kind: 'paused' });
