@@ -40,12 +40,12 @@ afterEach(() => {
   navigation.suspend = false;
 });
 
-it('搜尋與分類留在目前網址，保留校園與學期，但不滲入服務連結', () => {
+it('搜尋留在目前網址，保留校園、學期與分類，但不滲入服務連結', () => {
   const state = { __NA: true, preserved: 'router-state' };
   window.history.replaceState(
     state,
     '',
-    '/life?school=PU&schoolId=pu&campus=pu&term=115-1#services',
+    '/life?school=PU&schoolId=pu&campus=pu&term=115-1&group=resources#services',
   );
   navigation.search = window.location.search;
   const replace = vi.spyOn(window.history, 'replaceState');
@@ -54,7 +54,6 @@ it('搜尋與分類留在目前網址，保留校園與學期，但不滲入服�
   const search = screen.getByRole('searchbox', { name: '快速找服務' });
   search.focus();
   fireEvent.change(search, { target: { value: '借書' } });
-  fireEvent.click(screen.getByRole('button', { name: '校園資源' }));
   search.focus();
 
   const current = new URL(window.location.href);
@@ -64,7 +63,7 @@ it('搜尋與分類留在目前網址，保留校園與學期，但不滲入服�
   expect(current.searchParams.get('group')).toBe('resources');
   expect(current.searchParams.get('term')).toBe('115-1');
   expect(current.searchParams.get('schoolId')).toBe('pu');
-  expect(replace).toHaveBeenCalledTimes(2);
+  expect(replace).toHaveBeenCalledTimes(1);
   expect(replace.mock.calls.every(([data]) => !data?.__NA && !data?._N)).toBe(true);
   expect(push).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(search);
@@ -86,7 +85,6 @@ it('重新開啟網址即可還原原本搜尋，返回與前進的參數更新�
   fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '借書' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '校園資源' }));
   const savedUrl = window.location.href;
   first.unmount();
 
@@ -94,29 +92,26 @@ it('重新開啟網址即可還原原本搜尋，返回與前進的參數更新�
   const restored = render(<LifePage />);
   const search = screen.getByRole('searchbox', { name: '快速找服務' });
   expect((search as HTMLInputElement).value).toBe('借書');
-  expect(screen.getByRole('button', { name: '校園資源' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getAllByRole('link')).toHaveLength(1);
-  const publicFilter = screen.getByRole('button', { name: '校園資源' });
-  publicFilter.focus();
+  const clear = screen.getByRole('button', { name: '清除搜尋' });
+  clear.focus();
 
   navigation.search = '?q=公車&group=travel&campus=nthu';
   window.history.replaceState(window.history.state, '', `/life${navigation.search}`);
   restored.rerender(<LifePage />);
   expect((search as HTMLInputElement).value).toBe('公車');
-  expect(screen.getByRole('button', { name: '出門與交通' }).getAttribute('aria-pressed')).toBe(
-    'true',
-  );
+  expect(screen.getByRole('button', { name: '移除分類「出門與交通」' })).toBeTruthy();
   expect(screen.getByRole('link', { name: /公車/ }).getAttribute('href')).toBe(
     '/bus?campus=nthu',
   );
-  expect(document.activeElement).toBe(publicFilter);
+  expect(document.activeElement).toBe(clear);
 
   navigation.search = new URL(savedUrl).search;
   window.history.replaceState(window.history.state, '', savedUrl);
   restored.rerender(<LifePage />);
   expect((search as HTMLInputElement).value).toBe('借書');
-  expect(publicFilter.getAttribute('aria-pressed')).toBe('true');
-  expect(document.activeElement).toBe(publicFilter);
+  expect(screen.queryByRole('button', { name: /^移除分類/ })).toBeNull();
+  expect(document.activeElement).toBe(clear);
 });
 
 it('網址中的分類只接受生活頁分類，過長查詢與控制字元會被安全限制', () => {
@@ -125,15 +120,18 @@ it('網址中的分類只接受生活頁分類，過長查詢與控制字元會�
   render(<LifePage />);
   const search = screen.getByRole('searchbox', { name: '快速找服務' });
   expect((search as HTMLInputElement).value).toBe('書'.repeat(80));
-  expect(screen.getByRole('button', { name: '全部' }).getAttribute('aria-pressed')).toBe('true');
+  // 校園 has no category chips, and an unknown category adds no filter.
+  expect(screen.queryByRole('group', { name: '服務分類' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^移除分類/ })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: '查看所有服務' }));
   const current = new URL(window.location.href);
   expect(current.searchParams.has('q')).toBe(false);
   expect(current.searchParams.has('category')).toBe(false);
-  // The categorised directory entry stays beside the ten 校園 tiles while idle.
-  expect(screen.getByRole('link', { name: '搜尋校園服務' }).getAttribute('href')).toMatch(/^\/life\/services(?:\?|$)/);
-  expect(screen.getAllByRole('link')).toHaveLength(11);
+  // 全部服務 (the full catalog) is a row in the 校務 list; there is no second search entry.
+  expect(screen.getByRole('link', { name: '全部服務' }).getAttribute('href')).toMatch(/^\/life\/services(?:\?|$)/);
+  expect(screen.queryByRole('link', { name: '搜尋校園服務' })).toBeNull();
+  expect(screen.getAllByRole('link')).toHaveLength(12);
   expect(document.activeElement).toBe(search);
 });
 
@@ -237,7 +235,6 @@ it('瀏覽器拒絕更新網址時仍能搜尋與清除', () => {
   expect(screen.getAllByRole('link')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect((search as HTMLInputElement).value).toBe('');
-  // The categorised directory entry stays beside the ten 校園 tiles while idle.
-  expect(screen.getByRole('link', { name: '搜尋校園服務' }).getAttribute('href')).toMatch(/^\/life\/services(?:\?|$)/);
-  expect(screen.getAllByRole('link')).toHaveLength(11);
+  expect(screen.getByRole('link', { name: '全部服務' }).getAttribute('href')).toMatch(/^\/life\/services(?:\?|$)/);
+  expect(screen.getAllByRole('link')).toHaveLength(12);
 });

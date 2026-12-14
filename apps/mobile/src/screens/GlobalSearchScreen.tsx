@@ -153,7 +153,7 @@ const TOOLS: Array<SearchResult & { keywords: string }> = [
     title: '校園餐廳',
     subtitle: '找餐廳、看菜單',
     screen: '餐廳總覽',
-    keywords: '餐廳 菜單 點餐 食堂 吃飯',
+    keywords: '餐廳 菜單 點餐 訂餐 午餐 晚餐 早餐 學餐 食堂 吃飯',
   },
   {
     id: 'library',

@@ -83,7 +83,7 @@ function DirectoryView({
   const title =
     group?.name ??
     (!term
-      ? '搜尋校園服務'
+      ? '全部服務'
       : entries.length
         ? '校園服務搜尋結果'
         : actions.length

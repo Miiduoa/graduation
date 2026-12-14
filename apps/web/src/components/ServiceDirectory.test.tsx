@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { AnchorHTMLAttributes, MouseEvent } from 'react';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ServiceDirectory } from './ServiceDirectory';
+import { CampusServiceList } from './campus/CampusServiceList';
 
 const navigation = vi.hoisted(() => ({ search: '' }));
 const selectedSchool = vi.hoisted(() => vi.fn());
@@ -79,9 +80,7 @@ it('Back arrives while the directory is unmounted and restores its original resu
   const view = render(<ServiceDirectory journey="life" />);
   expect(document.activeElement).toBe(screen.getByRole('link', { name: '圖書館' }));
   expect(screen.getByRole('searchbox').getAttribute('value')).toBe('借書');
-  expect(screen.getByRole('button', { name: '校園資源' }).getAttribute('aria-pressed')).toBe(
-    'true',
-  );
+  expect(screen.getByRole('button', { name: '移除分類「校園資源」' })).toBeTruthy();
 
   const search = screen.getByRole('searchbox');
   search.focus();
@@ -366,18 +365,15 @@ it('live filtering keeps the current control focused and preserves the result he
   expect(screen.getByRole('heading', { name: '搜尋結果', level: 2 })).toBe(heading);
   expect(screen.getByRole('link', { name: '圖書館' })).toBeTruthy();
 
-  const category = screen.getByRole('button', { name: '出門與交通' });
-  category.focus();
-  fireEvent.click(category);
-  expect(document.activeElement).toBe(category);
+  fireEvent.change(input, { target: { value: '借書無此服務' } });
+  expect(document.activeElement).toBe(input);
   expect(screen.getByRole('heading', { name: '找不到相關服務' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '搜尋結果', level: 2 })).toBe(heading);
   fireEvent.submit(screen.getByRole('search'));
   expect(document.activeElement).toBe(heading);
 
-  fireEvent.click(screen.getByRole('button', { name: '移除關鍵字「借書」' }));
+  fireEvent.click(screen.getByRole('button', { name: '移除關鍵字「借書無此服務」' }));
   expect(document.activeElement).toBe(input);
-  fireEvent.click(screen.getByRole('button', { name: '全部' }));
   expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBe(heading);
 });
 
@@ -450,19 +446,25 @@ it('empty-query recovery clears only the search term and keeps account-required 
 });
 
 it('categories show only their names and stay keyboard accessible while filtering', () => {
-  render(<ServiceDirectory journey="life" />);
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '借書' } });
+  const life = render(<ServiceDirectory journey="life" />);
+  // 校園 (Figma M20) has one search and no category chips.
+  expect(screen.queryByRole('group', { name: '服務分類' })).toBeNull();
+  life.unmount();
 
-  const travel = screen.getByRole('button', { name: '出門與交通' });
-  const resources = screen.getByRole('button', { name: '校園資源' });
-  expect(travel.textContent).toBe('出門與交通');
-  expect(resources.textContent).toBe('校園資源');
+  render(<ServiceDirectory journey="connect" />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '好友' } });
+
+  const updates = screen.getByRole('button', { name: '公告與通知' });
+  const people = screen.getByRole('button', { name: '找人與聊天' });
+  expect(updates.textContent).toBe('公告與通知');
+  expect(people.textContent).toBe('找人與聊天');
   expect(screen.getByRole('button', { name: '全部' }).textContent).toBe('全部');
-  travel.focus();
-  expect(document.activeElement).toBe(travel);
-  fireEvent.click(travel);
-  fireEvent.click(resources);
-  expect(screen.getByRole('link', { name: '圖書館' })).toBeTruthy();
+  updates.focus();
+  expect(document.activeElement).toBe(updates);
+  fireEvent.click(updates);
+  expect(document.activeElement).toBe(updates);
+  fireEvent.click(people);
+  expect(screen.getByRole('link', { name: '找人' })).toBeTruthy();
 });
 
 it('the all-services journey preserves its filter, campus and exact return focus', () => {
@@ -481,4 +483,62 @@ it('the all-services journey preserves its filter, campus and exact return focus
   expect(document.activeElement).toBe(screen.getByRole('link', { name: '個人資料申請' }));
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('個人資料申請');
   expect(screen.getByRole('button', { name: '帳號與協助' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('an extra search row keeps the campus, its access note, the visitor filter and exact return focus', () => {
+  const extras = () => [
+    { name: '請假', href: '/leave' },
+    { name: '全部服務', href: '/life/services', access: 'public' as const },
+  ];
+  const names = { '/leave': '請假', '/life/services': '全部服務' };
+  const url = '/life?campus=pu&q=請假';
+  location(url);
+  const view = render(<ServiceDirectory journey="life" supplementalResults={extras} serviceNames={names} />);
+  const row = screen.getByRole('link', { name: '請假' });
+  expect(row.getAttribute('href')).toBe('/leave?campus=pu');
+  expect(document.getElementById(row.getAttribute('aria-describedby')!)?.textContent).toBe('TronClass 帳號');
+  fireEvent.click(row);
+  const state = window.history.state;
+  view.unmount();
+  location('/leave?campus=pu');
+  pop(url, state);
+  const back = render(<ServiceDirectory journey="life" supplementalResults={extras} serviceNames={names} />);
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: '請假' }));
+  back.unmount();
+
+  location('/life?campus=pu&access=public&q=請假');
+  render(<ServiceDirectory journey="life" supplementalResults={extras} serviceNames={names} />);
+  expect(screen.queryByRole('link', { name: '請假' })).toBeNull();
+  expect(screen.getByRole('link', { name: '全部服務' }).getAttribute('href')).toBe('/life/services?campus=pu');
+});
+
+it('the 校園 home lists keep the Back-to-row return, ignore modified clicks and do not steal focus on a fresh visit', () => {
+  const campusHome = () => (
+    <ServiceDirectory
+      journey="life"
+      idleContent={(onVisit) => <CampusServiceList scope="campus=pu" onVisit={onVisit} />}
+    />
+  );
+  const url = '/life?campus=pu';
+  location(url);
+  const view = render(campusHome());
+  const before = window.history.state;
+  fireEvent.click(screen.getByRole('link', { name: '校園地圖' }), { ctrlKey: true });
+  expect(window.history.state).toBe(before);
+
+  fireEvent.click(screen.getByRole('link', { name: '校園地圖' }));
+  const entry = window.history.state;
+  expect(entry).not.toBe(before);
+  view.unmount();
+  location('/map?campus=pu', { __NA: true });
+
+  location(url, entry);
+  const fresh = render(campusHome());
+  expect(document.activeElement).not.toBe(screen.getByRole('link', { name: '校園地圖' }));
+  fresh.unmount();
+
+  location('/map?campus=pu', { __NA: true });
+  pop(url, entry);
+  render(campusHome());
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: '校園地圖' }));
 });
