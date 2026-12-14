@@ -27,7 +27,7 @@ const state = vi.hoisted(() => ({
   lockGrants: [] as (() => void)[],
   lockCalls: 0,
 }));
-vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth }));
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth, useOptionalAuth: () => null }));
 vi.mock('@/components/imports/PersonalImportSync', () => ({
   PersonalImportSyncBridge: () => null,
 }));

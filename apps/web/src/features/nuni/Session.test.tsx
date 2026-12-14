@@ -10,6 +10,8 @@ import {
   readTronClassSnapshot,
 } from '@/lib/tronClassSnapshotContinuity';
 import type { TronClassConnection } from '@/lib/tronClassIntegrationTypes';
+import { clearPuTimetableSnapshots, PuTimetableStore } from '@/lib/puTimetableSnapshot';
+import type { PuTimetableConnection, PuTimetableSnapshot } from '@/lib/puTimetable';
 
 const accountA = 'pa_11111111-1111-4111-8111-111111111111';
 const accountB = 'pa_22222222-2222-4222-8222-222222222222';
@@ -51,13 +53,53 @@ function View() {
 }
 beforeEach(() => {
   clearTronClassSnapshotContinuity();
+  clearPuTimetableSnapshots();
   vi.stubGlobal('fetch', fetcher.mockReset());
 });
 afterEach(() => {
   clearTronClassSnapshotContinuity();
+  clearPuTimetableSnapshots();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+async function rememberPuTimetable() {
+  const connection: PuTimetableConnection = { kind: 'pu-timetable-connection', ownerUid: 'school-a', schoolId: 'pu',
+    connected: true, revision: 'a'.repeat(32), expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+  const value: PuTimetableSnapshot = { kind: 'pu-timetable', ownerUid: 'school-a', schoolId: 'pu', revision: connection.revision!,
+    expiresAt: connection.expiresAt!, fetchedAt: new Date().toISOString(), semester: '1151', partial: false,
+    courses: [{ code: 'C', name: '課表私人課程', meetings: [{ dayOfWeek: 1, startPeriod: 2, endPeriod: 2, startTime: '09:10', endTime: '10:00', location: 'A101' }] }] };
+  const saved = new PuTimetableStore({ uid: 'school-a', schoolId: 'pu', loginScope: contextA }, {
+    status: async () => connection, read: async () => value, connect: async () => value,
+  });
+  await saved.load(); saved.retire();
+  const key = Object.keys(localStorage).find(key => key.startsWith('nuni-pu-timetable:v1:'))!;
+  expect(localStorage.getItem(key)).toContain('課表私人課程');
+  return key;
+}
+
+it.each([
+  { account: accountB, context: contextA }, { account: accountA, context: contextB },
+])('clears actual persisted E-campus rows after a verified platform identity change: %j', async next => {
+  fetcher.mockResolvedValueOnce(response(signed()));
+  render(<NuniSessionProvider><View /></NuniSessionProvider>); await screen.findByText(accountA);
+  const key = await rememberPuTimetable();
+  fetcher.mockResolvedValueOnce(response(signed(next.account, next.context)));
+  fireEvent.click(screen.getByText('refresh'));
+  await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+});
+
+it('keeps E-campus persistence on same-session checks and temporary failure, but clears on authoritative rejection', async () => {
+  fetcher.mockResolvedValueOnce(response(signed()));
+  render(<NuniSessionProvider><View /></NuniSessionProvider>); await screen.findByText(accountA);
+  const key = await rememberPuTimetable();
+  fetcher.mockRejectedValueOnce(new TypeError('offline')); fireEvent.click(screen.getByText('refresh'));
+  await screen.findByText('無法確認登入狀態，請重新連線後再試。'); expect(localStorage.getItem(key)).not.toBeNull();
+  fetcher.mockResolvedValueOnce(response(signed())); fireEvent.click(screen.getByText('refresh'));
+  await screen.findByText(accountA); expect(localStorage.getItem(key)).not.toBeNull();
+  fetcher.mockResolvedValueOnce(response({ error: 'SESSION_REVOKED' }, 403)); fireEvent.click(screen.getByText('refresh'));
+  await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
 });
 
 function useFakeRequestTimeouts() {

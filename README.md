@@ -7,7 +7,7 @@
 
 nuni 提供 Web 與手機介面。學生可以請助理整理近期作業與測驗、保存讀書計畫、找準備時間，再確認建立個人行程；也能從同一個入口找到課程、圖書館、公車與校園生活服務。
 
-[開啟 nuni](https://nuni.tw/) · [兩分鐘導覽](docs/REVIEW_IN_2_MINUTES.md) · [操作截圖](docs/SCREENSHOTS.md) · [文件目錄](docs/README.md)
+[開啟 nuni](https://nuni.tw/) · [兩分鐘導覽](docs/REVIEW_IN_2_MINUTES.md) · [操作截圖](docs/SCREENSHOTS.md) · [文件目錄](docs/README.md) · [貢獻指南](CONTRIBUTING.md)
 
 ![nuni 網站的今天頁，包含需求輸入、課表匯入與公開校園服務](docs/screenshots/2026-11/nuni-today-web.jpg)
 
@@ -134,6 +134,12 @@ Web 使用 Vitest，手機使用 Jest；`test:rules` 需要 Java 21 與 Firebase
 - [歷次平台發布](docs/PLATFORM_RELEASE.md) · [原生發布](docs/STORE_RELEASE.md)：每份紀錄只代表該日期與版本。
 - [安全說明](docs/SECURITY.md) · [依賴風險](docs/DEPENDENCY_RISK_REGISTER.md)：權限與仍需處理的風險。
 - [開發中的 PR](https://github.com/Miiduoa/graduation/pulls)：功能進度與待合併修改。
+
+## 貢獻與回報問題
+
+分支命名、送出 PR 前的驗證、合併標準與文件約定見 [貢獻指南](CONTRIBUTING.md)。
+Bug 與功能建議請用 repo 的 Issue 範本開立，附上重現步驟與使用角色；
+涉及正式站的事故先開 issue 留下證據，不要直接重發或盲目回滾。
 
 ## 專題團隊
 

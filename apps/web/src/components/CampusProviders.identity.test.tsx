@@ -22,6 +22,7 @@ const identity = vi.hoisted(() => ({
 const replace = vi.hoisted(() => vi.fn());
 vi.mock('./AuthGuard', () => ({
   useAuth: () => ({ user: identity.uid ? { uid: identity.uid } : null, loading: identity.authLoading }),
+  useOptionalAuth: () => null,
 }));
 vi.mock('@/features/nuni/Session', () => ({
   NuniSessionProvider: ({ children }: { children: ReactNode }) => children,

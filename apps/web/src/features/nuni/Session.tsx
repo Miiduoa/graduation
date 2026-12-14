@@ -21,11 +21,13 @@ import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
 import { schoolRoleHints, type SchoolRole } from '@/lib/schoolRoles';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
 import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
+import { clearPuTimetableSnapshots } from '@/lib/puTimetableSnapshot';
 import { SchoolSessionOwnerContext } from '@/components/SchoolSessionOwnerContext';
 
 function clearSchoolReadings() {
   clearTronClassSnapshotContinuity();
   clearTronClassTimetableSnapshots();
+  clearPuTimetableSnapshots();
 }
 
 type Session = NuniPrincipal & {
@@ -110,7 +112,7 @@ export async function browserUpload(
     try {
       const value = nuniRecord(await response.json());
       if (typeof value.error === 'string') code = value.error;
-    } catch {}
+    } catch { /* Preserve the HTTP error when its body cannot be decoded. */ }
     throw new NuniError(response.status, code);
   }
   return response.json() as Promise<unknown>;
@@ -157,7 +159,7 @@ export async function browserRequest(
     try {
       const value = nuniRecord(await response.json());
       if (typeof value.error === 'string') code = value.error;
-    } catch {}
+    } catch { /* Preserve the HTTP error when its body cannot be decoded. */ }
     throw new NuniError(response.status, code);
   }
   return response.json() as Promise<unknown>;
@@ -176,7 +178,7 @@ function announce(context: string | null): void {
     if (context) localStorage.setItem(LOGOUT_KEY, context);
     else localStorage.removeItem(LOGOUT_KEY);
     localStorage.setItem(CHANGE_KEY, crypto.randomUUID());
-  } catch {}
+  } catch { /* Logout still hides the current document when browser storage is unavailable. */ }
 }
 
 export function NuniSessionProvider({ children }: { children: ReactNode }) {

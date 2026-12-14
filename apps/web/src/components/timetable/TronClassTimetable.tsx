@@ -369,6 +369,17 @@ export function LinkedSchoolTimetable({ connectWhenDisconnected = true }: {
   const { view } = timetable;
   const session = nuni?.session && !nuni.error && !nuni.loading && !nuni.pendingLogout
     ? { accountId: nuni.session.platformAccountId, context: nuni.session.context } : null;
+  if (timetable.source === 'pu-ecampus') {
+    return <section className={styles.card} aria-label="校方課表" aria-busy={timetable.updating}>
+      <h2>校方課表</h2>
+      <Link className="btn" href="/timetable?campus=pu">查看完整課表</Link>
+      {timetable.fetchedAt && <time dateTime={timetable.fetchedAt}>
+        最後更新：{formatTaipeiDateTime(timetable.fetchedAt)}
+      </time>}
+      {timetable.error && <p role="alert">{timetable.error}</p>}
+      <button className="btn" disabled={timetable.updating} onClick={() => void timetable.reload()}>更新課表</button>
+    </section>;
+  }
   if (view.phase === 'disabled') return null;
   if (session && view.connection?.revision) {
     return <>

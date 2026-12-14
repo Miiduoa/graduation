@@ -15,6 +15,7 @@ import {
   type PersonalImportRecord,
 } from '@campus/shared';
 import { TimetableCloudSaveError } from '@/lib/timetable/store';
+import { puTimetableToRecords } from '@/lib/puTimetable';
 import { PersonalTimetable } from './PersonalTimetable';
 
 const mocks = vi.hoisted(() => ({
@@ -29,8 +30,13 @@ const mocks = vi.hoisted(() => ({
   meetup: vi.fn(),
   push: vi.fn(),
   records: [] as PersonalImportRecord[],
+  schoolRecords: [] as PersonalImportRecord[],
+  schoolLoading: false,
+  schoolError: '',
+  academicRead: vi.fn(),
+  reloadSchool: vi.fn(),
 }));
-vi.mock('@/components/AuthGuard', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => mocks.auth, useOptionalAuth: () => null }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({
   useSelectedSchool: () => mocks.school,
   useOptionalSelectedSchool: () => ({
@@ -69,24 +75,14 @@ vi.mock('@/lib/timetable/store', () => ({
 }));
 vi.mock('@/lib/timetable/friends', () => ({ listAcceptedFriends: mocks.friends }));
 vi.mock('@/lib/useAcademicRecords', () => ({
-  useAcademicRecords: () => ({
-    state: {
-      snapshot: {
-        schoolId: 'pu',
-        records: {
-          courses: [
-            {
-              id: 'school-course',
-              name: '匯入資料庫',
-              periods: [3, 4],
-              dayOfWeek: 2,
-              teacherName: '林老師',
-              location: '主顧303',
-            },
-          ],
-        },
-      },
-    },
+  useAcademicRecords: mocks.academicRead,
+}));
+vi.mock('@/lib/useSchoolTimetable', () => ({
+  useSchoolTimetable: () => ({
+    records: mocks.school.selectedSchoolId === 'pu' ? mocks.schoolRecords : [],
+    loading: mocks.schoolLoading, error: mocks.schoolError, updating: false,
+    connected: mocks.school.selectedSchoolId === 'pu', emptySchedule: false,
+    revision: 'e'.repeat(32), source: 'pu-ecampus', phase: 'ready', reload: mocks.reloadSchool,
   }),
 }));
 
@@ -98,6 +94,17 @@ function timetable(name = '原本課程') {
     updatedAt: '2026-10-12T00:00:00Z',
     schoolId: 'pu',
   };
+}
+function schoolRecordsFor(semester: string | null) {
+  return puTimetableToRecords({
+    kind: 'pu-timetable', ownerUid: 'alice', schoolId: 'pu', revision: 'e'.repeat(32),
+    expiresAt: '2026-10-26T00:00:00Z', fetchedAt: '2026-10-25T00:00:00Z',
+    semester, partial: semester === null,
+    courses: [{ code: 'DB', name: '匯入資料庫', meetings: [{
+      dayOfWeek: 2, startPeriod: 3, endPeriod: 4,
+      startTime: '10:10', endTime: '12:00', location: '主顧303',
+    }] }],
+  });
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -122,6 +129,11 @@ beforeEach(() => {
   mocks.school.selectedSchoolId = 'pu';
   mocks.school.loading = false;
   mocks.records = [];
+  mocks.schoolRecords = schoolRecordsFor('1151');
+  mocks.schoolLoading = false;
+  mocks.schoolError = '';
+  mocks.academicRead.mockReset().mockReturnValue({ state: null });
+  mocks.reloadSchool.mockReset();
   mocks.load.mockReset().mockResolvedValue(timetable());
   mocks.save.mockReset().mockResolvedValue({ stored: 'cloud' });
   mocks.share
@@ -205,6 +217,25 @@ describe('personal timetable data retention', () => {
     mocks.load.mockResolvedValue({ ...timetable(), courses: [] });
     await ready();
     expect(screen.getAllByText('匯入資料庫').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: '從學校課表帶入' })).toBeNull();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.academicRead).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unconfirmed school semester explicit while displaying its verified meetings', async () => {
+    mocks.schoolRecords = schoolRecordsFor(null);
+    mocks.schoolError = '校方課表的學期尚未確認';
+    await ready();
+    const semester = screen.getByRole('combobox', { name: '顯示學期' }) as HTMLSelectElement;
+    expect(semester.value).toBe('|');
+    expect(within(semester).getByRole('option', { name: '學期未確認', selected: true })).toBeTruthy();
+    expect(within(semester).queryByRole('option', { name: '115 學年度 1 學期' })).toBeNull();
+    const grid = within(screen.getByRole('table', { name: '一週格子課表' }));
+    expect(grid.getByRole('button', { name: /匯入資料庫，星期二第 3 節$/ })).toBeTruthy();
+    expect(grid.getByRole('button', { name: /編輯 原本課程，星期一第 1 節$/ })).toBeTruthy();
+    expect((screen.getByRole('button', { name: '今天空堂' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.academicRead).not.toHaveBeenCalled();
   });
 
   it('opens an imported course in the currently viewed campus', async () => {
@@ -477,9 +508,9 @@ describe('personal timetable data retention', () => {
     expect(Array.from(row.querySelectorAll('time'), (clock) => clock.dateTime).join('–')).toBe(time);
     expect(row.textContent).toContain('教室未填');
     const school = week.getByRole('button', {
-      name: `編輯 匯入資料庫，${WEEKDAY_LABELS[1]} ${courseTimeLabel({ day: 2, start: 3, end: 4 }, 'pu')}，教室 主顧303，教師 林老師`,
+      name: /匯入資料庫，星期二 10:10–12:00，教室 主顧303/,
     });
-    expect(school.textContent).toContain('主顧303 · 林老師');
+    expect(school.textContent).toContain('主顧303');
     fireEvent.click(row);
     expect(screen.getByRole('region', { name: '編輯課程' })).toBeTruthy();
   });
@@ -506,7 +537,7 @@ describe('personal timetable data retention', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '上課日' }), { target: { value: '2' } });
     expect(
       within(screen.getByRole('region', { name: '單日課程' })).getByRole('button', {
-        name: /編輯 匯入資料庫/,
+        name: /匯入資料庫/,
       }),
     ).toBeTruthy();
     fireEvent.change(screen.getByRole('combobox', { name: '上課日' }), { target: { value: '4' } });
@@ -564,13 +595,13 @@ describe('personal timetable data retention', () => {
       },
     ];
     await ready();
-    expect((screen.getByLabelText('顯示自行匯入的學期') as HTMLSelectElement).value).toBe('115|1');
+    expect((screen.getByRole('combobox', { name: '顯示學期' }) as HTMLSelectElement).value).toBe('115|1');
     const editor = addCourse('剛新增的統計學');
     fireEvent.click(editor.getByRole('button', { name: '儲存' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(document.body.style.overflow).not.toBe('hidden');
-      expect((screen.getByLabelText('顯示自行匯入的學期') as HTMLSelectElement).value).toBe('manual');
+      expect((screen.getByRole('combobox', { name: '顯示學期' }) as HTMLSelectElement).value).toBe('manual');
       const saved = screen.getAllByRole('button', { name: /編輯 剛新增的統計學/ })[0];
       expect((saved as HTMLButtonElement).disabled).toBe(false);
       expect(document.activeElement).toBe(saved);
@@ -628,29 +659,32 @@ describe('personal timetable data retention', () => {
     expect(existingCourseButton()).toBeTruthy();
   });
 
-  it('retains imported drafts when persistence fails and preserves the dedicated import entry point', async () => {
+  it('keeps automatic school rows and personal courses when a manual save fails', async () => {
     mocks.save.mockRejectedValue(new Error('offline'));
     await ready();
     const section = within(screen.getByRole('region', { name: '匯入課表' }));
     expect(section.getByRole('link', { name: '匯入截圖或檔案' }).getAttribute('href')).toBe(
       '/import?kind=timetable&campus=pu',
     );
-    fireEvent.click(section.getByRole('button', { name: '從學校課表帶入' }));
-    expect(section.getByText('匯入資料庫')).toBeTruthy();
-    fireEvent.click(section.getByRole('button', { name: '存在這台裝置' }));
+    expect(section.queryByRole('button', { name: '從學校課表帶入' })).toBeNull();
+    fireEvent.click(existingCourseButton());
+    const editor = within(screen.getByRole('region', { name: '編輯課程' }));
+    fireEvent.change(editor.getByLabelText('課名'), { target: { value: '更名失敗' } });
+    fireEvent.click(editor.getByRole('button', { name: '儲存' }));
     await waitFor(() => expect(screen.getAllByText(/無法確認儲存結果/).length).toBeGreaterThan(0));
-    expect(section.getByText('匯入資料庫')).toBeTruthy();
+    expect(screen.getAllByText('匯入資料庫').length).toBeGreaterThan(0);
     expect(existingCourseButton()).toBeTruthy();
+    expect(mocks.save.mock.calls[0][1].courses).toEqual([
+      expect.objectContaining({ id: 'existing', name: '更名失敗' }),
+    ]);
   });
 
-  it('does not replace the timetable with an empty selection', async () => {
-    await ready();
-    const section = within(screen.getByRole('region', { name: '匯入課表' }));
-    fireEvent.click(section.getByRole('button', { name: '從學校課表帶入' }));
-    fireEvent.click(section.getByRole('checkbox'));
-    const confirm = section.getByRole('button', { name: '存在這台裝置' }) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
-    fireEvent.click(confirm);
+  it('does not replace personal courses when the automatic school timetable has no rows', async () => {
+    const view = await ready();
+    mocks.schoolRecords = [];
+    view.rerender(<PersonalTimetable />);
+    expect(existingCourseButton()).toBeTruthy();
+    expect(screen.queryByText('匯入資料庫')).toBeNull();
     expect(mocks.save).not.toHaveBeenCalled();
   });
 

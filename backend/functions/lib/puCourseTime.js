@@ -53,4 +53,39 @@ function parsePuCourseTime(raw) {
   };
 }
 
-module.exports = { parsePuCourseTime };
+/** All documented bilingual meetings, split at real gaps instead of filling them. */
+function parsePuCourseMeetings(raw) {
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > 4000) return null;
+  const source = raw.replace(/\u3000/g, ' ').trim();
+  const markers = [...source.matchAll(/[一二三四五六日]\s*[（(][A-Za-z]+[)）]/g)];
+  if (!markers.length || markers.length > 40 || markers[0].index !== 0) return null;
+  const meetings = [];
+  const seen = new Set();
+  for (let index = 0; index < markers.length; index += 1) {
+    const segment = source.slice(markers[index].index, markers[index + 1]?.index ?? source.length)
+      .replace(/[\s;；]+$/, '').trim();
+    const parsed = parsePuCourseTime(segment);
+    if (!parsed || parsed.location.length > 300 ||
+      [...parsed.location].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return null;
+    const runs = [];
+    for (const period of parsed.periods) {
+      const previous = runs[runs.length - 1];
+      if (previous && period === previous.endPeriod + 1) previous.endPeriod = period;
+      else runs.push({ startPeriod: period, endPeriod: period });
+    }
+    for (const run of runs) {
+      const meeting = {
+        dayOfWeek: parsed.dayOfWeek,
+        ...run,
+        startTime: PERIOD_TIMES[run.startPeriod][0],
+        endTime: PERIOD_TIMES[run.endPeriod][1],
+        location: parsed.location,
+      };
+      const key = JSON.stringify(meeting);
+      if (!seen.has(key)) { seen.add(key); meetings.push(meeting); }
+    }
+  }
+  return meetings;
+}
+
+module.exports = { parsePuCourseTime, parsePuCourseMeetings };

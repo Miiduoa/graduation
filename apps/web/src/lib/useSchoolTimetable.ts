@@ -5,6 +5,7 @@ import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvide
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { savedSchoolTimetableRecords } from './schoolTimetableRecords';
 import { useTronClassTimetable } from './useTronClassTimetable';
+import { usePuEcampusTimetable } from './usePuEcampusTimetable';
 
 function createClock() {
   let now = Date.now();
@@ -43,10 +44,27 @@ export function useSchoolTimetable(schoolId: string, paused = false) {
     paused: !enabled || paused || !!nuni?.loading || !!nuni?.error,
     loginRevision: nuni?.session?.courseworkRevision,
   });
+  const ecampus = usePuEcampusTimetable(schoolId, paused);
+  const tronclass = savedSchoolTimetableRecords(timetable.view, schoolId, now);
+  // E campus supplies the official weekly schedule. Combining those recurring
+  // rows with dated TronClass rows would put the same lesson on screen twice.
+  const useEcampus = ecampus.connected && !!ecampus.view.snapshot && !!ecampus.revision;
+  const selected = useEcampus ? {
+    records: ecampus.records, loading: ecampus.loading, updating: ecampus.updating,
+    error: ecampus.error, connected: ecampus.connected, emptySchedule: ecampus.emptySchedule,
+    revision: ecampus.revision, fetchedAt: ecampus.fetchedAt, window: undefined,
+  } : tronclass;
   return {
-    ...savedSchoolTimetableRecords(timetable.view, schoolId, now),
-    phase: timetable.view.phase,
+    ...selected,
+    phase: useEcampus ? ecampus.view.phase : timetable.view.phase,
     view: timetable.view,
-    reload: () => timetable.load(true),
+    source: useEcampus ? 'pu-ecampus' as const : 'tronclass' as const,
+    ecampus,
+    reload: async () => {
+      // The explicit action is the only repeat school read. A completed E campus
+      // schedule needs no second timetable scrape from a different school source.
+      if (useEcampus) await ecampus.reload();
+      else await Promise.all([timetable.load(true), ecampus.reload()]);
+    },
   };
 }

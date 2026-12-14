@@ -21,10 +21,13 @@ const { parseFragment } = require('parse5');
 const { parsePuGradeDocument, parseGradeSemesterCodes } = require('./lib/puGradeDocument');
 const { buildDerivedCreditSummary } = require('./lib/puCreditSummary');
 const { parsePuCourseTime } = require('./lib/puCourseTime');
+const { parsePuTimetableDocument } = require('./lib/puTimetableDocument');
+const { canonicalizePuStudentId } = require('./puTronClassRefresh');
 const { taipeiDateKey } = require('./lib/taipeiDay');
 const { sendWithCampusFetch, setCampusHttpFetch } = require('./lib/puCampusTransport');
 const {
   assertPuEcampusDataFetchEnabled,
+  assertPuEcampusTimetableRequestAllowed,
   PU_ECAMPUS_DATA_PAUSED_CODE,
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
 } = require('./generated/shared/puEcampusDataPolicy');
@@ -121,9 +124,11 @@ function hopTimeoutMs(deadlineAt) {
   return Math.min(REQUEST_TIMEOUT_MS, leftover);
 }
 
-function httpsRequest(hostname, path, method, cookies, body, timeoutMs = REQUEST_TIMEOUT_MS) {
+function httpsRequest(hostname, path, method, cookies, body, timeoutMs = REQUEST_TIMEOUT_MS, scope = {}) {
   // Gate before both the relay and direct transport, including every redirect hop.
-  assertPuEcampusDataFetchEnabled();
+  if (scope.timetable === true) assertPuEcampusTimetableRequestAllowed(`https://${hostname}${path}`, method);
+  else assertPuEcampusDataFetchEnabled();
+  if (scope.signal?.aborted) return Promise.reject(Object.assign(new Error('Cancelled'), { name: 'AbortError' }));
   if (!CAMPUS_HOSTS.has(hostname) || !path.startsWith('/') || path.startsWith('//')) {
     return Promise.reject(new Error('Untrusted campus URL'));
   }
@@ -142,8 +147,9 @@ function httpsRequest(hostname, path, method, cookies, body, timeoutMs = REQUEST
     headers: extraHeaders,
     timeoutMs,
     maxResponseBytes: MAX_RESPONSE_BYTES,
+    signal: scope.signal,
   }).then((relayed) => {
-    if (!relayed) return httpsRequestDirect(hostname, path, method, cookies, body, timeoutMs);
+    if (!relayed) return httpsRequestDirect(hostname, path, method, cookies, body, timeoutMs, scope.signal);
     return {
       status: relayed.status,
       headers: relayed.headers,
@@ -153,7 +159,8 @@ function httpsRequest(hostname, path, method, cookies, body, timeoutMs = REQUEST
   });
 }
 
-function httpsRequestDirect(hostname, path, method, cookies, body, timeoutMs = REQUEST_TIMEOUT_MS) {
+function httpsRequestDirect(hostname, path, method, cookies, body, timeoutMs = REQUEST_TIMEOUT_MS, signal) {
+  if (signal?.aborted) return Promise.reject(Object.assign(new Error('Cancelled'), { name: 'AbortError' }));
   return new Promise((resolve, reject) => {
     const bodyBuf = body ? Buffer.from(body, 'utf8') : null;
     const headers = {
@@ -176,6 +183,7 @@ function httpsRequestDirect(hostname, path, method, cookies, body, timeoutMs = R
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
       if (error) reject(error);
       else resolve(result);
     };
@@ -186,6 +194,12 @@ function httpsRequestDirect(hostname, path, method, cookies, body, timeoutMs = R
       req?.destroy?.();
     }, timeoutMs);
     timer.unref?.();
+    const abort = () => {
+      finish(Object.assign(new Error('Cancelled'), { name: 'AbortError' }));
+      req?.destroy?.();
+    };
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) { abort(); return; }
     req = https.request({ hostname, path, method, headers, family: 4 }, (res) => {
       const chunks = [];
       let bytes = 0;
@@ -740,6 +754,48 @@ async function puFetchCourses(cookies, semester) {
   }
 }
 
+/** The only resumed E-campus read: a bounded, owner-checked current timetable. */
+async function puFetchTimetable(cookies, { expectedStudentId, signal } = {}) {
+  const fail = (code) => ({
+    success: false, code,
+    error: code === 'session-expired' ? 'E校園連線已失效，請重新連線。'
+      : code === 'identity-mismatch' ? 'E校園帳號與目前登入帳號不符。'
+        : '目前無法讀取E校園課表，請稍後手動更新。',
+  });
+  if (!canonicalizePuStudentId(expectedStudentId)) return fail('identity-mismatch');
+  let jar = cookieJar(cookies);
+  if (!jar) return fail('session-expired');
+  const deadline = Date.now() + 30_000;
+  let target = new URL(COURSE_RESULT_PATH, `https://${ALCAT_HOST}`);
+  try {
+    for (let hop = 0; hop <= 3; hop += 1) {
+      if (signal?.aborted) return fail('unavailable');
+      assertPuEcampusTimetableRequestAllowed(target.toString(), 'GET');
+      const response = await httpsRequest(target.hostname, target.pathname + target.search,
+        'GET', jar, undefined, hopTimeoutMs(deadline), { timetable: true, signal });
+      if (signal?.aborted) return fail('unavailable');
+      if ([301, 302, 303, 307, 308].includes(response.status) && response.headers.location) {
+        const next = new URL(response.headers.location, target);
+        assertCampusUrl(next);
+        if (next.origin === `https://${ALCAT_HOST}` && ['/', LOGIN_PATH].includes(next.pathname)) {
+          return fail('session-expired');
+        }
+        // Validate before the next hop; grade and profile redirects never get a cookie.
+        assertPuEcampusTimetableRequestAllowed(next.toString(), 'GET');
+        target = next;
+        jar = cookieJar(response.cookies) || jar;
+        continue;
+      }
+      if (response.status !== 200) return fail('unavailable');
+      return parsePuTimetableDocument(response.data, { expectedStudentId });
+    }
+  } catch {
+    // No HTML, student identifiers, cookies, target URLs or transport errors leave the server.
+    return fail('unavailable');
+  }
+  return fail('unavailable');
+}
+
 /**
  * Fetch historical grades. Parse both direct and SSO bridge pages with
  * the same tested parser. No guessed semester codes or synthetic grades.
@@ -1119,6 +1175,7 @@ module.exports = {
   setCampusHttpFetch,
   puLogin,
   puFetchCourses,
+  puFetchTimetable,
   puFetchGrades,
   puFetchAnnouncements,
   puFetchStudentInfo,

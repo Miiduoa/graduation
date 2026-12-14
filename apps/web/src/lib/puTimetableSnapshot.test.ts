@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PuTimetableRequestError, type PuTimetableClient } from './puTimetableClient';
+import { clearPuTimetableSnapshots, decodeSavedPuTimetable, PuTimetableStore, type PuTimetableScope } from './puTimetableSnapshot';
+import type { PuTimetableConnection, PuTimetableSnapshot } from './puTimetable';
+
+const NOW = Date.parse('2026-12-14T00:00:00Z'), A = 'a'.repeat(32), B = 'b'.repeat(32);
+const scope: PuTimetableScope = { uid: 'student-a', schoolId: 'pu', loginScope: 'fixture-owner-context' };
+function connection(revision = A): PuTimetableConnection { return { kind: 'pu-timetable-connection', ownerUid: scope.uid,
+  schoolId: 'pu', connected: true, revision, expiresAt: new Date(NOW + 86_400_000).toISOString() }; }
+function snapshot(revision = A, partial = false, code = 'DB101'): PuTimetableSnapshot { return {
+  kind: 'pu-timetable', ownerUid: scope.uid, schoolId: 'pu', revision, expiresAt: connection().expiresAt!,
+  fetchedAt: new Date(Date.now()).toISOString(), semester: '1151', partial,
+  courses: [{ code, name: code, meetings: [{ dayOfWeek: 1, startPeriod: 2, endPeriod: 2, startTime: '09:10', endTime: '10:00', location: 'A101' }] }],
+}; }
+const stores: PuTimetableStore[] = [];
+function create(selected = scope) {
+  const client = { status: vi.fn<PuTimetableClient['status']>(async () => connection()), read: vi.fn<PuTimetableClient['read']>(async () => snapshot()), connect: vi.fn<PuTimetableClient['connect']>(async () => snapshot(B)) };
+  const store = new PuTimetableStore(selected, client); stores.push(store); return { store, client };
+}
+beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); clearPuTimetableSnapshots(); });
+afterEach(() => { for (const store of stores.splice(0)) store.retire(); clearPuTimetableSnapshots(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+it('persists pure display rows without identity, credentials or action grants', async () => {
+  const { store } = create(); await store.load();
+  const raw = localStorage.getItem(localStorage.key(0)!)!;
+  expect(raw).not.toContain(scope.uid); expect(raw).not.toContain(scope.loginScope);
+  expect(raw).not.toMatch(/password|cookie|token|studentInfo|linkedCourseId|courseRole|studentAuthorized/);
+  expect(decodeSavedPuTimetable(store.getSnapshot().snapshot, A)).toEqual(store.getSnapshot().snapshot);
+});
+it('restores a saved login after reload without another school read or a new success timestamp', async () => {
+  const first = create(); await first.store.load(); first.store.retire();
+  vi.setSystemTime(NOW + 600_000);
+  const second = create(); await second.store.load();
+  expect(second.client.status).toHaveBeenCalledTimes(1); expect(second.client.read).not.toHaveBeenCalled();
+  expect(second.store.getSnapshot().snapshot?.fetchedAt).toBe(new Date(NOW).toISOString());
+});
+it('coalesces automatic and simultaneous manual calls across a pending request', async () => {
+  const { store, client } = create(); let finish!: (value: PuTimetableSnapshot) => void;
+  client.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const first = store.load(); const second = store.load(true); await Promise.resolve(); await Promise.resolve();
+  expect(first).toBe(second); expect(client.read).toHaveBeenCalledTimes(1);
+  finish(snapshot()); await first;
+  await Promise.all([store.load(true), store.load(true)]); expect(client.read).toHaveBeenCalledTimes(2);
+});
+it('keeps a failed first attempt across reload until explicit manual retry', async () => {
+  const first = create(); first.client.read.mockRejectedValueOnce(new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE'));
+  await first.store.load(); first.store.retire();
+  const second = create(); await second.store.load(); expect(second.client.read).not.toHaveBeenCalled();
+  expect(second.store.getSnapshot().phase).toBe('error'); await second.store.load(true); expect(second.client.read).toHaveBeenCalledTimes(1);
+});
+it('preserves rows and the last success time on timeout or partial manual update', async () => {
+  const { store, client } = create(); await store.load(); const original = store.getSnapshot().snapshot;
+  vi.setSystemTime(NOW + 60_000); client.read.mockRejectedValueOnce(new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE'));
+  await store.load(true); expect(store.getSnapshot().snapshot).toEqual(original);
+  client.read.mockResolvedValueOnce(snapshot(A, true, 'OTHER')); await store.load(true);
+  expect(store.getSnapshot().snapshot).toEqual(original); expect(store.getSnapshot().message).toContain('部分');
+});
+it('adds verified rows to an earlier partial response without dropping earlier meetings', async () => {
+  const { store, client } = create(); client.read.mockResolvedValueOnce(snapshot(A, true)); await store.load();
+  vi.setSystemTime(NOW + 60_000); client.read.mockResolvedValueOnce(snapshot(A, true, 'NEXT')); await store.load(true);
+  expect(store.getSnapshot().snapshot?.records.map(row => row.courseCode)).toEqual(['DB101', 'NEXT']);
+  expect(store.getSnapshot().snapshot?.fetchedAt).toBe(new Date(NOW).toISOString());
+});
+it.each(['PU_TIMETABLE_SESSION_EXPIRED', 'PU_TIMETABLE_IDENTITY_MISMATCH'])('persists %s denial and cannot resurrect the same revision', async code => {
+  const first = create(); await first.store.load(); first.client.read.mockRejectedValueOnce(new PuTimetableRequestError(code, true));
+  await first.store.load(true); expect(first.store.getSnapshot().snapshot).toBeNull(); first.store.retire();
+  const second = create(); await second.store.load(); await second.store.load(true);
+  expect(second.client.read).not.toHaveBeenCalled(); expect(second.store.getSnapshot().phase).toBe('disconnected');
+  second.client.status.mockResolvedValue(connection(B)); second.client.read.mockResolvedValue(snapshot(B)); await second.store.load();
+  expect(second.store.getSnapshot().snapshot?.revision).toBe(B);
+});
+it('connect returns the new snapshot without issuing status or read again', async () => {
+  const { store, client } = create(); expect(await store.connect('fixture-password')).toBe(true);
+  expect(client.connect).toHaveBeenCalledTimes(1); expect(client.status).not.toHaveBeenCalled(); expect(client.read).not.toHaveBeenCalled();
+  client.status.mockResolvedValue(connection(B)); await store.load(); expect(client.read).not.toHaveBeenCalled();
+  expect(JSON.stringify([...Array(localStorage.length)].map((_, i) => localStorage.getItem(localStorage.key(i)!)))).not.toContain('fixture-password');
+});
+it('does not restore another login scope, and drops a response after retirement', async () => {
+  const first = create(); await first.store.load();
+  const next = create({ ...scope, loginScope: 'different-login' }); await next.store.load(); expect(next.client.read).toHaveBeenCalledTimes(1);
+  let finish!: (value: PuTimetableSnapshot) => void; next.client.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = next.store.load(true); await Promise.resolve(); await Promise.resolve();
+  const signal = next.client.read.mock.calls.at(-1)![0] as AbortSignal;
+  next.store.retire(true); expect(signal.aborted).toBe(true); finish(snapshot()); await pending;
+  expect(next.store.getSnapshot().phase).toBe('disabled'); expect(next.store.getSnapshot().snapshot).toBeNull();
+});
+it('rejects a changed owner response and does not treat malformed data as an empty success', async () => {
+  const { store, client } = create(); client.read.mockResolvedValueOnce({ ...snapshot(), ownerUid: 'other' });
+  expect(await store.load()).toBe(false); expect(store.getSnapshot().snapshot).toBeNull();
+  expect(store.getSnapshot().reconnect).toBe(true);
+});
+
+it('immediately hides a cross-tab rejection and ignores the already pending school response', async () => {
+  const first = create(); await first.store.load(); const unsubscribe = first.store.subscribe(() => {});
+  let finish!: (value: PuTimetableSnapshot) => void;
+  first.client.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = first.store.load(true); await Promise.resolve(); await Promise.resolve();
+  const second = create(); second.client.read.mockRejectedValueOnce(new PuTimetableRequestError('PU_TIMETABLE_SESSION_EXPIRED', true));
+  await second.store.load(true);
+  window.dispatchEvent(new StorageEvent('storage', { key: localStorage.key(0) }));
+  expect(first.store.getSnapshot().snapshot).toBeNull();
+  finish(snapshot()); expect(await pending).toBe(false);
+  expect(first.store.getSnapshot().phase).toBe('disconnected'); unsubscribe();
+});
+
+it('does not let an old tab response or rejection erase a newer successfully connected session', async () => {
+  const first = create(); await first.store.load();
+  let finish!: (value: PuTimetableSnapshot) => void;
+  first.client.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = first.store.load(true); await Promise.resolve(); await Promise.resolve();
+  const second = create(); expect(await second.store.connect('fixture-password')).toBe(true);
+  finish(snapshot(A)); expect(await pending).toBe(false);
+  const saved = JSON.parse(localStorage.getItem(localStorage.key(0)!)!);
+  expect(saved.revision).toBe(B); expect(saved.denied).toBe(false); expect(saved.snapshot.revision).toBe(B);
+  expect(second.store.getSnapshot().snapshot?.revision).toBe(B);
+});

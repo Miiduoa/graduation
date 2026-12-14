@@ -117,6 +117,8 @@ vi.mock('@/features/nuni/Session', () => {
   };
 });
 vi.mock('@/components/AuthGuard', () => ({
+  // These coursework fixtures have no authenticated E campus connection.
+  useOptionalAuth: () => null,
   useAuth: () => ({
     user: state.uid ? { uid: state.uid } : null,
     loading: false,

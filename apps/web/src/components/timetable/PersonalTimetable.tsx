@@ -12,11 +12,10 @@ import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvide
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import { useSchoolTimetable } from '@/lib/useSchoolTimetable';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
-import { automaticSchoolCourseId, mergeSchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
+import { automaticSchoolCourseId, isAutomaticSchoolTimetableRecord, mergeSchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { currentTimetableTermKey } from '@campus/shared/src/todayPriority';
 import {
-  IMPORT_CONFIRM_COPY,
   periodCount,
   periodProfileForSchool,
   personalTimetableTerms,
@@ -24,8 +23,6 @@ import {
   SchedulePlanner,
   studySlots,
   WEEKDAY_LABELS,
-  analyzeImportDrafts,
-  applyImport,
   cleanCourse,
   cleanMeta,
   meetupLabel,
@@ -34,10 +31,7 @@ import {
   meetupWindows,
   minutesLabel,
   type MeetupWindow,
-  courseTimeLabel,
   findCourseConflicts,
-  type ImportDraft,
-  type ImportMode,
   type PersonalCourse,
   type PlannerFriend,
   shareCopiedCopy,
@@ -54,7 +48,6 @@ import {
   loadPersonalTimetable,
   savePersonalTimetable,
   TIMETABLE_DEVICE_ONLY_STORED_COPY,
-  TIMETABLE_DEVICE_ONLY_SUBMIT_COPY,
   TimetableCloudSaveError,
   type StoredTimetable,
 } from '@/lib/timetable/store';
@@ -62,8 +55,7 @@ import { isFunctionsUnconfiguredError } from '@/lib/functionsUrl';
 import { loginHref } from '@/lib/navigation';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { listAcceptedFriends } from '@/lib/timetable/friends';
-import { useAcademicRecords } from '@/lib/useAcademicRecords';
-import type { AcademicCourse } from '@/lib/academicRecords';
+import { PuEcampusTimetableConnect } from './PuEcampusTimetableConnect';
 import { Modal } from '@/components/ui/Modal';
 import { TIMETABLE_COURSE_WORK_LABEL } from '@/lib/todayScreen';
 import { CourseEditor as EditableCourseDialog } from './CourseEditor';
@@ -178,20 +170,6 @@ function shareFailureCopy(error: unknown): string {
   return '現在產生不了分享連結，登入 TronClass 並連上網路後再試。';
 }
 
-function fromSchoolCourse(course: AcademicCourse): PersonalCourse {
-  const start = course.periods[0] || 0;
-  const end = course.periods[course.periods.length - 1] || start;
-  return cleanCourse({
-    id: course.id,
-    name: course.name,
-    day: course.dayOfWeek && course.dayOfWeek <= 7 ? course.dayOfWeek : 0,
-    start,
-    end,
-    teacher: course.teacherName,
-    room: course.location,
-  });
-}
-
 /** Strict HH:mm (00:00–23:59); returns minutes past midnight, or null. */
 function clockMinutes(value: string | undefined): number | null {
   if (!value || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
@@ -291,8 +269,6 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
     target.focus();
   }, [editorOpen, busy, timetable, view, day]);
   const [notice, setNotice] = useState('');
-  const [importMode, setImportMode] = useState<ImportMode>('merge');
-  const [drafts, setDrafts] = useState<ImportDraft[]>([]);
   const [planResult, setPlanResult] = useState<{ title: string; lines: string[] } | null>(null);
   const planningPanel = useRef<HTMLElement>(null);
   const [studyDay, setStudyDay] = useState(() => {
@@ -304,7 +280,6 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
   const [selectedFriend, setSelectedFriend] = useState<string | null>(null);
   const [meetupBusy, setMeetupBusy] = useState(false);
   const [shareResult, setShareResult] = useState<{ key: string; url: string } | null>(null);
-  const schoolRecords = useAcademicRecords('courses', schoolId === 'pu');
 
   const uid = user?.uid || null;
   const router = useRouter();
@@ -356,21 +331,10 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       (!legacyTerm && schoolTimetable.records.length > 0)
       ? timetable?.courses || []
       : [];
-  const schoolOverlayCourses =
-    schoolRecords.state?.snapshot?.schoolId === schoolId
-      ? schoolRecords.state.snapshot.records.courses
-          .map((course) => fromSchoolCourse(course))
-          .filter((course) => course.day >= 1 && course.day <= 7 && course.start > 0)
-      : [];
   const visibleCourses = [
     ...legacyCourses,
     ...importedCourses.filter(
       (course) => !legacyCourses.some((manual) => samePersonalCourse(manual, course)),
-    ),
-    ...schoolOverlayCourses.filter(
-      (course) =>
-        !legacyCourses.some((manual) => samePersonalCourse(manual, course)) &&
-        !importedCourses.some((imported) => samePersonalCourse(imported, course)),
     ),
   ];
   const missingImportTimes = timetableRecords.filter(
@@ -389,7 +353,7 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       ? { start: record.startTime!, end: record.endTime! }
       : undefined;
   };
-  const visibleCourseAction = courseAction?.id.startsWith('import:auto-tronclass-')
+  const visibleCourseAction = courseAction && isAutomaticSchoolTimetableRecord(courseAction.id.replace(/^import:/, ''))
     ? courseActionRevision === schoolTimetable.revision
       ? importedCourses.find(course => course.id === courseAction.id) ?? null
       : null
@@ -401,7 +365,9 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
         school: importScope.schoolName,
         year: selectedTerm.academicYear,
         semester: selectedTerm.semester,
-        title: `${selectedTerm.academicYear} 學年度第 ${selectedTerm.semester} 學期課表`,
+        title: selectedTerm.academicYear && selectedTerm.semester
+          ? `${selectedTerm.academicYear} 學年度第 ${selectedTerm.semester} 學期課表`
+          : '課表（學期未確認）',
       })
     : (timetable?.meta ?? cleanMeta());
   const shareCourses = [
@@ -640,7 +606,9 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
               <option value="manual">原本的手動課表</option>
               {terms.map((term) => (
                 <option key={term.key} value={term.key}>
-                  {term.academicYear} 學年度 {term.semester} 學期
+                  {term.academicYear && term.semester
+                    ? `${term.academicYear} 學年度 ${term.semester} 學期`
+                    : '學期未確認'}
                 </option>
               ))}
             </select>
@@ -723,7 +691,6 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
     !schoolTimetable.error &&
     !imported.loading &&
     !imported.error &&
-    schoolRecords.state?.status !== 'loading' &&
     !visibleCourses.length &&
     !missingImportTimes.length;
   const conflicts = findCourseConflicts(visibleCourses);
@@ -768,7 +735,6 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       setMeetupBusy(false);
     }
   };
-  const analyzed = analyzeImportDrafts(timetable.courses, drafts, importMode);
 
   const saveCourse = async (course: PersonalCourse) => {
     if (course.id.startsWith('import:')) return;
@@ -802,22 +768,6 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
     ) {
       focusAfterCommit.current = { kind: 'add' };
       setEditing(null);
-    }
-  };
-
-  const confirmImport = async () => {
-    const next = applyImport(timetable.courses, analyzed, importMode);
-    if (!analyzed.some((item) => item.selected !== false) || savingRef.current) return;
-    if (
-      await persist({ ...timetable, courses: next }, TIMETABLE_DEVICE_ONLY_STORED_COPY, {
-        deviceOnly: true,
-      })
-    ) {
-      setDrafts([]);
-      if (savesToManual) {
-        setImportTerm('manual');
-        setNotice((message) => `${message} 已切換至手動課表。`);
-      }
     }
   };
 
@@ -894,24 +844,6 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
     runPlan('今天空堂', `${WEEKDAY_LABELS[today - 1]}空堂`);
   };
 
-  const bringSchool = async () => {
-    const snapshot = schoolRecords.state?.snapshot;
-    const records = snapshot?.schoolId === schoolId ? snapshot.records : null;
-    if (!records?.courses?.length) {
-      setNotice('現在沒有學校選課紀錄可帶入。');
-      return;
-    }
-    setDrafts(
-      records.courses.map((course) => ({
-        ...fromSchoolCourse(course),
-        selected: true,
-        confidence: 90,
-      })),
-    );
-    setImportMode('merge');
-    setNotice(IMPORT_CONFIRM_COPY);
-  };
-
   return (
     <div className={movement.workspace} ref={workspaceRef}>
       {invites.length > 0 && (
@@ -963,7 +895,9 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
               <option value="manual">原本的手動課表</option>
               {terms.map((term) => (
                 <option key={term.key} value={term.key}>
-                  {term.academicYear} 學年度 {term.semester} 學期
+                  {term.academicYear && term.semester
+                    ? `${term.academicYear} 學年度 ${term.semester} 學期`
+                    : '學期未確認'}
                 </option>
               ))}
             </select>
@@ -1041,6 +975,7 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       {schoolTimetable.loading && <p role="status">正在讀取校方課表…</p>}
       {schoolTimetable.updating && <p role="status">正在更新校方課表…</p>}
       {schoolTimetable.error && <p role="alert">{schoolTimetable.error}</p>}
+      {schoolTimetable.ecampus && <PuEcampusTimetableConnect timetable={schoolTimetable.ecampus} />}
       {schoolTimetable.fetchedAt && <time dateTime={schoolTimetable.fetchedAt}>
         最後更新：{formatTaipeiDateTime(schoolTimetable.fetchedAt)}
       </time>}
@@ -1057,12 +992,11 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
           重新讀取校方課表
         </button>
       )}
-      {schoolTimetable.phase === 'disconnected' && (
+      {schoolTimetable.source !== 'pu-ecampus' && schoolTimetable.phase === 'disconnected' && (
         <Link className="btn" href={`/tronclass?campus=${encodeURIComponent(schoolId)}`}>
           連接 TronClass
         </Link>
       )}
-      {schoolRecords.state?.status === 'loading' && <p role="status">正在讀取學校課表…</p>}
       {timetableEmpty ? (
         <section className={movement.empty} aria-label={emptyTitle}>
           <h2>{emptyTitle}</h2>
@@ -1112,7 +1046,8 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
               const courseId = automaticSchoolCourseId(record.id);
               const clock = actualClockLabel(record.startTime, record.endTime);
               return <li key={record.id}>
-                <Link href={courseId ? schoolCourseHref(courseId, { revision: schoolTimetable.revision }) : importHref}>
+                <Link href={courseId ? schoolCourseHref(courseId, { revision: schoolTimetable.revision })
+                  : isAutomaticSchoolTimetableRecord(record.id) ? '/timetable?campus=pu#ecampus-timetable' : importHref}>
                   {record.title}
                 </Link>
                 <p>{record.date ? <><time dateTime={record.date}>{record.date}</time>{' '}</> : null}
@@ -1204,7 +1139,7 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
           size="sm"
         >
           <div className={styles.toolbar} role="group" aria-label={`${visibleCourseAction.name} 的下一步`}>
-            {!automaticSchoolCourseId(visibleCourseAction.id.replace(/^import:/, '')) && (
+            {!isAutomaticSchoolTimetableRecord(visibleCourseAction.id.replace(/^import:/, '')) && (
               <button type="button" className="btn" onClick={beginImportEdit}>
                 回到匯入編輯
               </button>
@@ -1238,56 +1173,15 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
         />
       )}
 
-      {(!timetableEmpty || uid || analyzed.length > 0) && (
+      {!timetableEmpty && (
         <section className={styles.panel} aria-label="匯入課表">
           <h2>匯入課表</h2>
           <p className={styles.notice}>截圖、文字與檔案都可以先整理成草稿，再逐筆確認。</p>
           <div className={`${styles.toolbar} ${movement.toolbar}`}>
-            {!timetableEmpty && (
-              <Link className="btn primary" href={importHref}>
-                匯入截圖或檔案
-              </Link>
-            )}
-            {uid && (
-              <button type="button" className="btn" onClick={() => void bringSchool()}>
-                從學校課表帶入
-              </button>
-            )}
+            <Link className="btn primary" href={importHref}>
+              匯入截圖或檔案
+            </Link>
           </div>
-          {analyzed.length > 0 && (
-            <div className={styles.draftList}>
-              {analyzed.map((draft, index) => (
-                <label key={draft.id} className={styles.course}>
-                  <input
-                    type="checkbox"
-                    checked={draft.selected !== false}
-                    onChange={(event) =>
-                      setDrafts((current) =>
-                        current.map((item, itemIndex) =>
-                          itemIndex === index ? { ...item, selected: event.target.checked } : item,
-                        ),
-                      )
-                    }
-                  />
-                  <strong>{draft.name}</strong>
-                  <p>
-                    {courseTimeLabel(draft, periodProfile)} · {draft.teacher} · {draft.room}
-                  </p>
-                  {draft.flags?.map((flag) => (
-                    <span key={flag.label}>{flag.label} </span>
-                  ))}
-                </label>
-              ))}
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy || !analyzed.some((item) => item.selected !== false)}
-                onClick={() => void confirmImport()}
-              >
-                {TIMETABLE_DEVICE_ONLY_SUBMIT_COPY}
-              </button>
-            </div>
-          )}
         </section>
       )}
 
