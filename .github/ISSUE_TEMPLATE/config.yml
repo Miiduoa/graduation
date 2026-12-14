@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 兩分鐘認識 nuni
+    url: https://github.com/Miiduoa/graduation/blob/main/docs/REVIEW_IN_2_MINUTES.md
+    about: 第一次接觸專案，先看產品導覽與實作證據。
+  - name: 文件目錄
+    url: https://github.com/Miiduoa/graduation/blob/main/docs/README.md
+    about: 開發、架構、驗證與發布文件入口。
