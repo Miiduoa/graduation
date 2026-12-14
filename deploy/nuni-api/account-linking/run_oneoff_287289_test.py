@@ -1,0 +1,210 @@
+"""Tests for run_oneoff_288.py --mode=migrate287289 (gap fill after 288/290).
+
+Reuses the flyctl v0.4.118 fake from run_oneoff_288_test.py. Nothing here talks
+to Fly, Neon or a database.
+"""
+import contextlib
+from datetime import datetime, timezone
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+HERE = Path(__file__).resolve().parent
+
+
+def load_module(name, filename):
+    spec = importlib.util.spec_from_file_location(name, HERE / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+fixtures = load_module('run_oneoff_288_test_fixtures_287289', 'run_oneoff_288_test.py')
+oneoff = fixtures.oneoff
+FakeFly = fixtures.FakeFly
+two90 = load_module('run_oneoff_290_test_for_287289', 'run_oneoff_290_test.py')
+Runner = two90.Runner
+neonctl_ok = two90.neonctl_ok
+readonly290_logs = two90.readonly290_logs
+sequence_logs = two90.sequence_logs
+
+CHECKSUM_288 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
+CHECKSUM_290 = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
+ID_287 = '287_platform_assistant_assignment_permission'
+ID_289 = '289_platform_assistant_tronclass_permission'
+ID_290 = '290_platform_tronclass_login_schools'
+OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_database'
+RESTORE_ID = 'br-quiet-lake-a1b2c3d4'
+
+def pending_287_289_logs(**kwargs):
+    kwargs.setdefault('registered288', True)
+    kwargs.setdefault('checksum288', CHECKSUM_288)
+    kwargs.setdefault('registered290', True)
+    kwargs.setdefault('checksum290', CHECKSUM_290)
+    kwargs.setdefault('pending', [ID_287, ID_289])
+    return readonly290_logs(**kwargs)
+
+
+def applied_287_289_logs():
+    return readonly290_logs(
+        registered288=True, checksum288=CHECKSUM_288,
+        registered290=True, checksum290=CHECKSUM_290, pending=[])
+
+
+class Oneoff287289Tests(unittest.TestCase):
+    image = 'registry.fly.io/nuni-api@sha256:' + '28' * 32
+
+    def capture(self, argv, runner=None):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = oneoff.main(
+                argv,
+                runner=runner or (lambda argv: SimpleNamespace(
+                    returncode=1, stdout='', stderr='no-runner')),
+                env={},
+            )
+        return code, buffer.getvalue()
+
+    def events(self, output):
+        return [json.loads(line) for line in output.splitlines() if line.startswith('{')]
+
+    def owner_url(self, directory):
+        path = Path(directory) / 'owner-url'
+        path.write_text(OWNER_URI + '\n')
+        path.chmod(0o600)
+        return path
+
+    def write_probe(self, record_dir, image):
+        record_dir = Path(record_dir)
+        record_dir.mkdir(parents=True, exist_ok=True)
+        (record_dir / oneoff.PROBE_RECORD_NAME).write_text(json.dumps({
+            'ok': True,
+            'image': image,
+            'digest': oneoff.image_digest(image),
+            'uid': 0,
+            'gid': 0,
+            'droppedUid': 1000,
+            'droppedGid': 1000,
+            'droppedGroups': [],
+        }) + '\n')
+
+    def live_migrate(self, runner, directory, probe=True):
+        owner = self.owner_url(directory)
+        record = Path(directory) / 'record'
+        if probe:
+            self.write_probe(record, self.image)
+        code, output = self.capture(
+            ['--mode=migrate287289', f'--confirm={oneoff.LIVE_CONFIRM_287289}',
+             f'--image={self.image}', f'--owner-url-file={owner}', f'--record-dir={record}'],
+            runner=runner,
+        )
+        return code, output, record
+
+    def test_migrate290_refuses_the_287_289_pending_set(self):
+        report = oneoff.parse_readonly290_logs(pending_287_289_logs())
+        self.assertIn('other-pending-migrations', oneoff.migrate290_refusals(report))
+        self.assertEqual(oneoff.migrate287289_refusals(report), [])
+
+    def test_gate_refuses_every_unsafe_shape_before_restore_point_or_writes(self):
+        cases = {
+            '288-not-registered': pending_287_289_logs(registered288=False),
+            '290-not-registered': readonly290_logs(pending=[ID_287, ID_289]),
+            'pending-not-287-289': readonly290_logs(
+                registered290=True, checksum290=CHECKSUM_290, pending=[ID_290]),
+            'includes-286': pending_287_289_logs(
+                pending=['286_forbidden', ID_287, ID_289]),
+            'unexpected-migration-records': pending_287_289_logs(unexpected=[ID_289]),
+            'role-not-owner': pending_287_289_logs(role='nuni_migrator'),
+        }
+        for reason, logs in cases.items():
+            with self.subTest(reason=reason):
+                runner = Runner(FakeFly(sequence_logs(readonly=logs)))
+                with tempfile.TemporaryDirectory() as directory:
+                    code, output, record = self.live_migrate(runner, directory)
+                    self.assertFalse((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+                self.assertEqual(code, oneoff.EXIT_FAILED, output)
+                self.assertEqual(runner.neon_calls, [])
+                refused = next(event for event in self.events(output)
+                               if event['event'] == 'oneoff.287289.migrate_refused')
+                self.assertIn(reason, refused['reasons'])
+                self.assertFalse(refused['restorePointCreated'])
+
+    def test_mode_requires_an_explicit_candidate_image_and_confirm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            code, output = self.capture(
+                ['--mode=migrate287289', '--dry-run', f'--owner-url-file={owner}'])
+            self.assertEqual(code, oneoff.EXIT_FAILED, output)
+            self.assertIn('migrate287289-image-required', output)
+        buffer = io.StringIO()
+        with contextlib.redirect_stderr(buffer), self.assertRaises(SystemExit):
+            oneoff.parse_args([
+                '--mode=migrate287289', f'--confirm={oneoff.LIVE_CONFIRM_290}',
+                f'--image={self.image}'])
+        args = oneoff.parse_args([
+            '--mode=migrate287289', f'--confirm={oneoff.LIVE_CONFIRM_287289}',
+            f'--image={self.image}'])
+        self.assertEqual(args.mode, 'migrate287289')
+
+    def test_dry_run_plans_readonly_preflight_migrate_on_the_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            code, output = self.capture([
+                '--mode=migrate287289', '--dry-run', f'--image={self.image}',
+                f'--owner-url-file={owner}',
+            ])
+        self.assertEqual(code, 0, output)
+        events = self.events(output)
+        plans = [event for event in events if event['event'] == 'oneoff.288.plan']
+        self.assertEqual([plan['mode'] for plan in plans],
+                         ['readonly290', 'timeout-preflight', 'migrate'])
+        for plan in plans:
+            self.assertEqual(plan['image'], self.image)
+            self.assertTrue(plan['name'].startswith('nuni-287289-'), plan['name'])
+        dry = next(event for event in events if event['event'] == 'oneoff.288.dry_run')
+        self.assertTrue(dry['restorePointFirst'])
+        self.assertTrue(dry['restorePoint'].startswith('pre-287289-prod-'))
+        self.assertEqual(dry['expectedPending'], [ID_287, ID_289])
+        self.assertNotIn('placeholder', output)
+        self.assertNotIn('postgresql://', output)
+
+    def test_live_refuses_without_probe_record(self):
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=[pending_287_289_logs(), applied_287_289_logs()])))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, _record = self.live_migrate(runner, directory, probe=False)
+        self.assertEqual(code, oneoff.EXIT_FAILED, output)
+        self.assertIn('probe-root-required', output)
+
+    def test_live_runs_restore_point_then_preflight_then_migrate_then_verifies(self):
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=[pending_287_289_logs(), applied_287_289_logs()])),
+            neonctl=neonctl_ok())
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(runner, directory)
+            self.assertEqual(code, oneoff.EXIT_OK, output)
+            saved = json.loads((record / oneoff.RESTORE_POINT_287289_RECORD).read_text())
+            self.assertEqual(saved['id'], RESTORE_ID)
+        steps = [step.rsplit('-', 1)[0] for step in runner.order]
+        self.assertEqual(steps, [
+            'nuni-287289-readonly', 'neonctl', 'nuni-287289-timeout-preflight',
+            'nuni-287289-migrate', 'nuni-290-readonly',
+        ])
+        completed = next(event for event in self.events(output)
+                         if event['event'] == 'oneoff.287289.migrate_completed')
+        self.assertTrue(completed['verified'])
+        self.assertEqual(completed['checksum287'], oneoff.ASSIGNMENT_MIGRATION_CHECKSUM)
+        self.assertEqual(completed['checksum289'], oneoff.TRONCLASS_PERMISSION_CHECKSUM)
+        self.assertFalse(completed['switchImage'])
+
+    def test_restore_point_name_uses_taipei_time(self):
+        moment = datetime(2026, 12, 14, 16, 5, tzinfo=timezone.utc)
+        self.assertEqual(oneoff.restore_point_287289_name(moment), 'pre-287289-prod-20261215-0005')
+
+
+if __name__ == '__main__':
+    unittest.main()

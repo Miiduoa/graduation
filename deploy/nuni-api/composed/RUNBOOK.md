@@ -231,3 +231,56 @@ python3 deploy/nuni-api/build.py --platform-awareness-compatible-rollback \
 ## 7. 安全依賴另案追蹤
 
 既有 P1 尚未技術性解除；本 PR 不升級依賴、不修改 lockfile 或 Dockerfile。追蹤基準為 `docs/security/2026-10-24-remediation.md` 及 `deploy/nuni-api/security/source.json`，追蹤 issue 為 [nuni-api 依賴安全更新 #370](https://github.com/Miiduoa/graduation/issues/370)，負責人 Miiduoa，期限 2026-11-08。暫時措施：此候選不新增暴露面，僅沿用正式映像既有依賴。維護者 Miiduoa 於 2026-11-01 決定：「維護者接受此候選沿用既有依賴上線，期限內另案升級」。13 個 GHSA／18 條 high 的套件清單與連結已列於 issue（Fastify、Zod、fast-uri 兩版、@grpc/grpc-js、brace-expansion）。由 Miiduoa 在後續安全修補 PR 引用該 issue 及本 PR #365，列出各套件／Node 基底的修正版本、固定來源與 digest、掃描結果、完整 API 回歸及 281 manifest／撤回過濾的整合證據。追蹤 issue、負責人、期限及候選風險決定已登錄；後續修補 PR 與驗收仍須回填 issue／#365，未修復不得宣稱安全修補已結案。本機驗證通過不代表安全 P1 已關閉。
+
+## 8. 287／289 疊在 campus-login 正式映像上（不取代 281／285 步驟）
+
+現況正式 nuni-api 已是 campus-login 候選（tree `ce60150a` ＋ 288／290 ＋ TronClass／Google-link host；2026-12-14 映像 `registry.fly.io/nuni-api@sha256:d9e8a6be90064ee02e9d7c779dbf05be809a8469d121a51e8276bde927cc7f0b`，revision `6e60dd4c`）。本節把 `assignment-first-submission` 的 287、289 與 `submit-first` 疊上去。281 與 285 的映像、digest 與 Fly 指令維持原樣。不要用本目錄 `Dockerfile.rollback`（固定 be815455＋278／279／281）去包 287／289。
+
+```sh
+export EXPO_NO_DOTENV=1
+python3 deploy/nuni-api/build.py --campus-login-assignment-candidate \
+  --campus-login-source /absolute/path/to/ce60150a \
+  --prepare-only --output-dir /tmp/nuni-assignment-candidate
+export NUNI_API_PRODUCTION_DIGEST=<現況正式映像 64 hex>
+python3 deploy/nuni-api/build.py --campus-login-assignment-compatible-rollback \
+  --prepare-only --output-dir /tmp/nuni-assignment-rollback
+```
+
+組裝結果必須含 288（checksum `ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a`）與 290（checksum `0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd`）且位元組不變，另加 287（`b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf`）與 289（`dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75`），不得含 286。`migrate.js` 依 id 補缺：已登記且 checksum 相符的 288／290 不重跑，之後才套 287、289。
+
+### 一次性工作程序的資料庫憑證（與 2026-12-14 套用 290 相同）
+
+nuni-api **沒有** `MIGRATION_DATABASE_URL` secret。2026-12-14 套用 290 時**沒有**對 nuni-api 執行 `fly secrets set`（會造成 app-wide release，可能重啟含 `8303d0c7191918` 在內的機器）。憑證路徑是：
+
+1. 操作機用 `neonctl connection-string` 把 **直連** `neondb_owner` URI 寫入 checkout 外的 `0600` 檔（只 redirect，不要 `echo`／`cat`）。
+2. `run_oneoff_288.py --owner-url-file` 以 `--file-local` 掛入一次性 machine。
+3. `inject-owner-url.mjs` **只在該一次性程序內**設定 `MIGRATION_DATABASE_URL`，並刪除 `DATABASE_URL`。
+
+```sh
+export EXPO_NO_DOTENV=1
+umask 077
+neonctl connection-string br-broad-cell-b33p2qst \
+  --role-name neondb_owner \
+  --database-name <db> \
+  --project-id orange-breeze-10512949 \
+  > /path/outside/repo/neondb-owner-url
+chmod 0600 /path/outside/repo/neondb-owner-url
+```
+
+若有人主張改在 nuni-api 放 `MIGRATION_DATABASE_URL`：只允許與 nuni-web 金鑰相同的 **`fly secrets set --app nuni-api --stage`**（`--stage` 不重啟機器）。**不要**對 nuni-api 跑不帶 `--stage` 的 `fly secrets set`、`fly secrets deploy` 或 `fly deploy`。本輪不設定任何 secret。
+
+`--mode=migrate` 在 288 已登記時拒絕；`--mode=migrate290` 要求 pending 恰好為 `[290]`，因此 287／289 缺口補齊不可走那兩條閘。改用 `--mode=migrate287289`（同一套 inject／`launch-288-migrate.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`），閘門要求 288／290 已以固定 checksum 登記、pending 恰好為 287 然後 289、沒有 286、沒有 unexpected／checksum drift。
+
+```sh
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly290 --confirm=run-290-oneoff \
+#   --image registry.fly.io/nuni-api@sha256:<campus-login-assignment-candidate> \
+#   --owner-url-file /path/outside/repo/neondb-owner-url --record-dir "$RECORD"
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=probe-root --confirm=run-288-oneoff \
+#   --image registry.fly.io/nuni-api@sha256:<campus-login-assignment-candidate> \
+#   --record-dir "$RECORD"
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate287289 --confirm=run-287289-oneoff \
+#   --image registry.fly.io/nuni-api@sha256:<campus-login-assignment-candidate> \
+#   --owner-url-file /path/outside/repo/neondb-owner-url --record-dir "$RECORD"
+```
+
+本段不授權連正式庫、不部署、不改 secrets。287／289 登記後，緊急相容回滾切到「現況 campus-login 正式 digest ＋同一份 287 與 289 SQL」的映像（已含 288／290）；資料庫不倒退、不刪 `schema_migrations`。不可切回沒有 287／289 檔的舊映像（boot verify：`unexpected migration records`）。

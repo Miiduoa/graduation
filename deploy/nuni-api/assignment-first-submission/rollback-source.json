@@ -1,0 +1,19 @@
+{
+  "schema": "campus.assignment-first-submission-compatible-rollback/v1",
+  "baseImageRegistry": "registry.fly.io/nuni-api",
+  "digestBuildArg": "NUNI_API_PRODUCTION_DIGEST",
+  "productionDigest": "d9e8a6be90064ee02e9d7c779dbf05be809a8469d121a51e8276bde927cc7f0b",
+  "productionRevision": "6e60dd4c",
+  "productionTree": "ce60150ace32def36e1565952e4b63313fb05794",
+  "forbiddenBaseDigests": [
+    "sha256:be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2",
+    "sha256:a0b2bd6c5e28919438c4e8d954b671ecbe5585228333351d33314299af172b9a",
+    "sha256:8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd0af22823ba7"
+  ],
+  "staleRollbackDockerfile": "deploy/nuni-api/composed/Dockerfile.rollback",
+  "migrations": {
+    "deploy/nuni-api/assistant-permissions/287_platform_assistant_assignment_permission.sql": "b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf",
+    "deploy/nuni-api/assistant-permissions/289_platform_assistant_tronclass_permission.sql": "dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75"
+  },
+  "behavior": "緊急相容回滾：現況正式映像（campus-login，已含 288 與 290）加上相同 287 與 289 SQL；資料庫不倒退。不含 286。不使用 be815455、a0b2bd6c 或 8e615c8e。"
+}

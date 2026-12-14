@@ -1,0 +1,11 @@
+# Compatible rollback after 287 and 289 are registered: current production
+# nuni-api (campus-login: 288 + 290 already in the image) plus 287 and 289 SQL.
+# An image without matching files refuses to start in verify mode
+# ("unexpected migration records"). The database is not rolled back.
+# Do not COPY 286. Do not reuse the stale security-only digest.
+# Supply NUNI_API_PRODUCTION_DIGEST at build time (64 hex, no sha256: prefix).
+# Live campus-login production (2026-12-14) uses revision 6e60dd4c.
+ARG NUNI_API_PRODUCTION_DIGEST
+FROM registry.fly.io/nuni-api@sha256:${NUNI_API_PRODUCTION_DIGEST}
+COPY deploy/nuni-api/assistant-permissions/287_platform_assistant_assignment_permission.sql /app/apps/api/dist/migrations/287_platform_assistant_assignment_permission.sql
+COPY deploy/nuni-api/assistant-permissions/289_platform_assistant_tronclass_permission.sql /app/apps/api/dist/migrations/289_platform_assistant_tronclass_permission.sql

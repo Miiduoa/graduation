@@ -300,6 +300,8 @@ class PackagingTests(unittest.TestCase):
              '--campus-login-source', '/archive'],
             ['--campus-login-candidate', '--campus-login-compatible-rollback',
              '--campus-login-source', '/archive'],
+            ['--campus-login-candidate', '--campus-login-assignment-candidate',
+             '--campus-login-source', '/archive'],
             ['--campus-login-compatible-rollback', '--platform-awareness-compatible-rollback'],
         ]:
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
