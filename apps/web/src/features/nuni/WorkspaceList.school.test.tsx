@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
 import type { PersonalImportRecord } from '@campus/shared';
 import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
+import { ecampusCourseTimesStorageKey } from '@/lib/ecampusCourseTimes';
 import { WorkspaceList } from './WorkspaceList';
 import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 
@@ -39,6 +40,8 @@ beforeEach(() => {
   state.school = 'pu';
   state.owner = 'platform:pa_one';
   state.records = [];
+  localStorage.clear();
+  sessionStorage.clear();
   state.list.mockReset().mockResolvedValue([{ id: 'cw_11111111-1111-4111-8111-111111111111', title: '平台程式設計', state: 'active', memberRole: 'student' }]);
   state.load.mockReset().mockResolvedValue(undefined);
   state.hook.mockReset();
@@ -132,6 +135,37 @@ it('shows no imported times to another platform account', async () => {
   render(<UnifiedWorkspaceList session={boundSession} paused={false} refreshSession={state.refresh} />);
   await screen.findByRole('link', { name: /平台程式設計/ });
   expect(screen.queryByText(/10:10–12:00/)).toBeNull();
+});
+
+const storeEcampusTimes = (owner: string, academicYear = term.academicYear) => localStorage.setItem(
+  ecampusCourseTimesStorageKey(owner),
+  JSON.stringify({ academicYear, semester: term.semester, courses: [
+    { name: '學校資料庫', code: '1234', slots: [{ dayOfWeek: 1, startTime: '08:10', endTime: '10:00', location: '主顧樓 101' }] },
+    { name: '角色待確認課程', slots: [{ dayOfWeek: 4, startTime: '13:10', endTime: '15:00' }] },
+  ] }),
+);
+
+it('fills class times from the e-campus read at login, and the imported timetable still wins', async () => {
+  storeEcampusTimes('platform:pa_one');
+  state.records = [classRow('學校資料庫', 5, '10:10', '12:00', '主顧樓 306')];
+  render(<UnifiedWorkspaceList session={boundSession} paused={false} refreshSession={state.refresh} />);
+  expect(await screen.findByRole('link', { name: '學校資料庫 五 10:10–12:00・主顧樓 306' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '角色待確認課程 四 13:10–15:00' })).toBeTruthy();
+  expect(screen.queryByText(/主顧樓 101/)).toBeNull();
+});
+
+it('uses no e-campus times from another account or another term', async () => {
+  storeEcampusTimes('platform:pa_other');
+  const { unmount } = render(<UnifiedWorkspaceList session={boundSession} paused={false} refreshSession={state.refresh} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  expect(screen.getByRole('link', { name: '角色待確認課程' })).toBeTruthy();
+  unmount();
+  localStorage.clear();
+  storeEcampusTimes('platform:pa_one', term.academicYear - 1);
+  render(<UnifiedWorkspaceList session={boundSession} paused={false} refreshSession={state.refresh} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  expect(screen.getByRole('link', { name: '角色待確認課程' })).toBeTruthy();
+  expect(screen.queryByText(/13:10–15:00/)).toBeNull();
 });
 
 it('keeps school courses available when the nuni directory fails', async () => {

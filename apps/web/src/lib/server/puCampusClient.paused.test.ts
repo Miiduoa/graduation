@@ -70,3 +70,33 @@ it('returns an explicit pause without retrying credentials, creating sessions or
   expect(signCustomToken).not.toHaveBeenCalled();
   expect([...store.docs.keys()].some(path => /^(users|_puSessions|_puTronClassSessions)\//.test(path))).toBe(false);
 });
+
+it('lets only the one-time course read at TronClass login reach the e-campus portal', async () => {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === 'https://alcat.pu.edu.tw/') return new Response('<form action="index_check.php"></form>');
+    if (url.endsWith('/index_check.php') && init?.method === 'POST') {
+      return new Response('', { status: 302, headers: { Location: 'https://alcat.pu.edu.tw/stu_query/query_index.html' } });
+    }
+    if (url.endsWith('/stu_query/query_index.html')) return new Response('<div>ok</div>');
+    if (url.endsWith('/stu_query/query_course.html')) {
+      return new Response('<div>學號(Student No.)：411012345</div><table><tr><th>選課代號</th></tr></table>');
+    }
+    return new Response('unexpected', { status: 500 });
+  });
+  const reader = createPuCampusGateway({ fetch, ecampusLoginCourseRead: true });
+  const login = await reader.loginStudent('411012345', 'typed', { coursePage: true });
+  expect(login).toMatchObject({ studentId: '411012345' });
+  expect(login.coursePage).toContain('選課代號');
+  expect(fetch.mock.calls.every(([url]) => String(url).startsWith('https://alcat.pu.edu.tw/'))).toBe(true);
+
+  // The same gateway still keeps every other e-campus read paused.
+  fetch.mockClear();
+  await expect(reader.loginStudent('411012345', 'typed')).rejects.toMatchObject({ kind: 'paused' });
+  await expect(reader.fetchStudentInfo({ PHPSESSID: 'x' })).rejects.toMatchObject({ kind: 'paused' });
+  // Asking for the course page without the gateway option is paused too, and myPU never opens.
+  await expect(createPuCampusGateway({ fetch }).loginStudent('411012345', 'typed', { coursePage: true }))
+    .rejects.toMatchObject({ kind: 'paused' });
+  await expect(createPuCampusGateway({ fetch, ecampusLoginCourseRead: true, portalOrigin: 'https://mypu.pu.edu.tw' })
+    .loginStudent('411012345', 'typed', { coursePage: true })).rejects.toMatchObject({ kind: 'paused' });
+  expect(fetch).not.toHaveBeenCalled();
+});

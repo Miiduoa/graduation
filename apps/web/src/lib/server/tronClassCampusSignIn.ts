@@ -12,6 +12,8 @@ import { enabledTronClassLoginSchool, enabledTronClassLoginSchools } from './tro
 import { logCampusLoginFailure } from './campusLoginLog';
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { requireRateLimitSalt } from './loginRateLimit';
+import type { EcampusCourseTimes } from '@campus/shared/src/ecampusCourseTimes';
+import type { EcampusLoginCourseRead } from './ecampusLoginCourseTimes';
 
 const ASSERTION_ISSUER = 'https://nuni.tw';
 const ASSERTION_AUDIENCE = 'nuni-platform-campus-login';
@@ -44,6 +46,11 @@ export type TronClassCampusSignInContext = {
   signal?: AbortSignal;
   /** Read and verified by the same-origin BFF, never supplied in request JSON. */
   existingSession?: PlatformSession;
+  /**
+   * 靜宜的網頁登入：TronClass 登入成功後，用同一組帳密讀一次 E校園課表的上課時間。
+   * 讀不到不影響登入；帳密與 E校園連線都不保存。
+   */
+  readCourseTimes?: boolean;
 };
 
 type LmsResult = { status: 'connected'; revision: string } | {
@@ -57,6 +64,8 @@ export type TronClassCampusSignInResult = {
   platformAccountId: string;
   created: boolean;
   lms: LmsResult;
+  /** 只在要求讀課表、而且 E校園讀到同一個人的課表時才有；交給瀏覽器存，伺服器不保存。 */
+  courseTimes?: EcampusCourseTimes;
 };
 
 type Configuration = { privateKey: KeyObject; keyId: string };
@@ -77,6 +86,8 @@ export type TronClassCampusSignInDependencies = {
   request?: PlatformRequest;
   /** A private authenticated session is handed only to the existing encrypted binding service. */
   createBinding?: (login: PuCampusGateway['loginTronClass']) => Binding;
+  /** 測試用；沒給時用 E校園登入讀課表。 */
+  readCourseTimes?: EcampusLoginCourseRead;
   now?: () => number;
 };
 
@@ -333,6 +344,16 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
         throw new NuniError(503, 'CAMPUS_SCHOOL_UNAVAILABLE');
       }
       check();
+      // TronClass 已確認帳密，才用同一組帳密讀一次 E校園課表；和平台登入同時進行。
+      // 失敗一律當作沒有時間，不擋登入。
+      const profileUserNo = source.profileUserNo;
+      const courseTimes: Promise<EcampusCourseTimes | null> | null =
+        context.readCourseTimes === true && input.school.schoolId === 'pu' && profileUserNo
+          ? Promise.resolve().then(async () => (dependencies.readCourseTimes ??
+              (await import('./ecampusLoginCourseTimes')).readEcampusCourseTimesAtLogin)({
+              account: input.account, password: input.password, profileUserNo, signal,
+            })).catch(() => null)
+          : null;
       const currentTransaction = transaction;
       const proof = assertion(config, currentTransaction, source, input.school, now());
       issued = await wait(async () => {
@@ -392,8 +413,13 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
         lms = { status: 'needs-connection', reason };
       }
       check();
+      const times = courseTimes ? await wait(() => courseTimes) : null;
+      check();
       finished = true;
-      return { session: existing ?? issued.session, platformAccountId: issued.platformAccountId, created: issued.created, lms };
+      return {
+        session: existing ?? issued.session, platformAccountId: issued.platformAccountId, created: issued.created, lms,
+        ...(times ? { courseTimes: times } : {}),
+      };
     } catch (error) {
       abandoned = true;
       await Promise.allSettled([
@@ -406,7 +432,11 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       logCampusLoginFailure({ code: 'CAMPUS_LOGIN_UNAVAILABLE', stage: 'complete' });
       throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
     } finally {
-      if (!finished) abandoned = true;
+      if (!finished) {
+        abandoned = true;
+        // 也停下還在跑的 E校園讀取。
+        controller.abort();
+      }
       clearTimeout(timer);
       context.signal?.removeEventListener('abort', abort);
     }
