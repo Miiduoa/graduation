@@ -325,8 +325,12 @@ it('loads semester scores, school averages and rankings and filters semesters', 
   expect(await screen.findByText('真實來源科目')).toBeTruthy();
   expect(screen.getByText('尚未公布')).toBeTruthy();
   expect(screen.getByText('3/40')).toBeTruthy();
-  expect(screen.getByText('20/100')).toBeTruthy();
   expect(screen.getByText('85')).toBeTruthy();
+  expect(screen.queryByText('前期科目')).toBeNull();
+  expect(screen.queryByText('20/100')).toBeNull();
+  fireEvent.change(screen.getByLabelText('學期'), { target: { value: '' } });
+  expect(screen.getByText('前期科目')).toBeTruthy();
+  expect(screen.getByText('20/100')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('學期'), { target: { value: '1151' } });
   expect(screen.queryByText('前期科目')).toBeNull();
   expect(screen.queryByText('20/100')).toBeNull();

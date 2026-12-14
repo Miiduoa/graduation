@@ -172,3 +172,12 @@
     padding: 20px;
   }
 }
+.otherTerms {
+  margin-top: 24px;
+}
+.otherTerms > summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: var(--muted);
+  font-weight: 600;
+}

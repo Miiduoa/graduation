@@ -1,6 +1,7 @@
 import 'server-only';
 import type { NextRequest } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
+import { isTronClassLoginSchoolId, PU_TRONCLASS_LOGIN_SCHOOL } from '@campus/shared/src/tronClassLoginSchools';
 import {
   apiOrigin, fetchJson, readPlatformAuthorization, requireSameOrigin, requireSession,
 } from '../nuni/server';
@@ -8,20 +9,27 @@ import type { TronClassActor } from './tronClassIntegrationAuth';
 
 const platformOwner = /^platform:(pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 type Dependencies = { request?: typeof fetchJson };
+/** The TronClass user ID and the school whose TronClass returned it. A bare ID is a PU one. */
+type Source = string | { subject: string; schoolId: string };
 
 /** Check the canonical credential owner with the same authenticated transport.
  * The school subject comes from the verified school profile, never request JSON.
  * This receipt proves ownership at this instant, not enrollment or a school role.
+ * A PU check sends only the subject, as before; another school's check also names the school.
  */
 export async function assertTronClassPlatformOwner(
   request: NextRequest,
   actor: TronClassActor,
-  subject: string,
+  source: Source,
   dependencies: Dependencies = {},
 ): Promise<void> {
   const match = platformOwner.exec(actor.ownerKey);
-  if (actor.provider !== 'platform' || !match || !/^[1-9][0-9]{0,15}$/.test(subject) ||
-      !Number.isSafeInteger(Number(subject))) throw new NuniError(409, 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT');
+  const subject = typeof source === 'string' ? source : source?.subject;
+  const schoolId = typeof source === 'string' ? PU_TRONCLASS_LOGIN_SCHOOL.schoolId : source?.schoolId;
+  if (actor.provider !== 'platform' || !match || typeof subject !== 'string' || !/^[1-9][0-9]{0,15}$/.test(subject) ||
+      !Number.isSafeInteger(Number(subject)) || !isTronClassLoginSchoolId(schoolId)) {
+    throw new NuniError(409, 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT');
+  }
   if (request.signal.aborted) throw new NuniError(499, 'CAMPUS_LOGIN_CANCELLED');
   const header = readPlatformAuthorization(request);
   // An explicit but invalid credential must not select a different cookie user.
@@ -35,7 +43,7 @@ export async function assertTronClassPlatformOwner(
       {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Platform ${session.sessionHandle}` },
-        body: JSON.stringify({ subject }),
+        body: JSON.stringify(schoolId === PU_TRONCLASS_LOGIN_SCHOOL.schoolId ? { subject } : { subject, schoolId }),
         signal: request.signal,
       },
       1024,

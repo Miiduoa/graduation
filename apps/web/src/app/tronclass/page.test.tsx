@@ -1,11 +1,12 @@
 import { expect, it, vi } from 'vitest';
 import TronClassPage from './page';
+import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
 
 vi.mock('@/features/tronclass/TronClassWorkspace', () => ({ TronClassWorkspace: () => null }));
 vi.mock('@/lib/nuni/googleAccountLink', () => ({ googleAccountManagementEnabled: () => false }));
 vi.mock('@/lib/server/tronClassCampusSignIn', () => ({
   getTronClassCampusLoginCapability: vi.fn(async () => ({
-    available: true, schoolId: 'pu', provider: 'tronclass',
+    available: true, schoolIds: ['pu'], provider: 'tronclass',
   })),
 }));
 
@@ -46,4 +47,10 @@ it('forwards the student-card return while keeping attendance intent', async () 
   expect(page.props.initialTab).toBe('attendance');
   expect(page.props.fromStudentCard).toBe(true);
   expect(page.props.campusLoginAvailable).toBe(true);
+});
+
+it('does not offer Providence account linking when only another school is enabled', async () => {
+  vi.mocked(getTronClassCampusLoginCapability).mockResolvedValueOnce({ available: true, schoolIds: ['thu'], provider: 'tronclass' });
+  const page = await TronClassPage({});
+  expect(page.props.campusLoginAvailable).toBe(false);
 });
