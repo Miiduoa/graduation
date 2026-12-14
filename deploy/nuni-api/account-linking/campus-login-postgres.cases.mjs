@@ -446,4 +446,46 @@ export async function campusLoginPostgresCases(t, { db, makeActor, closeActor, F
     assert.equal(host.isReady(), false); assert.equal(pendingTimers.size, 0);
   });
   await campusLoginHostHttpCases(t, { Fastify });
+
+  // Last: 290 widens the shared schema for the listed schools. Earlier cases ran against 288 alone.
+  await t.test("290 lets a listed school sign in under its own issuer and keeps one TronClass link per account", async () => {
+    await db.transaction(async tx => tx.query(await readFile(new URL("./290_platform_tronclass_login_schools.sql", import.meta.url), "utf8")));
+    const thuIssuer = "https://ilearn.thu.edu.tw";
+    const schools = createCampusLoginService({ db, verifier: createCampusAssertionVerifier({ publicKey, keyId, schoolIds: ["pu", "thu"] }) });
+    const schoolProof = (start, sub, schoolId, sourceIssuer) => {
+      const iat = Math.floor(Date.now() / 1000);
+      const input = encode({ alg: "EdDSA", typ: "JWT", kid: keyId }) + "." + encode({ iss: "https://nuni.tw",
+        aud: "nuni-platform-campus-login", sub, schoolId, sourceIssuer,
+        source: "authenticated-profile", jti: start.transactionId, nonce: start.nonce, iat, exp: iat + 60 });
+      return { ...cancelInput(start), assertion: input + "." + sign(null, Buffer.from(input), privateKey).toString("base64url") };
+    };
+    const thu = async (owner, sub) => schoolProof(await schools.start(owner), sub, "thu", thuIssuer);
+    const sub = subject();
+    const created = await schools.complete(null, await thu(null, sub));
+    assert.equal(created.created, true);
+    assert.deepEqual((await db.transaction(async tx => (await tx.query(
+      "SELECT platform_account_id,method,provider_issuer FROM platform_account_credentials WHERE provider_subject=$1", [sub])).rows)),
+      [{ platform_account_id: created.platformAccountId, method: "tronclass", provider_issuer: thuIssuer }]);
+    assert.equal((await schools.complete(null, await thu(null, sub))).platformAccountId, created.platformAccountId);
+    // The PU-only host verifier still refuses the school until NUNI_CAMPUS_LOGIN_SCHOOLS opens it.
+    await assert.rejects(async () => service.complete(null, schoolProof(await service.start(null), subject(), "thu", thuIssuer)),
+      { code: "CAMPUS_LOGIN_PROOF_INVALID" });
+
+    const owner = await actor(), puSub = subject();
+    await schools.complete(owner, await begin(owner, puSub, schools));
+    const linked = await thu(owner, subject());
+    await assert.rejects(() => schools.complete(owner, linked), { code: "CAMPUS_LOGIN_CONFLICT" });
+    assert.equal(await count("platform_account_credentials", "platform_account_id=$1 AND method='tronclass'", [owner.platformAccountId]), 1);
+    assert.deepEqual(await schools.verifyOwner(owner, { subject: puSub }), { platformAccountId: owner.platformAccountId, matched: true });
+    await assert.rejects(() => schools.verifyOwner(owner, { subject: puSub, schoolId: "thu" }), { code: "CAMPUS_LOGIN_CONFLICT" });
+    const thuOwner = (await db.transaction(async tx => (await tx.query(
+      "SELECT platform_account_id FROM platform_account_credentials WHERE provider_issuer=$1 AND provider_subject=$2", [thuIssuer, sub])).rows))[0];
+    assert.equal(thuOwner.platform_account_id, created.platformAccountId);
+
+    const other = await actor();
+    for (const [source, value] of [["https://other.example", "123"], [thuIssuer, "001"], [thuIssuer + "/", "123"]])
+      await assert.rejects(() => db.transaction(tx => tx.query(
+        "UPDATE platform_account_credentials SET method='tronclass',provider_issuer=$2,provider_subject=$3 WHERE id=$1",
+        [other.credentialId, source, value])), { code: "23514" });
+  });
 }
