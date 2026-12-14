@@ -832,25 +832,34 @@ describe('TronClass school session when the connection expires during the write'
 });
 
 describe('which site account a TronClass login uses', () => {
-  it('gives a first-time user the school code plus the TronClass user id, then keeps it on later logins', async () => {
+  it('gives a first-time student the student number TronClass returns, the same account the student-number login uses', async () => {
     const test = setup({ firstLogin: true });
     test.verifyIdentity.mockResolvedValue({ ...test.identity, email: 's1098765@pu.edu.tw' });
     const response = await test.request();
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ uid: 'pu-tc-44', role: 'student' });
-    expect(test.store.docs.get(SOURCE_PATH)).toEqual({ uid: 'pu-tc-44', schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER });
-    expect(test.store.docs.get('users/pu-tc-44')).toMatchObject({
+    expect(await response.json()).toMatchObject({ uid: UID, role: 'student' });
+    expect(test.store.docs.get(SOURCE_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER });
+    expect(test.store.docs.get(`users/${UID}`)).toMatchObject({
       email: 's1098765@pu.edu.tw', studentId: '410000001', role: 'student', schoolId: 'pu',
     });
-    expect(test.store.docs.get('schools/pu/members/pu-tc-44')).toMatchObject({ status: 'active', studentId: '410000001' });
-    expect(test.mint).toHaveBeenLastCalledWith('pu-tc-44', expect.objectContaining({ campusCardStudentId: '410000001' }));
-    expect(test.store.docs.has(`users/${UID}`)).toBe(false);
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)).toMatchObject({ status: 'active', studentId: '410000001' });
+    expect(test.mint).toHaveBeenLastCalledWith(UID, expect.objectContaining({ campusCardStudentId: '410000001' }));
+    expect(test.store.docs.has('users/pu-tc-44')).toBe(false);
 
-    // An older student-number account appearing later does not move this person.
-    test.store.docs.set(`users/${UID}`, { schoolId: 'pu' });
+    // Later logins keep the same account.
     expect((await test.request()).status).toBe(200);
-    expect(test.mint).toHaveBeenLastCalledWith('pu-tc-44', expect.anything());
-    expect(test.store.docs.get(`users/${UID}`)).toEqual({ schoolId: 'pu' });
+    expect(test.mint).toHaveBeenLastCalledWith(UID, expect.anything());
+    expect(test.store.docs.has('users/pu-tc-44')).toBe(false);
+  });
+
+  it('uses the account a student-number login made first for the same student', async () => {
+    const test = setup();
+    test.store.docs.set(`users/${UID}`, { schoolId: 'pu', studentId: '410000001', role: 'student' });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ uid: UID });
+    expect(test.store.docs.get(SOURCE_PATH)).toMatchObject({ uid: UID });
+    expect(test.store.docs.has('users/pu-tc-44')).toBe(false);
   });
 
   it('keeps the account of someone who logged in with TronClass before, even under another spelling', async () => {

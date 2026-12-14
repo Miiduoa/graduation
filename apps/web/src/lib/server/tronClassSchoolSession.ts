@@ -99,8 +99,10 @@ const uidPattern = /^[^\s/\x00-\x1f\x7f]{1,128}$/;
 /**
  * 網站內部帳號只從 TronClass 回傳的資料決定，不解析使用者輸入的帳號：
  * 1. 這個 TronClass 使用者以前登入過：沿用當時的帳號。
- * 2. TronClass 之前就用學號登入過的舊帳號：用 TronClass 個人資料的學號找回。
- * 3. 第一次登入：學校代號加 TronClass 使用者編號。
+ * 2. 學生：用 TronClass 個人資料回傳的學號開帳號（pu-學號），和學號登入入口、
+ *    舊手機版更新與宿舍查核是同一個帳號，先走哪個入口都不會分成兩個帳號。
+ * 3. 沒有學號的人（例如老師）：之前用校內帳號登入過的舊帳號沿用，
+ *    否則用學校代號加 TronClass 使用者編號。
  * 不搬移任何既有資料。交易內仍會再檢查一次，兩個分頁同時登入也不會分成兩個帳號。
  */
 async function resolveSchoolAccount(db: SchoolLoginFirestore, identity: TronClassSchoolIdentity, sourceKey: string) {
@@ -118,6 +120,7 @@ async function resolveSchoolAccount(db: SchoolLoginFirestore, identity: TronClas
       if (typeof value !== 'string' || !uidPattern.test(value)) conflict();
       return value;
     }
+    if (studentId) return legacyUid;
     if (legacyUid && (await tx.get(db.doc(`users/${legacyUid}`))).exists) return legacyUid;
     return buildPuTronClassUid(identity.subject);
   });
