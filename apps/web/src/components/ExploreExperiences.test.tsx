@@ -188,6 +188,8 @@ it('focuses the search with / unless the reader is typing elsewhere', () => {
     </>,
   );
   const search = screen.getByRole('searchbox', { name: '尋找想做的事' });
+  // The shortcut stays, but no lone '/' badge sits in the field unexplained.
+  expect(document.querySelector('kbd')).toBeNull();
   fireEvent.keyDown(document.body, { key: '/' });
   expect(document.activeElement).toBe(search);
   const other = screen.getByRole('textbox', { name: '其他欄位' });
