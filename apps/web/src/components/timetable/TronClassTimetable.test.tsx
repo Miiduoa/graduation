@@ -127,19 +127,20 @@ it.each([
     '星期二 10:10–12:00（主顧203）'],
   [{ scheduleText: '星期五 09:10–12:00（主顧312）' }, '星期五 09:10–12:00（主顧312）'],
   [{ schedule: ' ', scheduleText: '星期五 09:10–12:00（主顧312）' }, '星期五 09:10–12:00（主顧312）'],
-  [{}, '玩課雲未提供上課時間'],
-  [{ schedule: ' ', scheduleText: ' ' }, '玩課雲未提供上課時間'],
+  [{}, null],
+  [{ schedule: ' ', scheduleText: ' ' }, null],
 ])('shows the validated school time in the home course list: %j', async (schedule, expected) => {
   const value = index();
   value.courses = [{ ...value.courses[0], schedule: undefined, scheduleText: undefined, ...schedule }];
   state.api.courses.mockResolvedValue(value);
   render(<TronClassCourseList accountId={session.platformAccountId} context={session.context} revision={revision} />);
-  const row = (await screen.findByText(expected)).closest('a')!;
-  expect(row.textContent).toContain(expected);
+  // A course without a school time lists only its name instead of a placeholder.
+  const row = expected
+    ? (await screen.findByText(expected)).closest('a')!
+    : await screen.findByRole('link', { name: '資料庫管理' });
+  if (expected) expect(row.textContent).toContain(expected);
   expect(row.getAttribute('href')).toBe('/classroom/school/12?campus=pu');
-  if (expected !== '玩課雲未提供上課時間') {
-    expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
-  }
+  expect(screen.queryByText(/未提供上課時間/)).toBeNull();
 });
 
 it('reads only the course index for the exact campus login revision and keeps raw school time and links', async () => {
@@ -463,6 +464,6 @@ it('lists this term\'s TronClass courses first and folds older ones still marked
   expect(current.closest('details')).toBeNull();
   const folded = screen.getByText('其他學期的課程').closest('details')!;
   expect(folded.open).toBe(false);
-  expect(within(folded).getByRole('link', { name: '109(1)營養代謝' })).toBeTruthy();
+  expect(within(folded).getByRole('link', { name: /^109\(1\)營養代謝/ })).toBeTruthy();
   expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
 });

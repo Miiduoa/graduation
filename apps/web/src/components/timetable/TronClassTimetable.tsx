@@ -34,7 +34,8 @@ function schoolScheduleLabel(course: TronClassCourseSummary): string {
       ? course.datedMeetings.map(meeting => `${meeting.date} ${meeting.startTime}–${meeting.endTime}${meeting.location ? `（${meeting.location}）` : ''}`).join('；')
       : '查詢期間沒有排課';
   }
-  return course.scheduleText?.trim() || course.schedule?.trim() || '校方未提供上課時間';
+  // The full school text wins over a shortened summary such as「星期二」.
+  return tronClassCourseScheduleText(course) || '校方未提供上課時間';
 }
 
 // Render reads a stable clock snapshot. Wall-clock changes are published by the
@@ -337,7 +338,7 @@ export function TronClassCourseList({ accountId, context, revision, view: suppli
   const courseRow = (course: TronClassCourseSummary) => {
     const scheduleLabel = schoolScheduleLabel(course);
     return <li key={course.id}>
-      <Link className={listStyles.row} href={schoolCourseHref(course.id)} aria-label={course.name}>
+      <Link className={listStyles.row} href={schoolCourseHref(course.id)}>
         <span className={listStyles.title}>{course.name}</span>{' '}
         {scheduleLabel !== '校方未提供上課時間' && <><span>{scheduleLabel}</span>{' '}</>}
         {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
