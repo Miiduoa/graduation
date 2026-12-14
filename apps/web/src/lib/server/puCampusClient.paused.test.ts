@@ -80,7 +80,7 @@ it('keeps both authorized E-campus exceptions enabled without opening other read
   expect(isPuEcampusTimetableFetchEnabled()).toBe(true);
 });
 
-it('lets only the one-time course read at TronClass login reach the e-campus portal', async () => {
+it('uses the dedicated timetable capability for login and never reopens the broad portal reader', async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === 'https://alcat.pu.edu.tw/') return new Response('<form action="index_check.php"></form>');
     if (url.endsWith('/index_check.php') && init?.method === 'POST') {
@@ -88,24 +88,27 @@ it('lets only the one-time course read at TronClass login reach the e-campus por
     }
     if (url.endsWith('/stu_query/query_index.html')) return new Response('<div>ok</div>');
     if (url.endsWith('/stu_query/query_course.html')) {
-      return new Response('<div>學號(Student No.)：411012345</div><table><tr><th>選課代號</th></tr></table>');
+      return new Response('<div>學號(Student No.)：411012345</div><div>115學年度 第1學期</div><p>無選課資料</p>');
     }
     return new Response('unexpected', { status: 500 });
   });
-  const reader = createPuCampusGateway({ fetch, ecampusLoginCourseRead: true });
-  const login = await reader.loginStudent('411012345', 'typed', { coursePage: true });
-  expect(login).toMatchObject({ studentId: '411012345' });
-  expect(login.coursePage).toContain('選課代號');
+  const reader = createPuCampusGateway({ fetch });
+  const login = await reader.loginStudentTimetable('411012345', 'typed', { expectedStudentId: '411012345' });
+  expect(login.timetable).toEqual({ success: true, semester: '1151', courses: [], partial: false });
+  expect(login).not.toHaveProperty('coursePage');
   expect(fetch.mock.calls.every(([url]) => String(url).startsWith('https://alcat.pu.edu.tw/'))).toBe(true);
 
   // The same gateway still keeps every other e-campus read paused.
   fetch.mockClear();
   await expect(reader.loginStudent('411012345', 'typed')).rejects.toMatchObject({ kind: 'paused' });
   await expect(reader.fetchStudentInfo({ PHPSESSID: 'x' })).rejects.toMatchObject({ kind: 'paused' });
-  // Asking for the course page without the gateway option is paused too, and myPU never opens.
-  await expect(createPuCampusGateway({ fetch }).loginStudent('411012345', 'typed', { coursePage: true }))
+  // Legacy options cannot enable a broad host-level exception.
+  const legacyOptions = { fetch, ecampusLoginCourseRead: true };
+  const legacyReadOptions = { timeoutMs: 1000, coursePage: true };
+  await expect(createPuCampusGateway(legacyOptions).loginStudent('411012345', 'typed', legacyReadOptions))
     .rejects.toMatchObject({ kind: 'paused' });
-  await expect(createPuCampusGateway({ fetch, ecampusLoginCourseRead: true, portalOrigin: 'https://mypu.pu.edu.tw' })
-    .loginStudent('411012345', 'typed', { coursePage: true })).rejects.toMatchObject({ kind: 'paused' });
+  await expect(createPuCampusGateway({ fetch, portalOrigin: 'https://mypu.pu.edu.tw' })
+    .loginStudentTimetable('411012345', 'typed', { expectedStudentId: '411012345' }))
+    .rejects.toMatchObject({ code: 'PU_ECAMPUS_TIMETABLE_SCOPE' });
   expect(fetch).not.toHaveBeenCalled();
 });

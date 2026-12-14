@@ -86,6 +86,7 @@ describe('PU timetable only connection', () => {
     const membership = structuredClone(f.docs.get(`schools/pu/members/${UID}`));
     const result = await f.call({ action: 'connect', password: 'not-a-real-password' });
     expect(result).toMatchObject({ kind: 'pu-timetable', ownerUid: UID, schoolId: 'pu', semester: '1151', courses, partial: false });
+    if (result.kind !== 'pu-timetable') throw new Error('Expected timetable snapshot');
     expect(result.revision).toMatch(/^[a-f0-9]{32}$/);
     expect(f.connect).toHaveBeenCalledExactlyOnceWith(STUDENT, 'not-a-real-password', undefined);
     expect(f.read).not.toHaveBeenCalled();
@@ -132,6 +133,7 @@ describe('PU timetable only connection', () => {
     const f = fixture({ legacy: true });
     const state = await f.call({ action: 'status' });
     expect(state).toMatchObject({ connected: true, revision });
+    if (state.kind !== 'pu-timetable-connection') throw new Error('Expected timetable connection');
     const result = await f.call({ action: 'read', expectedRevision: state.revision });
     expect(f.read).toHaveBeenCalledExactlyOnceWith({ portal: 'school-secret' }, STUDENT, undefined);
     expect(result).toMatchObject({ kind: 'pu-timetable', courses });
@@ -217,6 +219,7 @@ describe('PU timetable only connection', () => {
     const rejectedA = expect(a).rejects.toBeInstanceOf(HttpsError);
     await vi.waitFor(() => expect(f.connect).toHaveBeenCalledTimes(1));
     const b = await f.call({ action: 'connect', password: 'second' });
+    if (b.kind !== 'pu-timetable') throw new Error('Expected timetable snapshot');
     first.resolve({ cookies: { portal: 'older-cookie' }, timetable: timetable() });
     await rejectedA;
     expect(f.docs.get(REF)).toMatchObject({ timetableRevision: b.revision, cookies: { portal: 'fresh-secret' } });

@@ -271,18 +271,20 @@ describe('tronClassScraper', () => {
     );
   });
 
-  test('keeps school profile details instead of dropping affiliation and the explicit student number', async () => {
+  test.each(['https://tronclass.pu.edu.tw', 'https://ilearn.thu.edu.tw'])(
+    'keeps school profile details and resolves its avatar against the selected origin %s', async origin => {
     mockHttpsResponse({ body: JSON.stringify({
       id: 57, user_no: '410123456', role: 'student', department: { id: 3, name: '資訊管理學系' },
       grade_name: '四年級', klass: '資管四B', program_name: '學士班',
       user: { name: '校方姓名', email: 'Student@PU.EDU.TW', avatar_url: '/uploads/avatar.png' },
     }) });
-    await expect(tcFetchProfile({ session: 'fixture' })).resolves.toEqual({
+    await expect(runWithTronClassOrigin(origin, () => tcFetchProfile({ session: 'fixture' }))).resolves.toEqual({
       id: 57, name: '校方姓名', login_name: '410123456', user_no: '410123456', role: 'student',
-      email: 'student@pu.edu.tw', avatar_url: 'https://tronclass.pu.edu.tw/uploads/avatar.png',
+      email: 'student@pu.edu.tw', avatar_url: `${origin}/uploads/avatar.png`,
       department: '資訊管理學系', grade: '四年級', className: '資管四B', program: '學士班',
     });
     expect(https.request).toHaveBeenCalledTimes(1);
+    expect(https.request.mock.calls[0][0].hostname).toBe(new URL(origin).hostname);
   });
 
   test('does not fill absent profile identity fields from a login name or class label', async () => {
@@ -292,7 +294,8 @@ describe('tronClassScraper', () => {
     });
   });
 
-  test('enriches missing course times from that listed course and retains structured schedule data', async () => {
+  test.each(['https://tronclass.pu.edu.tw', 'https://ilearn.thu.edu.tw'])(
+    'enriches missing course times only on the selected origin %s and retains structured schedule data', async origin => {
     const schedule = [{ day_of_week: 3, start_time: '18:00', end_time: '20:50', classroom: '任垣210' }];
     mockHttpsResponse({ body: JSON.stringify({ courses: [
       { id: 101, name: '資料庫', classroom_schedule: [] },
@@ -301,7 +304,8 @@ describe('tronClassScraper', () => {
     mockUnavailableDatedTimetable();
     mockHttpsResponse({ status: 404 });
     mockHttpsResponse({ body: JSON.stringify({ id: 101, classroom_schedule: schedule, role: 'teacher', name: '不應覆蓋課名' }) });
-    const courses = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    const courses = await runWithTronClassOrigin(origin,
+      () => tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true }));
     expect(courses[0]).toMatchObject({ id: 101, name: '資料庫', classroom_schedule: schedule });
     expect(courses[0]).not.toHaveProperty('role');
     expect(courses[0]).not.toHaveProperty('scheduleReadError');
@@ -312,6 +316,7 @@ describe('tronClassScraper', () => {
     expect(JSON.parse(new URL(paths[15], 'https://tronclass.pu.edu.tw').searchParams.get('conditions')))
       .toEqual({ course_ids: [101] });
     expect(paths[16]).toBe('/api/courses/101?fields=id,classroom_schedule,timetables');
+    expect(https.request.mock.calls.every(([options]) => options.hostname === new URL(origin).hostname)).toBe(true);
   });
 
   test('does not fetch optional course details for permission-scoped course reads', async () => {
@@ -351,7 +356,8 @@ describe('tronClassScraper', () => {
       .rejects.toThrow('TronClass session 已失效，請重新登入');
   });
 
-  test('reads the normal date timetable for this and next Taipei week without inventing recurrence', async () => {
+  test.each(['https://tronclass.pu.edu.tw', 'https://ilearn.thu.edu.tw'])(
+    'reads this and next Taipei week on the selected origin %s without inventing recurrence', async origin => {
     // Sunday UTC is already Monday in Taipei. This must start on December 14.
     jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-13T17:00:00Z'));
     const queriedDates = [];
@@ -374,7 +380,8 @@ describe('tronClassScraper', () => {
         ],
       }] : [] } };
     });
-    const courses = await tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true });
+    const courses = await runWithTronClassOrigin(origin,
+      () => tcFetchCourses({ session: 'fixture' }, { userId: 57, includeSchedule: true }));
     expect(queriedDates.sort()).toEqual(Array.from({ length: 14 }, (_, index) => `2026-12-${14 + index}`));
     expect(courses[0]).toMatchObject({ id: 101, name: '資料庫', role: 'student', course_code: 'CS101',
       scheduleWindow: { startDate: '2026-12-14', endDate: '2026-12-27' },
@@ -391,6 +398,7 @@ describe('tronClassScraper', () => {
     expect(courses[1].datedMeetings).toEqual([]);
     expect(courses[1].scheduleWindow).toEqual({ startDate: '2026-12-14', endDate: '2026-12-27' });
     expect(https.request).toHaveBeenCalledTimes(15);
+    expect(https.request.mock.calls.every(([options]) => options.hostname === new URL(origin).hostname)).toBe(true);
   });
 
   test('accepts an explicit instant only when its Taipei date agrees with the queried school date', async () => {

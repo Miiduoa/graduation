@@ -1,9 +1,9 @@
 import { clearTronClassTimetableSnapshots } from '@/lib/tronClassTimetableSnapshot';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
 import { LinkedSchoolTimetable, TronClassCourseList, TronClassTimetable, TimetablePersonalActions } from './TronClassTimetable';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
+import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassCourseIndex } from '@/lib/tronClassIntegrationTypes';
 import {
@@ -115,9 +115,35 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  clearTronClassTimetableSnapshots();
   vi.useRealTimers();
   clearTronClassSnapshotContinuity();
   vi.restoreAllMocks();
+});
+
+it('uses one saved timetable for the home list and a later timetable page', async () => {
+  const first = render(<TronClassConnectProvider enabled><LinkedSchoolTimetable /></TronClassConnectProvider>);
+  const list = within(await screen.findByRole('region', { name: '玩課雲課表' }));
+  await waitFor(() => expect(list.getAllByRole('link', { name: /資料庫管理/ })).toHaveLength(1));
+  expect(list.getByText('星期五 09:10–12:00（主顧 312）')).toBeTruthy();
+  first.unmount();
+  render(<TronClassTimetable />);
+  await screen.findByRole('article', { name: '資料庫管理' });
+  expect(state.api.courses).toHaveBeenCalledTimes(1);
+  expect(state.api.sync).not.toHaveBeenCalled();
+});
+
+it('shows source dates in the saved school directory when dated lessons are available', async () => {
+  const source = index();
+  source.courses = [{ ...source.courses[0], schedule: '',
+    datedMeetings: [{ date: '2026-12-12', startTime: '09:00', endTime: '11:30', location: '主顧 301' }],
+    scheduleWindow: { startDate: '2026-12-07', endDate: '2026-12-20' } }];
+  state.api.courses.mockResolvedValue(source);
+  render(<TronClassConnectProvider enabled><LinkedSchoolTimetable /></TronClassConnectProvider>);
+  expect(await screen.findByText('2026-12-12 09:00–11:30（主顧 301）')).toBeTruthy();
+  expect(screen.getByLabelText('校方課表查詢期間').textContent).toBe('2026-12-07 ～ 2026-12-20');
+  expect(screen.queryByText('校方未提供上課時間')).toBeNull();
+  expect(state.api.courses).toHaveBeenCalledTimes(1);
 });
 
 it.each([
@@ -127,20 +153,30 @@ it.each([
     '星期二 10:10–12:00（主顧203）'],
   [{ scheduleText: '星期五 09:10–12:00（主顧312）' }, '星期五 09:10–12:00（主顧312）'],
   [{ schedule: ' ', scheduleText: '星期五 09:10–12:00（主顧312）' }, '星期五 09:10–12:00（主顧312）'],
-  [{}, null],
-  [{ schedule: ' ', scheduleText: ' ' }, null],
-])('shows the validated school time in the home course list: %j', async (schedule, expected) => {
+])('shows the validated school time in the saved course list: %j', async (schedule, expected) => {
   const value = index();
   value.courses = [{ ...value.courses[0], schedule: undefined, scheduleText: undefined, ...schedule }];
   state.api.courses.mockResolvedValue(value);
   render(<TronClassCourseList accountId={session.platformAccountId} context={session.context} revision={revision} />);
-  const row = expected
-    ? (await screen.findByText(expected)).closest('a')!
-    : await screen.findByRole('link', { name: '資料庫管理' });
-  if (expected) expect(row.textContent).toContain(expected);
+  const row = (await screen.findByText(expected)).closest('a')!;
+  expect(row.textContent).toContain(expected);
   expect(row.getAttribute('href')).toBe('/classroom/school/12?campus=pu');
   expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
+  expect(state.api.courses).toHaveBeenCalledTimes(1);
 });
+
+it.each([{}, { schedule: ' ', scheduleText: ' ' }])(
+  'keeps a course without school time in the saved list without a repeated placeholder: %j', async schedule => {
+    const value = index();
+    value.courses = [{ ...value.courses[0], schedule: undefined, scheduleText: undefined, ...schedule }];
+    state.api.courses.mockResolvedValue(value);
+    render(<TronClassCourseList accountId={session.platformAccountId} context={session.context} revision={revision} />);
+    expect((await screen.findByRole('link', { name: '資料庫管理' })).getAttribute('href')).toBe('/classroom/school/12?campus=pu');
+    expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
+    expect(screen.queryByText('校方未提供上課時間')).toBeNull();
+    expect(state.api.courses).toHaveBeenCalledTimes(1);
+  },
+);
 
 it('reads only the course index for the exact campus login revision and keeps raw school time and links', async () => {
   render(<TronClassTimetable />);
@@ -452,7 +488,7 @@ it('keeps the three Figma destinations in the real personal timetable flow', () 
 });
 
 it('lists this term\'s TronClass courses first and folds older ones still marked ongoing', async () => {
-  const term = currentAcademicTermTaipei();
+  const term = currentAcademicTermTaipei(new Date(now));
   const value = index({ courses: [
     { ...index().courses[0], semester: `${term.academicYear}${term.semester}`, schedule: undefined },
     { ...index().courses[1], semester: null, name: '109(1)營養代謝', status: 'ongoing' },
@@ -463,6 +499,10 @@ it('lists this term\'s TronClass courses first and folds older ones still marked
   expect(current.closest('details')).toBeNull();
   const folded = screen.getByText('其他學期的課程').closest('details')!;
   expect(folded.open).toBe(false);
-  expect(within(folded).getByRole('link', { name: '109(1)營養代謝' })).toBeTruthy();
+  expect(within(folded).getByRole('link', { name: '109(1)營養代謝' }).textContent).toContain('星期二 13:10–16:00');
   expect(screen.queryByText('玩課雲未提供上課時間')).toBeNull();
+  expect(screen.queryByText('校方未提供上課時間')).toBeNull();
+  expect(state.api.courses).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: '更新課表' }));
+  await waitFor(() => expect(state.api.courses).toHaveBeenCalledTimes(2));
 });

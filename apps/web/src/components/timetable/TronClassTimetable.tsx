@@ -329,17 +329,21 @@ export function TronClassCourseList({ accountId, context, revision, view: suppli
   });
   const view = suppliedView ?? own.view;
   const source = view.snapshot?.revision === revision ? view.snapshot : null;
-  const current = savedSchoolTimetableRecords(view, 'pu');
+  const [clock] = useState(createTimetableClock);
+  const now = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getServerSnapshot);
+  const current = savedSchoolTimetableRecords(view, 'pu', now);
   const range = current.window;
   const busy = view.phase === 'checking' || view.phase === 'reading';
+
   // TronClass keeps old courses "ongoing"; this term's courses lead and the rest fold away.
-  const terms = source ? splitCurrentTermCourses(source.courses) : null;
+  const terms = source && current.connected ? splitCurrentTermCourses(source.courses, new Date(now)) : null;
   const courseRow = (course: TronClassCourseSummary) => {
-    const scheduleLabel = schoolScheduleLabel(course);
+    const schedule = course.datedMeetings !== undefined || tronClassCourseScheduleText(course)
+      ? schoolScheduleLabel(course) : '';
     return <li key={course.id}>
       <Link className={listStyles.row} href={schoolCourseHref(course.id)} aria-label={course.name}>
         <span className={listStyles.title}>{course.name}</span>{' '}
-        {scheduleLabel !== '校方未提供上課時間' && <><span>{scheduleLabel}</span>{' '}</>}
+        {schedule && <><span>{schedule}</span>{' '}</>}
         {course.teachers.length > 0 && <span className={listStyles.meta}>{course.teachers.join('、')}</span>}
       </Link>
     </li>;

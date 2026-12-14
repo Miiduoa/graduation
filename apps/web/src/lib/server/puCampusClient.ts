@@ -2,7 +2,6 @@ import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 import {
   isPuEcampusDataFetchEnabled,
   isPuEcampusDataHost,
-  isPuEcampusLoginCourseReadEnabled,
   assertPuEcampusTimetableRequestAllowed,
   PU_ECAMPUS_DATA_PAUSED_CODE,
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
@@ -72,8 +71,6 @@ export type StudentCampusLogin = {
   studentId?: string;
   studentName?: string;
   studentClass?: string;
-  /** 課表頁的 HTML，只在 `coursePage: true` 時回傳；呼叫端讀完就丟，不保存。 */
-  coursePage?: string;
 };
 
 export type StudentCampusInfo = {
@@ -123,8 +120,6 @@ export type StudentLoginOptions = {
   hopTimeoutMs?: number;
   /** 登入被放棄時停止所有 E校園請求。 */
   signal?: AbortSignal;
-  /** 一併回傳課表頁的 HTML（登入最後一跳本來就會讀這頁）。 */
-  coursePage?: boolean;
 };
 
 export type PuTimetableMeeting = {
@@ -144,6 +139,8 @@ export type PuTimetableData = {
 export type StudentTimetableLoginOptions = StudentLoginOptions & {
   expectedStudentId: string;
   signal?: AbortSignal;
+  /** Server-only: the account already authenticated to TronClass; the page still must name expectedStudentId. */
+  accountFromTronClass?: true;
 };
 
 export type PuCampusGateway = {
@@ -740,11 +737,6 @@ export function createPuCampusGateway(
     identityOrigin?: string;
     /** 用 TronClass 帳號登入的學校；網址取自學校清單，沒指定時是靜宜。 */
     school?: TronClassLoginSchool;
-    /**
-     * E校園仍暫停，只放行 TronClass 登入時讀一次課表（擁有者 2026-12-14 指示）。
-     * 只開 E校園入口（alcat），myPU 與其他 E校園資料仍擋下。
-     */
-    ecampusLoginCourseRead?: boolean;
   } = {},
 ): PuTimetableCampusGateway {
   const request = options.fetch ?? createPuRelayFetch();
@@ -771,16 +763,12 @@ export function createPuCampusGateway(
       cookiesByOrigin?: Map<string, CookieJar>;
       initialTronClassLogin?: boolean;
       strictCookies?: StrictTronClassCookies;
-      /** 只有 loginStudent 讀課表的那幾跳會帶；見 ecampusLoginCourseRead。 */
-      loginCourseRead?: boolean;
       timetableLogin?: boolean;
     } = {},
   ): Promise<SentPage> {
     const target = new URL(url);
     const hostname = normalizeRelayHostname(target.hostname);
     const portalHostname = normalizeRelayHostname(new URL(portalOrigin).hostname);
-    const loginCourseRead = options.ecampusLoginCourseRead === true && init.loginCourseRead === true &&
-      isPuEcampusLoginCourseReadEnabled() && hostname === portalHostname && hostname !== 'mypu.pu.edu.tw';
     if (init.timetableLogin) {
       try { assertPuEcampusTimetableRequestAllowed(url, init.method || 'GET', 'login'); }
       catch {
@@ -788,7 +776,7 @@ export function createPuCampusGateway(
           ...init.context, code: 'PU_ECAMPUS_TIMETABLE_SCOPE',
         });
       }
-    } else if (!isPuEcampusDataFetchEnabled() && !loginCourseRead &&
+    } else if (!isPuEcampusDataFetchEnabled() &&
       (hostname === portalHostname || isPuEcampusDataHost(hostname))) {
       throw new PuCampusError('paused', PU_ECAMPUS_DATA_PAUSED_MESSAGE, {
         ...init.context,
@@ -1263,10 +1251,8 @@ export function createPuCampusGateway(
             timeoutMs: studentLoginHopTimeoutMs(hopCap, leftoverMs),
             context: { ...student, stage },
             confineOrigin: init.confineOrigin,
-            ...(options.signal ? { signal: options.signal } : {}),
-            ...(options.coursePage === true ? { loginCourseRead: true } : {}),
             ...(timetableLogin ? {
-              timetableLogin: true, deadline: started + budget,
+              timetableLogin: true, signal: options.signal, deadline: started + budget,
             } : {}),
           });
         } catch (error) {
@@ -1374,7 +1360,6 @@ export function createPuCampusGateway(
           ...(!timetableLogin ? {
             studentName: nameMatch?.[1],
             studentClass: verify.html.match(/班級\(Class\)[：:]\s*([^\s<]+)/)?.[1],
-            ...(options.coursePage ? { coursePage: verify.html } : {}),
           } : {}),
         },
       };
@@ -1390,7 +1375,7 @@ export function createPuCampusGateway(
 
     async loginStudentTimetable(account, password, options) {
       const expected = canonicalizePuStudentId(options.expectedStudentId);
-      if (!expected || canonicalizePuStudentId(account) !== expected) {
+      if (!expected || (options.accountFromTronClass !== true && canonicalizePuStudentId(account) !== expected)) {
         throw new PuCampusError('unverified', 'E校園帳號與目前登入帳號不符。', { code: 'identity-mismatch' });
       }
       const { login, page } = await loginStudentPage(account, password, options, true);

@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { assertTronClassSchoolSessionGrant } from '@campus/shared/src/tronClassSchoolSessionGrant';
-import { decodePuTimetableSnapshot, type PuTimetableConnection, type PuTimetableSnapshot } from '../puTimetable';
+import { assertTronClassSchoolSessionGrant, readTronClassSchoolSessionClaims } from '@campus/shared/src/tronClassSchoolSessionGrant';
+import { decodePuTimetableSnapshot, type PuTimetableConnection, type PuTimetableLoginClaimResult, type PuTimetableSnapshot } from '../puTimetable';
 import type { CallableRequest } from './groupInviteHandlers';
 import { HttpsError } from './httpsError';
 import { canonicalizePuStudentId } from './puIdentity';
 import { schoolSessionCookies, schoolSessionExpiry } from './academicRecordsHandlers';
+import { PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath } from './puTimetableLoginScope';
 
 type Data = Record<string, unknown>;
 type Snapshot = { exists: boolean; data(): Data | undefined; ref?: Doc };
@@ -35,6 +36,7 @@ export type PuTimetableSource = {
 };
 
 const REVISION = /^[a-f0-9]{32}$/;
+const LOGIN_OWNER = /^platform:pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // This is the existing PU session maximum; an upstream expiry ends it earlier.
 const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 const CONNECT_PENDING_TTL_MS = 60_000;
@@ -154,12 +156,13 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
   now?: () => number;
   signal?: AbortSignal;
 }) {
-  return async (request: CallableRequest): Promise<PuTimetableConnection | PuTimetableSnapshot> => {
+  return async (request: CallableRequest): Promise<PuTimetableConnection | PuTimetableSnapshot | PuTimetableLoginClaimResult> => {
     const uid = uidOf(request);
     const data = request.data;
-    if (!object(data) || !['status', 'read', 'connect'].includes(String(data.action)) ||
-        Object.keys(data).some(key => !['action', ...(data.action === 'connect' ? ['password'] : data.action === 'read' ? ['expectedRevision'] : [])].includes(key)) ||
+    if (!object(data) || !['status', 'read', 'connect', 'claim-login'].includes(String(data.action)) ||
+        Object.keys(data).some(key => !['action', ...(data.action === 'connect' ? ['password'] : data.action === 'read' ? ['expectedRevision'] : data.action === 'claim-login' ? ['token'] : [])].includes(key)) ||
         (data.action === 'read' && (typeof data.expectedRevision !== 'string' || !REVISION.test(data.expectedRevision))) ||
+        (data.action === 'claim-login' && !puTimetableLoginHandoffPath(data.token)) ||
         (data.action === 'connect' && (typeof data.password !== 'string' || !data.password || data.password.length > 1024 || /[\r\n\u0000]/.test(data.password)))) {
       throw new HttpsError('invalid-argument', '課表連線請求格式不正確。');
     }
@@ -176,6 +179,93 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         .orderBy('expiresAt', 'desc').limit(1).get();
       const candidate = legacy.docs[0];
       return candidate ? ownedSession(candidate.ref, candidate.data(), uid, studentId, now()) : null;
+    }
+
+    if (data.action === 'claim-login') {
+      // The opaque receipt cannot select a student or supply identity. Only the
+      // signed, currently valid school grant can redeem its platform owner.
+      const claims = readTronClassSchoolSessionClaims({ ...request.auth?.token, uid });
+      if (!claims || claims.role !== 'student' || !LOGIN_OWNER.test(claims.tronClassOwnerKey) ||
+          canonicalizePuStudentId(claims.campusCardStudentId) !== studentId) mismatch();
+      const pendingRef = db.doc(puTimetableLoginHandoffPath(data.token)!);
+      const bindingRef = db.doc(`_tronClassBindings/${digest(claims.tronClassOwnerKey)}`);
+      try {
+        // A failed login-time school read may preserve an existing legacy
+        // connection, but never creates one or performs another school read.
+        const selected = await selectedSession();
+        const result = await db.runTransaction(async tx => {
+          const [currentOwner, pendingSnapshot, canonical, bindingSnapshot, legacy] = await Promise.all([
+            owner(tx), tx.get(pendingRef), tx.get(ref), tx.get(bindingRef),
+            selected && selected.ref.path !== ref.path ? tx.get(selected.ref) : null,
+          ]);
+          stopped(signal);
+          if (currentOwner !== studentId) mismatch();
+          const pending = pendingSnapshot.exists ? pendingSnapshot.data() : undefined;
+          // A writer outage intentionally leaves no document. Do not turn it
+          // into a fresh school request or an authorization to connect.
+          if (!pending) unavailable();
+          if (pending.ownerKey !== claims.tronClassOwnerKey || pending.bindingRevision !== claims.bindingRevision ||
+              pending.studentId !== studentId || (pending.claimedUid !== undefined && pending.claimedUid !== uid)) mismatch();
+          const binding = bindingSnapshot.exists ? bindingSnapshot.data() : undefined;
+          if (!binding || binding.state !== 'connected' || binding.schoolId !== 'pu' ||
+              binding.ownerKey !== claims.tronClassOwnerKey || binding.revision !== claims.bindingRevision) expired();
+          const claimedAt = now();
+          const createdAt = schoolSessionExpiry(pending.createdAt);
+          const handoffExpiresAt = schoolSessionExpiry(pending.expiresAt);
+          if (pending.version !== 1 || pending.purpose !== 'timetable-login' ||
+              typeof pending.timetableRevision !== 'string' || !REVISION.test(pending.timetableRevision) ||
+              !Number.isFinite(createdAt) || createdAt > claimedAt + 60_000 ||
+              !Number.isFinite(handoffExpiresAt) || handoffExpiresAt <= createdAt ||
+              handoffExpiresAt > createdAt + PU_TIMETABLE_LOGIN_TTL_MS) unavailable();
+          if (handoffExpiresAt <= claimedAt) expired();
+          const currentData = canonical.exists ? canonical.data() : undefined;
+          if (currentData && currentData.ownerUid !== uid) mismatch();
+          const current = ownedSession(ref, currentData, uid, studentId, claimedAt);
+          const response = (session: OwnedSession | null, snapshot: PuTimetableSnapshot | null): PuTimetableLoginClaimResult => ({
+            kind: 'pu-timetable-login-result', ownerUid: uid, schoolId: 'pu',
+            connection: publicConnection(uid, session), snapshot,
+          });
+          if (pending.result === null) {
+            const retained = canonical.exists ? current : selected && legacy?.exists
+              ? ownedSession(selected.ref, legacy.data(), uid, studentId, claimedAt) : null;
+            if (!pending.claimedUid) tx.set(pendingRef, { ...pending, claimedUid: uid });
+            return response(retained, null);
+          }
+          // A later explicit connect, including one still awaiting the school,
+          // wins over this older login receipt. Transaction retries recheck it.
+          if (currentData && (Object.hasOwn(currentData, 'pendingTimetableRevision') ||
+              schoolSessionExpiry(currentData.createdAt) > createdAt)) expired();
+          const capture = pending.result;
+          if (!object(capture) || !Number.isSafeInteger(capture.fetchedAt) ||
+              Number(capture.fetchedAt) > claimedAt + 60_000 ||
+              handoffExpiresAt > Number(capture.fetchedAt) + PU_TIMETABLE_LOGIN_TTL_MS) unavailable();
+          const cookies = schoolSessionCookies(capture.cookies);
+          if (!cookies) unavailable();
+          const fetchedAt = Number(capture.fetchedAt);
+          const expiresAt = fetchedAt + SESSION_TTL_MS;
+          const snapshot = snapshotOf(capture.timetable, uid, pending.timetableRevision, expiresAt, fetchedAt);
+          if (pending.claimedUid) {
+            // A lost response can be retried, but a deleted/replaced canonical
+            // session is never resurrected by replaying its receipt.
+            if (!current || current.revision !== pending.timetableRevision || current.expiresAt !== expiresAt ||
+                digest(JSON.stringify(Object.entries(current.cookies).sort())) !== digest(JSON.stringify(Object.entries(cookies).sort()))) expired();
+            return response(current, snapshot);
+          }
+          const sessionData = {
+            ownerUid: uid, studentId, purpose: 'timetable', cookies,
+            timetableRevision: pending.timetableRevision,
+            createdAt: new Date(createdAt), expiresAt: new Date(expiresAt),
+          };
+          stopped(signal);
+          tx.set(ref, sessionData);
+          tx.set(pendingRef, { ...pending, claimedUid: uid });
+          return response(ownedSession(ref, sessionData, uid, studentId, claimedAt), snapshot);
+        });
+        stopped(signal);
+        return result;
+      } catch (error) {
+        sourceFailure(error);
+      }
     }
 
     if (data.action === 'status') {

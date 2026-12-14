@@ -616,6 +616,30 @@ describe('independent TronClass source', () => {
     expect(JSON.stringify(overview)).not.toContain('tronclass.pu.edu.tw');
   });
 
+  it('preserves another school\'s explicit date sync and incomplete coverage without enriching its ordinary overview', async () => {
+    const { source } = setup();
+    const bindings = { requireBinding: vi.fn(), requireReadBinding: vi.fn().mockResolvedValue({ ...binding, schoolId: 'thu' }),
+      assertCurrent: vi.fn().mockResolvedValue(undefined) };
+    const datedMeetings = [{ date: '2026-12-19', startTime: '09:25', endTime: '11:15', location: '教室 A' }];
+    const scheduleWindow = { startDate: '2026-12-14', endDate: '2026-12-27' };
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing' ? [
+      { ...course, datedMeetings, scheduleWindow },
+      { ...course, id: 102, scheduleReadError: 'unavailable' },
+    ] : []);
+    const index = await createTronClassCourseIndexReader({ bindings, source })(
+      'platform:pa_fixture', undefined, binding.revision, true);
+    expect(index.courses[0]).toMatchObject({ href: 'https://ilearn.thu.edu.tw/course/101/content', datedMeetings, scheduleWindow });
+    expect(index.courses.map(item => item.id)).toEqual([101, 102]);
+    expect(index.partial).toBe(true);
+    expect(index.errors).toEqual([expect.objectContaining({ area: 'courses' })]);
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, options]) => options.includeSchedule === true)).toBe(true);
+    vi.mocked(source.fetchCourses).mockClear();
+    await createTronClassIntegrationReader({ bindings, source })(
+      'platform:pa_fixture', { revision: binding.revision, overviewContents: true });
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, options]) => options.includeSchedule === undefined)).toBe(true);
+    expect(bindings.requireBinding).not.toHaveBeenCalled();
+  });
+
   it.each(['example', 'tw-pu', ''])('refuses a read binding for an unlisted school %j before calling the school', async schoolId => {
     const { source } = setup();
     const bindings = { requireBinding: vi.fn(), requireReadBinding: vi.fn().mockResolvedValue({ ...binding, schoolId }),

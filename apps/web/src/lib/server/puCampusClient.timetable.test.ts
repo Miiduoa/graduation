@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
 import {
   isPuEcampusDataFetchEnabled,
   isPuEcampusLoginCourseReadEnabled,
@@ -8,6 +9,7 @@ import {
   isPuEcampusTimetableRequestAllowed,
 } from '@campus/shared/src/puEcampusDataPolicy';
 import { createPuCampusGateway } from './puCampusClient';
+import { createEcampusLoginCourseRead } from './ecampusLoginCourseTimes';
 
 const STUDENT = '412345678';
 const SECRET = 'fixture-only-password';
@@ -115,13 +117,18 @@ it('does not open the broad login or student profile reader after a scoped login
 
 it('keeps the one-shot login course read and the timetable fetch on the same gateway', async () => {
   const fetch = transport();
-  const gateway = createPuCampusGateway({ fetch, ecampusLoginCourseRead: true });
-  const login = await gateway.loginStudent(STUDENT, SECRET, { coursePage: true });
-  expect(login.studentId).toBe(STUDENT);
-  expect(login.coursePage).toContain('選課代號');
+  const gateway = createPuCampusGateway({ fetch });
+  const login = await createEcampusLoginCourseRead({ gateway })({
+    account: STUDENT, password: SECRET, profileUserNo: STUDENT, signal: new AbortController().signal,
+  });
+  expect(login).toMatchObject({ studentId: STUDENT,
+    timetable: { success: true, semester: '1151', partial: false } });
+  expect(login).not.toHaveProperty('coursePage');
+  expect(fetch.mock.calls.filter(([url]) => url === COURSE)).toHaveLength(1);
   fetch.mockClear();
   const timetable = await gateway.loginStudentTimetable(STUDENT, SECRET, options);
-  expect(timetable.timetable).toMatchObject({ success: true, semester: '1151', partial: false });
+  expect(timetable.timetable).toEqual(login?.timetable);
+  expect(fetch.mock.calls.filter(([url]) => url === COURSE)).toHaveLength(1);
   fetch.mockClear();
   await expect(gateway.loginStudent(STUDENT, SECRET)).rejects.toMatchObject({ kind: 'paused' });
   await expect(gateway.fetchStudentInfo({ SID: 'fixture' })).rejects.toMatchObject({ kind: 'paused' });
@@ -133,6 +140,17 @@ it('rejects an account different from the server-owned student before sending cr
   await expect(createPuCampusGateway({ fetch }).loginStudentTimetable('499999999', SECRET, options))
     .rejects.toMatchObject({ kind: 'unverified', code: 'identity-mismatch' });
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('accepts an already verified TronClass account spelling only when the final page names the expected student', async () => {
+  const fetch = transport();
+  await expect(createPuCampusGateway({ fetch }).loginStudentTimetable('school-login-alias', SECRET,
+    { ...options, accountFromTronClass: true })).resolves.toMatchObject({ timetable: { success: true } });
+  expect(new URLSearchParams(String(fetch.mock.calls[1][1]?.body)).get('uid')).toBe('school-login-alias');
+  const wrongStudent = transport(undefined, fixture.replace(STUDENT, '499999999'));
+  await expect(createPuCampusGateway({ fetch: wrongStudent }).loginStudentTimetable('school-login-alias', SECRET,
+    { ...options, accountFromTronClass: true })).rejects.toMatchObject({ code: 'identity-mismatch' });
+  expect(wrongStudent.mock.calls.filter(([url]) => url === COURSE)).toHaveLength(1);
 });
 
 it.each([

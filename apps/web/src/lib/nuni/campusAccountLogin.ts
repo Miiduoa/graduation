@@ -7,7 +7,7 @@ import { accountConsentFailureReasonOf, readJsonAccountConsent } from '../server
 import { getFirebaseAdmin } from '../server/firebaseAdmin';
 import { canonicalizePuCampusAccount } from '../server/puIdentity';
 import { normalizeTronClassLoginAccount } from '@campus/shared/src/tronClassLoginSchools';
-import { parseEcampusCourseTimes, type EcampusCourseTimes } from '@campus/shared/src/ecampusCourseTimes';
+import { decodePuTimetableLoginReceipt, type PuTimetableLoginReceipt } from '../puTimetable';
 import { enabledTronClassLoginSchool } from '../server/tronClassLoginSchoolPolicy';
 import {
   consumeLoginAccountLimit, consumeLoginIpLimit, requireRateLimitSalt,
@@ -164,15 +164,12 @@ function responseError(error: unknown) {
   return errorResponse(error instanceof NuniError ? edgeSafeError(error) : error);
 }
 
-/**
- * 上課時間連同讀到它的平台帳號一起交給瀏覽器。瀏覽器只在目前登入的就是這個帳號時才保存，
- * 避免登入後、進課務前換了帳號（另一分頁或同一分頁換登入方式），時間被歸到別人名下。
- */
-function courseTimesField(result: { courseTimes?: unknown; platformAccountId: string }):
-  { courseTimes?: EcampusCourseTimes; courseTimesAccount?: string } {
-  const courseTimes = parseEcampusCourseTimes(result.courseTimes);
-  return courseTimes && ACCOUNT.test(result.platformAccountId)
-    ? { courseTimes, courseTimesAccount: result.platformAccountId } : {};
+/** The school bridge redeems this receipt; no timetable or school cookies enter login JSON. */
+function timetableLoginField(result: { timetableLogin?: unknown; platformAccountId: string; lms: { status: string; revision?: unknown } }):
+  { timetableLogin?: PuTimetableLoginReceipt } {
+  const receipt = decodePuTimetableLoginReceipt(result.timetableLogin);
+  return receipt && receipt.accountId === result.platformAccountId && result.lms.status === 'connected' &&
+    receipt.bindingRevision === result.lms.revision ? { timetableLogin: receipt } : {};
 }
 
 export function createCampusAccountLoginRoutes(overrides: Partial<typeof defaults> = {}) {
@@ -270,7 +267,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
           if (!validSession(existing, deps.now(), 31 * 86400_000))
             throw new NuniError(401, 'SIGN_IN_REQUIRED');
           // Linking never replaces the existing session cookie, even if another tab changes accounts.
-          const response = jsonResponse({ linked: true, returnUrl, lms, ...courseTimesField(result) });
+          const response = jsonResponse({ linked: true, returnUrl, lms, ...timetableLoginField(result) });
           // 課業讀取目前只連靜宜，別校不發課業連線的 cookie。
           if (result.lms.status === 'connected' && school.schoolId === 'pu') {
             if (typeof result.lms.revision !== 'string' || !/^[a-f0-9]{32}$/.test(result.lms.revision))
@@ -288,9 +285,9 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         const expiresAt = issuedAt + CAMPUS_LOGIN_HANDOFF_TTL_MS;
         await deps.createHandoff(state, result.session.sessionHandle, expiresAt, value.browserFlow);
         signal.throwIfAborted();
-        // E校園上課時間只交給這個瀏覽器存，不放進登入 cookie。
+        // Only the opaque receipt crosses the page; it is not a school-session grant.
         const response = jsonResponse({
-          next: `${CAMPUS_ACCOUNT_PAGE}/complete`, state, mode: 'sign-in', ...courseTimesField(result),
+          next: `${CAMPUS_ACCOUNT_PAGE}/complete`, state, mode: 'sign-in', ...timetableLoginField(result),
         });
         setCookie(response, CAMPUS_LOGIN_COOKIE, {
           state, browserFlow: value.browserFlow,

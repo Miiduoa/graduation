@@ -1,0 +1,353 @@
+// @vitest-environment node
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { createPuTimetableHandler, type PuTimetableFirestore, type PuTimetableSource } from './puTimetableHandler';
+import { puTimetableLoginHandoffPath, type PuTimetableLoginCapture, type PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
+
+type Data = Record<string, unknown>;
+const UID = 'pu-410000001';
+const STUDENT = '410000001';
+const OWNER = 'platform:pa_00000000-0000-4000-8000-000000000001';
+const NOW = Date.parse('2026-12-14T04:00:00.000Z');
+const FETCHED_AT = NOW - 30_000;
+const CREATED_AT = NOW - 5_000;
+const SESSION_TTL = 30 * 24 * 60 * 60_000;
+const BINDING_REVISION = 'a'.repeat(32);
+const TIMETABLE_REVISION = 'b'.repeat(32);
+const PREVIOUS_REVISION = 'c'.repeat(32);
+const TOKEN = 'd'.repeat(43);
+const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+const GRANT_ID = hash(OWNER);
+const GRANT = `_tronClassSchoolGrants/${GRANT_ID}`;
+const BINDING = `_tronClassBindings/${GRANT_ID}`;
+const SESSION = `_puSessions/timetable-${hash(UID)}`;
+const LEGACY = '_puSessions/legacy-timetable';
+const PENDING = puTimetableLoginHandoffPath(TOKEN)!;
+const PROFILE = `users/${UID}`;
+const MEMBER = `schools/pu/members/${UID}`;
+
+function identity(uid = UID): Data {
+  return {
+    uid, schoolId: 'pu', role: 'student', firebase: { sign_in_provider: 'custom' },
+    schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2',
+    tronClassOwnerKey: OWNER, tronClassGrantId: GRANT_ID, bindingRevision: BINDING_REVISION,
+    schoolIdentityExpiresAt: String(NOW + 600_000), campusCardStudentId: STUDENT,
+  };
+}
+
+function capture(): PuTimetableLoginCapture {
+  return {
+    cookies: { portal: 'login-private-cookie' }, fetchedAt: FETCHED_AT,
+    timetable: { success: true, semester: '1151', partial: false, courses: [
+      { code: '1234', name: '資料庫', meetings: [
+        { dayOfWeek: 2, startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00', location: 'PH303' },
+      ] },
+    ] },
+  };
+}
+
+function previousSession(): Data {
+  return { ownerUid: UID, studentId: STUDENT, purpose: 'timetable', cookies: { portal: 'previous-private-cookie' },
+    timetableRevision: PREVIOUS_REVISION, createdAt: new Date(NOW - 86_400_000), expiresAt: new Date(NOW + 600_000) };
+}
+
+function fixture(options: { result?: PuTimetableLoginCapture | null; connected?: boolean; legacy?: boolean; signal?: AbortSignal } = {}) {
+  const record: PuTimetableLoginHandoffRecord = {
+    version: 1, purpose: 'timetable-login', ownerKey: OWNER, bindingRevision: BINDING_REVISION,
+    studentId: STUDENT, createdAt: new Date(CREATED_AT), expiresAt: new Date(FETCHED_AT + 600_000),
+    timetableRevision: TIMETABLE_REVISION, result: options.result === undefined ? capture() : options.result,
+  };
+  const docs = new Map<string, Data>([
+    [PROFILE, { schoolId: 'pu', studentId: STUDENT, role: 'student' }],
+    [MEMBER, { status: 'active', role: 'member', studentId: STUDENT }],
+    [GRANT, { uid: UID, ownerKey: OWNER, schoolId: 'pu', role: 'student', studentId: STUDENT,
+      authorityVersion: '2', bindingRevision: BINDING_REVISION, sourceUserId: 12, state: 'active',
+      verifiedAt: new Date(NOW - 60_000), expiresAt: new Date(NOW + 600_000) }],
+    [BINDING, { state: 'connected', schoolId: 'pu', ownerKey: OWNER, revision: BINDING_REVISION, userId: 12 }],
+    [PENDING, record],
+  ]);
+  if (options.connected) docs.set(SESSION, previousSession());
+  if (options.legacy) docs.set(LEGACY, previousSession());
+  const failures = new Map<string, unknown>();
+  const ref = (path: string) => ({ path, get: async () => snapshot(path) });
+  function snapshot(path: string) {
+    if (failures.has(path)) throw failures.get(path);
+    const value = docs.get(path);
+    const copy = value ? structuredClone(value) : undefined;
+    return { exists: copy !== undefined, data: () => copy, ref: ref(path) };
+  }
+  let beforeTransaction: (() => void) | undefined;
+  let beforeCommit: (() => void) | undefined;
+  let attempts = 0;
+  const db: PuTimetableFirestore = {
+    doc: ref,
+    collection: path => ({ where: (field, _operation, value) => ({ orderBy: () => ({ limit: count => ({
+      get: async () => ({ docs: [...docs].filter(([key, data]) => key.startsWith(path + '/') && data[field] === value)
+        .sort((a, b) => (b[1].expiresAt as Date).getTime() - (a[1].expiresAt as Date).getTime())
+        .slice(0, count).map(([key]) => snapshot(key)) }),
+    }) }) }) }),
+    async runTransaction(work) {
+      const start = beforeTransaction;
+      beforeTransaction = undefined;
+      start?.();
+      // Model Firestore's read-conflict retry, so a concurrent connect or
+      // revocation cannot be hidden by a test double that blindly commits.
+      for (let retry = 0; retry < 3; retry += 1) {
+        attempts += 1;
+        const reads = new Map<string, string | undefined>();
+        const writes: Array<() => void> = [];
+        const result = await work({
+          get: async document => {
+            reads.set(document.path, JSON.stringify(docs.get(document.path)));
+            return snapshot(document.path);
+          },
+          set: (document, value) => { writes.push(() => { docs.set(document.path, structuredClone(value)); }); },
+          delete: document => { writes.push(() => { docs.delete(document.path); }); },
+        });
+        const race = beforeCommit;
+        beforeCommit = undefined;
+        race?.();
+        if ([...reads].some(([path, value]) => JSON.stringify(docs.get(path)) !== value)) continue;
+        writes.forEach(write => write());
+        return result;
+      }
+      throw new Error('Fixture transaction contention');
+    },
+  };
+  const source = {
+    read: vi.fn<PuTimetableSource['read']>().mockRejectedValue(new Error('claim must not read the school')),
+    connect: vi.fn<PuTimetableSource['connect']>().mockRejectedValue(new Error('claim must not connect to the school')),
+  };
+  let clock = NOW;
+  const handle = createPuTimetableHandler({ db, source, now: () => clock, signal: options.signal });
+  const auth = { uid: UID, token: identity() };
+  return {
+    docs, failures, source, handle, auth,
+    beforeTransaction: (action: () => void) => { beforeTransaction = action; },
+    beforeCommit: (action: () => void) => { beforeCommit = action; },
+    attempts: () => attempts,
+    clock: (next: number) => { clock = next; },
+    call: (data: unknown) => handle({ auth, data }),
+    claim: async () => {
+      const result = await handle({ auth, data: { action: 'claim-login', token: TOKEN } });
+      if (result.kind !== 'pu-timetable-login-result') throw new Error('Expected login claim result');
+      return result;
+    },
+  };
+}
+
+describe('PU login timetable handoff', () => {
+  it('claims the already-read response without reading school or granting identity', async () => {
+    const f = fixture({ connected: true });
+    const protectedDocuments = [PROFILE, MEMBER, GRANT, BINDING].map(path => [path, structuredClone(f.docs.get(path))] as const);
+    const result = await f.claim();
+    expect(result).toMatchObject({
+      kind: 'pu-timetable-login-result', ownerUid: UID, schoolId: 'pu',
+      connection: { connected: true, revision: TIMETABLE_REVISION, expiresAt: new Date(FETCHED_AT + SESSION_TTL).toISOString() },
+      snapshot: { kind: 'pu-timetable', ownerUid: UID, revision: TIMETABLE_REVISION,
+        fetchedAt: new Date(FETCHED_AT).toISOString(), expiresAt: new Date(FETCHED_AT + SESSION_TTL).toISOString(),
+        semester: '1151', partial: false, courses: [{ name: '資料庫' }] },
+    });
+    expect(f.docs.get(SESSION)).toEqual({
+      ownerUid: UID, studentId: STUDENT, purpose: 'timetable', cookies: { portal: 'login-private-cookie' },
+      timetableRevision: TIMETABLE_REVISION, createdAt: new Date(CREATED_AT), expiresAt: new Date(FETCHED_AT + SESSION_TTL),
+    });
+    expect(f.docs.get(PENDING)).toMatchObject({ claimedUid: UID });
+    for (const [path, value] of protectedDocuments) expect(f.docs.get(path)).toEqual(value);
+    expect(JSON.stringify(result)).not.toMatch(/private-cookie|cookies|studentId|bindingRevision|ownerKey/);
+    expect(JSON.stringify(f.docs.get(SESSION))).not.toMatch(/資料庫|password/);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { action: 'claim-login' }, { action: 'claim-login', token: 'x'.repeat(42) },
+    { action: 'claim-login', token: '/' + 'x'.repeat(42) }, { action: 'claim-login', token: { value: TOKEN } },
+    { action: 'claim-login', token: TOKEN, ownerUid: UID }, { action: 'claim-login', token: TOKEN, password: 'x' },
+    { action: 'claim-login', token: TOKEN, expectedRevision: TIMETABLE_REVISION },
+  ])('rejects malformed or expanded claim input: %j', async data => {
+    const f = fixture();
+    await expect(f.call(data)).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(f.attempts()).toBe(0);
+    expect(f.docs.has(SESSION)).toBe(false);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it('does not accept an ordinary school session as a signed handoff owner', async () => {
+    const f = fixture();
+    await expect(f.handle({ auth: { uid: UID, token: { schoolId: 'pu', role: 'student' } },
+      data: { action: 'claim-login', token: TOKEN } })).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(f.docs.has(SESSION)).toBe(false);
+  });
+
+  it.each([`firebase:${UID}`, 'platform:pa_legacy'])('rejects a signed but unsupported login owner %s', async owner => {
+    const f = fixture();
+    const grantId = hash(owner);
+    f.auth.token.tronClassOwnerKey = owner;
+    f.auth.token.tronClassGrantId = grantId;
+    f.docs.set(`_tronClassSchoolGrants/${grantId}`, { ...f.docs.get(GRANT), ownerKey: owner });
+    f.docs.set(`_tronClassBindings/${grantId}`, { ...f.docs.get(BINDING), ownerKey: owner });
+    f.docs.get(PENDING)!.ownerKey = owner;
+    await expect(f.claim()).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(f.docs.has(SESSION)).toBe(false);
+    expect(f.docs.get(PENDING)).not.toHaveProperty('claimedUid');
+  });
+
+  it('returns a retryable private failure when the writer could not create a receipt document', async () => {
+    const f = fixture();
+    f.docs.delete(PENDING);
+    await expect(f.claim()).rejects.toMatchObject({ code: 'unavailable', details: { code: 'PU_TIMETABLE_UNAVAILABLE' } });
+    expect(f.docs.has(SESSION)).toBe(false);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(['owner', 'binding', 'student', 'claimed-uid'])('rejects a receipt with mismatched %s scope', async field => {
+    const f = fixture();
+    if (field === 'owner') f.docs.get(PENDING)!.ownerKey = 'platform:pa_00000000-0000-4000-8000-000000000002';
+    if (field === 'binding') f.docs.get(PENDING)!.bindingRevision = 'e'.repeat(32);
+    if (field === 'student') f.docs.get(PENDING)!.studentId = '499999999';
+    if (field === 'claimed-uid') f.docs.get(PENDING)!.claimedUid = 'another-school-uid';
+    await expect(f.claim()).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(f.docs.has(SESSION)).toBe(false);
+  });
+
+  it('rejects using the same signed token under a different Firebase UID', async () => {
+    const f = fixture();
+    await expect(f.handle({ auth: { uid: 'other-uid', token: identity() },
+      data: { action: 'claim-login', token: TOKEN } })).rejects.toMatchObject({ code: 'unauthenticated' });
+    expect(f.docs.has(SESSION)).toBe(false);
+  });
+
+  it.each(['expired', 'extended-handoff', 'extended-source'])('does not refresh an %s receipt', async change => {
+    const f = fixture();
+    if (change === 'expired') f.docs.get(PENDING)!.expiresAt = new Date(NOW);
+    if (change === 'extended-handoff') f.docs.get(PENDING)!.expiresAt = new Date(CREATED_AT + 600_001);
+    if (change === 'extended-source') (f.docs.get(PENDING)!.result as PuTimetableLoginCapture).fetchedAt = NOW - 600_001;
+    await expect(f.claim()).rejects.toMatchObject({ code: change === 'expired' ? 'failed-precondition' : 'unavailable' });
+    expect(f.docs.has(SESSION)).toBe(false);
+    expect(f.docs.get(PENDING)).not.toHaveProperty('claimedUid');
+  });
+
+  it.each(['grant', 'membership', 'binding-replaced', 'binding-removed'])('rechecks %s after the initial authority read', async change => {
+    const f = fixture();
+    f.beforeTransaction(() => {
+      if (change === 'grant') f.docs.get(GRANT)!.state = 'revoked';
+      if (change === 'membership') f.docs.get(MEMBER)!.status = 'inactive';
+      if (change === 'binding-replaced') f.docs.get(BINDING)!.revision = 'e'.repeat(32);
+      if (change === 'binding-removed') f.docs.delete(BINDING);
+    });
+    await expect(f.claim()).rejects.toMatchObject({ code: change === 'membership' ? 'permission-denied'
+      : change === 'binding-removed' ? 'failed-precondition' : 'unauthenticated' });
+    expect(f.docs.has(SESSION)).toBe(false);
+    expect(f.docs.get(PENDING)).not.toHaveProperty('claimedUid');
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(['before-request', 'during-claim'])('stops cancellation %s without persisting credentials', async stage => {
+    const controller = new AbortController();
+    const f = fixture({ signal: controller.signal });
+    if (stage === 'before-request') controller.abort();
+    else f.beforeTransaction(() => controller.abort());
+    await expect(f.claim()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(f.docs.has(SESSION)).toBe(false);
+    expect(f.docs.get(PENDING)).not.toHaveProperty('claimedUid');
+  });
+
+  it.each(['pending-connect', 'completed-connect', 'revoked-grant'])('lets a racing %s win on transaction retry', async change => {
+    const f = fixture();
+    f.beforeCommit(() => {
+      if (change === 'revoked-grant') f.docs.get(GRANT)!.state = 'revoked';
+      else f.docs.set(SESSION, {
+        ...previousSession(), createdAt: new Date(NOW),
+        ...(change === 'pending-connect' ? { pendingTimetableRevision: 'e'.repeat(32) }
+          : { timetableRevision: 'e'.repeat(32), cookies: { portal: 'newer-private-cookie' } }),
+      });
+    });
+    await expect(f.claim()).rejects.toMatchObject({ code: change === 'revoked-grant' ? 'unauthenticated' : 'failed-precondition' });
+    expect(f.attempts()).toBe(2);
+    expect(f.docs.get(PENDING)).not.toHaveProperty('claimedUid');
+    if (change === 'revoked-grant') expect(f.docs.has(SESSION)).toBe(false);
+    else expect(f.docs.get(SESSION)?.timetableRevision).not.toBe(TIMETABLE_REVISION);
+  });
+
+  it('returns the identical source time and revision after a lost successful response', async () => {
+    const f = fixture();
+    const first = await f.claim();
+    const session = structuredClone(f.docs.get(SESSION));
+    f.clock(NOW + 60_000);
+    expect(await f.claim()).toEqual(first);
+    expect(f.docs.get(SESSION)).toEqual(session);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(['deleted', 'replaced', 'cookie-changed'])('never revives a %s canonical session on receipt replay', async change => {
+    const f = fixture({ legacy: true });
+    await f.claim();
+    if (change === 'deleted') f.docs.delete(SESSION);
+    if (change === 'replaced') f.docs.get(SESSION)!.timetableRevision = 'e'.repeat(32);
+    if (change === 'cookie-changed') f.docs.get(SESSION)!.cookies = { portal: 'newer-private-cookie' };
+    const current = structuredClone(f.docs.get(SESSION));
+    await expect(f.claim()).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(f.docs.get(SESSION)).toEqual(current);
+  });
+
+  it('does not let a newly valid different UID redeem an already claimed receipt', async () => {
+    const f = fixture();
+    await f.claim();
+    const otherUid = 'different-school-uid';
+    f.docs.set(`users/${otherUid}`, { schoolId: 'pu', studentId: STUDENT });
+    f.docs.set(`schools/pu/members/${otherUid}`, { status: 'active', studentId: STUDENT });
+    f.docs.get(GRANT)!.uid = otherUid;
+    await expect(f.handle({ auth: { uid: otherUid, token: identity(otherUid) },
+      data: { action: 'claim-login', token: TOKEN } })).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(f.docs.has(`_puSessions/timetable-${hash(otherUid)}`)).toBe(false);
+    expect(f.docs.get(PENDING)?.claimedUid).toBe(UID);
+  });
+
+  it.each(['canonical', 'legacy', 'disconnected'])('keeps a failed login read %s without another school read', async state => {
+    const f = fixture({ result: null, connected: state === 'canonical', legacy: state === 'legacy' });
+    const existing = structuredClone(f.docs.get(state === 'legacy' ? LEGACY : SESSION));
+    const result = await f.claim();
+    expect(result.snapshot).toBeNull();
+    expect(result.connection).toMatchObject({ connected: state !== 'disconnected',
+      revision: state === 'disconnected' ? null : PREVIOUS_REVISION });
+    expect(f.docs.get(state === 'legacy' ? LEGACY : SESSION)).toEqual(existing);
+    expect(f.docs.get(PENDING)?.claimedUid).toBe(UID);
+    expect(await f.claim()).toEqual(result);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(['deleted-canonical', 'deleted-legacy', 'new-canonical'])('rechecks a %s before retaining a null-result connection', async change => {
+    const f = fixture({ result: null, connected: change === 'deleted-canonical', legacy: true });
+    f.beforeTransaction(() => {
+      if (change === 'deleted-canonical') f.docs.delete(SESSION);
+      if (change === 'deleted-legacy') f.docs.delete(LEGACY);
+      if (change === 'new-canonical') f.docs.set(SESSION, {
+        ownerUid: UID, studentId: STUDENT, purpose: 'timetable', pendingTimetableRevision: 'e'.repeat(32),
+        expiresAt: new Date(NOW + 60_000),
+      });
+    });
+    const result = await f.claim();
+    expect(result.snapshot).toBeNull();
+    expect(result.connection).toMatchObject({ connected: false, revision: null });
+    if (change === 'new-canonical') expect(f.docs.get(SESSION)).toHaveProperty('pendingTimetableRevision');
+    else expect(f.docs.has(SESSION)).toBe(false);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it('sanitizes a transient handoff database failure and keeps the existing session', async () => {
+    const f = fixture({ connected: true });
+    f.failures.set(PENDING, new Error('private-firestore-host-and-cookie'));
+    const error = await f.claim().catch(error => error);
+    expect(error).toMatchObject({ code: 'unavailable', details: { code: 'PU_TIMETABLE_UNAVAILABLE' } });
+    expect(JSON.stringify(error)).not.toContain('private-firestore-host-and-cookie');
+    expect(f.docs.get(SESSION)).toEqual(previousSession());
+    expect(f.docs.get(PENDING)).not.toHaveProperty('claimedUid');
+  });
+});

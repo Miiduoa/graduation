@@ -12,8 +12,10 @@ import { enabledTronClassLoginSchool, enabledTronClassLoginSchools } from './tro
 import { logCampusLoginFailure } from './campusLoginLog';
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { requireRateLimitSalt } from './loginRateLimit';
-import type { EcampusCourseTimes } from '@campus/shared/src/ecampusCourseTimes';
-import type { EcampusLoginCourseRead } from './ecampusLoginCourseTimes';
+import { decodePuTimetableLoginReceipt, type PuTimetableLoginReceipt } from '../puTimetable';
+import type { EcampusLoginCourseRead, EcampusLoginCourseResult } from './ecampusLoginCourseTimes';
+import type { createPuTimetableLoginHandoff } from './puTimetableLoginHandoff';
+import { canonicalizePuStudentId } from './puIdentity';
 
 const ASSERTION_ISSUER = 'https://nuni.tw';
 const ASSERTION_AUDIENCE = 'nuni-platform-campus-login';
@@ -48,7 +50,7 @@ export type TronClassCampusSignInContext = {
   existingSession?: PlatformSession;
   /**
    * 靜宜的網頁登入：TronClass 登入成功後，用同一組帳密讀一次 E校園課表的上課時間。
-   * 讀不到不影響登入；帳密與 E校園連線都不保存。
+   * 讀不到不影響登入；不保存密碼，結果只交給綁定同一校園身分的課表服務。
    */
   readCourseTimes?: boolean;
 };
@@ -64,8 +66,8 @@ export type TronClassCampusSignInResult = {
   platformAccountId: string;
   created: boolean;
   lms: LmsResult;
-  /** 只在要求讀課表、而且 E校園讀到同一個人的課表時才有；交給瀏覽器存，伺服器不保存。 */
-  courseTimes?: EcampusCourseTimes;
+  /** Opaque receipt only; the authenticated school-session bridge must finish before the timetable can be claimed. */
+  timetableLogin?: PuTimetableLoginReceipt;
 };
 
 type Configuration = { privateKey: KeyObject; keyId: string };
@@ -88,6 +90,7 @@ export type TronClassCampusSignInDependencies = {
   createBinding?: (login: PuCampusGateway['loginTronClass']) => Binding;
   /** 測試用；沒給時用 E校園登入讀課表。 */
   readCourseTimes?: EcampusLoginCourseRead;
+  writeTimetableLogin?: (input: Parameters<typeof createPuTimetableLoginHandoff>[0]) => Promise<PuTimetableLoginReceipt>;
   now?: () => number;
 };
 
@@ -346,8 +349,8 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       check();
       // TronClass 已確認帳密，才用同一組帳密讀一次 E校園課表；和平台登入同時進行。
       // 失敗一律當作沒有時間，不擋登入。
-      const profileUserNo = source.profileUserNo;
-      const courseTimes: Promise<EcampusCourseTimes | null> | null =
+      const profileUserNo = canonicalizePuStudentId(source.profileUserNo);
+      const courseTimes: Promise<EcampusLoginCourseResult | null> | null =
         context.readCourseTimes === true && input.school.schoolId === 'pu' && profileUserNo
           ? Promise.resolve().then(async () => (dependencies.readCourseTimes ??
               (await import('./ecampusLoginCourseTimes')).readEcampusCourseTimesAtLogin)({
@@ -415,10 +418,32 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       check();
       const times = courseTimes ? await wait(() => courseTimes) : null;
       check();
+      let timetableLogin: PuTimetableLoginReceipt | undefined;
+      if (courseTimes && profileUserNo && lms.status === 'connected') {
+        const bindingRevision = lms.revision;
+        try {
+          const capture = times?.studentId === profileUserNo ? {
+            cookies: times.cookies, timetable: times.timetable, fetchedAt: times.fetchedAt,
+          } : null;
+          const receipt = decodePuTimetableLoginReceipt(await wait(async () =>
+            (dependencies.writeTimetableLogin ??
+              (await import('./puTimetableLoginHandoff')).createPuTimetableLoginHandoff)({
+              ownerKey, bindingRevision, studentId: profileUserNo, result: capture, signal,
+            })));
+          check();
+          if (receipt?.accountId === principal.platformAccountId && receipt.bindingRevision === bindingRevision &&
+              Date.parse(receipt.expiresAt) > now()) timetableLogin = receipt;
+        } catch {
+          // An optional timetable handoff never turns a successful platform login
+          // into a failure. Cancellation still prevents returning that login.
+          check();
+        }
+      }
+      check();
       finished = true;
       return {
         session: existing ?? issued.session, platformAccountId: issued.platformAccountId, created: issued.created, lms,
-        ...(times ? { courseTimes: times } : {}),
+        ...(timetableLogin ? { timetableLogin } : {}),
       };
     } catch (error) {
       abandoned = true;

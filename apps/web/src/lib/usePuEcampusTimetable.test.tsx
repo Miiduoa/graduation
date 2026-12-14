@@ -4,9 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { usePuEcampusTimetable } from './usePuEcampusTimetable';
 import { clearPuTimetableSnapshots } from './puTimetableSnapshot';
 import { createPuTimetableClient } from './puTimetableClient';
+import { stashPuTimetableLogin } from './ecampusCourseTimes';
 
 const state = vi.hoisted(() => ({ auth: {} as Record<string, unknown>, nuni: null as Record<string, unknown> | null,
-  api: { status: vi.fn(), read: vi.fn(), connect: vi.fn() } }));
+  api: { status: vi.fn(), read: vi.fn(), connect: vi.fn(), claimLogin: vi.fn() } }));
 vi.mock('@/components/AuthGuard', () => ({ useOptionalAuth: () => state.auth }));
 vi.mock('@/features/nuni/Session', () => ({ useOptionalNuniSession: () => state.nuni }));
 vi.mock('./puTimetableClient', async original => ({ ...(await original<typeof import('./puTimetableClient')>()), createPuTimetableClient: vi.fn(() => state.api) }));
@@ -17,10 +18,12 @@ const value = { kind: 'pu-timetable', ownerUid: user.uid, schoolId: 'pu', revisi
   fetchedAt: new Date(now).toISOString(), semester: '1151', partial: false,
   courses: [{ code: 'C', name: '資料庫', meetings: [{ dayOfWeek: 1, startPeriod: 2, endPeriod: 2, startTime: '09:10', endTime: '10:00', location: 'A101' }] }] };
 beforeEach(() => {
-  vi.useFakeTimers({ now, toFake: ['Date'] }); clearPuTimetableSnapshots();
+  vi.useFakeTimers({ now, toFake: ['Date'] }); clearPuTimetableSnapshots(); sessionStorage.clear();
   state.auth = { user, loading: false, error: null }; state.nuni = null;
   state.api.status.mockReset().mockResolvedValue(status); state.api.read.mockReset().mockResolvedValue(value);
   state.api.connect.mockReset().mockResolvedValue(value); vi.mocked(createPuTimetableClient).mockClear();
+  state.api.claimLogin.mockReset().mockResolvedValue({ kind: 'pu-timetable-login-result', ownerUid: user.uid,
+    schoolId: 'pu', connection: status, snapshot: value });
 });
 afterEach(() => { cleanup(); clearPuTimetableSnapshots(); vi.useRealTimers(); vi.restoreAllMocks(); });
 it('shares the first login read across consumers and StrictMode, navigation and browser focus', async () => {
@@ -130,4 +133,27 @@ it('retires an existing snapshot if the current identity becomes anonymous', asy
   expect(hook.result.current.records).toEqual([]);
   expect(localStorage.length).toBe(0);
   expect(state.api.read).toHaveBeenCalledTimes(1);
+});
+
+it('waits for bridge and login metadata, then shares one claim across consumers, navigation and focus', async () => {
+  const platform = { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', context: 'context-a' };
+  const receipt = { kind: 'pu-timetable-login', token: 't'.repeat(43), accountId: platform.platformAccountId,
+    bindingRevision: 'b'.repeat(32), expiresAt: new Date(now + 600_000).toISOString() };
+  stashPuTimetableLogin(receipt);
+  state.nuni = { session: platform, loading: false, error: '', pendingLogout: false };
+  state.auth = { user: null, loading: true, error: null };
+  const first = renderHook(() => [usePuEcampusTimetable('pu'), usePuEcampusTimetable('pu')], { wrapper: StrictMode });
+  await act(async () => {}); expect(state.api.claimLogin).not.toHaveBeenCalled(); expect(state.api.read).not.toHaveBeenCalled();
+  state.auth = { user, loading: false, error: null }; first.rerender();
+  await act(async () => {}); expect(state.api.claimLogin).not.toHaveBeenCalled(); expect(state.api.status).not.toHaveBeenCalled();
+  // A stale hint must not permanently block a newer receipt; the claim server verifies the binding.
+  state.nuni = { ...state.nuni, session: { ...platform, courseworkRevision: 'a'.repeat(32) } }; first.rerender();
+  await waitFor(() => expect(first.result.current[0].records).toHaveLength(1));
+  expect(first.result.current[1].records).toHaveLength(1);
+  expect(state.api.claimLogin).toHaveBeenCalledTimes(1); expect(state.api.read).not.toHaveBeenCalled();
+  first.unmount(); const next = renderHook(() => usePuEcampusTimetable('pu'));
+  await waitFor(() => expect(next.result.current.records).toHaveLength(1));
+  fireEvent.focus(window); await act(async () => {});
+  expect(state.api.claimLogin).toHaveBeenCalledTimes(1); expect(state.api.read).not.toHaveBeenCalled();
+  await act(async () => { await next.result.current.reload(); }); expect(state.api.read).toHaveBeenCalledTimes(1);
 });

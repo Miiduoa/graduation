@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PuTimetableRequestError, type PuTimetableClient } from './puTimetableClient';
 import { clearPuTimetableSnapshots, decodeSavedPuTimetable, PuTimetableStore, type PuTimetableScope } from './puTimetableSnapshot';
-import type { PuTimetableConnection, PuTimetableSnapshot } from './puTimetable';
+import type { PuTimetableConnection, PuTimetableSnapshot, PuTimetableLoginClaimResult } from './puTimetable';
+import { pendingPuTimetableLogin, stashPuTimetableLogin } from './ecampusCourseTimes';
 
 const NOW = Date.parse('2026-12-14T00:00:00Z'), A = 'a'.repeat(32), B = 'b'.repeat(32);
 const scope: PuTimetableScope = { uid: 'student-a', schoolId: 'pu', loginScope: 'fixture-owner-context' };
@@ -14,10 +15,11 @@ function snapshot(revision = A, partial = false, code = 'DB101', semester: strin
 }; }
 const stores: PuTimetableStore[] = [];
 function create(selected = scope) {
-  const client = { status: vi.fn<PuTimetableClient['status']>(async () => connection()), read: vi.fn<PuTimetableClient['read']>(async () => snapshot()), connect: vi.fn<PuTimetableClient['connect']>(async () => snapshot(B)) };
+  const client = { status: vi.fn<PuTimetableClient['status']>(async () => connection()), read: vi.fn<PuTimetableClient['read']>(async () => snapshot()), connect: vi.fn<PuTimetableClient['connect']>(async () => snapshot(B)),
+    claimLogin: vi.fn<NonNullable<PuTimetableClient['claimLogin']>>(async () => ({ kind: 'pu-timetable-login-result', ownerUid: scope.uid, schoolId: 'pu', connection: connection(), snapshot: snapshot() })) };
   const store = new PuTimetableStore(selected, client); stores.push(store); return { store, client };
 }
-beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); clearPuTimetableSnapshots(); });
+beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); clearPuTimetableSnapshots(); sessionStorage.clear(); });
 afterEach(() => { for (const store of stores.splice(0)) store.retire(); clearPuTimetableSnapshots(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 it('persists pure display rows without identity, credentials or action grants', async () => {
@@ -245,3 +247,101 @@ it('does not let an old tab response or rejection erase a newer successfully con
   expect(saved.revision).toBe(B); expect(saved.denied).toBe(false); expect(saved.snapshot.revision).toBe(B);
   expect(second.store.getSnapshot().snapshot?.revision).toBe(B);
 });
+
+const platformId = 'pa_11111111-1111-4111-8111-111111111111';
+const receipt = { kind: 'pu-timetable-login' as const, token: 't'.repeat(43), accountId: platformId,
+  bindingRevision: B, expiresAt: new Date(NOW + 600_000).toISOString() };
+const claimScope = { ...scope, loginScope: JSON.stringify(['platform', platformId, 'context-a']) };
+it('claims the login snapshot once and accepts its original six-minute-old timestamp without reading again', async () => {
+  stashPuTimetableLogin(receipt); const { store, client } = create(claimScope);
+  const result: PuTimetableLoginClaimResult = { kind: 'pu-timetable-login-result', ownerUid: scope.uid,
+    schoolId: 'pu', connection: connection(), snapshot: snapshot() };
+  vi.setSystemTime(NOW + 360_000); client.claimLogin.mockResolvedValue(result);
+  const first = store.load(), second = store.load(); expect(second).toBe(first);
+  await first;
+  expect(store.getSnapshot().snapshot?.fetchedAt).toBe(new Date(NOW).toISOString());
+  expect(client.claimLogin).toHaveBeenCalledTimes(1); expect(client.read).not.toHaveBeenCalled();
+  expect(pendingPuTimetableLogin()).toBeNull(); store.retire();
+  const reloaded = create(claimScope); await reloaded.store.load();
+  expect(reloaded.store.getSnapshot().snapshot?.records).toHaveLength(1);
+  expect(reloaded.client.claimLogin).not.toHaveBeenCalled(); expect(reloaded.client.read).not.toHaveBeenCalled();
+});
+it('keeps the last same-revision timetable after an attempted login produced no snapshot, until manual refresh', async () => {
+  const first = create(claimScope); await first.store.load(); const saved = first.store.getSnapshot().snapshot;
+  stashPuTimetableLogin(receipt);
+  first.client.claimLogin.mockResolvedValue({ kind: 'pu-timetable-login-result', ownerUid: scope.uid, schoolId: 'pu', connection: connection(), snapshot: null });
+  await first.store.load();
+  expect(first.store.getSnapshot()).toMatchObject({ phase: 'error', snapshot: saved });
+  expect(first.store.getSnapshot().message).toContain('手動更新'); first.store.retire();
+  const next = create(claimScope); await next.store.load();
+  expect(next.store.getSnapshot().snapshot).toEqual(saved); expect(next.client.read).not.toHaveBeenCalled();
+  await next.store.load(true); expect(next.client.read).toHaveBeenCalledTimes(1);
+});
+it('persists a failed receipt attempt across cold reload without falling back to the school reader', async () => {
+  stashPuTimetableLogin(receipt); const first = create(claimScope);
+  first.client.claimLogin.mockRejectedValue(new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE'));
+  await first.store.load(); await first.store.load();
+  expect(first.client.claimLogin).toHaveBeenCalledTimes(1); expect(first.client.read).not.toHaveBeenCalled();
+  first.store.retire(); const next = create(claimScope); await next.store.load();
+  expect(next.client.claimLogin).not.toHaveBeenCalled(); expect(next.client.read).not.toHaveBeenCalled();
+  await next.store.load(true); expect(next.client.read).toHaveBeenCalledTimes(1);
+});
+it('does not silently read after the pending login receipt has expired', async () => {
+  stashPuTimetableLogin(receipt); vi.setSystemTime(NOW + 600_001);
+  const { store, client } = create(claimScope); await store.load(); await store.load();
+  expect(client.claimLogin).not.toHaveBeenCalled(); expect(client.read).not.toHaveBeenCalled();
+  expect(store.getSnapshot().message).toContain('手動更新');
+});
+it('lets the correct UID claim after a stale UID request fails without consuming its receipt', async () => {
+  stashPuTimetableLogin(receipt); const old = create(claimScope);
+  let fail!: (reason: unknown) => void;
+  old.client.claimLogin.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  const pending = old.store.load(); await Promise.resolve(); old.store.retire(true);
+  const next = create({ ...claimScope, uid: 'student-b' });
+  next.client.claimLogin.mockResolvedValue({ kind: 'pu-timetable-login-result', ownerUid: 'student-b', schoolId: 'pu',
+    connection: { ...connection(), ownerUid: 'student-b' }, snapshot: { ...snapshot(), ownerUid: 'student-b' } });
+  fail(new PuTimetableRequestError('PU_TIMETABLE_IDENTITY_MISMATCH', true)); await pending;
+  expect(pendingPuTimetableLogin()?.receipt.token).toBe(receipt.token);
+  await next.store.load(); expect(next.store.getSnapshot().snapshot?.records).toHaveLength(1);
+  expect(next.client.read).not.toHaveBeenCalled(); expect(pendingPuTimetableLogin()).toBeNull();
+});
+it('retries an interrupted same-owner claim idempotently after reload, never a second school scrape', async () => {
+  stashPuTimetableLogin(receipt); const first = create(claimScope);
+  let finish!: (value: PuTimetableLoginClaimResult) => void;
+  first.client.claimLogin.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = first.store.load(); await Promise.resolve(); first.store.retire();
+  const second = create(claimScope); await second.store.load();
+  finish({ kind: 'pu-timetable-login-result', ownerUid: scope.uid, schoolId: 'pu', connection: connection(), snapshot: snapshot() });
+  await pending;
+  expect(first.store.getSnapshot().phase).toBe('disabled');
+  expect(second.store.getSnapshot().snapshot?.records).toHaveLength(1);
+  expect(first.client.read).not.toHaveBeenCalled(); expect(second.client.read).not.toHaveBeenCalled();
+});
+it.each(['empty-result', 'claim-rejected', 'status-rejected'] as const)(
+  'does not overwrite another tab\'s newer connection when login %s arrives late', async mode => {
+    const first = create(claimScope); await first.store.load(); stashPuTimetableLogin(receipt);
+    let finish!: () => void;
+    if (mode === 'empty-result') {
+      first.client.claimLogin.mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ kind: 'pu-timetable-login-result', ownerUid: scope.uid,
+          schoolId: 'pu', connection: connection(A), snapshot: null });
+      }));
+    } else {
+      first.client.claimLogin.mockRejectedValueOnce(new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE'));
+      first.client.status.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finish = () => mode === 'status-rejected' ? reject(new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE')) : resolve(connection(A));
+      }));
+    }
+    const pending = first.store.load();
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    const second = create(claimScope); expect(await second.store.connect('fixture-password')).toBe(true);
+    finish(); expect(await pending).toBe(false);
+    const key = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)!)
+      .find(candidate => candidate.startsWith('nuni-pu-timetable:v1:'))!;
+    const persisted = JSON.parse(localStorage.getItem(key)!);
+    expect(persisted).toMatchObject({ revision: B, denied: false, snapshot: { revision: B } });
+    expect(first.store.getSnapshot().snapshot).toBeNull();
+    first.client.status.mockResolvedValue(connection(B)); await first.store.load();
+    expect(first.store.getSnapshot().snapshot?.revision).toBe(B);
+    expect(first.client.read).toHaveBeenCalledTimes(1);
+  });

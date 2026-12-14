@@ -17,7 +17,7 @@ export function importedTimetableCourses(
   records: readonly PersonalImportRecord[],
   { schoolId, now = new Date() }: { schoolId: string; now?: Date },
 ): TimetableCourse[] {
-  const rows = records.filter((row) => row.kind === 'timetable' && row.schoolId === schoolId);
+  const rows = records.filter((row) => row.kind === 'timetable' && row.schoolId === schoolId && row.date === undefined);
   const current = personalTimetableTerms(rows, schoolId).find((term) => isCurrentPriorityTerm(term.key, now))?.key;
   const undated = rows.filter((row) => termKey(row) === UNDATED_TERM);
   const term = current ?? (undated.length && undated.every((row) => row.id.startsWith('manual:')) ? UNDATED_TERM : '');
@@ -47,8 +47,10 @@ export function importedCourseSchedule(
   timetable: readonly TimetableCourse[],
 ): string {
   if (!timetable.length) return '';
-  const line = courseScheduleLine(course, timetable);
+  const code = courseMatchKey(course.code);
+  const eligible = code ? timetable.filter(entry => !courseMatchKey(entry.code) || courseMatchKey(entry.code) === code) : timetable;
+  const line = courseScheduleLine(course, eligible);
   if (line) return line;
   const bare = courseNameWithoutTerm(course.name);
-  return bare !== course.name.normalize('NFKC').trim() ? courseScheduleLine({ name: bare }, timetable) : '';
+  return bare !== course.name.normalize('NFKC').trim() ? courseScheduleLine({ ...course, name: bare }, eligible) : '';
 }

@@ -5,11 +5,13 @@ import { useOptionalAuth } from '@/components/AuthGuard';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { DISABLED_PU_TIMETABLE, getPuTimetableStore, retirePuTimetableLogin, type PuTimetableStore } from './puTimetableSnapshot';
+import { pendingPuTimetableLogin, puTimetableLoginForScope, subscribePuTimetableLogin } from './ecampusCourseTimes';
 
 const noSubscribe = () => () => {};
 const disabled = () => DISABLED_PU_TIMETABLE;
 const noLoad = async () => false;
 const noConnect = async () => false;
+const noPendingLogin = () => null;
 
 export function usePuEcampusTimetable(schoolId: string, paused = false) {
   const auth = useOptionalAuth();
@@ -22,7 +24,12 @@ export function usePuEcampusTimetable(schoolId: string, paused = false) {
   const loginScope = platform?.context
     ? JSON.stringify(['platform', platform.platformAccountId, platform.context])
     : lastSignIn && Number.isFinite(Date.parse(lastSignIn)) ? JSON.stringify(['firebase', lastSignIn]) : null;
-  const temporarilyHidden = paused || !!auth?.loading || !!auth?.error || !!nuni?.loading || !!nuni?.error;
+  const pendingLogin = useSyncExternalStore(subscribePuTimetableLogin, pendingPuTimetableLogin, noPendingLogin);
+  const matchingReceipt = pendingLogin && loginScope ? puTimetableLoginForScope(loginScope) : null;
+  // Wait for platform login metadata, but let the server verify a changed binding:
+  // an older cookie hint must not permanently block a newer same-account receipt.
+  const waitingForBinding = !!matchingReceipt && !!platform && !platform.courseworkRevision;
+  const temporarilyHidden = paused || waitingForBinding || !!auth?.loading || !!auth?.error || !!nuni?.loading || !!nuni?.error;
   const active = !temporarilyHidden && !isGuest && !nuni?.pendingLogout && isProvidenceSchoolId(schoolId) && !!uid && !!loginScope;
   const store = useMemo(() => active && user && uid && loginScope
     ? getPuTimetableStore({ uid, schoolId: 'pu', loginScope }, user) : null,
@@ -37,7 +44,7 @@ export function usePuEcampusTimetable(schoolId: string, paused = false) {
     }
     if (store) previous.current = store;
   }, [uid, isGuest, loginScope, store, temporarilyHidden, nuni?.pendingLogout]);
-  useEffect(() => { if (store) void store.load(); }, [store, user]);
+  useEffect(() => { if (store) void store.load(); }, [store, user, pendingLogin]);
   const snapshot = view.snapshot;
   // The store validates expiry before publishing and clears the connection at its
   // deadline. Its subscription is the authority for both data and expiry updates.

@@ -30,6 +30,14 @@ export type PuTimetableSnapshot = {
   courses: PuTimetableCourse[];
   partial: boolean;
 };
+export type PuTimetableLoginReceipt = {
+  kind: 'pu-timetable-login'; token: string; accountId: string;
+  bindingRevision: string; expiresAt: string;
+};
+export type PuTimetableLoginClaimResult = {
+  kind: 'pu-timetable-login-result'; ownerUid: string; schoolId: 'pu';
+  connection: PuTimetableConnection; snapshot: PuTimetableSnapshot | null;
+};
 export const PU_TIMETABLE_REVISION = /^[a-f0-9]{32}$/;
 export const PU_TIMETABLE_MAX_ROWS = 500;
 export const PU_TIMETABLE_UNKNOWN_TERM = '校方尚未提供可確認的學年度與學期，已保留課程時間。';
@@ -95,6 +103,27 @@ export function decodePuTimetableSnapshot(value: unknown): PuTimetableSnapshot |
   return { kind: 'pu-timetable', ownerUid: value.ownerUid, schoolId: 'pu', revision: value.revision,
     expiresAt: value.expiresAt, fetchedAt: value.fetchedAt, semester: value.semester, courses,
     partial: value.partial || !puTimetableTerm(value.semester) || courses.some(course => !course.meetings.length) };
+}
+
+export function decodePuTimetableLoginReceipt(value: unknown): PuTimetableLoginReceipt | null {
+  if (!object(value) || !only(value, ['kind', 'token', 'accountId', 'bindingRevision', 'expiresAt']) ||
+    value.kind !== 'pu-timetable-login' || typeof value.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value.token) ||
+    typeof value.accountId !== 'string' || !/^pa_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value.accountId) ||
+    typeof value.bindingRevision !== 'string' || !PU_TIMETABLE_REVISION.test(value.bindingRevision) ||
+    !isPuTimetableInstant(value.expiresAt)) return null;
+  return { kind: 'pu-timetable-login', token: value.token, accountId: value.accountId,
+    bindingRevision: value.bindingRevision, expiresAt: value.expiresAt };
+}
+
+export function decodePuTimetableLoginClaimResult(value: unknown): PuTimetableLoginClaimResult | null {
+  if (!object(value) || !only(value, ['kind', 'ownerUid', 'schoolId', 'connection', 'snapshot']) ||
+    value.kind !== 'pu-timetable-login-result' || value.schoolId !== 'pu' || !text(value.ownerUid, 128)) return null;
+  const connection = decodePuTimetableConnection(value.connection);
+  const snapshot = value.snapshot === null ? null : decodePuTimetableSnapshot(value.snapshot);
+  if (!connection || connection.ownerUid !== value.ownerUid ||
+    (value.snapshot !== null && (!snapshot || snapshot.ownerUid !== value.ownerUid || !connection.connected ||
+      snapshot.revision !== connection.revision || snapshot.expiresAt !== connection.expiresAt))) return null;
+  return { kind: 'pu-timetable-login-result', ownerUid: value.ownerUid, schoolId: 'pu', connection, snapshot };
 }
 
 /** Display only: these records never carry school memberships, grants or action targets. */

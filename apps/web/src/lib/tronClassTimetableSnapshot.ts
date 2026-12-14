@@ -120,6 +120,16 @@ function storage(): Storage | null {
   }
 }
 
+function decodePuTimetableIndex(value: unknown): TronClassCourseIndex | null {
+  const index = decodeTronClassCourseIndex(value);
+  // The shared contract supports other schools; this store and its binding are PU-only.
+  return index?.courses.every(
+    (course) => course.href === `https://tronclass.pu.edu.tw/course/${course.id}/content`,
+  )
+    ? index
+    : null;
+}
+
 /** Decode persisted input separately from the live coursework contract. */
 export function decodeSavedTronClassTimetable(
   value: unknown,
@@ -137,13 +147,13 @@ export function decodeSavedTronClassTimetable(
     )
   )
     return null;
-  const decoded = decodeTronClassCourseIndex({ ...value, kind: 'course-index' });
+  const decoded = decodePuTimetableIndex({ ...value, kind: 'course-index' });
   if (!decoded || Date.parse(decoded.fetchedAt) > now + CLOCK_SKEW_MS) return null;
   return { ...decoded, kind: 'saved-timetable' };
 }
 
 function savedFromResponse(value: unknown, revision: string, now: number): SavedTronClassTimetable {
-  const index = decodeTronClassCourseIndex(value);
+  const index = decodePuTimetableIndex(value);
   if (index && index.revision !== revision) {
     throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '連接已變更，請重新確認後再讀取。');
   }

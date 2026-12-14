@@ -184,44 +184,36 @@ describe('campus account browser entry', () => {
     expect(f.deps.deliverSession).toHaveBeenCalledOnce();
   });
 
-  it('hands the e-campus class times read at login to this browser only, never into a cookie', async () => {
+  it('forwards only a validated account and binding scoped timetable receipt, never into cookies', async () => {
     const f = fixture();
-    const courseTimes = { academicYear: 114, semester: 1, courses: [
-      { name: '資料庫系統', code: '1234', slots: [{ dayOfWeek: 5, startTime: '10:10', endTime: '12:00', location: '主顧樓306' }] },
-    ] };
+    const timetableLogin = { kind: 'pu-timetable-login' as const, token: 't'.repeat(43), accountId,
+      bindingRevision: courseworkRevision, expiresAt: new Date(Date.now() + 600_000).toISOString() };
     f.deps.signIn.mockResolvedValueOnce({ session: session(), platformAccountId: accountId, created: true,
-      lms: { status: 'connected', revision: courseworkRevision }, courseTimes } as TronClassCampusSignInResult);
+      lms: { status: 'connected', revision: courseworkRevision }, timetableLogin });
     const start = await f.start(request('start', body()));
-    expect(f.deps.signIn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ readCourseTimes: true }));
-    // The browser keeps them only for the platform account this sign-in delivers.
-    expect(await start.json()).toEqual({ next: CAMPUS_ACCOUNT_PAGE + '/complete', state, mode: 'sign-in',
-      courseTimes, courseTimesAccount: accountId });
-    expect(start.headers.get('set-cookie')).not.toContain('1234');
+    expect(await start.json()).toEqual({ next: CAMPUS_ACCOUNT_PAGE + '/complete', state, mode: 'sign-in', timetableLogin });
     expect(JSON.stringify(openCookie(CAMPUS_LOGIN_COOKIE, start.cookies.get(CAMPUS_LOGIN_COOKIE)?.value)))
-      .not.toMatch(/資料庫系統|courseTimes/);
-    // Anything malformed is dropped instead of being passed on.
-    f.deps.signIn.mockResolvedValueOnce({ session: session(), platformAccountId: accountId, created: true,
-      lms: { status: 'connected', revision: courseworkRevision },
-      courseTimes: { ...courseTimes, courses: [{ name: 'x', slots: [{ dayOfWeek: 9 }] }] } } as unknown as TronClassCampusSignInResult);
-    const malformed = await f.start(request('start', body()));
-    const dropped = await malformed.json();
-    expect(dropped).not.toHaveProperty('courseTimes');
-    expect(dropped).not.toHaveProperty('courseTimesAccount');
+      .not.toMatch(/pu-timetable-login|timetableLogin|courseTimes/);
+    for (const patch of [{ token: 'invalid' }, { accountId: 'pa_22222222-2222-4222-8222-222222222222' },
+      { bindingRevision: 'd'.repeat(32) }, { cookies: 'private' }]) {
+      f.deps.signIn.mockResolvedValueOnce({ session: session(), platformAccountId: accountId, created: true,
+        lms: { status: 'connected', revision: courseworkRevision }, timetableLogin: { ...timetableLogin, ...patch } });
+      const reply = await f.start(request('start', body()));
+      expect(await reply.json()).not.toHaveProperty('timetableLogin');
+    }
   });
 
-  it('ties e-campus class times read while linking to the signed-in account', async () => {
+  it('forwards a matching receipt while linking without replacing the platform session', async () => {
     const f = fixture();
     const existing = { ...session(), expiresAt: Date.now() + 30 * 86400_000 };
-    const courseTimes = { academicYear: 114, semester: 1, courses: [
-      { name: '資料庫系統', slots: [{ dayOfWeek: 5, startTime: '10:10', endTime: '12:00' }] },
-    ] };
+    const timetableLogin = { kind: 'pu-timetable-login' as const, token: 't'.repeat(43), accountId,
+      bindingRevision: courseworkRevision, expiresAt: new Date(Date.now() + 600_000).toISOString() };
     f.deps.signIn.mockResolvedValueOnce({ session: existing, platformAccountId: accountId, created: false,
-      lms: { status: 'connected', revision: courseworkRevision }, courseTimes } as TronClassCampusSignInResult);
+      lms: { status: 'connected', revision: courseworkRevision }, timetableLogin });
     const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
       cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
     }));
-    expect(await result.json()).toEqual({ linked: true, returnUrl: '/tronclass', lms: { status: 'connected' },
-      courseTimes, courseTimesAccount: accountId });
+    expect(await result.json()).toEqual({ linked: true, returnUrl: '/tronclass', lms: { status: 'connected' }, timetableLogin });
   });
 
   it('never asks the native client login to read e-campus', async () => {

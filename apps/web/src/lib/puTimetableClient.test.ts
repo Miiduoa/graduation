@@ -49,3 +49,22 @@ it('bounds even a stalled token provider without making a school request', async
   expect(await pending).toMatchObject({ code: 'PU_TIMETABLE_UNAVAILABLE', terminal: false });
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it('claims an opaque login token with the authenticated school owner and no extra school read', async () => {
+  const result = { kind: 'pu-timetable-login-result', ownerUid: user.uid, schoolId: 'pu',
+    connection: { kind: 'pu-timetable-connection', ownerUid: user.uid, schoolId: 'pu', connected: true, revision, expiresAt: snapshot.expiresAt }, snapshot };
+  const fetcher = vi.fn(async () => new Response(JSON.stringify({ result }))); vi.stubGlobal('fetch', fetcher);
+  const client = createPuTimetableClient(() => user);
+  expect(await client.claimLogin!(new AbortController().signal, 't'.repeat(43))).toEqual(result);
+  const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+  expect(JSON.parse(init.body as string)).toEqual({ data: { action: 'claim-login', token: 't'.repeat(43) } });
+  expect(init.headers).toMatchObject({ Authorization: 'Bearer fixture-token' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it('rejects a claim whose returned school owner differs from the authenticated user', async () => {
+  const result = { kind: 'pu-timetable-login-result', ownerUid: 'other', schoolId: 'pu',
+    connection: { kind: 'pu-timetable-connection', ownerUid: 'other', schoolId: 'pu', connected: false, revision: null, expiresAt: null }, snapshot: null };
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ result }))));
+  await expect(createPuTimetableClient(() => user).claimLogin!(new AbortController().signal, 't'.repeat(43)))
+    .rejects.toMatchObject({ code: 'PU_TIMETABLE_IDENTITY_MISMATCH', terminal: true });
+});

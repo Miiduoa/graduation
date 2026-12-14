@@ -1,4 +1,5 @@
-import { decodePuTimetableConnection, decodePuTimetableSnapshot, type PuTimetableConnection, type PuTimetableSnapshot } from './puTimetable';
+import { decodePuTimetableConnection, decodePuTimetableSnapshot, decodePuTimetableLoginClaimResult,
+  type PuTimetableConnection, type PuTimetableSnapshot, type PuTimetableLoginClaimResult } from './puTimetable';
 
 export type PuTimetableAuthUser = { uid: string; getIdToken: () => Promise<string> };
 export class PuTimetableRequestError extends Error {
@@ -17,6 +18,7 @@ export type PuTimetableClient = {
   status: (signal: AbortSignal) => Promise<PuTimetableConnection>;
   read: (signal: AbortSignal, expectedRevision: string) => Promise<PuTimetableSnapshot>;
   connect: (signal: AbortSignal, password: string) => Promise<PuTimetableSnapshot>;
+  claimLogin?: (signal: AbortSignal, token: string) => Promise<PuTimetableLoginClaimResult>;
 };
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -55,9 +57,10 @@ export function createPuTimetableClient(currentUser: () => PuTimetableAuthUser |
           ? details.code : response.status === 401 || response.status === 403 ? 'PU_TIMETABLE_IDENTITY_MISMATCH' : 'PU_TIMETABLE_UNAVAILABLE';
         throw new PuTimetableRequestError(code, response.status === 401 || response.status === 403 || terminalCodes.has(code));
       }
-      const decoded = data.action === 'status' ? decodePuTimetableConnection(payload.result) : decodePuTimetableSnapshot(payload.result);
+      const decoded = data.action === 'status' ? decodePuTimetableConnection(payload.result)
+        : data.action === 'claim-login' ? decodePuTimetableLoginClaimResult(payload.result) : decodePuTimetableSnapshot(payload.result);
       if (!decoded) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
-      if (decoded.ownerUid !== user.uid || (data.action === 'read' && decoded.revision !== data.expectedRevision))
+      if (decoded.ownerUid !== user.uid || (data.action === 'read' && (!('revision' in decoded) || decoded.revision !== data.expectedRevision)))
         throw new PuTimetableRequestError('PU_TIMETABLE_IDENTITY_MISMATCH', true);
       return decoded;
       })()]);
@@ -73,5 +76,6 @@ export function createPuTimetableClient(currentUser: () => PuTimetableAuthUser |
     status: signal => request({ action: 'status' }, signal) as Promise<PuTimetableConnection>,
     read: (signal, expectedRevision) => request({ action: 'read', expectedRevision }, signal) as Promise<PuTimetableSnapshot>,
     connect: (signal, password) => request({ action: 'connect', password }, signal) as Promise<PuTimetableSnapshot>,
+    claimLogin: (signal, token) => request({ action: 'claim-login', token }, signal) as Promise<PuTimetableLoginClaimResult>,
   };
 }

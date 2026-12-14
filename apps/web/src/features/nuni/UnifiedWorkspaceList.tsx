@@ -2,13 +2,21 @@
 
 import type { ReactNode } from 'react';
 import { useCallback, useMemo } from 'react';
+import { courseMatchKey, type TimetableCourse } from '@campus/shared/src/courseScheduleMatch';
 import { importedTimetableCourses } from '@campus/shared/src/importedCourseSchedule';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
-import { useEcampusCourseTimes } from '@/lib/ecampusCourseTimes';
+import { useClientNow } from '@/lib/useMaterialClientState';
+import { useSchoolTimetable } from '@/lib/useSchoolTimetable';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { WorkspaceList } from './WorkspaceList';
+
+function sameTimetableCourse(left: TimetableCourse, right: TimetableCourse): boolean {
+  const leftCode = courseMatchKey(left.code), rightCode = courseMatchKey(right.code);
+  if (leftCode && rightCode) return leftCode === rightCode;
+  return courseMatchKey(left.name) === courseMatchKey(right.name);
+}
 
 /** Owner-scoped readers supply the directory, agenda, export and workload picker. */
 export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarFooter }: {
@@ -18,16 +26,11 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   sidebarFooter?: ReactNode;
 }) {
   const { scope, loading } = usePersonalImportScope();
+  const now = useClientNow();
   const school = useOptionalSelectedSchool();
   const matchesOwner = scope.owner === `platform:${session.platformAccountId}`;
-  // TronClass gives no class times at some schools; the user's own timetable fills them in.
+  // Display projection only; saved school rows never enter the personal ledger.
   const imported = usePersonalImports(scope, !loading && matchesOwner);
-  const importedTimetable = useMemo(
-    () => matchesOwner ? importedTimetableCourses(imported.records, { schoolId: scope.schoolId }) : [],
-    [imported.records, matchesOwner, scope.schoolId],
-  );
-  // 登入時讀一次的 E校園上課時間，只存在這個瀏覽器、這個帳號名下。
-  const ecampusTimetable = useEcampusCourseTimes(scope.owner, !loading && matchesOwner);
   const selectedPu = school && !school.loading && school.catalogStatus === 'ready' &&
     isProvidenceSchoolId(school.selectedSchoolId);
   const importPu = isProvidenceSchoolId(scope.schoolId) || scope.schoolId === 'pu';
@@ -36,6 +39,24 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   const owner = matchesOwner ? { accountId: session.platformAccountId, context: session.context } : null;
   const loginRevision = session.courseworkRevision ? { loginRevision: session.courseworkRevision } : {};
   const readPaused = paused || loading;
+  const timetablePaused = readPaused || !matchesOwner || !importPu || schoolId !== 'pu';
+  const schoolTimetable = useSchoolTimetable(schoolId ?? 'personal', timetablePaused);
+  const importedTimetable = useMemo(() => {
+    if (!matchesOwner || readPaused || now === null) return [];
+    const at = new Date(now);
+    const personal = importedTimetableCourses(imported.records, { schoolId: scope.schoolId, now: at });
+    if (timetablePaused || !schoolTimetable.connected || schoolTimetable.source !== 'pu-ecampus') return personal;
+    const automatic = importedTimetableCourses(schoolTimetable.records.filter(row =>
+      /^auto-pu-ecampus-[a-f0-9]{64}$/.test(row.id)), { schoolId: 'pu', now: at });
+    // An unambiguous personal course takes precedence. Different known codes
+    // remain separate even when their names match; ambiguous names replace neither.
+    const supplemental = automatic.filter(course => {
+      const matching = personal.filter(candidate => sameTimetableCourse(candidate, course));
+      return matching.length !== 1 || automatic.filter(candidate => sameTimetableCourse(matching[0], candidate)).length !== 1;
+    });
+    return [...personal, ...supplemental];
+  }, [imported.records, matchesOwner, now, readPaused, scope.schoolId, timetablePaused,
+    schoolTimetable.connected, schoolTimetable.source, schoolTimetable.records]);
   // The overview includes homework and materials. A parallel homework-only
   // sync can replace it with an empty material list on entry or refresh.
   const overview = useTronClassCoursework({
@@ -77,6 +98,5 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   return <WorkspaceList key={JSON.stringify([session.platformAccountId, session.context, schoolId, scope.schoolId])}
     sidebarFooter={sidebarFooter}
     importedTimetable={importedTimetable}
-    ecampusTimetable={ecampusTimetable}
     schoolCoursework={schoolId && matchesOwner && !paused ? { ...overview, view } : undefined} />;
 }

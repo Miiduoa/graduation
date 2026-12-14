@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { decodePuTimetableConnection, decodePuTimetableRecords, decodePuTimetableSnapshot, puTimetableToRecords, type PuTimetableSnapshot } from './puTimetable';
+import { decodePuTimetableConnection, decodePuTimetableRecords, decodePuTimetableSnapshot, puTimetableToRecords,
+  decodePuTimetableLoginReceipt, decodePuTimetableLoginClaimResult, type PuTimetableSnapshot } from './puTimetable';
 
 const value: PuTimetableSnapshot = {
   kind: 'pu-timetable', ownerUid: 'student-a', schoolId: 'pu', revision: 'a'.repeat(32),
@@ -42,4 +43,24 @@ it('requires a revision and explicit expiry for a connected status', () => {
   expect(decodePuTimetableConnection(status)).not.toBeNull();
   expect(decodePuTimetableConnection({ ...status, revision: null })).toBeNull();
   expect(decodePuTimetableConnection({ ...status, expiresAt: null })).toBeNull();
+});
+it('accepts only opaque account-bound login receipts and owner-consistent claim results', () => {
+  const receipt = {
+    kind: 'pu-timetable-login', token: 't'.repeat(43),
+    accountId: 'pa_11111111-1111-4111-8111-111111111111', bindingRevision: 'b'.repeat(32),
+    expiresAt: '2026-12-14T00:10:00Z',
+  };
+  expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
+  for (const patch of [{ token: 'short' }, { cookies: 'private' }, { courses: [] }, { accountId: 'typed-student-id' }])
+    expect(decodePuTimetableLoginReceipt({ ...receipt, ...patch })).toBeNull();
+  const connection = {
+    kind: 'pu-timetable-connection', ownerUid: value.ownerUid, schoolId: 'pu', connected: true,
+    revision: value.revision, expiresAt: value.expiresAt,
+  };
+  const result = { kind: 'pu-timetable-login-result', ownerUid: value.ownerUid, schoolId: 'pu', connection, snapshot: value };
+  expect(decodePuTimetableLoginClaimResult(result)).toEqual(result);
+  expect(decodePuTimetableLoginClaimResult({ ...result, snapshot: null })).toMatchObject({ snapshot: null });
+  expect(decodePuTimetableLoginClaimResult({ ...result, ownerUid: 'different-owner' })).toBeNull();
+  expect(decodePuTimetableLoginClaimResult({ ...result, connection: { ...connection, revision: 'b'.repeat(32) } })).toBeNull();
+  expect(decodePuTimetableLoginClaimResult({ ...result, cookies: 'private' })).toBeNull();
 });
