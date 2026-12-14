@@ -32,9 +32,12 @@ fly_run_name = fixtures.fly_run_name
 
 CHECKSUM_288 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
 CHECKSUM_290 = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
+CHECKSUM_287 = 'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf'
+CHECKSUM_289 = 'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75'
 BASELINE_CHECKSUM = 'f' * 64
 ID_288 = '288_platform_tronclass_entry_and_google_link'
 ID_290 = '290_platform_tronclass_login_schools'
+ID_287 = '287_platform_assistant_assignment_permission'
 ID_289 = '289_platform_assistant_tronclass_permission'
 OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_database'
 RESTORE_ID = 'br-quiet-lake-a1b2c3d4'
@@ -59,6 +62,8 @@ def default_object_owners(owner='nuni_migrator'):
 
 def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290=False,
                      checksum290=None, image288=CHECKSUM_288, image290=CHECKSUM_290,
+                     registered287=False, checksum287=None, image287=CHECKSUM_287,
+                     registered289=False, checksum289=None, image289=CHECKSUM_289,
                      pending=None, unexpected=None, drift=None, role='neondb_owner',
                      baseline_registered=True, baseline_checksum=BASELINE_CHECKSUM,
                      baseline_expected=BASELINE_CHECKSUM,
@@ -88,6 +93,20 @@ def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290
     event = {
         'event': 'migration.290.readonly_completed',
         'role': role,
+        'migration287': {
+            'registered': registered287,
+            'checksum': checksum287 if registered287 else None,
+            'matchesExpected': registered287 and checksum287 == CHECKSUM_287,
+            'imageChecksum': image287,
+            'imageMatchesExpected': image287 == CHECKSUM_287,
+        },
+        'migration289': {
+            'registered': registered289,
+            'checksum': checksum289 if registered289 else None,
+            'matchesExpected': registered289 and checksum289 == CHECKSUM_289,
+            'imageChecksum': image289,
+            'imageMatchesExpected': image289 == CHECKSUM_289,
+        },
         'migration288': {
             'registered': registered288,
             'checksum': checksum288 if registered288 else None,

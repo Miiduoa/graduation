@@ -40,6 +40,12 @@ export { MIGRATION_CHECKSUM, MIGRATION_ID };
 export const SCHOOLS_MIGRATION_ID = '290_platform_tronclass_login_schools';
 export const SCHOOLS_MIGRATION_CHECKSUM =
   '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd';
+export const ASSIGNMENT_MIGRATION_ID = '287_platform_assistant_assignment_permission';
+export const ASSIGNMENT_MIGRATION_CHECKSUM =
+  'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf';
+export const TRONCLASS_PERMISSION_ID = '289_platform_assistant_tronclass_permission';
+export const TRONCLASS_PERMISSION_CHECKSUM =
+  'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75';
 export const IMAGE_MIGRATIONS_DIR = '/app/apps/api/dist/migrations';
 // API package.json copies src/schema.sql → dist/schema.sql; Dockerfile copies
 // dist to /app/apps/api/dist. database.ts readFile(resolve(here, "schema.sql"))
@@ -159,6 +165,8 @@ export function compareMigrations(image, rows, options = {}) {
     };
   };
   return {
+    migration287: entry(ASSIGNMENT_MIGRATION_ID, ASSIGNMENT_MIGRATION_CHECKSUM),
+    migration289: entry(TRONCLASS_PERMISSION_ID, TRONCLASS_PERMISSION_CHECKSUM),
     migration288: entry(MIGRATION_ID, MIGRATION_CHECKSUM),
     migration290: entry(SCHOOLS_MIGRATION_ID, SCHOOLS_MIGRATION_CHECKSUM),
     baseline: {
@@ -195,6 +203,8 @@ export async function reportMigrations({ query, image, baselineChecksum }) {
     };
     logEvent('migration.290.readonly', {
       ...report,
+      expectedChecksum287: ASSIGNMENT_MIGRATION_CHECKSUM,
+      expectedChecksum289: TRONCLASS_PERMISSION_CHECKSUM,
       expectedChecksum288: MIGRATION_CHECKSUM,
       expectedChecksum290: SCHOOLS_MIGRATION_CHECKSUM,
       expectedChecksumInitial: baselineChecksum,

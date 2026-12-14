@@ -6,12 +6,16 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  ASSIGNMENT_MIGRATION_CHECKSUM,
+  ASSIGNMENT_MIGRATION_ID,
   IMAGE_SCHEMA_SQL,
   INITIAL_SCHEMA_MIGRATION_ID,
   MIGRATION_CHECKSUM,
   MIGRATION_ID,
   SCHOOLS_MIGRATION_CHECKSUM,
   SCHOOLS_MIGRATION_ID,
+  TRONCLASS_PERMISSION_CHECKSUM,
+  TRONCLASS_PERMISSION_ID,
   compareMigrations,
   imageBaselineChecksum,
   imageMigrations,
@@ -51,6 +55,72 @@ test('290 id and checksum are pinned to the packaged file', () => {
     SCHOOLS_MIGRATION_CHECKSUM,
   );
   assert.equal(sha256(readFileSync(join(HERE, `${MIGRATION_ID}.sql`))), MIGRATION_CHECKSUM);
+});
+
+test('287 and 289 checksums are pinned to the packaged files', () => {
+  const sqlDir = join(HERE, '..', 'assistant-permissions');
+  assert.equal(ASSIGNMENT_MIGRATION_ID, '287_platform_assistant_assignment_permission');
+  assert.equal(TRONCLASS_PERMISSION_ID, '289_platform_assistant_tronclass_permission');
+  assert.equal(
+    sha256(readFileSync(join(sqlDir, `${ASSIGNMENT_MIGRATION_ID}.sql`))),
+    ASSIGNMENT_MIGRATION_CHECKSUM,
+  );
+  assert.equal(
+    sha256(readFileSync(join(sqlDir, `${TRONCLASS_PERMISSION_ID}.sql`))),
+    TRONCLASS_PERMISSION_CHECKSUM,
+  );
+});
+
+test('287 and 289 report image and registered checksums against the pinned hashes', () => {
+  const image = new Map([
+    [ASSIGNMENT_MIGRATION_ID, ASSIGNMENT_MIGRATION_CHECKSUM],
+    [TRONCLASS_PERMISSION_ID, TRONCLASS_PERMISSION_CHECKSUM],
+    [MIGRATION_ID, MIGRATION_CHECKSUM],
+    [SCHOOLS_MIGRATION_ID, SCHOOLS_MIGRATION_CHECKSUM],
+  ]);
+  const pending = compare(image, [
+    baselineRow(),
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: SCHOOLS_MIGRATION_ID, checksum: SCHOOLS_MIGRATION_CHECKSUM },
+  ]);
+  assert.equal(pending.migration287.registered, false);
+  assert.equal(pending.migration287.checksum, null);
+  assert.equal(pending.migration287.imageChecksum, ASSIGNMENT_MIGRATION_CHECKSUM);
+  assert.equal(pending.migration287.imageMatchesExpected, true);
+  assert.equal(pending.migration289.imageChecksum, TRONCLASS_PERMISSION_CHECKSUM);
+  assert.equal(pending.migration289.imageMatchesExpected, true);
+  assert.deepEqual(pending.pending, [ASSIGNMENT_MIGRATION_ID, TRONCLASS_PERMISSION_ID]);
+
+  const wrongPending = compare(new Map([
+    [ASSIGNMENT_MIGRATION_ID, 'a'.repeat(64)],
+    [TRONCLASS_PERMISSION_ID, TRONCLASS_PERMISSION_CHECKSUM],
+    [MIGRATION_ID, MIGRATION_CHECKSUM],
+    [SCHOOLS_MIGRATION_ID, SCHOOLS_MIGRATION_CHECKSUM],
+  ]), [
+    baselineRow(),
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: SCHOOLS_MIGRATION_ID, checksum: SCHOOLS_MIGRATION_CHECKSUM },
+  ]);
+  assert.equal(wrongPending.migration287.imageMatchesExpected, false);
+  assert.equal(wrongPending.migration289.imageMatchesExpected, true);
+
+  const bothWrong = compare(new Map([
+    [ASSIGNMENT_MIGRATION_ID, 'a'.repeat(64)],
+    [TRONCLASS_PERMISSION_ID, 'b'.repeat(64)],
+    [MIGRATION_ID, MIGRATION_CHECKSUM],
+    [SCHOOLS_MIGRATION_ID, SCHOOLS_MIGRATION_CHECKSUM],
+  ]), [
+    baselineRow(),
+    { id: ASSIGNMENT_MIGRATION_ID, checksum: 'a'.repeat(64) },
+    { id: TRONCLASS_PERMISSION_ID, checksum: 'b'.repeat(64) },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: SCHOOLS_MIGRATION_ID, checksum: SCHOOLS_MIGRATION_CHECKSUM },
+  ]);
+  assert.deepEqual(bothWrong.checksumDrift, []);
+  assert.equal(bothWrong.migration287.registered, true);
+  assert.equal(bothWrong.migration287.matchesExpected, false);
+  assert.equal(bothWrong.migration287.imageMatchesExpected, false);
+  assert.equal(bothWrong.migration289.matchesExpected, false);
 });
 
 test('imageMigrations hashes forward migrations and skips rollback and review-only SQL', () => {

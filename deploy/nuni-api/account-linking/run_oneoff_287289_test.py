@@ -34,6 +34,8 @@ sequence_logs = two90.sequence_logs
 
 CHECKSUM_288 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
 CHECKSUM_290 = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
+CHECKSUM_287 = 'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf'
+CHECKSUM_289 = 'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75'
 ID_287 = '287_platform_assistant_assignment_permission'
 ID_289 = '289_platform_assistant_tronclass_permission'
 ID_290 = '290_platform_tronclass_login_schools'
@@ -49,10 +51,19 @@ def pending_287_289_logs(**kwargs):
     return readonly290_logs(**kwargs)
 
 
-def applied_287_289_logs():
-    return readonly290_logs(
-        registered288=True, checksum288=CHECKSUM_288,
-        registered290=True, checksum290=CHECKSUM_290, pending=[])
+def applied_287_289_logs(**kwargs):
+    kwargs.setdefault('registered288', True)
+    kwargs.setdefault('checksum288', CHECKSUM_288)
+    kwargs.setdefault('registered290', True)
+    kwargs.setdefault('checksum290', CHECKSUM_290)
+    kwargs.setdefault('pending', [])
+    kwargs.setdefault('registered287', True)
+    kwargs.setdefault('checksum287', CHECKSUM_287)
+    kwargs.setdefault('registered289', True)
+    kwargs.setdefault('checksum289', CHECKSUM_289)
+    kwargs.setdefault('image287', CHECKSUM_287)
+    kwargs.setdefault('image289', CHECKSUM_289)
+    return readonly290_logs(**kwargs)
 
 
 class Oneoff287289Tests(unittest.TestCase):
@@ -119,14 +130,10 @@ class Oneoff287289Tests(unittest.TestCase):
         unknown = oneoff.parse_readonly290_logs(
             pending_287_289_logs(unexpected=['001_not_the_baseline']))
         self.assertEqual(oneoff.migrate287289_refusals(unknown), ['unexpected-migration-records'])
-        applied = oneoff.parse_readonly290_logs(readonly290_logs(
-            registered288=True, checksum288=CHECKSUM_288,
-            registered290=True, checksum290=CHECKSUM_290, pending=[],
+        applied = oneoff.parse_readonly290_logs(applied_287_289_logs(
             unexpected=['001_initial']))
         self.assertTrue(oneoff.migrate287289_verified(applied))
-        leftover = oneoff.parse_readonly290_logs(readonly290_logs(
-            registered288=True, checksum288=CHECKSUM_288,
-            registered290=True, checksum290=CHECKSUM_290, pending=[],
+        leftover = oneoff.parse_readonly290_logs(applied_287_289_logs(
             unexpected=['mystery_record']))
         self.assertFalse(oneoff.migrate287289_verified(leftover))
         missing = oneoff.parse_readonly290_logs(pending_287_289_logs(baseline_registered=False))
@@ -268,8 +275,10 @@ class Oneoff287289Tests(unittest.TestCase):
         completed = next(event for event in self.events(output)
                          if event['event'] == 'oneoff.287289.migrate_completed')
         self.assertTrue(completed['verified'])
-        self.assertEqual(completed['checksum287'], oneoff.ASSIGNMENT_MIGRATION_CHECKSUM)
-        self.assertEqual(completed['checksum289'], oneoff.TRONCLASS_PERMISSION_CHECKSUM)
+        self.assertEqual(completed['checksum287'], CHECKSUM_287)
+        self.assertEqual(completed['checksum289'], CHECKSUM_289)
+        self.assertEqual(completed['imageChecksum287'], CHECKSUM_287)
+        self.assertEqual(completed['imageChecksum289'], CHECKSUM_289)
         self.assertFalse(completed['switchImage'])
 
     def test_gate_refuses_when_the_object_owner_is_not_settable(self):
@@ -309,6 +318,85 @@ class Oneoff287289Tests(unittest.TestCase):
         self.assertTrue(report['objectOwnerSettable'])
         self.assertEqual(oneoff.object_owner_gate_reason(report), None)
         self.assertEqual(oneoff.migrate287289_refusals(report), [])
+
+    def test_pinned_287_289_checksums_open_the_gate(self):
+        report = oneoff.parse_readonly290_logs(pending_287_289_logs())
+        self.assertEqual(report['migration287']['imageChecksum'], CHECKSUM_287)
+        self.assertEqual(report['migration289']['imageChecksum'], CHECKSUM_289)
+        self.assertFalse(report['migration287']['registered'])
+        self.assertFalse(report['migration289']['registered'])
+        self.assertEqual(oneoff.migrate287289_refusals(report), [])
+        applied = oneoff.parse_readonly290_logs(applied_287_289_logs())
+        self.assertEqual(applied['migration287']['checksum'], CHECKSUM_287)
+        self.assertEqual(applied['migration289']['checksum'], CHECKSUM_289)
+        self.assertTrue(oneoff.migrate287289_verified(applied))
+
+    def test_gate_refuses_a_wrong_pending_287_or_289_image_hash(self):
+        cases = {
+            'image-287-checksum-mismatch': pending_287_289_logs(image287='0' * 64),
+            'image-289-checksum-mismatch': pending_287_289_logs(image289='0' * 64),
+        }
+        for reason, logs in cases.items():
+            with self.subTest(reason=reason):
+                report = oneoff.parse_readonly290_logs(logs)
+                self.assertEqual(oneoff.migrate287289_refusals(report), [reason])
+                runner = Runner(FakeFly(sequence_logs(readonly=logs)))
+                with tempfile.TemporaryDirectory() as directory:
+                    code, output, record = self.live_migrate(runner, directory)
+                    self.assertFalse((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+                self.assertEqual(code, oneoff.EXIT_FAILED, output)
+                refused = next(event for event in self.events(output)
+                               if event['event'] == 'oneoff.287289.migrate_refused')
+                self.assertIn(reason, refused['reasons'])
+                self.assertFalse(refused['restorePointCreated'])
+                self.assertEqual(runner.neon_calls, [])
+
+    def test_matching_wrong_image_and_registered_hashes_are_unverified_after_apply(self):
+        wrong = '0' * 64
+        other = '1' * 64
+        after = applied_287_289_logs(
+            checksum287=wrong, image287=wrong,
+            checksum289=other, image289=other,
+        )
+        report = oneoff.parse_readonly290_logs(after)
+        self.assertEqual(report['checksumDrift'], [])
+        self.assertFalse(oneoff.migrate287289_verified(report))
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=[pending_287_289_logs(), after])), neonctl=neonctl_ok())
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(runner, directory)
+            self.assertTrue((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+        self.assertEqual(code, oneoff.EXIT_UNKNOWN, output)
+        self.assertIn('287289-unverified-after-migrate', output)
+        self.assertFalse(any(
+            event['event'] == 'oneoff.287289.migrate_completed'
+            for event in self.events(output)
+        ))
+
+    def test_gate_refuses_when_287_or_289_checksum_fields_are_missing(self):
+        missing_image = pending_287_289_logs(image287=None)
+        self.assertEqual(
+            oneoff.migrate287289_refusals(oneoff.parse_readonly290_logs(missing_image)),
+            ['287-checksum-unreported'],
+        )
+        event = json.loads(pending_287_289_logs())
+        del event['migration287']
+        del event['migration289']
+        omitted = json.dumps(event) + '\n'
+        self.assertEqual(
+            oneoff.migrate287289_refusals(oneoff.parse_readonly290_logs(omitted)),
+            ['287-checksum-unreported', '289-checksum-unreported'],
+        )
+        runner = Runner(FakeFly(sequence_logs(readonly=omitted)))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(runner, directory)
+            self.assertFalse((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+        self.assertEqual(code, oneoff.EXIT_FAILED, output)
+        refused = next(event for event in self.events(output)
+                       if event['event'] == 'oneoff.287289.migrate_refused')
+        self.assertIn('287-checksum-unreported', refused['reasons'])
+        self.assertIn('289-checksum-unreported', refused['reasons'])
+        self.assertFalse(refused['restorePointCreated'])
 
     def test_restore_point_name_uses_taipei_time(self):
         moment = datetime(2026, 12, 14, 16, 5, tzinfo=timezone.utc)

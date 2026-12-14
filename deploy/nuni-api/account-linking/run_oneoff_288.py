@@ -45,8 +45,11 @@ Modes:
                refuses unless 288 and 290 are registered with ee03d488… /
                0f920ad8…, pending is exactly 287 then 289 (no 286 or other),
                unexpected is empty after dropping the API's known 001_initial
-               baseline, that baseline matches dist/schema.sql, and
-               checksumDrift is empty. platform_assistant_permissions must be
+               baseline, that baseline matches dist/schema.sql,
+               checksumDrift is empty, and the image's 287 / 289 files hash to
+               b3b2b66d… / dfdbf4c6…. After apply, both registered rows and
+               image hashes must still equal those constants (image==registered
+               of a different hash is not enough). platform_assistant_permissions must be
                owned by nuni_migrator and neondb_owner must already have SET
                privilege on that role; the migrate transaction then SET LOCAL
                ROLE nuni_migrator. Needs a probe-root
@@ -1168,6 +1171,8 @@ def parse_readonly290_logs(text, machine_id=None):
                 raise ValueError('readonly290-incomplete')
             report = {
                 'role': event.get('role'),
+                'migration287': _migration_entry(event.get('migration287')),
+                'migration289': _migration_entry(event.get('migration289')),
                 'migration288': _migration_entry(event.get('migration288')),
                 'migration290': _migration_entry(event.get('migration290')),
                 'baseline': baseline,
@@ -1302,11 +1307,36 @@ def migrate290_refusals(report):
     return reasons
 
 
+def _hex64(value):
+    return isinstance(value, str) and bool(CHECKSUM_HEX_RE.fullmatch(value))
+
+
+def pinned_image_checksum_reason(entry, expected, *, unreported, mismatch):
+    checksum = entry.get('imageChecksum') if isinstance(entry, dict) else None
+    if not _hex64(checksum):
+        return unreported
+    if checksum != expected:
+        return mismatch
+    return None
+
+
+def pinned_registered_checksum(entry, expected):
+    if not isinstance(entry, dict):
+        return False
+    return (
+        bool(entry.get('registered'))
+        and entry.get('checksum') == expected
+        and entry.get('imageChecksum') == expected
+    )
+
+
 def migrate287289_refusals(report):
     """Every reason 287/289 must not run now. Empty list means the gate is open."""
     reasons = []
     m288 = report.get('migration288') or {}
     m290 = report.get('migration290') or {}
+    m287 = report.get('migration287') or {}
+    m289 = report.get('migration289') or {}
     pending = list(report.get('pending') or [])
     if report.get('role') != REQUIRED_ROLE:
         reasons.append('role-not-owner')
@@ -1322,6 +1352,20 @@ def migrate287289_refusals(report):
         reasons.append('290-checksum-mismatch')
     if m290.get('imageChecksum') != SCHOOLS_MIGRATION_CHECKSUM:
         reasons.append('image-290-checksum-mismatch')
+    reason287 = pinned_image_checksum_reason(
+        m287, ASSIGNMENT_MIGRATION_CHECKSUM,
+        unreported='287-checksum-unreported',
+        mismatch='image-287-checksum-mismatch',
+    )
+    if reason287:
+        reasons.append(reason287)
+    reason289 = pinned_image_checksum_reason(
+        m289, TRONCLASS_PERMISSION_CHECKSUM,
+        unreported='289-checksum-unreported',
+        mismatch='image-289-checksum-mismatch',
+    )
+    if reason289:
+        reasons.append(reason289)
     if any(item.startswith('286_') for item in pending):
         reasons.append('includes-286')
     if pending != list(PENDING_287_289):
@@ -1340,7 +1384,14 @@ def migrate287289_refusals(report):
 
 
 def migrate287289_verified(report):
-    return migrate290_verified(report)
+    if not migrate290_verified(report):
+        return False
+    return (
+        pinned_registered_checksum(
+            report.get('migration287') or {}, ASSIGNMENT_MIGRATION_CHECKSUM)
+        and pinned_registered_checksum(
+            report.get('migration289') or {}, TRONCLASS_PERMISSION_CHECKSUM)
+    )
 
 
 def migrate290_verified(report):
@@ -1363,6 +1414,8 @@ def migrate290_verified(report):
 def readonly290_summary(report):
     m288 = report.get('migration288') or {}
     m290 = report.get('migration290') or {}
+    m287 = report.get('migration287') or {}
+    m289 = report.get('migration289') or {}
     baseline = report.get('baseline') if isinstance(report.get('baseline'), dict) else {}
     return {
         'role': report.get('role'),
@@ -1371,12 +1424,20 @@ def readonly290_summary(report):
         'registered290': bool(m290.get('registered')),
         'checksum290': m290.get('checksum'),
         'image290Checksum': m290.get('imageChecksum'),
+        'registered287': bool(m287.get('registered')),
+        'checksum287': m287.get('checksum'),
+        'image287Checksum': m287.get('imageChecksum'),
+        'registered289': bool(m289.get('registered')),
+        'checksum289': m289.get('checksum'),
+        'image289Checksum': m289.get('imageChecksum'),
         'baselineRegistered': bool(baseline.get('registered')),
         'checksumInitial': baseline.get('checksum'),
         'expectedChecksumInitial': baseline.get('expectedChecksum'),
         'pending': list(report.get('pending') or []),
         'unexpected': list(report.get('unexpected') or []),
         'checksumDrift': list(report.get('checksumDrift') or []),
+        'expectedChecksum287': ASSIGNMENT_MIGRATION_CHECKSUM,
+        'expectedChecksum289': TRONCLASS_PERMISSION_CHECKSUM,
         'expectedChecksum288': MIGRATION_CHECKSUM,
         'expectedChecksum290': SCHOOLS_MIGRATION_CHECKSUM,
         'objectOwners': list(report.get('objectOwners') or []),
@@ -2363,13 +2424,17 @@ def run_migrate287289(args, image, jobs, files, owner_source, tls_env, runner, r
     if not migrate287289_verified(after):
         emit_unknown(OneoffUnknown('287289-unverified-after-migrate'))
         return EXIT_UNKNOWN
+    m287 = after.get('migration287') or {}
+    m289 = after.get('migration289') or {}
     log_event('oneoff.287289.migrate_completed', {
         'requiredRole': REQUIRED_ROLE,
         'jobExit': migrated['evaluation']['jobExit'],
         'machineExit': migrated['exit'],
         'verified': True,
-        'checksum287': ASSIGNMENT_MIGRATION_CHECKSUM,
-        'checksum289': TRONCLASS_PERMISSION_CHECKSUM,
+        'checksum287': m287.get('checksum'),
+        'checksum289': m289.get('checksum'),
+        'imageChecksum287': m287.get('imageChecksum'),
+        'imageChecksum289': m289.get('imageChecksum'),
         'restorePoint': restore['name'],
         'restorePointId': restore['id'],
         'recordDir': record_dir,
