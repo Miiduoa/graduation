@@ -895,8 +895,9 @@
     gap: 0;
   }
 
-  /* Seven 44px targets leave 12px for both edges on a 320px screen. */
-  .header { padding-inline: 6px; column-gap: 0; }
+  /* Settings lives in the account menu. Leave the school name the space
+     between the wordmark and the three remaining account controls. */
+  .header { padding-inline: 8px; column-gap: 2px; }
   .header .account > a, .header .account > button { padding-inline: 4px; }
   /* At 200% text the label fills the 44px target; padding would push the
      row past a 320px viewport. */

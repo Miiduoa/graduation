@@ -232,20 +232,39 @@ it('refreshes disclosure clearance after the header moves and releases its layou
   }
 });
 
-it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }])(
-  'keeps the account menu open when a link opens in a different tab or window: %o',
-  (modifier) => {
+it.each(['我的帳號', '設定'].flatMap((name) =>
+  [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }].map((modifier) => ({ name, modifier })),
+))(
+  'keeps the account menu open when $name opens in a different tab or window: $modifier',
+  ({ name, modifier }) => {
     render(<AppHeader />);
     const trigger = screen.getByLabelText('帳號');
     const menu = trigger.closest('details')!;
     fireEvent.click(trigger);
-    const link = screen.getByRole('link', { name: '我的帳號' });
+    const link = within(menu).getByRole('link', { name });
     fireEvent.click(link, modifier);
     expect(menu.open).toBe(true);
     fireEvent.click(link);
     expect(menu.open).toBe(false);
   },
 );
+
+it('keeps the selected campus in account destinations without forwarding private or task parameters', () => {
+  state.schoolId = 'nthu';
+  state.search = 'schoolId=nthu&campus=nthu&token=private&session=secret&q=old';
+  render(<AppHeader />);
+  const trigger = screen.getByLabelText('帳號');
+  fireEvent.click(trigger);
+  const account = within(trigger.closest('details')!);
+  for (const [name, pathname] of [['我的帳號', '/profile'], ['設定', '/settings']]) {
+    const link = account.getByRole('link', { name });
+    const target = new URL(link.getAttribute('href')!, window.location.origin);
+    expect(target.pathname).toBe(pathname);
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      schoolId: 'nthu', campus: 'nthu', school: 'NTHU',
+    });
+  }
+});
 
 it('keeps the assistant draft and voice session when a link has not navigated this tab', async () => {
   const start = vi.fn();
@@ -807,7 +826,7 @@ describe('desktop workspace sidebar', () => {
       screen.queryByRole('navigation', { name: /空間導覽|營運導覽|職員導覽|管理員導覽/ }),
     ).toBeNull();
     expect(screen.queryByRole('link', { name: '回到個人空間' })).toBeNull();
-    const switcher = screen.getByLabelText('切換工作空間，目前為學生');
+    const switcher = screen.getByLabelText('切換工作空間，目前為個人空間');
     expect(switcher.tagName).toBe('SUMMARY');
   });
 
@@ -833,13 +852,13 @@ describe('desktop workspace sidebar', () => {
     expect(
       within(choices).getByRole('link', { name: '教師工作台' }).getAttribute('aria-current'),
     ).toBe('true');
-    expect(within(choices).getByRole('link', { name: '學生' })).toBeTruthy();
+    expect(within(choices).getByRole('link', { name: '個人空間' })).toBeTruthy();
   });
 
   it('keeps exploration separate from campus and closes the switcher on outside focus', () => {
     state.pathname = '/explore';
     render(<AppHeader />);
-    const summary = screen.getByLabelText('切換工作空間，目前為學生');
+    const summary = screen.getByLabelText('切換工作空間，目前為個人空間');
     fireEvent.click(summary);
     expect(summary.closest('details')?.open).toBe(true);
     const tools = screen.getByRole('navigation', { name: '工作工具' });
@@ -854,7 +873,7 @@ describe('desktop workspace sidebar', () => {
 
   it('closes the switcher with Escape and returns focus to it', () => {
     render(<AppHeader />);
-    const summary = screen.getByLabelText('切換工作空間，目前為學生');
+    const summary = screen.getByLabelText('切換工作空間，目前為個人空間');
     const details = summary.closest('details')!;
     fireEvent.click(summary);
     const work = screen.getByRole('link', { name: '切換工作' });

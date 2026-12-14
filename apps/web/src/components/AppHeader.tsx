@@ -292,9 +292,6 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           <CampusServiceMenu />
         </div>
         <div className={headerStyles.account}>
-          <Link href={href('/settings')} title={t('設定', 'Settings')} aria-label={t('設定', 'Settings')} aria-current={pathname === '/settings' ? 'page' : undefined}>
-            <CampusIcon name="settings" size={20} />
-          </Link>
           <button
             ref={quickTrigger}
             type="button"
@@ -403,7 +400,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 )}
                 {!checking && (user || nuni.session) && (
                   <Link
-                    href="/profile"
+                    href={href('/profile')}
                     onClick={(event) => {
                       if (isCurrentTabNavigationClick(event, event.currentTarget)) {
                         if (accountMenu.current) accountMenu.current.open = false;
@@ -415,6 +412,19 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                     <CampusIcon name="arrow" size={16} />
                   </Link>
                 )}
+                <Link
+                  href={href('/settings')}
+                  aria-current={pathname === '/settings' ? 'page' : undefined}
+                  onClick={(event) => {
+                    if (isCurrentTabNavigationClick(event, event.currentTarget)) {
+                      if (accountMenu.current) accountMenu.current.open = false;
+                    }
+                  }}
+                >
+                  <CampusIcon name="settings" size={18} />
+                  {t('設定', 'Settings')}
+                  <CampusIcon name="arrow" size={16} />
+                </Link>
                 {!checking && !!nuni.session?.schoolRoles?.length && (
                   <Link
                     href={SCHOOL_ADMIN_PATH}

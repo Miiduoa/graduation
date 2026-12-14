@@ -543,6 +543,7 @@ it('finds a service in place, keeps its school context, and resets an empty filt
   expect(document.activeElement).toBe(screen.getByRole('link', { name: '圖書館' }));
   fireEvent.click(screen.getByRole('button', { name: '篩選學習與課務' }));
   expect(screen.getByRole('heading', { name: '沒有符合的服務' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: '搜尋結果' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '查看全部服務' }));
   expect((search as HTMLInputElement).value).toBe('');
   expect(document.activeElement).toBe(search);
@@ -550,6 +551,24 @@ it('finds a service in place, keeps its school context, and resets an empty filt
   expect(screen.getByRole('link', { name: '圖書館' }).closest('details')!.open).toBe(false);
   fireEvent.click(screen.getByText(/更多生活服務/));
   expect(screen.getByRole('link', { name: '圖書館' })).toBeTruthy();
+});
+
+it('offers the named result before description matches and keeps keyboard selection in that order', () => {
+  navigation.search = 'campus=nthu&session=private';
+  render(<CampusServiceMenu />);
+  fireEvent.click(screen.getByLabelText('搜尋與所有服務'));
+  const search = screen.getByRole('searchbox', { name: '搜尋服務' });
+  fireEvent.change(search, { target: { value: '作業' } });
+  const results = within(screen.getByRole('region', { name: '搜尋結果' }));
+  const links = results.getAllByRole('link');
+  expect(links[0]).toBe(results.getByRole('link', { name: '作業', exact: true }));
+  expect(links[0].getAttribute('href')).toBe('/classroom?workspace=tasks&task=all&campus=nthu');
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(links[0]);
+  fireEvent.keyDown(links[0], { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(links[1]);
+  fireEvent.change(search, { target: { value: '設定' } });
+  expect(within(screen.getByRole('region', { name: '搜尋結果' })).getAllByRole('link')[0].getAttribute('href')).toBe('/settings?campus=nthu');
 });
 
 it('opens service search with the keyboard shortcut without taking over text editing or a dialog', () => {
@@ -595,11 +614,12 @@ it.each([
   expect(main.querySelectorAll(':scope > a[aria-current="page"]')).toHaveLength(1);
 });
 
-it('marks the header settings control as current without assigning 我的', () => {
+it('marks settings in the work tools without selecting the search trigger or 我的', () => {
   navigation.pathname = '/settings';
   render(<AppHeader />);
-  const settings = screen.getAllByRole('link', { name: '設定' }).find((link) => link.getAttribute('title') === '設定');
+  const settings = within(screen.getByRole('navigation', { name: '工作工具' })).getByRole('link', { name: '設定' });
   expect(settings?.getAttribute('aria-current')).toBe('page');
+  expect(screen.getByLabelText('搜尋與所有服務').getAttribute('aria-current')).toBeNull();
   expect(screen.getByRole('link', { name: '我的' }).getAttribute('aria-current')).toBeNull();
   expect(
     screen
@@ -978,10 +998,11 @@ it('keeps five primary destinations and retains exploration, the assistant and s
   expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: '搜尋服務' }));
 });
 
-it('starts with a small set of everyday entries and exposes secondary services on request', () => {
+it.each(['/map', '/library', '/calendar', '/assignments'])('starts with a compact menu on %s and exposes secondary services on request', (pathname) => {
+  navigation.pathname = pathname;
   render(<CampusServiceMenu />);
   fireEvent.click(screen.getByText('搜尋與所有服務'));
-  expect(expandedLinks()).toHaveLength(17);
+  expect(expandedLinks()).toHaveLength(9);
   expect(screen.getByRole('link', { name: '刪除帳號' }).closest('details')!.open).toBe(false);
   expect(screen.getByRole('link', { name: '教材收藏' }).closest('details')!.open).toBe(false);
   fireEvent.click(screen.getByLabelText('課程與作業的相關服務'));
@@ -1311,7 +1332,7 @@ it('measures the sticky title row into the sheet scroll padding as its height ch
   vi.stubGlobal('ResizeObserver', ResizeObserverStub);
   try {
     const { unmount } = render(<CampusServiceMenu />);
-    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const head = screen.getByRole('heading', { name: '找服務' }).parentElement!;
     const sheet = head.parentElement!;
     const notify = () => callbacks[callbacks.length - 1]?.([], {} as ResizeObserver);
 
@@ -1348,7 +1369,7 @@ it('re-measures the title row after navigation remounts the sheet', () => {
     const { rerender } = render(<CampusServiceMenu />);
     navigation.pathname = '/lms-admin/members';
     rerender(<CampusServiceMenu />);
-    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const head = screen.getByRole('heading', { name: '找服務' }).parentElement!;
     const sheet = head.parentElement!;
     head.getBoundingClientRect = () => ({ height: 57.2 }) as DOMRect;
 
