@@ -37,8 +37,8 @@ const services = [
     summary: '從已加入的課班查看教材、作業、測驗與繳交紀錄。', mobileRoute: 'CoursesHome',
   },
   {
-    id: 'assignments', label: '作業', href: '/assignments', category: 'study', access: 'personal',
-    summary: '依截止時間查看已加入課班的待完成與已繳交作業；繳交在各作業頁確認。',
+    id: 'assignments', label: '作業', href: '/classroom?workspace=tasks&task=all', category: 'study', access: 'personal',
+    summary: '依截止時間查看學校與 nuni 課程待完成及已繳交的作業；繳交在各作業頁確認。',
   },
   {
     id: 'tronclass', label: '玩課雲課程', href: '/tronclass', category: 'study', access: 'personal',
