@@ -847,13 +847,17 @@ it('still offers course joining when the school LMS is not connected', async () 
     reconnect: false,
   };
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
-  render(<HomePage />);
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <HomePage />
+    </TronClassConnectProvider>,
+  );
   const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
   expect(join.getAttribute('href')).toMatch(/^\/classroom(?:\?|$)/);
-  const setup = screen.getByRole('region', { name: '尚未連接校方課程' });
-  expect(within(setup).getByText('連接 TronClass 後，即可在今天頁查看校方課程與作業。')).toBeTruthy();
-  const signIn = within(setup).getByRole('link', { name: '登入 TronClass' });
-  expect(signIn.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2F%3Fcampus%3Dpu');
+  const entry = screen.getByRole('link', { name: '查看玩課雲課程' });
+  expect(new URL(entry.getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '尚未連接校方課程' })).toBeNull();
   expect(screen.queryByRole('region', { name: '暫時讀不到課程資料' })).toBeNull();
   expect(screen.queryByText('部分課程資料尚未讀到，請重試。')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
@@ -870,12 +874,17 @@ it('keeps an unconnected school separate from an actual nuni read failure', asyn
     reconnect: false,
   };
   vi.mocked(loadNuniHomeSections).mockRejectedValue(new Error('offline'));
-  render(<HomePage />);
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <HomePage />
+    </TronClassConnectProvider>,
+  );
   const failure = await screen.findByRole('region', { name: '暫時讀不到課程資料' });
-  const setup = screen.getByRole('region', { name: '尚未連接校方課程' });
   expect(within(failure).getByRole('button', { name: '重試 nuni 課程' })).toBeTruthy();
+  expect(within(failure).queryByRole('button', { name: '重試學校課程' })).toBeNull();
   expect(within(failure).queryByRole('link', { name: '登入 TronClass' })).toBeNull();
-  expect(within(setup).getByRole('link', { name: '登入 TronClass' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: '尚未連接校方課程' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
 });
 
 it('waits for the assignment response after courses arrive before choosing an empty-state action', async () => {

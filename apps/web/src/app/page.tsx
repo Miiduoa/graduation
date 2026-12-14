@@ -164,8 +164,7 @@ export default function HomePage() {
     ...schoolTasks,
   ], [nuniTasks, rows.nuni?.loading, rows.nuni?.error, schoolTasks]);
   const refreshing = loading && Boolean(data);
-  // A missing school connection is an onboarding step, not a failed read.
-  const needsSchoolConnection = sources.includes('tronclass') && rows.tronclass?.requiresConnection === true;
+  // A missing school connection is setup, not a failed read; TodayWelcome holds the entry.
   const readFailures = sources.filter((source) => {
     const row = rows[source];
     return !row?.requiresConnection &&
@@ -358,18 +357,6 @@ export default function HomePage() {
             <p className={styles.srOnly} role="status">
               正在更新課程待辦…
             </p>
-          ) : null}
-          {needsSchoolConnection ? (
-            <section className={styles.todayNotice} aria-labelledby="school-connection-title">
-              <h2 id="school-connection-title">尚未連接校方課程</h2>
-              <p>連接 TronClass 後，即可在今天頁查看校方課程與作業。</p>
-              <Link
-                className={styles.sourceRetry}
-                href="/auth/platform/campus?returnUrl=%2F%3Fcampus%3Dpu"
-              >
-                登入 TronClass
-              </Link>
-            </section>
           ) : null}
           {readFailures.length ? (
             // Only a failure is shown; a successful read adds no standing status line.
