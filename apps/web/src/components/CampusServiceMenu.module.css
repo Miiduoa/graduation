@@ -623,6 +623,9 @@
     /* The sticky .menuHead covers the top of this scroller. CampusServiceMenu measures its
        height into --menu-head-height, so a focused row scrolls in just below it at any text size. */
     scroll-padding-top: var(--menu-head-height, 0px);
+    /* Root scroll-padding-bottom is the tab bar plus 16px. On a 320px-high
+       window that inset is larger than the sheet; do not add more here. */
+    scroll-padding-bottom: 0;
   }
 
   /* The whole sheet scrolls here, so the title and the close button stay pinned at its top.
@@ -643,6 +646,12 @@
   .menuContents {
     flex-shrink: 0;
     overflow-y: visible;
+  }
+
+  /* Do not let the disclosure clip keep a focused last row out of view. */
+  .menuPanel :is(.related, .moreServices)::details-content {
+    height: auto;
+    overflow: visible;
   }
 }
 

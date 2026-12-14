@@ -38,6 +38,9 @@ export function platformDestination(value?: string | null): string {
     [
       '/',
       '/profile',
+      '/profile/work',
+      '/profile/saved',
+      '/me/workspaces',
       '/settings',
       '/student-card',
       '/ai-assistant',
@@ -68,6 +71,10 @@ export function platformDestination(value?: string | null): string {
       '/merchant/workspace',
       // School staff sign in with their own Google account, not a school login.
       '/school/admin',
+      '/school/admin/members',
+      '/school/admin/review',
+      '/school/admin/records',
+      '/school/admin/settings',
     ].includes(path) ||
     /^\/cafeteria\/[^/]+$/.test(path) ||
     /^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(path) ||
