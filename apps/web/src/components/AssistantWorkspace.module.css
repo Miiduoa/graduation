@@ -16,8 +16,8 @@
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgb(0 0 0 / 0.12);
+  border-radius: 22px;
+  box-shadow: 0 16px 64px rgb(0 0 0 / 0.16);
 }
 
 /* Opening: a short rise and fade, only when the panel is opened. */
@@ -162,8 +162,10 @@
 
 .wsHandoff {
   margin-bottom: 20px;
-  padding: 4px 0 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 16px;
+  border: 1px solid var(--control-border);
+  border-radius: 14px;
+  background: var(--surface);
   font-size: var(--font-body-sm-size);
   line-height: 1.6;
 }
@@ -223,7 +225,7 @@
     width: 100%;
     height: min(78dvh, 760px);
     max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
-    border-radius: 12px 12px 0 0;
+    border-radius: 24px 24px 0 0;
     border-bottom: 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -235,7 +237,6 @@
   .wsBody {
     padding: 14px 16px 20px;
   }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -293,7 +294,7 @@
   );
   max-height: none;
   margin: 0;
-  border-radius: 0;
+  border-radius: 20px;
   box-shadow: none;
   animation: none;
   padding-bottom: 0;
@@ -404,7 +405,7 @@
   margin: 0;
   /* The actions sit above the panel, on Today's heading row. */
   overflow: visible;
-  border-radius: 0;
+  border-radius: 20px;
   box-shadow: none;
   animation: none;
 }
