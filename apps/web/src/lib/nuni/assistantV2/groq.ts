@@ -474,7 +474,7 @@ type ProviderPin = { id?: ProviderKind; deadlineAt?: number; requestSignal?: Abo
 const providerPin = new AsyncLocalStorage<ProviderPin>();
 /** Session for one ask: deadline, client abort signal, and the last provider that answered.
  * Mid-loop failover is only to a host whose history can be converted (Groq ↔ Workers AI;
- * Gemini extras can be stripped). Client abort never failsover. */
+ * Gemini extras can be stripped). Client abort and a local routing bound never failover. */
 export function withProviderSession<T>(
   work: () => T,
   options?: { deadlineAt?: number; signal?: AbortSignal },
@@ -519,9 +519,18 @@ function configuredProviders(
 function reservation(input: Parameters<Model>[0]): number {
   return providerReservation(input);
 }
-function isClientAbort(error: unknown, requestSignal?: AbortSignal): boolean {
-  if (requestSignal?.aborted) return true;
+function attemptParentSignal(root: AbortSignal, local: AbortSignal): AbortSignal {
+  return root === local ? root : AbortSignal.any([root, local]);
+}
+function callerAborted(root: AbortSignal, local: AbortSignal): boolean {
+  return root.aborted || local.aborted;
+}
+function isCallerAbort(error: unknown, root: AbortSignal, local: AbortSignal): boolean {
+  if (callerAborted(root, local)) return true;
   return error instanceof V2Error && (error.code === 'ABORTED' || error.status === 499);
+}
+function abortedError(): V2Error {
+  return new V2Error(499, 'ABORTED');
 }
 function failoverWorthy(error: unknown): boolean {
   if (!(error instanceof V2Error)) return true;
@@ -571,7 +580,8 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
   return async (input) => {
     const pin = providerPin.getStore();
     const requestSignal = pin?.requestSignal ?? input.signal;
-    if (requestSignal.aborted) throw new V2Error(499, 'ABORTED');
+    const parentSignal = attemptParentSignal(requestSignal, input.signal);
+    if (callerAborted(requestSignal, input.signal)) throw abortedError();
     const amount = reservation(input);
     const available = configuredProviders(groq, gemini, fetcher);
     const targets = chainTargets(available, pin?.id);
@@ -583,7 +593,7 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
     let httpFailures = 0;
     let lastError: unknown;
     for (const provider of targets) {
-      if (requestSignal.aborted) throw new V2Error(499, 'ABORTED');
+      if (callerAborted(requestSignal, input.signal)) throw abortedError();
       const timeoutMs = attemptMs(pin);
       if (timeoutMs <= 0) {
         lastError = new V2Error(504, 'PROVIDER_TIMEOUT');
@@ -597,7 +607,7 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
       try {
         const result = await bounded(
           (child) => provider.run({ ...input, signal: child }),
-          requestSignal,
+          parentSignal,
           timeoutMs,
         );
         settleQuota(
@@ -606,15 +616,16 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
           result.usage.total_tokens,
           result.usageSource ?? 'provider',
         );
+        if (callerAborted(requestSignal, input.signal)) throw abortedError();
         if (pin) pin.id = provider.kind;
         logProviderAnswered(provider.kind);
         return result;
       } catch (error) {
         if (quotaRefundable(error)) refundQuota(buckets[provider.kind], ticket);
-        if (isClientAbort(error, requestSignal))
+        if (isCallerAbort(error, requestSignal, input.signal))
           throw error instanceof V2Error && error.code === 'ABORTED'
             ? error
-            : new V2Error(499, 'ABORTED');
+            : abortedError();
         lastError = asProviderTimeout(error);
         if (!failoverWorthy(lastError)) throw lastError;
         httpFailures++;

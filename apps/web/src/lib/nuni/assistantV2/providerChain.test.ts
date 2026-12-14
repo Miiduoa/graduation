@@ -10,10 +10,12 @@ import {
   formatProviderMessages,
   geminiModel,
   geminiReady,
+  lockedProviderKind,
   resetProviderCircuits,
   withProviderSession,
 } from './groq';
-import type { Message } from './contracts';
+import { bounded, type Message } from './contracts';
+import { routeWithModel } from './modelRouting';
 import { run } from './runner';
 import { fixtureAdapter, fixtureBinding as binding, FIXTURE_NOW as now, FIXTURE_SECRET as secret } from './fixtures';
 
@@ -105,6 +107,11 @@ function ask(model: ReturnType<typeof createProviderModel>, signal = new AbortCo
     max_completion_tokens: 32,
     signal,
   });
+}
+function abortCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object' || !('code' in error)) return undefined;
+  const code = error.code;
+  return typeof code === 'string' ? code : undefined;
 }
 
 describe('assistant v2 provider chain', () => {
@@ -465,6 +472,141 @@ describe('assistant v2 provider chain', () => {
     expect(hits).toEqual([GROQ_URL, GEMINI_CHAT_URL]);
     expect(abortedAt[0]).toBe(PROVIDER_ATTEMPT_MS);
     expect(abortedAt[1]).toBe(PROVIDER_ATTEMPT_MS + 2000);
+  });
+
+  it('aborts a routing timeout without failover or pinning the late provider', async () => {
+    stubGroq();
+    stubGemini();
+    vi.useFakeTimers();
+    const hits: string[] = [];
+    const aborted: string[] = [];
+    let groqCalls = 0;
+    const model = createProviderModel(async (url, init) => {
+      hits.push(String(url));
+      init?.signal?.addEventListener('abort', () => aborted.push(String(url)), { once: true });
+      if (String(url) === GROQ_URL) {
+        groqCalls += 1;
+        if (groqCalls === 1) return hangUntilAbort(init);
+        return Response.json(completion('groq-ok'));
+      }
+      return Response.json(completion('gemini-ok'));
+    });
+    const root = new AbortController();
+    await withProviderSession(
+      async () => {
+        const pending = bounded(
+          (child) =>
+            routeWithModel({
+              question: '圖書館開到幾點',
+              history: [],
+              model,
+              allowed: () => true,
+              signal: child,
+            }),
+          root.signal,
+          10,
+        );
+        const failed = pending.then(
+          () => undefined,
+          (error: unknown) => abortCode(error),
+        );
+        await vi.advanceTimersByTimeAsync(10);
+        expect(['ABORTED', 'DEADLINE_EXCEEDED']).toContain(await failed);
+        expect(hits).toEqual([GROQ_URL]);
+        expect(aborted).toEqual([GROQ_URL]);
+        expect(lockedProviderKind()).toBeUndefined();
+        const answered = await model({
+          messages: [{ role: 'user', content: question }],
+          max_completion_tokens: 32,
+          signal: root.signal,
+        });
+        expect(answered.message.content).toBe('groq-ok');
+        expect(hits).toEqual([GROQ_URL, GROQ_URL]);
+        expect(lockedProviderKind()).toBe('groq');
+      },
+      { deadlineAt: Date.now() + 55000, signal: root.signal },
+    );
+  });
+
+  it('ignores a routing provider that finishes after the bound and does not pin it', async () => {
+    stubGroq();
+    stubGemini();
+    vi.useFakeTimers();
+    const hits: string[] = [];
+    let groqCalls = 0;
+    const model = createProviderModel(async (url) => {
+      hits.push(String(url));
+      if (String(url) === GROQ_URL) {
+        groqCalls += 1;
+        if (groqCalls === 1) {
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          return Response.json(completion('late-groq'));
+        }
+        return Response.json(completion('groq-ok'));
+      }
+      return Response.json(completion('gemini-ok'));
+    });
+    const root = new AbortController();
+    await withProviderSession(
+      async () => {
+        const pending = bounded(
+          (child) =>
+            routeWithModel({
+              question: '圖書館開到幾點',
+              history: [],
+              model,
+              allowed: () => true,
+              signal: child,
+            }),
+          root.signal,
+          10,
+        );
+        const failed = pending.then(
+          () => undefined,
+          (error: unknown) => abortCode(error),
+        );
+        await vi.advanceTimersByTimeAsync(10);
+        expect(['ABORTED', 'DEADLINE_EXCEEDED']).toContain(await failed);
+        expect(lockedProviderKind()).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(40);
+        expect(lockedProviderKind()).toBeUndefined();
+        const answered = await model({
+          messages: [{ role: 'user', content: question }],
+          max_completion_tokens: 32,
+          signal: root.signal,
+        });
+        expect(answered.message.content).toBe('groq-ok');
+        expect(hits).toEqual([GROQ_URL, GROQ_URL]);
+        expect(lockedProviderKind()).toBe('groq');
+      },
+      { deadlineAt: Date.now() + 55000, signal: root.signal },
+    );
+  });
+
+  it('still aborts routing when the root request is cancelled', async () => {
+    stubGroq();
+    stubGemini();
+    const hits: string[] = [];
+    const root = new AbortController();
+    const model = createProviderModel(async (url, init) => {
+      hits.push(String(url));
+      root.abort();
+      return hangUntilAbort(init);
+    });
+    await expect(
+      withProviderSession(
+        () =>
+          routeWithModel({
+            question: '圖書館開到幾點',
+            history: [],
+            model,
+            allowed: () => true,
+            signal: root.signal,
+          }),
+        { signal: root.signal },
+      ),
+    ).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(hits).toEqual([GROQ_URL]);
   });
 
   it('does not failover when the client aborts the request', async () => {
