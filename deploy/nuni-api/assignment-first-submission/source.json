@@ -2,7 +2,7 @@
   "schema": "campus.assignment-first-submission-source/v1",
   "securityInputTree": "ce60150ace32def36e1565952e4b63313fb05794",
   "securityManifestSha256": "7b86a1f5edc979bdcdb89231747da3bc051604e3fa00012b50fe49ee5af126ce",
-  "adapterSha256": "09d6ec081086551dbe6f4e79b48a5484f9082282d07a7931c58637141e66baed",
+  "adapterSha256": "99caf5611f37b2f0ffe0153a4f37f49c4126dea8d0b4f9051e610c92112f2a4b",
   "sourceFiles": {
     "apps/api/src/accounts/assignment-first-submission.ts": {
       "source": "deploy/nuni-api/assignment-first-submission/assignment-first-submission.ts",
@@ -20,5 +20,18 @@
   "routesSha256": "90a493b14f4c515779e7c11847097982c4ddcbe3c8a469d41dea1f4d516000af",
   "capability": "GET /v1/auth/platform/class-workspaces/:workspaceId/assignments/:assignmentId/submit-first",
   "mutation": "POST /v1/auth/platform/class-workspaces/:workspaceId/assignments/:assignmentId/submit-first",
-  "deploymentState": "candidate-only; authenticated runtime capability required"
+  "deploymentState": "candidate-only; authenticated runtime capability required",
+  "campusLoginStack": {
+    "migration288": "apps/api/src/migrations/288_platform_tronclass_entry_and_google_link.sql",
+    "migration288Sha256": "ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a",
+    "migration290": "apps/api/src/migrations/290_platform_tronclass_login_schools.sql",
+    "migration290Sha256": "0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd",
+    "addedMigrations": [
+      "apps/api/src/migrations/287_platform_assistant_assignment_permission.sql",
+      "apps/api/src/migrations/289_platform_assistant_tronclass_permission.sql"
+    ],
+    "refusesMigrationPrefix": "286_",
+    "liveProductionDigest": "d9e8a6be90064ee02e9d7c779dbf05be809a8469d121a51e8276bde927cc7f0b",
+    "liveProductionRevision": "6e60dd4c"
+  }
 }
