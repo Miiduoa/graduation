@@ -1,11 +1,48 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
+import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
+import { parseTronClassSemester } from '@campus/shared/src/imports/tronClassTimetable';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
-import { savedSchoolTimetableRecords } from './schoolTimetableRecords';
+import { automaticSchoolCourseId, savedSchoolTimetableRecords } from './schoolTimetableRecords';
+import { PU_TIMETABLE_PARTIAL, PU_TIMETABLE_UNKNOWN_TERM, puTimetableTerm } from './puTimetable';
+import type { SavedTronClassTimetable } from './tronClassTimetableSnapshot';
 import { useTronClassTimetable } from './useTronClassTimetable';
 import { usePuEcampusTimetable } from './usePuEcampusTimetable';
+
+const courseText = (value?: string) => (value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+
+function sameCourse(left: PersonalImportRecord, right: PersonalImportRecord): boolean {
+  const leftCode = courseText(left.courseCode), rightCode = courseText(right.courseCode);
+  if (leftCode && rightCode) return leftCode === rightCode;
+  return !!courseText(left.title) && courseText(left.title) === courseText(right.title);
+}
+
+/** A partial source cannot remove another source's confirmed class meetings. */
+function partialTimetableSupplement(
+  ecampus: readonly PersonalImportRecord[],
+  semester: string | null,
+  tronclass: readonly PersonalImportRecord[],
+  courses: SavedTronClassTimetable['courses'],
+): PersonalImportRecord[] {
+  const term = puTimetableTerm(semester);
+  // The calendar projection falls back to today's term when TronClass omits it.
+  // Only the original course semester can confirm a cross-source match.
+  const courseTerms = new Map(courses.map(course => [course.id, parseTronClassSemester(course.semester)]));
+  return tronclass.filter(row => {
+    const courseId = automaticSchoolCourseId(row.id);
+    const courseTerm = courseId === null ? null : courseTerms.get(courseId);
+    if (!courseTerm || !row.startTime || !row.endTime || !row.dayOfWeek || row.schoolId !== 'pu' ||
+      row.academicYear !== courseTerm.academicYear || row.semester !== courseTerm.semester) return false;
+    if (term && (courseTerm.academicYear !== term.academicYear || courseTerm.semester !== term.semester)) return false;
+    // Unknown E campus terms remain separate. A known weekly E campus meeting
+    // already covers the equivalent dated occurrence, without turning any
+    // other TronClass date into a recurring lesson.
+    return !term || !ecampus.some(other => sameCourse(other, row) &&
+      other.dayOfWeek === row.dayOfWeek && other.startTime === row.startTime && other.endTime === row.endTime);
+  });
+}
 
 function createClock() {
   let now = Date.now();
@@ -46,13 +83,22 @@ export function useSchoolTimetable(schoolId: string, paused = false) {
   });
   const ecampus = usePuEcampusTimetable(schoolId, paused);
   const tronclass = savedSchoolTimetableRecords(timetable.view, schoolId, now);
-  // E campus supplies the official weekly schedule. Combining those recurring
-  // rows with dated TronClass rows would put the same lesson on screen twice.
+  // A complete E campus schedule is authoritative, including confirmed empty
+  // enrollment. A partial one retains independently confirmed missing meetings.
   const useEcampus = ecampus.connected && !!ecampus.view.snapshot && !!ecampus.revision;
+  const snapshot = useEcampus ? ecampus.view.snapshot : null;
+  const supplemental = snapshot?.partial
+    ? partialTimetableSupplement(ecampus.records, snapshot.semester, tronclass.records, timetable.view.snapshot?.courses ?? []) : [];
+  const fetchedAt = supplemental.length && tronclass.fetchedAt && ecampus.fetchedAt &&
+    Number.isFinite(Date.parse(tronclass.fetchedAt)) && Date.parse(tronclass.fetchedAt) < Date.parse(ecampus.fetchedAt)
+    ? tronclass.fetchedAt : ecampus.fetchedAt;
   const selected = useEcampus ? {
-    records: ecampus.records, loading: ecampus.loading, updating: ecampus.updating,
-    error: ecampus.error, connected: ecampus.connected, emptySchedule: ecampus.emptySchedule,
-    revision: ecampus.revision, fetchedAt: ecampus.fetchedAt, window: undefined,
+    records: supplemental.length ? [...ecampus.records, ...supplemental] : ecampus.records,
+    loading: ecampus.loading, updating: ecampus.updating || (supplemental.length > 0 && !!tronclass.updating),
+    error: ecampus.error || (snapshot?.partial
+      ? puTimetableTerm(snapshot.semester) ? PU_TIMETABLE_PARTIAL : PU_TIMETABLE_UNKNOWN_TERM : ''),
+    connected: ecampus.connected, emptySchedule: !snapshot?.partial && ecampus.emptySchedule,
+    revision: ecampus.revision, fetchedAt, window: undefined,
   } : tronclass;
   return {
     ...selected,
@@ -61,9 +107,9 @@ export function useSchoolTimetable(schoolId: string, paused = false) {
     source: useEcampus ? 'pu-ecampus' as const : 'tronclass' as const,
     ecampus,
     reload: async () => {
-      // The explicit action is the only repeat school read. A completed E campus
-      // schedule needs no second timetable scrape from a different school source.
-      if (useEcampus) await ecampus.reload();
+      // The explicit action refreshes every source currently contributing rows.
+      // A complete E campus timetable needs no second school timetable read.
+      if (useEcampus && supplemental.length === 0) await ecampus.reload();
       else await Promise.all([timetable.load(true), ecampus.reload()]);
     },
   };

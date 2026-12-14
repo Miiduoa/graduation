@@ -11,10 +11,6 @@ const disabled = () => DISABLED_PU_TIMETABLE;
 const noLoad = async () => false;
 const noConnect = async () => false;
 
-function sessionUnexpired(expiresAt: string | null | undefined, now = Date.now()) {
-  return !!expiresAt && Date.parse(expiresAt) > now;
-}
-
 export function usePuEcampusTimetable(schoolId: string, paused = false) {
   const auth = useOptionalAuth();
   const nuni = useOptionalNuniSession();
@@ -43,7 +39,9 @@ export function usePuEcampusTimetable(schoolId: string, paused = false) {
   }, [uid, isGuest, loginScope, store, temporarilyHidden, nuni?.pendingLogout]);
   useEffect(() => { if (store) void store.load(); }, [store, user]);
   const snapshot = view.snapshot;
-  const connected = !!view.connection?.connected && sessionUnexpired(view.connection.expiresAt);
+  // The store validates expiry before publishing and clears the connection at its
+  // deadline. Its subscription is the authority for both data and expiry updates.
+  const connected = !!view.connection?.connected && !!view.connection.expiresAt;
   const visible = connected && view.phase !== 'disabled' && view.phase !== 'disconnected' && snapshot?.revision === view.connection?.revision;
   return {
     view, records: visible && snapshot ? snapshot.records : [],

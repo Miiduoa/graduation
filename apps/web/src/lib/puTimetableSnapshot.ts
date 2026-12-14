@@ -102,11 +102,27 @@ function savedFromLive(value: PuTimetableSnapshot, scope: PuTimetableScope, revi
   return { revision: decoded.revision, expiresAt: decoded.expiresAt, fetchedAt: decoded.fetchedAt,
     semester: decoded.semester, partial: decoded.partial, records: puTimetableToRecords(decoded) };
 }
-function retainPartial(previous: SavedPuTimetable, incoming: SavedPuTimetable): SavedPuTimetable {
-  if (!previous.partial || previous.semester !== incoming.semester) return previous;
+type SnapshotChoice = { snapshot: SavedPuTimetable; retained?: 'unknown-term' | 'older-term' | 'older-response' };
+function termOrder(value: string | null): number | null {
+  const term = puTimetableTerm(value);
+  return term ? Number(term.academicYear) * 2 + Number(term.semester) : null;
+}
+function chooseSnapshot(previous: SavedPuTimetable | null, incoming: SavedPuTimetable): SnapshotChoice {
+  if (!previous) return { snapshot: incoming };
+  const previousTerm = termOrder(previous.semester), incomingTerm = termOrder(incoming.semester);
+  // A partial result still confirms its own semester. Never attach old-term
+  // rows to it, or let a later response timestamp move the timetable backward.
+  if (previousTerm !== null && incomingTerm === null) return { snapshot: previous, retained: 'unknown-term' };
+  if (incomingTerm !== null && (previousTerm === null || incomingTerm > previousTerm)) return { snapshot: incoming };
+  if (previousTerm !== null && incomingTerm !== null && incomingTerm < previousTerm)
+    return { snapshot: previous, retained: 'older-term' };
+  if (Date.parse(incoming.fetchedAt) < Date.parse(previous.fetchedAt))
+    return { snapshot: previous, retained: 'older-response' };
+  if (!incoming.partial) return { snapshot: incoming };
+  if (!previous.partial || previous.semester !== incoming.semester) return { snapshot: previous };
   const rows = new Map(previous.records.map(row => [row.id, row]));
   for (const row of incoming.records) if (rows.has(row.id) || rows.size < PU_TIMETABLE_MAX_ROWS) rows.set(row.id, row);
-  return { ...previous, records: [...rows.values()], partial: true };
+  return { snapshot: { ...previous, records: [...rows.values()], partial: true } };
 }
 
 /** One shared attempt for a school login. Revalidation never silently polls the school. */
@@ -189,11 +205,18 @@ export class PuTimetableStore {
       throw new PuTimetableRequestError('PU_TIMETABLE_SESSION_EXPIRED', true);
     if (persisted?.denied && (persisted.revision === snapshot.revision || (!connecting && persisted.revision === null)))
       throw new PuTimetableRequestError('PU_TIMETABLE_SESSION_EXPIRED', true);
-    const prior = previous?.revision === snapshot.revision ? previous.snapshot : null;
-    let kept = snapshot.partial && prior ? retainPartial(prior, snapshot) : snapshot;
-    if (persisted?.revision === snapshot.revision && persisted.snapshot &&
-      Date.parse(persisted.snapshot.fetchedAt) > Date.parse(kept.fetchedAt)) kept = persisted.snapshot;
-    const message = !puTimetableTerm(snapshot.semester) ? PU_TIMETABLE_UNKNOWN_TERM : snapshot.partial ? PU_TIMETABLE_PARTIAL : '';
+    let prior = previous?.revision === snapshot.revision ? previous.snapshot : null;
+    if (persisted?.revision === snapshot.revision && persisted.snapshot)
+      prior = chooseSnapshot(prior, persisted.snapshot).snapshot;
+    const choice = chooseSnapshot(prior, snapshot), kept = choice.snapshot;
+    const message = choice.retained === 'older-term'
+      ? '校方這次回傳較早學期的課表，已保留較新學期資料。'
+      : choice.retained === 'unknown-term'
+        ? '校方這次未提供可確認的學期，已保留上次確認的課表。'
+        : choice.retained === 'older-response'
+          ? '校方這次回傳較早的資料，已保留較新的課表。'
+          : !puTimetableTerm(kept.semester) ? PU_TIMETABLE_UNKNOWN_TERM
+            : snapshot.partial || kept.partial ? PU_TIMETABLE_PARTIAL : '';
     const entry: Entry = { version: 1, scopeKey: keyOf(this.scope), revision: snapshot.revision,
       attemptedAt: Date.now(), snapshot: kept, denied: false, message };
     this.knownRevision = snapshot.revision;

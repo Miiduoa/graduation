@@ -81,6 +81,47 @@ it('does not treat an expired school session as connected', async () => {
   expect(hook.result.current.records).toEqual([]);
   expect(state.api.read).not.toHaveBeenCalled();
 });
+it('hides the timetable at the connection deadline without reading the school again', async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers({ now });
+  const expiresAt = new Date(now + 1_500).toISOString();
+  state.api.status.mockResolvedValue({ ...status, expiresAt });
+  state.api.read.mockResolvedValue({ ...value, expiresAt });
+  const hook = renderHook(() => usePuEcampusTimetable('pu'));
+  await act(async () => {});
+  expect(hook.result.current.records).toHaveLength(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_499); });
+  expect(hook.result.current.connected).toBe(true);
+  expect(hook.result.current.records).toHaveLength(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(hook.result.current.connected).toBe(false);
+  expect(hook.result.current.view.phase).toBe('disconnected');
+  expect(hook.result.current.view.snapshot).toBeNull();
+  expect(hook.result.current.records).toEqual([]);
+  expect(hook.result.current.reconnect).toBe(true);
+  expect(state.api.status).toHaveBeenCalledTimes(1);
+  expect(state.api.read).toHaveBeenCalledTimes(1);
+  expect(state.api.connect).not.toHaveBeenCalled();
+});
+it('keeps an expired saved timetable hidden on a fresh mount without another school read', async () => {
+  const first = renderHook(() => usePuEcampusTimetable('pu'));
+  await waitFor(() => expect(first.result.current.records).toHaveLength(1));
+  const key = Object.keys(localStorage).find(item => item.startsWith('nuni-pu-timetable:v1:'))!;
+  const saved = localStorage.getItem(key)!;
+  first.unmount();
+  clearPuTimetableSnapshots();
+  localStorage.setItem(key, saved);
+  vi.setSystemTime(Date.parse(status.expiresAt) + 1);
+  state.api.status.mockClear(); state.api.read.mockClear();
+  const next = renderHook(() => usePuEcampusTimetable('pu'));
+  expect(next.result.current.records).toEqual([]);
+  await act(async () => {});
+  expect(next.result.current.connected).toBe(false);
+  expect(next.result.current.view.phase).toBe('disconnected');
+  expect(next.result.current.records).toEqual([]);
+  expect(state.api.status).toHaveBeenCalledTimes(1);
+  expect(state.api.read).not.toHaveBeenCalled();
+});
 it('retires an existing snapshot if the current identity becomes anonymous', async () => {
   const hook = renderHook(() => usePuEcampusTimetable('pu'));
   await waitFor(() => expect(hook.result.current.records).toHaveLength(1));

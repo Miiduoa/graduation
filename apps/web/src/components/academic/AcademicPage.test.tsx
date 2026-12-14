@@ -32,6 +32,11 @@ const navigation = vi.hoisted(() => ({
 const schoolTimetable = vi.hoisted(() => ({ records: [] as PersonalImportRecord[], error: '' }));
 
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => account, useOptionalAuth: () => null }));
+vi.mock('@/lib/useMaterialClientState', async original => ({
+  ...(await original<typeof import('@/lib/useMaterialClientState')>()),
+  // Keep the current-semester view aligned with the fixed 1151 grade fixtures.
+  useClientNow: () => Date.parse('2026-12-14T04:00:00Z'),
+}));
 vi.mock('@/lib/useSchoolTimetable', () => ({
   useSchoolTimetable: () => ({
     records: browse.schoolId === 'pu' ? schoolTimetable.records : [],
@@ -323,8 +328,12 @@ it('loads semester scores, school averages and rankings and filters semesters', 
   expect(await screen.findByText('真實來源科目')).toBeTruthy();
   expect(screen.getByText('尚未公布')).toBeTruthy();
   expect(screen.getByText('3/40')).toBeTruthy();
-  expect(screen.getByText('20/100')).toBeTruthy();
   expect(screen.getByText('85')).toBeTruthy();
+  expect(screen.queryByText('前期科目')).toBeNull();
+  expect(screen.queryByText('20/100')).toBeNull();
+  fireEvent.change(screen.getByLabelText('學期'), { target: { value: '' } });
+  expect(screen.getByText('前期科目')).toBeTruthy();
+  expect(screen.getByText('20/100')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('學期'), { target: { value: '1151' } });
   expect(screen.queryByText('前期科目')).toBeNull();
   expect(screen.queryByText('20/100')).toBeNull();
