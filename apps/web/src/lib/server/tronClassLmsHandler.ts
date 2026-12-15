@@ -289,7 +289,7 @@ async function readPagedHomework(
       throw error;
     }
     if (!result.ok) {
-      requireAuthorizedSchoolRead(result.status);
+      if (result.status === 403 || result.status === 404) {      return { items: [], error: null };    }    requireAuthorizedSchoolRead(result.status);
       return { items: [], error: { courseId: course.id, courseName: course.name, area: 'homework', status: result.status } };
     }
     const rows = result.value.homework_activities;
