@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
       platformAccountId: string;
       context: string;
       isPlatformOperator: boolean;
+      schoolRoles?: Array<{
+        tenantId: string;
+        schoolName: string;
+        role: 'school_admin' | 'school_staff';
+      }>;
     },
     loading: false,
     error: '',
@@ -149,7 +154,15 @@ it('does not request management data for guests or non-operators', () => {
   view.rerender(<AdminWorkspace />);
   expect(screen.getByRole('heading', { name: '目前帳號沒有管理權限' })).toBeTruthy();
   expect(screen.queryByText(/這個帳號不是平台管理員/)).toBeNull();
+  // A student has no school page to go to, so none is offered.
+  expect(screen.queryByRole('link', { name: '前往學校管理頁' })).toBeNull();
   // A school's own administrator lands here by mistake: point to their page.
+  mocks.auth.session = {
+    ...principal,
+    isPlatformOperator: false,
+    schoolRoles: [{ tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' }],
+  };
+  view.rerender(<AdminWorkspace />);
   expect(screen.getByRole('link', { name: '前往學校管理頁' }).getAttribute('href')).toBe(
     '/school/admin',
   );

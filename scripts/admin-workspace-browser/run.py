@@ -1030,14 +1030,18 @@ async def scenarios(browser, report):
     report["checks"].append("Session recheck and logout hide the active review and prevent stale confirmation")
     await page.close()
 
-    for role in ("guest", "member"):
+    for role in ("guest", "member", "school-admin"):
         fixture = Fixture(role)
         fixtures.append(fixture)
         page = await new_page(browser, fixture, report)
         await page.goto(f"{ORIGIN}/admin?role={role}#merchants")
         await expect(page.get_by_text("請先登入管理員帳號" if role == "guest" else "目前帳號沒有管理權限", exact=True)).to_be_visible()
-        if role == "member":
-            await expect(page.get_by_role("link", name=link_name("前往學校管理頁"))).to_have_attribute("href", "/school/admin")
+        # Only someone who holds a school role has a school page to go to.
+        school_page = page.get_by_role("link", name=link_name("前往學校管理頁"))
+        if role == "school-admin":
+            await expect(school_page).to_have_attribute("href", "/school/admin")
+        else:
+            await expect(school_page).to_have_count(0)
         assert not fixture.requests
         report["checks"].append(f"{role} never requests management data")
         await page.close()

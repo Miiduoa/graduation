@@ -7,7 +7,6 @@ import { DataTable, type DataTableState } from '@/components/ui/DataTable';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { SectionHeading } from '@/components/ui/Headings';
 import { StatusPill } from '@/components/ui/StatusPill';
-import { adminLoginHref } from '@/features/platform/constants';
 import { WorkbenchCard, WorkbenchColumns } from '@/features/workbench/Workbench';
 import {
   parseReports,
@@ -518,11 +517,6 @@ export function AdminOverview({
         <WorkbenchCard labelledBy="admin-overview-manage">
           <SectionHeading id="admin-overview-manage" title="營運管理" />
           <EntryGroup label="營運管理">
-            <EntryRow
-              name="管理者權限"
-              icon={<CampusIcon name="profile" />}
-              href={adminLoginHref('/admin')}
-            />
             <EntryRow name="學校與成員" icon={<CampusIcon name="people" />} onClick={allSchools} />
             <EntryRow
               name="店家管理"

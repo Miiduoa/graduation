@@ -463,9 +463,10 @@ it('opens on the school workbench without page intros or scope paragraphs', asyn
     '服務審核',
     '成員與權限',
     '住宿服務',
-    '教學管理',
     '紀錄與匯出',
   ]);
+  // The teaching admin pages only show an access screen, so nothing links there.
+  expect(document.querySelector('a[href^="/lms-admin"]')).toBeNull();
   const manage = within(screen.getByRole('list', { name: '校務管理' }));
   expect(manage.getByRole('link', { name: '學校成員' }).getAttribute('href')).toBe(
     '/school/admin/members',
@@ -493,10 +494,8 @@ it('says the school review and audit desks are not enabled rather than inventing
   render(<SchoolAdminConsole page="records" />);
   expect(await screen.findByRole('heading', { level: 1, name: '紀錄與匯出' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '校方操作紀錄尚未開通' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('tab', { name: '匯出工作' }));
-  expect(screen.getByRole('link', { name: '教學匯出工作' }).getAttribute('href')).toBe(
-    '/lms-admin/export-jobs',
-  );
+  expect(screen.queryByRole('tab')).toBeNull();
+  expect(document.querySelector('a[href^="/lms-admin"]')).toBeNull();
   // Each page reads only the workspace, nothing that would stand in for records.
   expect(new Set(reads())).toEqual(new Set(['/api/school-admin/workspace']));
 });
