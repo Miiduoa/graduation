@@ -11,7 +11,7 @@ const owner = 'firebase:agent-fixture';
 const revision = 'a'.repeat(32);
 const grant: TronClassRequiredAgentGrant = { revision, version: 'b'.repeat(32),
   permissions: { readCourseData: true, downloadMaterials: true, prepareHomework: true }, updatedAt: '2026-11-13T00:00:00.000Z' };
-const course = { id: 101, name: '資料庫', code: 'CS101', teachers: ['老師'], semester: '115-1', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101', courseRole: 'student' as const };
+const course = { id: 101, name: '資料庫', code: 'CS101', teachers: ['老師'], semester: '115-1', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101', courseRole: 'student' as const, studentAuthorized: true };
 const homework = { id: 201, courseId: 101, courseName: course.name, title: '期末報告', deadline: null, deadlineLabel: '未設定截止時間', submitted: false as boolean | null, description: '請依課程要求準備。', href: 'https://tronclass.pu.edu.tw/course/101/homework/201' };
 const material = { id: 301, courseId: 101, courseName: course.name, title: '第一週教材', type: 'online_video', href: 'https://tronclass.pu.edu.tw/course/101/activity/301', files: [{ name: '講義.pdf', allowDownload: true, downloadHref: 'https://tronclass.pu.edu.tw/api/uploads/class-file/blob' }] };
 const snapshot: TronClassSnapshot = {
@@ -45,7 +45,8 @@ function fixture() {
   const bindings = { requireBinding: vi.fn(async () => binding), assertCurrent: vi.fn(async () => {}) };
   const grants = { get: vi.fn(async () => grant), require: vi.fn(async () => grant), assertCurrent: vi.fn(async () => {}) };
   const read = vi.fn(async (_owner: string, options: TronClassSnapshotReadOptions = {}): Promise<TronClassSnapshot> => ({ ...snapshot,
-    announcements: options.courseId ? snapshot.announcements : [], materials: options.courseId ? snapshot.materials : [],
+    announcements: options.include?.announcements ? snapshot.announcements : [],
+    materials: options.include?.materials ? snapshot.materials : [],
   }));
   const prepare = vi.fn(async () => preparation);
   const beforeResult = vi.fn(async () => {});
@@ -166,7 +167,7 @@ describe('scoped deterministic TronClass Agent tools', () => {
     expect(f.beforeResult).toHaveBeenCalledOnce();
   });
 
-  it.each(['查 TronClass 未繳作業有哪些', '列出所有玩課雲作業', '幫我準備 TronClass 作業'])(
+  it.each(['幫我準備 TronClass 作業'])(
     'requires course selection before reading private homework for %s', async question => {
       const f = fixture();
       f.read.mockResolvedValue({ ...snapshot, courses: [course] });
@@ -179,6 +180,40 @@ describe('scoped deterministic TronClass Agent tools', () => {
       expect(f.prepare).not.toHaveBeenCalled();
     },
   );
+
+  it.each(['查 TronClass 未繳作業有哪些', '列出所有玩課雲作業', '查玩課雲所有作業'])(
+    'reads all authorized student courses for the ordinary homework question %s', async question => {
+      const f = fixture();
+      const result = await f.service.ask(owner, { question });
+      expect(result.selection).toBeNull();
+      expect(result.snapshot?.courses).toHaveLength(2);
+      expect(result.snapshot?.homework.map(item => item.id)).toEqual(
+        question.includes('未繳') ? [201, 203] : [201, 202, 203]);
+      expect(f.read).toHaveBeenCalledExactlyOnceWith(owner, {
+        include: { homework: true, announcements: false, materials: false },
+      });
+      expect(f.beforeResult).toHaveBeenCalledOnce();
+      expect(f.prepare).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not claim teacher or unverified coursework as personal homework in an all-course read', async () => {
+    const f = fixture();
+    f.read.mockResolvedValue({ ...snapshot,
+      courses: [course, { ...course, id: 102, courseRole: 'teacher', studentAuthorized: false },
+        { ...course, id: 103, courseRole: 'unknown', studentAuthorized: false },
+        { ...course, id: 104, studentAuthorized: undefined }],
+      homework: [101, 102, 103, 104].map(courseId => ({ ...homework, courseId, id: courseId + 200 })),
+    });
+    const result = await f.service.ask(owner, { question: '查詢 TronClass 作業' });
+    expect(result).toMatchObject({ selection: null, preparation: null, snapshot: { partial: true } });
+    expect(result.snapshot?.homework.map(item => item.courseId)).toEqual([101]);
+    expect(result.snapshot?.errors.map(error => error.courseId)).toEqual([103, 104]);
+    expect(result.actions.map(action => action.courseId)).toEqual([101]);
+    expect(result.answer).toContain('部分課程');
+    expect(result.answer).toContain('已確認 1 份作業尚未繳交');
+    expect(f.prepare).not.toHaveBeenCalled();
+  });
 
   it.each(['查玩課雲『外交』作業', '查玩課雲外交作業', '查玩課雲「PS101」作業'])(
     'resolves the course index before any private read for %s', async (question) => {
@@ -248,7 +283,6 @@ describe('scoped deterministic TronClass Agent tools', () => {
   });
 
   it.each([
-    '查玩課雲未交作業和校園公告',
     '查玩課雲「資料庫」未交作業，查玩課雲「計算機概論」未交作業',
     '查玩課雲「資料庫」外交未交作業和校園公告',
     '查玩課雲「外交」未交作業和校園公告',
@@ -264,6 +298,19 @@ describe('scoped deterministic TronClass Agent tools', () => {
     });
   });
 
+  it('completes the unqualified school-homework clause without reading its public-campus companion', async () => {
+    const f = fixture();
+    const compoundQuestion = '查玩課雲未交作業和校園公告';
+    const clauses = tronClassCompoundClauses(compoundQuestion);
+    expect(clauses).toHaveLength(1);
+    const result = await f.service.ask(owner, { question: clauses[0]!, compoundQuestion });
+    expect(result).toMatchObject({ selection: null, snapshot: { announcements: [], materials: [] } });
+    expect(result.snapshot?.homework.map(item => item.id)).toEqual([201, 203]);
+    expect(f.read).toHaveBeenCalledExactlyOnceWith(owner, {
+      include: { homework: true, announcements: false, materials: false },
+    });
+  });
+
   it.each([
     '查玩課雲全部作業和查玩課雲『外交』作業',
     '查玩課雲全部課程『外交』作業和查公車',
@@ -273,7 +320,6 @@ describe('scoped deterministic TronClass Agent tools', () => {
     '查玩課雲所有課程「外交」作業',
     '查玩課雲「外交」作業，查所有作業',
     '查所有作業，查玩課雲外交作業',
-    '查玩課雲所有作業',
   ])('asks for a course before reading homework for %s', async (original) => {
     const f = fixture();
     const courses = [{ ...course, name: '外交' }];
@@ -513,6 +559,23 @@ describe('scoped deterministic TronClass Agent tools', () => {
     await expect(f.service.ask(owner, { question: '查 TronClass 課程' })).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
   });
 
+  it('passes request cancellation to the bounded school reader and discards a late reply', async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    const read = vi.fn(async () => {
+      controller.abort();
+      return snapshot;
+    });
+    const service = createTronClassAgentService({ grants: f.grants,
+      bindings: { requireBinding: vi.fn(async () => binding), assertCurrent: vi.fn(async () => {}) },
+      read, signal: controller.signal, beforeResult: f.beforeResult });
+    await expect(service.ask(owner, { question: '查詢 TronClass 作業' })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(read).toHaveBeenCalledExactlyOnceWith(owner,
+      { include: { homework: true, announcements: false, materials: false } }, controller.signal,
+      { binding, assertGrant: expect.any(Function) });
+    expect(f.beforeResult).not.toHaveBeenCalled();
+  });
+
   it('does not mistake an incomplete empty list for all assignments being submitted', async () => {
     const f = fixture();
     f.read.mockResolvedValue({ ...snapshot, homework: [], partial: true, errors: [{ courseId: 101, area: 'homework', message: '未讀完' }] });
@@ -532,14 +595,17 @@ describe('scoped deterministic TronClass Agent tools', () => {
     expect(result.steps).toContainEqual(expect.objectContaining({ id: 'action-limit', status: 'partial' }));
   });
 
-  it('asks for an actual course choice instead of picking the first course', async () => {
+  it.each(['announcements', 'materials'] as const)('reads every course for an unqualified %s request', async area => {
     const f = fixture();
-    const result = await f.service.ask(owner, { question: '查 TronClass 公告' });
-    expect(result.selection).toBe('course');
+    const result = await f.service.ask(owner, { question: area === 'announcements' ? '查 TronClass 公告' : '查 TronClass 教材' });
+    expect(result.selection).toBeNull();
     expect(result.snapshot?.courses).toHaveLength(2);
     expect(result.snapshot?.homework).toEqual([]);
-    expect(result.snapshot?.announcements).toEqual([]);
-    expect(f.read).toHaveBeenCalledTimes(1);
+    expect(result.snapshot?.[area]).toEqual(snapshot[area]);
+    expect(f.read).toHaveBeenCalledExactlyOnceWith(owner, { include: { ...listOnly.include, [area]: true } });
+    expect(result.actions.some(action => action.kind === 'download_material' && action.automatic)).toBe(false);
+    expect(f.prepare).not.toHaveBeenCalled();
+    expect(f.beforeResult).toHaveBeenCalledOnce();
   });
 
   it.each([

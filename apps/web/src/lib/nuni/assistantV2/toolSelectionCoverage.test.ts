@@ -59,24 +59,38 @@ describe('tool selection coverage within eight tools', () => {
     }
   });
 
-  it.each(['幫我規劃作業，也查教材社團公車', '再點一次，也查作業教材社團公車'])(
-    'explicitly defers domains omitted by a special path: %s', (question) => {
-      const names = selectTools(question, false);
-      const notice = toolSelectionNotice(question, false, names);
-      expect(names.length).toBeLessThanOrEqual(8);
-      expect(notice).toContain('教材');
-      expect(notice).toContain('社團');
-      expect(notice).toContain('公車／交通');
-      expect(notice).toContain('下一輪');
-    });
+  it('retains explicit read domains beside the study-plan tools', () => {
+    const question = '幫我規劃作業，也查教材社團公車';
+    const names = selectTools(question, false);
+    expect(names).toEqual(expect.arrayContaining([
+      'get_day_overview', 'get_today_context', 'get_due_work', 'find_free_time',
+      'propose_study_plan', 'get_materials', 'list_clubs', 'get_transit',
+    ]));
+    expect(names).toHaveLength(8);
+    expect(new Set(names).size).toBe(names.length);
+    expect(toolSelectionNotice(question, false, [])).toContain('教材、社團、公車／交通');
+    // Only actual successful execution of the selected readers satisfies the request.
+    expect(toolSelectionNotice(question, false, names)).toBe('');
+  });
+
+  it('reports domains that the curated reorder path has not completed', () => {
+    const question = '再點一次，也查作業教材社團公車';
+    const names = selectTools(question, false);
+    expect(names.length).toBeLessThanOrEqual(8);
+    const notice = toolSelectionNotice(question, false, names);
+    expect(notice).toContain('尚未完成查詢：作業／測驗、教材、社團、公車／交通');
+    expect(notice).toContain('內容仍待確認');
+    expect(notice).not.toContain('下一輪');
+  });
 
   it('explicitly defers overflow even when more than eight domains are requested', () => {
     const question = '作業教材社團公車圖書館點餐餐廳課表行程匯入成績服務通知';
     const names = selectTools(question, true);
     expect(names).toHaveLength(8);
     const notice = toolSelectionNotice(question, true, names);
-    expect(notice).toContain('下一輪');
+    expect(notice).toContain('尚未完成查詢');
     expect(notice).toContain('通知');
+    expect(notice).not.toContain('下一輪');
   });
 
   it.each(['通知', compound + '和通知', '幫我點便當、作業、教材、通知'])(
@@ -93,14 +107,15 @@ describe('tool selection coverage within eight tools', () => {
       secret, writes: false, signal: new AbortController().signal, now, log: () => {},
     });
     expect(result.answer).toContain('教材、社團、公車／交通');
-    expect(result.answer).toContain('下一輪');
+    expect(result.answer).toContain('尚未完成查詢');
+    expect(result.answer).not.toContain('下一輪');
   });
 
   it('reports selected domains until queries actually succeed', () => {
     expect(selectTools(compound, false)).toEqual(expect.arrayContaining(domainTools));
     expect(toolSelectionNotice(compound, false, [])).toContain('作業／測驗、教材、社團、公車／交通');
     expect(toolSelectionNotice(compound, false, ['get_due_work', 'list_clubs']))
-      .toContain('尚未查詢：教材、公車／交通');
+      .toContain('尚未完成查詢：教材、公車／交通');
     expect(toolSelectionNotice('查作業和課表', false, ['get_day_overview'])).toBe('');
   });
 
@@ -114,11 +129,11 @@ describe('tool selection coverage within eight tools', () => {
       model: answerModel,
       secret, writes: false, signal: new AbortController().signal, now, log: () => {},
     });
-    expect(selectTools(question, false)).not.toContain('get_campus_info');
+    expect(selectTools(question, false)).toContain('get_campus_info');
     expect(result.steps).toContainEqual(expect.objectContaining({ name: 'get_campus_info', status: 'ok' }));
-    expect(result.answer).not.toMatch(/尚未查詢：[^。]*校園資訊/);
-    if (question.includes('教材')) expect(result.answer).toContain('尚未查詢：教材、社團');
-    else expect(result.answer).not.toContain('尚未查詢：');
+    expect(result.answer).not.toMatch(/尚未完成查詢：[^。]*校園資訊/);
+    if (question.includes('教材')) expect(result.answer).toContain('尚未完成查詢：教材、社團');
+    else expect(result.answer).not.toContain('尚未完成查詢：');
   });
 
   it('counts completed preludes in partial answers after a model failure', async () => {
@@ -129,8 +144,8 @@ describe('tool selection coverage within eight tools', () => {
       secret, writes: false, signal: new AbortController().signal, now, log: () => {},
     });
     expect(result.steps).toContainEqual(expect.objectContaining({ name: 'get_campus_info', status: 'ok' }));
-    expect(result.answer).not.toMatch(/尚未查詢：[^。]*校園資訊/);
-    expect(result.answer).toMatch(/尚未查詢：[^。]*教材、社團/);
+    expect(result.answer).not.toMatch(/尚未完成查詢：[^。]*校園資訊/);
+    expect(result.answer).toMatch(/尚未完成查詢：[^。]*教材、社團/);
   });
 
   it.each([false, true])('only counts successful model tool calls (failure: %s)', async (fail) => {
@@ -151,8 +166,8 @@ describe('tool selection coverage within eight tools', () => {
       secret, writes: false, signal: new AbortController().signal, now, log: () => {},
     });
     expect(result.steps).toContainEqual(expect.objectContaining({ name: 'list_clubs', status: fail ? 'error' : 'ok' }));
-    expect(result.answer).toContain(fail ? '尚未查詢：教材、社團' : '尚未查詢：教材。');
-    if (!fail) expect(result.answer).not.toMatch(/尚未查詢：[^。]*社團/);
+    expect(result.answer).toContain(fail ? '尚未完成查詢：教材、社團' : '尚未完成查詢：教材。');
+    if (!fail) expect(result.answer).not.toMatch(/尚未完成查詢：[^。]*社團/);
   });
 
   it('keeps ordering disabled without calling quote/order endpoints', async () => {

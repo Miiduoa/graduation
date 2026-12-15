@@ -1,5 +1,8 @@
 'use client';
 import Link from 'next/link';
+import { hasPersonalProfileRequest, isPersonalProfileQuestion } from '@/lib/nuni/assistantV2/personalProfile';
+import { isSiteKnowledgeQuestion, siteKnowledgeAnswer } from '@/lib/nuni/assistantV2/siteKnowledge';
+import { parseAssistantTransitRequest } from '@/lib/nuni/assistantV2/transitRequest';
 import { AssistantReplyAnchor, AssistantReplyLink } from '@/components/AssistantReplyLink';
 import {
   Suspense,
@@ -908,10 +911,11 @@ function V2Conversation({
     tronClassAuthorityEpoch.current += 1;
     if (tronClassAskRequest.current !== currentRequest) tronClassAskRequest.current?.abort();
     for (const id of schoolStudyCards.current) retiredSchoolStudyCards.current.add(id);
-    setTurns((previous) =>
+    const retireSchoolTurns = (previous: V2Turn[]) =>
       previous.map((item) => {
         if (item.tronClass) return { ...item, tronClass: { ...item.tronClass, inactive: true } };
-        const schoolSource = item.reply.local?.schoolCoursework ||
+        const profileSource = item.reply.steps.some(step => step.name === 'get_my_profile');
+        const schoolSource = profileSource || item.reply.local?.schoolCoursework ||
           parseAssistantCourseworkTargets(item.reply.courseworkTargets).some(target => target.source === 'tronclass') ||
           item.reply.cards.some(card => schoolStudyCards.current.has(card.mutationId));
         if (!schoolSource) return item;
@@ -920,10 +924,14 @@ function V2Conversation({
         const cards = item.reply.cards.filter(card => actionStates.current[card.mutationId] !== undefined);
         return { ...item, reply: { answer: cards.length
           ? '學校課程連線或權限已更新。已送出的行程操作可繼續核對，請重新查詢作業後再安排。'
-          : '學校課程連線或權限已更新，請重新查詢課程與作業。',
+          : profileSource ? '學校連線或權限已更新，請重新查詢個人資料。'
+            : '學校課程連線或權限已更新，請重新查詢課程與作業。',
         steps: [], cards, dataRead: true, courseworkInactive: true as const } };
-      }),
-    );
+      });
+    setTurns(retireSchoolTurns);
+    setSavedConversations(previous => previous.map(snapshot => ({
+      ...snapshot, turns: retireSchoolTurns(snapshot.turns),
+    })));
   }, []);
   useEffect(() => {
     if (!isProvidenceSchoolId(schoolId)) return;
@@ -1542,6 +1550,17 @@ function V2Conversation({
       ((selection || tronClassSelection) && taskProfile !== 'student')
     )
       return;
+    const personalProfileRead = !selection && !tronClassSelection && isPersonalProfileQuestion(current);
+    const profileSourceRequested = !selection && !tronClassSelection && hasPersonalProfileRequest(current);
+    const transitRead = !selection && !tronClassSelection && parseAssistantTransitRequest(current, schoolId) !== null;
+    const directServerRead = personalProfileRead || transitRead;
+    if (!selection && !tronClassSelection && isSiteKnowledgeQuestion(current)) {
+      setTurns(previous => [...previous, { question: current, taskProfile,
+        reply: { answer: siteKnowledgeAnswer(taskProfile, schoolId), steps: [], cards: [], dataRead: true } }]);
+      setQuestion('');
+      setError('');
+      return;
+    }
     if (!tronClassSelection?.compoundQuestion) executionFollowupStart.current = turns.length;
     // Whatever is said next closes a question the device left open ("要什麼時候提醒你？"), unless it answers it.
     perception?.heard(current);
@@ -1916,7 +1935,7 @@ function V2Conversation({
     const localQuestion =
       navigationQuestion ?? localScheduleFollowup(current, turns.at(-1)?.reply.local);
     const readRoute =
-      !tronClass && !publicCompound && !studySelection
+      !tronClass && !publicCompound && !studySelection && !directServerRead
         ? assistantQuestionReadRoute(taskProfile, localQuestion)
         : null;
     const roleBriefing = readRoute?.roleBriefing;
@@ -1990,6 +2009,7 @@ function V2Conversation({
       !foodPickup &&
       !roleBriefing &&
       !followthroughRead &&
+      !directServerRead &&
       deviceRoute(current) === 'read' &&
       (!consent || !ready || perception?.grounded(current))
     ) {
@@ -2004,13 +2024,14 @@ function V2Conversation({
       !studySelection &&
       !foodPickup &&
       !roleBriefing &&
-      !followthroughRead
+      !followthroughRead &&
+      !directServerRead
     )
       return;
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
-    if (tronClass || localSchoolRead || schoolStudySelection) tronClassAskRequest.current = pendingAsk;
+    if (tronClass || localSchoolRead || schoolStudySelection || profileSourceRequested) tronClassAskRequest.current = pendingAsk;
     const scopeSignal = controller.current!.signal;
     const abortForScope = () => pendingAsk.abort();
     if (scopeSignal.aborted) pendingAsk.abort();
@@ -2018,7 +2039,7 @@ function V2Conversation({
     setAsking(true);
     // Name the phase only when the route is already known here; otherwise stay generic.
     setPendingAction(
-      tronClass || personalRead || followthroughRead
+      tronClass || personalRead || followthroughRead || directServerRead
         ? 'read'
         : publicCourseIntent
           ? 'publicCourse'
@@ -2225,7 +2246,7 @@ function V2Conversation({
         // Nothing to answer from the read alone; any cloud answer is the next phase.
         setPendingAction('ask');
       }
-      if ((!ready || !consent) && !studySelection && !foodPickup && !roleBriefing) {
+      if ((!ready || !consent) && !studySelection && !foodPickup && !roleBriefing && !directServerRead) {
         // The live reader had nothing to give: what this device noticed may still answer it.
         if (
           taskProfile === 'student' &&
@@ -2237,7 +2258,7 @@ function V2Conversation({
         return;
       }
       const history =
-        studySelection || foodPickup || roleBriefing
+        studySelection || foodPickup || roleBriefing || directServerRead
           ? []
           : turns
               .filter(
@@ -2264,7 +2285,7 @@ function V2Conversation({
       const studyTarget = studySelection ? courseworkStudyTarget(studySelection) : undefined;
       // With consent, the model also gets this device's short picture of the user's moment, as quoted data.
       const situation =
-        consent && perception?.enabled && !studySelection && !foodPickup && !roleBriefing
+        consent && perception?.enabled && !studySelection && !foodPickup && !roleBriefing && !directServerRead
           ? perception.situation()
           : '';
       let reply = await send(
@@ -2281,7 +2302,7 @@ function V2Conversation({
         pendingAsk.signal,
       );
       if (pendingAsk.signal.aborted || scopeSignal.aborted ||
-        (schoolStudySelection && tronClassEpoch !== tronClassAuthorityEpoch.current)) return;
+        ((schoolStudySelection || profileSourceRequested) && tronClassEpoch !== tronClassAuthorityEpoch.current)) return;
       if (reply.bootstrap) {
         conversation.current = reply.conversationId;
         routeToken.current = reply.routeToken;
@@ -2300,7 +2321,7 @@ function V2Conversation({
         );
       }
       if (pendingAsk.signal.aborted || scopeSignal.aborted ||
-        (schoolStudySelection && tronClassEpoch !== tronClassAuthorityEpoch.current)) return;
+        ((schoolStudySelection || profileSourceRequested) && tronClassEpoch !== tronClassAuthorityEpoch.current)) return;
       if (roleBriefing && !isAssistantRoleBriefingReply(reply, taskProfile))
         throw new Error('這次工作整理的來源或情境尚未通過核對，請重新查詢。');
       reply = {
@@ -2331,7 +2352,7 @@ function V2Conversation({
         if (schoolStudySelection)
           for (const card of reply.cards) schoolStudyCards.current.add(card.mutationId);
       }
-      if (foodPickup) reply.dataRead = true;
+      if (foodPickup || directServerRead) reply.dataRead = true;
       if (reply.cards.length) {
         for (const card of turns.flatMap((turn) => turn.reply.cards)) {
           if (
@@ -2348,7 +2369,8 @@ function V2Conversation({
         !tronClassSelection &&
         !studySelection &&
         !foodPickup &&
-        !roleBriefing
+        !roleBriefing &&
+        !directServerRead
           ? perception?.learn(current) ?? []
           : [];
       setTurns((t) => [
@@ -2372,7 +2394,7 @@ function V2Conversation({
       ]);
       setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     } catch (e) {
-      if ((tronClass || schoolStudySelection) && tronClassEpoch !== tronClassAuthorityEpoch.current) return;
+      if ((tronClass || schoolStudySelection || profileSourceRequested) && tronClassEpoch !== tronClassAuthorityEpoch.current) return;
       if (localSchoolRead && !pendingAsk.signal.aborted && !scopeSignal.aborted) {
         invalidateTronClassAuthority(pendingAsk);
         tronClassObservedGrant.current = null;

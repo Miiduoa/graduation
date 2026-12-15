@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { bytes, type Message, type ModelInput, type Obj } from './contracts';
+import { bytes, type Message, type ModelInput } from './contracts';
 import { formatProviderMessages, groqModel, providerError } from './groq';
 import { run, toolSummary } from './runner';
 import { searchTaichungCatalog } from '../../transit-catalog';
@@ -63,7 +63,7 @@ function campusStopsResult(extra: TransitStop[] = []): TransitResult {
     status: 'ready',
     kind: 'stops',
     limited: extra.length > 0 || campus.limited,
-    fetchedAt: '2026-11-06T00:00:00+08:00',
+    fetchedAt: new Date(now).toISOString(),
     stops: [...campus.stops, ...extra],
   };
 }
@@ -77,9 +77,9 @@ function sampleArrival(overrides: Partial<TransitArrival> = {}): TransitArrival 
     destination: '臺中車站',
     status: 0,
     seconds: 480,
-    updatedAt: '2026-11-06T00:00:00.000Z',
+    updatedAt: new Date(now).toISOString(),
     stopName: stop.name,
-    scheduledAt: '2026-11-06T01:10:00.000Z',
+    scheduledAt: '2026-11-04T03:10:00.000Z',
     ...overrides,
   };
 }
@@ -161,7 +161,7 @@ it('follows up get_transit like other tools with flattened string results', asyn
   const requests: ModelInput[] = [];
   let calls = 0;
   const result = await run({
-    question: '公車交通',
+    question: '分析公車交通狀況並說明',
     history: [],
     binding,
     adapter: fixtureAdapter().adapter,
@@ -192,7 +192,7 @@ it('flattens a failed get_transit result instead of sending null tool messages',
   const requests: ModelInput[] = [];
   let calls = 0;
   await run({
-    question: '公車交通',
+    question: '分析公車交通狀況並說明',
     history: [],
     binding,
     adapter: f.adapter,
@@ -228,7 +228,7 @@ it('keeps official campus stop id and city for all Providence catalog stops', as
   expect(stops.every((stop) => stop.city === 'Taichung' && stop.name.includes('靜宜大學'))).toBe(true);
   expect(JSON.stringify(value)).not.toMatch(/"lat"|"lon"|taichung-open-data|catalogDate|24\.226/);
   expect(bytes(value)).toBeLessThan(TRANSIT_COMPACT_MAX_BYTES);
-  expect(compactTransitResult(campusStopsResult())).toEqual(value);
+  expect(compactTransitResult(campusStopsResult(), now)).toEqual(value);
 });
 
 it('keeps official arrival seconds and derived minutes', async () => {
@@ -236,7 +236,7 @@ it('keeps official arrival seconds and derived minutes', async () => {
   const raw: TransitResult = {
     status: 'ready',
     kind: 'arrivals',
-    fetchedAt: '2026-11-06T00:00:00+08:00',
+    fetchedAt: new Date(now).toISOString(),
     arrivals: [
       arrival,
       sampleArrival({
@@ -250,8 +250,10 @@ it('keeps official arrival seconds and derived minutes', async () => {
     routeStops: [{ routeUid: 'TXG301', subRouteUid: 'TXG301', routeName: '301', direction: 0, stops: [] }],
   };
   const f = fixtureAdapter();
-  f.adapter.transit = async () => raw;
-  const value = (await createTools(f.adapter, binding, secret, now, true).call('get_transit', {
+  f.adapter.transit = async args => args.action === 'campus' ? campusStopsResult() : raw;
+  const tools = createTools(f.adapter, binding, secret, now, true);
+  await tools.call('get_transit', { action: 'campus' });
+  const value = (await tools.call('get_transit', {
     action: 'arrivals',
     city: 'Taichung',
     stopId: arrival.id.split(':')[0],
@@ -262,22 +264,26 @@ it('keeps official arrival seconds and derived minutes', async () => {
       route: '301',
       seconds: 480,
       minutes: 8,
+      direction: 0, updatedAt: new Date(now).toISOString(), eta: '約 8 分鐘',
       stopName: arrival.stopName,
       status: 0,
-      scheduledAt: '2026-11-06T01:10:00.000Z',
+      scheduledAt: '2026-11-04T03:10:00.000Z',
       destination: '臺中車站',
     },
     {
       route: '368',
       seconds: 90,
       minutes: 2,
+      direction: 0, updatedAt: new Date(now).toISOString(), eta: '進站中',
       stopName: arrival.stopName,
       status: 0,
       scheduledAt: null,
       destination: '沙鹿火車站',
     },
   ]);
-  expect(JSON.stringify(value)).not.toMatch(/updatedAt|routeStops|TXG301/);
+  expect(JSON.stringify(value)).not.toMatch(/routeStops|TXG301/);
+  expect(value.fetchedAt).toBe(new Date(now).toISOString());
+  expect(rows.every(row => row.updatedAt === new Date(now).toISOString())).toBe(true);
   expect(bytes(value)).toBeLessThan(TRANSIT_COMPACT_MAX_BYTES);
 });
 
@@ -293,12 +299,12 @@ it('compacts oversized get_transit payloads before the next model call', async (
   expect(stops.every((stop) => stop.city === 'Taichung' && typeof stop.id === 'string' && stop.id.startsWith('TCOD_'))).toBe(true);
   expect(JSON.stringify(value)).not.toMatch(/taichung-open-data|24\.226|"lat"|"lon"|合成終點/);
   expect(bytes(value)).toBeLessThan(TRANSIT_COMPACT_MAX_BYTES);
-  expect(compactTransitResult(hugeTransit())).toEqual(value);
+  expect(compactTransitResult(hugeTransit(), now)).toEqual(value);
 
   const requests: ModelInput[] = [];
   let calls = 0;
   await run({
-    question: '公車交通',
+    question: '分析公車交通狀況並說明',
     history: [],
     binding,
     adapter: f.adapter,
@@ -312,15 +318,19 @@ it('compacts oversized get_transit payloads before the next model call', async (
       return ++calls === 1 ? transitCall : { message: { role: 'assistant', content: '請至 /bus 確認。' }, usage };
     },
   });
-  // Whole follow-up incl. the cross-domain system prompt; the transit payload itself stays under TRANSIT_COMPACT_MAX_BYTES above.
-  expect(bytes(requests[1]!.messages)).toBeLessThan(4900);
+  // Measure the transit evidence itself; model context has its own request
+  // budget and may include the current service directory and role guidance.
+  const packed = requests[1]!.messages.at(-1)?.content?.match(/<results trust="untrusted">([\s\S]*)<\/results>/)?.[1];
+  expect(packed).toBeTruthy();
+  const evidence = JSON.parse(packed!) as { tool: string; result: unknown }[];
+  expect(bytes(evidence.find(row => row.tool === 'get_transit')?.result)).toBeLessThanOrEqual(TRANSIT_COMPACT_MAX_BYTES);
   expect(JSON.stringify(requests[1]!.messages)).not.toMatch(/taichung-open-data|24\.226/);
 });
 
 it('keeps compact Providence stops and arrival seconds in the model follow-up', async () => {
   const campus = providenceStops();
   expect(campus).toHaveLength(16);
-  const compactStops = compactTransitResult(campusStopsResult()) as CompactTransitResult;
+  const compactStops = compactTransitResult(campusStopsResult(), now) as CompactTransitResult;
   expect(bytes(compactStops)).toBeGreaterThan(400);
   expect(bytes(compactStops)).toBeGreaterThanOrEqual(1600);
   expect(bytes(compactStops)).toBeLessThanOrEqual(TRANSIT_COMPACT_MAX_BYTES);
@@ -354,7 +364,7 @@ it('keeps compact Providence stops and arrival seconds in the model follow-up', 
   const rawArrivals: TransitResult = {
     status: 'ready',
     kind: 'arrivals',
-    fetchedAt: '2026-11-06T00:00:00+08:00',
+    fetchedAt: new Date(now).toISOString(),
     arrivals,
   };
   const f = fixtureAdapter();
@@ -363,7 +373,7 @@ it('keeps compact Providence stops and arrival seconds in the model follow-up', 
   const requests: ModelInput[] = [];
   let calls = 0;
   await run({
-    question: '公車交通',
+    question: '分析公車交通狀況並說明',
     history: [],
     binding,
     adapter: f.adapter,
@@ -412,7 +422,7 @@ it('keeps compact Providence stops and arrival seconds in the model follow-up', 
 it('keeps a partial transit answer when the follow-up model call is rejected', async () => {
   let calls = 0;
   const result = await run({
-    question: '公車交通',
+    question: '分析公車交通狀況並說明',
     history: [],
     binding,
     adapter: fixtureAdapter().adapter,

@@ -110,7 +110,7 @@ describe('public-only library runner acceptance', () => {
     expect(harness.catalog).toHaveBeenCalledExactlyOnceWith(schoolId, {}, now);
     expect(harness.map).toHaveBeenCalledExactlyOnceWith({ query: getAssistantLibraryCatalog(schoolId)!.name, limit: 5 });
     expect(reply.answer).toContain('https://library.pu.edu.tw/');
-    expect(reply.answer).not.toMatch(/本輪尚未查詢|SYNTHETIC_PRIVATE_HISTORY|SYNTHETIC_PROVIDER/);
+    expect(reply.answer).not.toMatch(/本輪尚未(?:完成)?查詢|SYNTHETIC_PRIVATE_HISTORY|SYNTHETIC_PROVIDER/);
     expectNoPrivateOrModel(harness);
   });
 

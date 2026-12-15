@@ -29,7 +29,6 @@ describe('compound task intent and source scope', () => {
       '查今天課表，安排作業準備30分鐘和60分鐘',
       '查今天課表，安排早上30分鐘下午60分鐘讀書',
       '如果我說查課表，安排讀書要怎麼做',
-      '不要查課表，查公車',
       '翻譯「查課表，安排讀書」',
       '查今天課表，每天安排讀書',
       '查今天課表，安排今天25:00到26:00讀書',
@@ -37,6 +36,12 @@ describe('compound task intent and source scope', () => {
       '查未交作業，安排明晚上午讀書一小時',
       '查未交作業，安排今天早上15:00到16:00讀書',
     ]) expect(crossServiceRequest(text, now), text).toBeNull();
+  });
+
+  it('honors a declined private source while keeping the independently requested public read', () => {
+    expect(crossServiceRequest('不要查課表，查公車', now)?.operations).toEqual([
+      expect.objectContaining({ kind: 'transit', args: { action: 'campus' } }),
+    ]);
   });
 
   it('accepts task sequencing and exact windows without silently multiplying the duration', () => {
@@ -169,10 +174,10 @@ describe('compound task evidence integrity', () => {
     const fixture = fixtureAdapter();
     fixture.adapter.transit = vi.fn(async args => args.action === 'campus'
       ? { status: 'ready', kind: 'stops', stops: [{ id: 'observed-stop', city: 'Taichung', name: '校門口' }] }
-      : { status: 'ready', kind: 'arrivals', arrivals: [{ route: '301', destination: '臺中車站', seconds: 180, status: 0 }] });
+      : { status: 'ready', kind: 'arrivals', fetchedAt: new Date(now).toISOString(), arrivals: [{ route: '301', destination: '臺中車站', seconds: 180, status: 0, updatedAt: new Date(now).toISOString() }] });
     const result = await ask('查課表，查公車到站', fixture);
     expect(fixture.adapter.transit).toHaveBeenLastCalledWith({ action: 'arrivals', city: 'Taichung', stopId: 'observed-stop' });
-    expect(result.answer).toContain('預估 3 分鐘');
+    expect(result.answer).toContain('約 3 分鐘');
     expect(result.answer).not.toContain('查詢時間：未提供');
   });
 });

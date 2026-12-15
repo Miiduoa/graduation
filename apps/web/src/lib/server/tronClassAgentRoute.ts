@@ -70,7 +70,7 @@ export async function handleTronClassAgent(request: NextRequest, dependencies: T
       if (current.ownerKey !== actor.ownerKey || current.provider !== actor.provider) throw new NuniError(409, 'SESSION_CHANGED');
       if (request.signal.aborted) throw new NuniError(503, 'TRONCLASS_READ_TIMEOUT');
     };
-    const service = createTronClassAgentService({ ...dependencies, beforeResult: verifyActor });
+    const service = createTronClassAgentService({ ...dependencies, signal: request.signal, beforeResult: verifyActor });
     let result: unknown;
     switch (input.action) {
       case 'capability':

@@ -1,5 +1,5 @@
 /** The current request can narrow data access; it never grants a new permission. */
-export type DeclinedRead = 'schedule' | 'coursework' | 'orders' | 'memory' | 'account';
+export type DeclinedRead = 'schedule' | 'coursework' | 'orders' | 'profile' | 'memory' | 'account';
 export type ReadScope = {
   question: string;
   publicOnly: boolean;
@@ -26,6 +26,7 @@ function declinedObjects(text: string): { kinds: DeclinedRead[]; complete: boole
       : /^(?:課程|作業|測驗|教材|課程資料)$/.test(value) ? 'coursework'
       : /^(?:訂單|訂餐紀錄|點餐紀錄|取餐資料)$/.test(value) ? 'orders'
       : /^(?:帳號的?)?記憶$/.test(value) ? 'memory'
+      : /^(?:姓名|名字|學號|科系|系所|年級|班級|學程|身分|身份|學校|(?:校籍|學籍)(?:資料|資訊|檔案)?|學校(?:資料|資訊)|檔案)$/.test(value) ? 'profile'
       : /^(?:資料|資訊|帳號(?:資料|資訊))$/.test(value) ? 'account' : undefined;
     if (kind) kinds.push(kind);
     else complete = false;
@@ -99,12 +100,15 @@ const declinedTools: Record<Exclude<DeclinedRead, 'account' | 'memory'>, Readonl
   coursework: new Set(['list_courses', 'get_due_work', 'get_course_work',
     'get_materials', 'get_teaching_overview', 'get_tronclass']),
   orders: new Set(['list_food_orders', 'get_food_order', 'reorder_last_food_order', 'get_merchant_overview']),
+  // The verified school profile is one read. A refusal of any field blocks the
+  // complete reader rather than fetching the refused value and hiding it later.
+  profile: new Set(['get_my_profile']),
 };
 
 export function readScopeAllowsTool(scope: ReadScope, name: string): boolean {
   if (scope.publicOnly || scope.declined.has('account')) return publicTools.has(name);
   if (scope.restricted && sharedContext.has(name)) return false;
-  for (const kind of ['schedule', 'coursework', 'orders'] as const)
+  for (const kind of ['schedule', 'coursework', 'orders', 'profile'] as const)
     if (scope.declined.has(kind) && declinedTools[kind].has(name)) return false;
   return true;
 }

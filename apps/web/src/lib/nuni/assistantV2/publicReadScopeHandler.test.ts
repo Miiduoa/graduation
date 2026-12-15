@@ -140,7 +140,7 @@ it('bootstraps the original public-only request and reads only catalog then veri
   expect(fixture.map).toHaveBeenCalledExactlyOnceWith({ query: getAssistantLibraryCatalog('pu')!.name, limit: 5 });
   expect(result.answer).toContain('https://library.pu.edu.tw/');
   expect(result.answer).toContain('蓋夏圖書館');
-  expect(result.answer).not.toContain('本輪尚未查詢');
+  expect(result.answer).not.toMatch(/本輪尚未(?:完成)?查詢/);
   expectNoPrivateOrModel(fixture);
 });
 

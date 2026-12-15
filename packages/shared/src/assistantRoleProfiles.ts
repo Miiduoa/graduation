@@ -58,7 +58,7 @@ function capability(
 }
 
 const personalTime = capability('personal-time', '自己的課表、行程與空檔', 'query',
-  ['timetable', 'calendar'], ['get_schedule', 'get_calendar', 'find_free_time']);
+  ['timetable', 'calendar', 'account'], ['get_schedule', 'get_calendar', 'find_free_time', 'get_my_profile']);
 const personalEvent = capability('personal-event', '新增個人行程', 'prepare',
   ['calendar'], ['propose_personal_event']);
 const workSession = capability('work-session', '依課表與個人行程安排工作時間', 'prepare',

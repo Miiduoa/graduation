@@ -62,7 +62,7 @@ describe('assistant v2 request budget through run', () => {
       };
     };
     const result = await run({
-      question: '公車交通',
+      question: '分析公車交通狀況並說明',
       history: [],
       binding,
       adapter: fixtureAdapter().adapter,
@@ -106,7 +106,7 @@ describe('assistant v2 request budget through run', () => {
       };
     };
     const result = await run({
-      question: '公車交通',
+      question: '分析公車交通狀況並說明',
       history: [],
       binding,
       adapter: fixtureAdapter().adapter,

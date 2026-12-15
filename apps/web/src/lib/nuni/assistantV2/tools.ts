@@ -12,8 +12,10 @@ import {
 } from './toolRetrieval';
 import { augmentWithToolRouter, type ToolRouterLabel } from './toolRouter';
 import type { GradingGuard } from './gradingQueueGuard';
-import { studyGuardForTask } from './courseworkStudy';
+import { assertCourseworkSourceCurrent, studyGuardForTask } from './courseworkStudy';
 import { parseTronClassOverviewArgs, TRONCLASS_WORDS } from './tronClassOverview';
+import type { TronClassDueWorkRead, TronClassDueWorkTask } from './tronClassDueWork';
+import { loadTronClassStudyTasks } from './tronClassStudySelection';
 import { ASSISTANT_SERVICES, assistantServiceHref, getAssistantService } from '@campus/shared/src/assistantServices';
 import { getAssistantServiceCapability } from '@campus/shared/src/assistantTaskPlan';
 import { parseAssistantPublicCourseResults, type AssistantPublicCourseResult } from '@campus/shared/src/assistantPublicCourseResults';
@@ -43,7 +45,6 @@ import {
   addDays,
   assistantPermissionRecovery,
   bounded,
-  bytes,
   canonical,
   clock,
   date,
@@ -65,18 +66,15 @@ import {
   type Obj,
   type Task,
 } from './contracts';
-import {
-  TRANSIT_CITIES,
-  type TransitArrival,
-  type TransitCity,
-  type TransitFailure,
-  type TransitResult,
-  type TransitStop,
-} from '../../transit';
+import { TRANSIT_TOOL_PROPERTIES, createAssistantTransitReader, parseAssistantTransitArguments } from './transitRead';
+export { compactTransitResult, TRANSIT_COMPACT_MAX_BYTES,
+  type CompactTransitStop, type CompactTransitArrival, type CompactTransitResult } from './transitRead';
+import { hasPersonalProfileRequest } from './personalProfile';
 const s = { type: 'string', maxLength: 100 };
 const d = { type: 'string', format: 'date' };
 const t = { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' };
 const definitions: Record<string, [Obj, string[]]> = {
+  get_my_profile: [{}, []],
   get_teaching_overview: [{ limit: { type: 'integer', minimum: 1, maximum: 3 }, reviewQueue: { enum: [true] } }, []],
   get_merchant_overview: [{}, []],
   get_public_social: [{ limit: { type: 'integer', minimum: 1, maximum: 5 } }, []],
@@ -192,7 +190,7 @@ const definitions: Record<string, [Obj, string[]]> = {
     { kind: { enum: ['map', 'library', 'bus', 'announcements', 'events'] } },
     ['kind'],
   ],
-  get_transit: [{ action: { enum: ['campus', 'arrivals'] }, city: s, stopId: s }, ['action']],
+  get_transit: [TRANSIT_TOOL_PROPERTIES, ['action']],
   get_notifications: [{ limit: { type: 'integer', minimum: 1, maximum: 5 } }, []],
   find_free_time: [
     { date: d, from: t, to: t, minMinutes: { type: 'integer', minimum: 15, maximum: 480 } },
@@ -241,122 +239,6 @@ const definitions: Record<string, [Obj, string[]]> = {
     ['page'],
   ],
 };
-export const TRANSIT_COMPACT_MAX_BYTES = 2500;
-export type CompactTransitStop = Pick<TransitStop, 'id' | 'city' | 'name'>;
-export type CompactTransitArrival = Pick<
-  TransitArrival,
-  'route' | 'seconds' | 'stopName' | 'status' | 'scheduledAt' | 'destination'
-> & { minutes?: number };
-export type CompactTransitResult = {
-  href: '/bus';
-  status?: TransitResult['status'];
-  kind?: Exclude<TransitResult, { status: 'unavailable' }>['kind'];
-  reason?: TransitFailure;
-  limited?: boolean;
-  note?: string;
-  stops?: CompactTransitStop[];
-  arrivals?: CompactTransitArrival[];
-};
-function compactTransitText(value: unknown, max = 24): string | undefined {
-  if (typeof value !== 'string' || !value) return;
-  return value.length > max ? value.slice(0, max) : value;
-}
-function isTransitCity(value: unknown): value is TransitCity {
-  return typeof value === 'string' && Object.hasOwn(TRANSIT_CITIES, value);
-}
-function compactStop(stop: Pick<TransitStop, 'id' | 'city' | 'name'>): CompactTransitStop | undefined {
-  if (!stop.id || stop.id.length > 100) return;
-  const name = compactTransitText(stop.name, 40);
-  if (!name) return;
-  return { id: stop.id, city: stop.city, name };
-}
-function compactArrival(
-  arrival: Pick<TransitArrival, 'route' | 'seconds' | 'stopName' | 'status' | 'scheduledAt' | 'destination'>,
-): CompactTransitArrival | undefined {
-  const route = compactTransitText(arrival.route, 24);
-  if (!route) return;
-  if (arrival.seconds !== null && (typeof arrival.seconds !== 'number' || !Number.isFinite(arrival.seconds))) return;
-  if (arrival.status !== null && (typeof arrival.status !== 'number' || !Number.isInteger(arrival.status))) return;
-  const destination = compactTransitText(arrival.destination, 40) ?? '';
-  const out: CompactTransitArrival = {
-    route,
-    seconds: arrival.seconds,
-    destination,
-    status: arrival.status,
-  };
-  if (arrival.seconds != null && arrival.seconds >= 0) out.minutes = Math.ceil(arrival.seconds / 60);
-  const stopName = compactTransitText(arrival.stopName, 40);
-  if (stopName) out.stopName = stopName;
-  if (arrival.scheduledAt === null) out.scheduledAt = null;
-  else if (typeof arrival.scheduledAt === 'string' && arrival.scheduledAt) out.scheduledAt = arrival.scheduledAt;
-  return out;
-}
-function readCompactStop(item: unknown): CompactTransitStop | undefined {
-  if (!item || typeof item !== 'object' || Array.isArray(item)) return;
-  const row = item as Partial<TransitStop>;
-  if (typeof row.id !== 'string' || !isTransitCity(row.city) || typeof row.name !== 'string') return;
-  return compactStop({ id: row.id, city: row.city, name: row.name });
-}
-function readCompactArrival(item: unknown): CompactTransitArrival | undefined {
-  if (!item || typeof item !== 'object' || Array.isArray(item)) return;
-  const row = item as Partial<TransitArrival>;
-  if (typeof row.route !== 'string' || typeof row.destination !== 'string') return;
-  if (row.seconds !== null && typeof row.seconds !== 'number') return;
-  if (row.status !== null && typeof row.status !== 'number') return;
-  if (row.seconds === undefined || row.status === undefined) return;
-  return compactArrival({
-    route: row.route,
-    seconds: row.seconds,
-    destination: row.destination,
-    status: row.status,
-    stopName: row.stopName,
-    scheduledAt: row.scheduledAt,
-  });
-}
-function trimTransitPayload(result: CompactTransitResult): CompactTransitResult {
-  const next: CompactTransitResult = { ...result, stops: result.stops?.slice(), arrivals: result.arrivals?.slice() };
-  const shrink = (key: 'arrivals' | 'stops') => {
-    const list = next[key];
-    if (!list) return;
-    while (list.length && bytes(next) > TRANSIT_COMPACT_MAX_BYTES) {
-      list.pop();
-      next.limited = true;
-    }
-    if (!list.length) delete next[key];
-  };
-  shrink('arrivals');
-  shrink('stops');
-  return next;
-}
-export function compactTransitResult(raw: unknown): unknown {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
-  const row = raw as Obj;
-  const stops = Array.isArray(row.stops) ? row.stops.flatMap((item) => {
-    const stop = readCompactStop(item);
-    return stop ? [stop] : [];
-  }) : undefined;
-  const arrivals = Array.isArray(row.arrivals) ? row.arrivals.flatMap((item) => {
-    const arrival = readCompactArrival(item);
-    return arrival ? [arrival] : [];
-  }) : undefined;
-  const out: CompactTransitResult = { href: '/bus' };
-  if (row.status === 'ready' || row.status === 'unavailable') out.status = row.status;
-  if (row.kind === 'stops' || row.kind === 'arrivals' || row.kind === 'direct') out.kind = row.kind;
-  if (
-    row.reason === 'not-configured' ||
-    row.reason === 'invalid-query' ||
-    row.reason === 'rate-limited' ||
-    row.reason === 'upstream' ||
-    row.reason === 'network'
-  )
-    out.reason = row.reason;
-  if (typeof row.limited === 'boolean') out.limited = row.limited;
-  const note = compactTransitText(row.note, 40);
-  if (note) out.note = note;
-  if (stops) out.stops = stops;
-  if (arrivals) out.arrivals = arrivals;
-  return trimTransitPayload(out);
-}
 export function studyTitle(title: string): string {
   const clean = title
     .replace(/作[」』”"']\s*作業/g, '作業')
@@ -583,6 +465,7 @@ function requestedToolDomains(question: string, simulation: boolean, schoolId = 
     if (requested) domains.push([label, tool]);
   };
   for (const read of connected) add(true, read.label, read.tool);
+  add(hasPersonalProfileRequest(question), '我的個人資料', 'get_my_profile');
   add(schoolId === 'pu' && TRONCLASS_WORDS.test(question), '玩課雲', 'get_tronclass');
   add(/作業|測驗|要交/.test(question), '作業／測驗', 'get_due_work');
   add(informationKinds(question).includes('orders'), '訂單進度', 'list_food_orders');
@@ -626,7 +509,7 @@ export function toolSelectionNotice(question: string, simulation: boolean, compl
     .filter(([, tool]) => readScopeAllowsTool(scope, tool))
     .filter(([, tool]) => !completed.has(tool)).map(([label]) => label);
   return deferred.length
-    ? '本輪尚未查詢：' + deferred.join('、') + '。請下一輪分別詢問這些領域。'
+    ? '本輪尚未完成查詢：' + deferred.join('、') + '。這些項目的內容仍待確認。'
     : '';
 }
 /** Only an explicit physical destination justifies an automatic route read. */
@@ -712,6 +595,7 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
     out.delete('propose_open_page');
     add(...connected.map(read => read.tool));
   }
+  if (hasPersonalProfileRequest(question)) add('get_my_profile');
   if (schoolId === 'pu' && TRONCLASS_WORDS.test(question)) add('get_tronclass');
   const information = informationKinds(question);
   // A shortcut card cannot satisfy a request for facts already available to readers.
@@ -789,15 +673,16 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
   if (names.length > 8) remove('propose_open_page');
   if (names.length > 8 && names.includes('find_free_time')) remove('get_calendar');
   if (studyPlanSelect(question))
-    return [
+    return [...new Set([
       'get_day_overview',
       'get_today_context',
       'get_due_work',
       'find_free_time',
       'propose_study_plan',
+      ...requestedToolDomains(question, simulation, schoolId).map(([, tool]) => tool),
       ...(diningQuestion(question) ? ['get_dining'] : []),
       ...connected.map(read => read.tool),
-    ].slice(0, 8);
+    ])].slice(0, 8);
   if (names.length <= 8) return names;
   const primary = requestedToolDomains(question, simulation, schoolId)
     .map(([, tool]) => tool).filter((tool) => names.includes(tool));
@@ -867,11 +752,7 @@ export function validateTool(name: string, raw: unknown): Obj {
   if (name === 'get_tronclass') return parseTronClassOverviewArgs(a);
   if (name === 'get_imported_academics' && a.academicYear !== undefined &&
       !/^\d{2,4}$/.test(String(a.academicYear))) return fail();
-  if (
-    name === 'get_transit' &&
-    (a.action === 'arrivals' ? !a.city || !a.stopId : a.city || a.stopId)
-  )
-    return fail();
+  if (name === 'get_transit') return parseAssistantTransitArguments(a);
   if (name === 'get_schedule' || name === 'get_calendar' || name === 'get_due_work') {
     if (
       String(a.from || '0000') > String(a.to || '9999') ||
@@ -1016,17 +897,26 @@ export function createTools(
   }
   const readScope = parseReadScope(readRequestQuestion);
   const executionQuestion = taskQuestionOutsidePublicCourses(parseReadScope(question).question, binding.schoolId);
+  const transitReader = createAssistantTransitReader(adapter, binding.schoolId, now);
   const cache = new Map<string, Promise<unknown>>();
   let ledger: Promise<Ledger> | undefined;
   const courseSelections = new Map<'catalog' | 'coursework', ReturnType<Adapter['courses']>>();
   let contextCache: Promise<Obj> | undefined;
   const workCache = new Map<string, Promise<Task[]>>();
+  let schoolDueRead: Promise<TronClassDueWorkRead> | undefined;
   let realms: Promise<{ tenantId: string; schoolId?: string }[]> | undefined;
   const tasks = new Map<string, Task>();
+  const schoolTasks = new Map<string, TronClassDueWorkTask>();
+  const schoolPlanUnavailable = new Map<string, string>();
   const ambiguousTaskIds = new Set<string>();
   const orders = new Set<string>(),
     clubs = new Set<string>();
   const cards: Card[] = [];
+  const clearStudyProposals = () => {
+    for (let index = cards.length - 1; index >= 0; index--)
+      if (cards[index].coursework) cards.splice(index, 1);
+    for (const key of cache.keys()) if (key.startsWith('propose_study_plan')) cache.delete(key);
+  };
   const publicCourseResults: AssistantPublicCourseResult[] = [];
   const sourceEventRequested = publicEventCalendarSourceIntent(executionQuestion, now);
   const sourcePostActionRequested = publicPostSourceReferenced(executionQuestion, now);
@@ -1061,9 +951,9 @@ export function createTools(
     }));
   const courseIds: string[] = [],
     tenantIds: string[] = [];
-  const getCourses = (purpose: 'catalog' | 'coursework' = 'coursework') => {
+  const getCourses = (purpose: 'catalog' | 'coursework' = 'coursework', reserveApiCalls = 0) => {
     if (!courseSelections.has(purpose)) {
-      courseSelections.set(purpose, adapter.courses({ purpose }).then(result => {
+      courseSelections.set(purpose, adapter.courses({ purpose, ...(reserveApiCalls ? { reserveApiCalls } : {}) }).then(result => {
         for (const row of result.courses) if (!courseIds.includes(row.id)) courseIds.push(row.id);
         return result;
       }));
@@ -1109,15 +999,62 @@ export function createTools(
     });
     return found;
   }
-  async function dueWork(a: Obj) {
+  async function dueWork(a: Obj, options: { sequentialNative?: boolean } = {}) {
     const from = date(a.from || taipeiDate(now)),
       to = date(a.to || addDays(from, 6));
     if (to < from || Date.parse(to) - Date.parse(from) > 30 * 86400000) return fail();
-    const { courses: list, partial: courseCoveragePartial, unverifiedCourseCount } = await getCourses();
     const unqueried: { id: string; title: string; reason: string }[] = [];
-    const found: (Task & { courseTitle: string })[] = [];
+    const found: ((Task & { courseTitle: string }) | TronClassDueWorkTask)[] = [];
+    // School coursework is independent of a nuni class-workspace. Read it before
+    // workspace fan-out can spend the API allowance needed to revalidate the
+    // platform account. Only a per-request read is cached, never across accounts.
+    let school: TronClassDueWorkRead | undefined;
+    if (binding.schoolId === 'pu' && readScopeAllowsTool(readScope, 'get_tronclass')) {
+      if (adapter.tronClassDueWork) {
+        schoolDueRead ||= adapter.tronClassDueWork();
+        try {
+          school = await schoolDueRead;
+          operationSignal()?.throwIfAborted();
+          found.push(...school.tasks);
+          school.tasks.forEach(task => schoolTasks.set(task.id, task));
+          unqueried.push(...school.unqueried);
+          if (school.unavailable)
+            unqueried.push({ id: 'tronclass', title: 'TronClass', reason: school.unavailable });
+        } catch (error) {
+          operationSignal()?.throwIfAborted();
+          if (isSessionInvalidation(error)) throw error;
+          school = { source: 'tronclass', tasks: [], partial: true, unqueried: [], href: '/tronclass', unavailable: 'unavailable' };
+          unqueried.push({ id: 'tronclass', title: 'TronClass', reason: (error as { code?: string }).code || 'UNAVAILABLE' });
+        }
+      } else if (!adapter.simulation) {
+        school = { source: 'tronclass', tasks: [], partial: true, unqueried: [], href: '/tronclass', unavailable: 'unavailable' };
+        unqueried.push({ id: 'tronclass', title: 'TronClass', reason: 'TRONCLASS_UNAVAILABLE' });
+      }
+    }
+    let list: Awaited<ReturnType<Adapter['courses']>>['courses'] = [];
+    let courseCoveragePartial = false;
+    let unverifiedCourseCount: number | undefined;
+    const schoolStudyCandidates = studyPlanSelect(executionQuestion) ? (school?.tasks ?? [])
+      .filter(task => task.submitted === false && task.dueAt && Date.parse(task.dueAt) > now)
+      .slice(0, 4) : [];
+    // Each exact school batch needs two account checks as well as its read;
+    // every proposed event also needs a final source check. Keep the native
+    // course-index read possible, then reserve what the available budget can
+    // cover. Unread courses and unplanned school work remain explicit below.
+    const schoolPlanningCost = (ledger ? 0 : 1) + 3 * new Set(schoolStudyCandidates.map(task => task.courseworkSource.courseId)).size +
+      schoolStudyCandidates.length;
+    const reservedPlanningCalls = schoolStudyCandidates.length
+      ? Math.min(10, schoolPlanningCost, Math.max(0, (adapter.remainingApiCalls?.() ?? 12) - 1)) : 0;
+    try {
+      ({ courses: list, partial: courseCoveragePartial, unverifiedCourseCount } = await getCourses('coursework', reservedPlanningCalls));
+    } catch (error) {
+      operationSignal()?.throwIfAborted();
+      if (isSessionInvalidation(error)) throw error;
+      courseCoveragePartial = true;
+      unqueried.push({ id: 'class-workspaces', title: 'nuni 課程', reason: (error as { code?: string }).code || 'UNAVAILABLE' });
+    }
     // Reserve whole assignment/quiz pairs before starting parallel work.
-    let remaining = adapter.remainingApiCalls?.() ?? 12;
+    let remaining = (adapter.remainingApiCalls?.() ?? 12) - reservedPlanningCalls;
     const selected = list.filter((c) => {
       if (workCache.has(c.id)) return true;
       if (remaining < 2) {
@@ -1127,27 +1064,31 @@ export function createTools(
       remaining -= 2;
       return true;
     });
-    await Promise.all(
-      selected.map(async (c) => {
-        try {
-          found.push(
-            ...(await bounded(
-              (child) => withOperationSignal(child, () => work(c.id)),
-              operationSignal() || new AbortController().signal,
-              3000,
-            )).map((task) => ({ ...task, courseTitle: c.title })),
-          );
-        } catch (e) {
-          if (isSessionInvalidation(e)) throw e;
-          unqueried.push({ ...c, reason: (e as { code?: string }).code || 'UNAVAILABLE' });
-        }
-      }),
-    );
-    found.sort((a, b) => String(a.dueAt || '9999').localeCompare(String(b.dueAt || '9999')));
+    const readCourse = async (c: (typeof selected)[number]) => {
+      try {
+        found.push(
+          ...(await bounded(
+            (child) => withOperationSignal(child, () => work(c.id)),
+            operationSignal() || new AbortController().signal,
+            3000,
+          )).map((task) => ({ ...task, courseTitle: c.title })),
+        );
+      } catch (e) {
+        if (isSessionInvalidation(e)) throw e;
+        unqueried.push({ ...c, reason: (e as { code?: string }).code || 'UNAVAILABLE' });
+      }
+    };
+    // Fallback context historically stops before the next private source on
+    // session invalidation. Keep that guarantee while sharing the same source
+    // projection and permissions with ordinary coursework queries.
+    if (options.sequentialNative) {
+      for (const c of selected) await readCourse(c);
+    } else await Promise.all(selected.map(readCourse));
+    found.sort((a, b) => (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity));
     const end = Date.parse(addDays(to, 1) + 'T00:00:00+08:00');
     const start = Date.parse(from + 'T00:00:00+08:00');
-    const inRange = (t: Task) => Boolean(t.dueAt && Date.parse(t.dueAt) >= start && Date.parse(t.dueAt) < end);
-    const pending = found.filter((t) => !t.submitted && t.state === 'open');
+    const inRange = (t: { dueAt: string | null }) => Boolean(t.dueAt && Date.parse(t.dueAt) >= start && Date.parse(t.dueAt) < end);
+    const pending = found.filter((t) => t.submitted === false && t.state === 'open');
     return {
       from,
       to,
@@ -1155,12 +1096,17 @@ export function createTools(
         (t) => t.dueAt && Date.parse(t.dueAt) >= Math.max(now, start) && Date.parse(t.dueAt) < end,
       ),
       undated: pending.filter((t) => !t.dueAt),
-      submitted: found.filter((t) => t.submitted && inRange(t)),
-      overdue: found.filter((t) => !t.submitted && inRange(t) && t.dueAt && Date.parse(t.dueAt) < now),
-      partial: courseCoveragePartial || unqueried.length > 0,
+      submitted: found.filter((t) => t.submitted === true && inRange(t)),
+      overdue: found.filter((t) => t.submitted === false && inRange(t) && t.dueAt && Date.parse(t.dueAt) < now),
+      unconfirmed: found.filter((t) => t.submitted === null && (!t.dueAt || inRange(t))),
+      partial: courseCoveragePartial || school?.partial === true || unqueried.length > 0,
       unqueried,
       ...(unverifiedCourseCount ? { unverifiedCourseCount } : {}),
-      source: 'class-workspaces',
+      source: school ? 'class-workspaces / tronclass' : 'class-workspaces',
+      ...(school ? { school: {
+        source: 'tronclass', fetchedAt: school.fetchedAt, partial: school.partial,
+        ...(school.unavailable ? { unavailable: school.unavailable } : {}), href: school.href,
+      } } : {}),
     };
   }
   async function propose(raw: Obj, studyTask?: Task, requestQuestion = executionQuestion, gradingGuard?: GradingGuard) {
@@ -1178,6 +1124,16 @@ export function createTools(
     const priorEvents = cards.filter((card) => card.tool === 'propose_personal_event');
     validateEventProposal(l, raw, priorEvents.map(card => eventArgs(card.args)), now, scheduleIntent(executionQuestion));
     await requirePermission('createPersonalEvent');
+    const studyGuard = studyTask ? studyGuardForTask(studyTask, 'study') : undefined;
+    if (studyGuard) {
+      try {
+        await assertCourseworkSourceCurrent(adapter, studyGuard);
+        operationSignal()?.throwIfAborted();
+      } catch (error) {
+        clearStudyProposals();
+        throw error;
+      }
+    }
     // A concurrent/late public lookup cannot turn these model-supplied fields
     // into a source-bound event while ledger or permission reads were pending.
     if (!studyTask && requiresEventSelection()) return fail('CAMPUS_EVENT_SELECTION_REQUIRED', 409);
@@ -1190,7 +1146,7 @@ export function createTools(
       now,
       sequence(),
       priorEvents.at(-1),
-      studyTask ? studyGuardForTask(studyTask, 'study') : undefined, gradingGuard,
+      studyGuard, gradingGuard,
     );
     cards.push(card);
     return { proposed: true, ...raw, requiresConfirmation: true };
@@ -1198,6 +1154,11 @@ export function createTools(
   async function dispatch(name: string, raw: unknown, requestQuestion = executionQuestion, gradingGuard?: GradingGuard): Promise<unknown> {
     const a = validateTool(name, raw);
     switch (name) {
+      case 'get_my_profile':
+        if (!adapter.personalProfile || binding.schoolId !== 'pu')
+          return { source: 'tronclass', schoolId: binding.schoolId, checkedAt: new Date(now).toISOString(),
+            status: 'unavailable', reason: binding.schoolId === 'pu' ? 'source_unavailable' : 'unsupported_school' };
+        return adapter.personalProfile();
       case 'get_teaching_overview':
       case 'get_merchant_overview': {
         if (!connectedServiceReads(readScope.question).some(read =>
@@ -1547,12 +1508,7 @@ export function createTools(
       case 'get_notifications':
         return adapter.notifications(Number(a.limit || 5));
       case 'get_transit':
-        return compactTransitResult(
-          await adapter.transit({
-            ...a,
-            ...(a.action === 'campus' ? { schoolId: binding.schoolId } : {}),
-          }),
-        );
+        return transitReader(a, requestQuestion);
       case 'get_campus_info':
         return {
           officialSource:
@@ -1597,23 +1553,28 @@ export function createTools(
       case 'propose_study_plan': {
         const requested = Array.isArray(a.taskIds) ? (a.taskIds as string[]) : [];
         if (new Set(requested).size !== requested.length) return fail();
-        if (requested.length && requested.some((k) => !tasks.has(k) || ambiguousTaskIds.has(k))) return fail('UNKNOWN_PENDING_TASK');
-        const selected = (requested.length ? requested.map((k) => tasks.get(k)!) : [...tasks.values()].filter((t) => !t.submitted && t.state === 'open' && t.dueAt && Date.parse(t.dueAt) >= now))
-          .sort((a, b) => String(a?.dueAt || '9999').localeCompare(String(b?.dueAt || '9999')))
+        const unread = requested.filter(key => schoolPlanUnavailable.has(key));
+        if (requested.length && requested.some((k) => (!tasks.has(k) && !schoolPlanUnavailable.has(k)) || ambiguousTaskIds.has(k))) return fail('UNKNOWN_PENDING_TASK');
+        const selected = (requested.length ? requested.filter(key => tasks.has(key)).map((k) => tasks.get(k)!) : [...tasks.values()].filter((t) => !t.submitted && t.state === 'open' && t.dueAt && Date.parse(t.dueAt) >= now))
+          .sort((a, b) => (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity))
           .slice(0, 4);
         if (selected.some(t => ambiguousTaskIds.has(t.id))) return fail('UNKNOWN_PENDING_TASK');
         if (selected.some((t) => t.submitted || t.state !== 'open'))
           return fail('UNKNOWN_PENDING_TASK');
         const blockTitle = typeof a.blockTitle === 'string' ? a.blockTitle.trim().slice(0, 40) : '';
-        if (!selected.length && !blockTitle)
-          return { planned: [], unplanned: 0, note: '目前期間沒有未交作業可安排' };
+        if (!selected.length && (!blockTitle || unread.length))
+          return { planned: [], unplanned: unread.length,
+            ...(unread.length ? { unavailable: unread.map(id => ({ id, reason: schoolPlanUnavailable.get(id) })) } : {}),
+            note: unread.length ? '所選校方作業尚未完成重新核對，這次未建立安排' : '目前期間沒有未交作業可安排' };
         const days = [...new Set(Array.isArray(a.dates) && a.dates.length ? (a.dates as string[]) : [String(a.date)])]
           .filter((day) => day >= taipeiDate(now))
           .sort()
           .slice(0, 7);
         if (String(a.from || '08:00') >= String(a.to || '22:00'))
           return selected.length
-            ? { planned: [], unplanned: selected.length, note: '指定時段沒有可安排空檔' }
+            ? { planned: [], unplanned: selected.length + unread.length,
+              ...(unread.length ? { unverifiedTasks: unread.map(id => ({ id, reason: schoolPlanUnavailable.get(id) })) } : {}),
+              note: '指定時段沒有可安排空檔' }
             : { planned: [], unplanned: days.length, unplannedDates: days.map(day => ({ date: day, reason: 'no_free_time' })),
               note: '指定時段沒有可安排空檔' };
         const ledger = await getLedger();
@@ -1669,7 +1630,9 @@ export function createTools(
           slot.startTime = endTime;
           slot.minutes -= minutes;
         }
-        return { planned, unplanned: selected.length - planned.length, ...(unavailable ? { unavailable } : {}) };
+        return { planned, unplanned: selected.length - planned.length + unread.length,
+          ...(unread.length ? { unverifiedTasks: unread.map(id => ({ id, reason: schoolPlanUnavailable.get(id) })) } : {}),
+          ...(unavailable ? { unavailable } : {}) };
       }
     }
     return fail('UNKNOWN_TOOL');
@@ -1688,7 +1651,7 @@ export function createTools(
         school: binding.schoolId,
         schoolSource: 'browse_scope',
         source: 'personal-imports / class-workspaces',
-        coverage: '最多三門課；僅已同步個人資料',
+        coverage: '僅目前已同步且已授權讀取的個人資料；每項摘要最多三筆',
         simulation: adapter.simulation,
       };
     try {
@@ -1704,39 +1667,28 @@ export function createTools(
       missing.push('personal-imports');
     }
     try {
-      const { courses: list, partial: courseCoveragePartial } = await getCourses();
+      const due = await dueWork({ from: today, to: addDays(today, 6) }, { sequentialNative: true });
+      if (due.partial) missing.push('course_coverage');
+      result.due = due.pending.slice(0, 3);
+      result.unconfirmedWork = due.unconfirmed.slice(0, 3);
+      result.unqueriedCourses = due.unqueried;
+      result.source = 'personal-imports / ' + due.source;
+      if (due.school) result.schoolCoursework = due.school;
+      const { courses: list } = await getCourses();
       result.courses = list.slice(0, 3);
-      if (courseCoveragePartial || list.length > 3) missing.push('course_coverage');
-      const found: Task[] = [];
-      for (const c of list.slice(0, 3)) {
-        try {
-          found.push(...(await work(c.id)));
-        } catch (e) {
-          if (isSessionInvalidation(e)) throw e;
-          missing.push('course_work');
-        }
-      }
-      result.due = found
-        .filter(
-          (t) =>
-            !t.submitted &&
-            t.state === 'open' &&
-            t.dueAt &&
-            Date.parse(t.dueAt) >= now &&
-            Date.parse(t.dueAt) < Date.parse(addDays(today, 7) + 'T00:00:00+08:00'),
-        )
-        .sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt)))
-        .slice(0, 3);
+      if (list.length > 3 && !due.partial) missing.push('course_coverage');
     } catch (e) {
       if (isSessionInvalidation(e)) throw e;
       missing.push('courses');
     }
-    try {
-      result.realms = await getRealms();
-      if (!(result.realms as unknown[]).length) missing.push('realm_school_mapping');
-    } catch (e) {
-      if (isSessionInvalidation(e)) throw e;
-      missing.push('realms');
+    if (!studyPlanSelect(executionQuestion)) {
+      try {
+        result.realms = await getRealms();
+        if (!(result.realms as unknown[]).length) missing.push('realm_school_mapping');
+      } catch (e) {
+        if (isSessionInvalidation(e)) throw e;
+        missing.push('realms');
+      }
     }
     if (!adapter.simulation) missing.push('notifications_NOT_CONNECTED');
     result.missing = missing;
@@ -1785,7 +1737,7 @@ export function createTools(
         get_food_order: '先呼叫 list_food_orders 取得 orderId',
         get_club_feed: '先呼叫 list_clubs 取得 communityId',
         propose_study_plan: '可省略 taskIds；伺服器會用已讀取的未交作業安排，勿向使用者索取代碼',
-        get_transit: '先以 action=campus 查詢；arrivals 需真實 city/stopId',
+        get_transit: '靜宜即時到站用 campus-next；目的地用 direct + destination；站牌用 campus/search，arrivals 僅接受本輪查得的 city/stopId。過期資料不報即時分鐘',
       };
       return {
         ...(name === 'get_public_courses' ? {
@@ -1881,13 +1833,40 @@ export function createTools(
         const day = typeof cleaned.date === 'string' ? String(cleaned.date) : taipeiDate(now);
         await dueWork({ from: day, to: addDays(day, 6) });
         if (!Array.isArray(cleaned.taskIds) || !cleaned.taskIds.length) {
-          const pending = [...tasks.values()]
-            .filter((row) => !row.submitted && row.state === 'open' && row.dueAt && Date.parse(row.dueAt) >= now)
-            .sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt)))
+          const pending = [...[...tasks.values()].filter(task => !task.courseworkSource),
+            ...schoolTasks.values()]
+            .filter((row) => row.submitted === false && row.state === 'open' && row.dueAt && Date.parse(row.dueAt) >= now)
+            .sort((a, b) => Date.parse(a.dueAt!) - Date.parse(b.dueAt!))
             .slice(0, 4)
             .map((row) => row.id);
           if (pending.length) cleaned.taskIds = pending;
           else delete cleaned.taskIds;
+        }
+        const selectedIds = Array.isArray(cleaned.taskIds) ? cleaned.taskIds : [];
+        const selectedSchoolTasks = selectedIds.flatMap(key => typeof key === 'string' && schoolTasks.has(key)
+          ? [schoolTasks.get(key)!] : []);
+        if (selectedSchoolTasks.length) {
+          // A native workspace cannot acquire a school's authority by using a
+          // matching display ID. Source identity remains the only authority.
+          if (selectedSchoolTasks.some(item => tasks.has(item.id) && !tasks.get(item.id)!.courseworkSource))
+            return fail('UNKNOWN_PENDING_TASK', 409);
+          const previous = new Map(selectedSchoolTasks.flatMap(item => tasks.has(item.id)
+            ? [[item.id, tasks.get(item.id)!] as const] : []));
+          let checked: Awaited<ReturnType<typeof loadTronClassStudyTasks>>;
+          try { checked = await loadTronClassStudyTasks(adapter, selectedSchoolTasks, { reserveLedgerRead: !ledger }); }
+          catch (error) { clearStudyProposals(); throw error; }
+          for (const item of selectedSchoolTasks) { tasks.delete(item.id); schoolPlanUnavailable.delete(item.id); }
+          const changed = [...checked.tasks].some(([key, task]) => previous.has(key) &&
+            canonical(studyGuardForTask(previous.get(key)!, 'study')) !== canonical(studyGuardForTask(task, 'study')));
+          if (changed) { clearStudyProposals(); return fail('COURSEWORK_CHANGED', 409); }
+          checked.tasks.forEach((task, key) => tasks.set(key, task));
+          checked.unavailable.forEach(item => schoolPlanUnavailable.set(item.id, item.reason));
+          // A repeated model call cannot retrieve an old proposal after its
+          // school source or grant stopped verifying.
+          if (checked.unavailable.some(item => previous.has(item.id))) {
+            clearStudyProposals();
+            return fail('COURSEWORK_CHANGED', 409);
+          }
         }
       }
       if (name === 'list_food_orders' && reorder) delete cleaned.state;
@@ -1897,7 +1876,7 @@ export function createTools(
       // endpoint fields as an unfiltered query for the bound campus.
       if (['get_campus_announcements', 'get_campus_events', 'get_lost_found', 'get_campus_map', 'get_public_social', 'get_school_info', 'get_library_catalog', 'get_teaching_overview', 'get_merchant_overview'].includes(name)) validateTool(name, cleaned);
       const ignored = Object.keys(cleaned).filter((k) => !(k in (definitions[name]?.[0] || {})));
-      if (name === 'get_transit' && cleaned.action === 'campus') {
+      if (name === 'get_transit' && (cleaned.action === 'campus' || cleaned.action === 'campus-next')) {
         for (const key of ['city', 'stopId']) if (key in cleaned) ignored.push(key);
       }
       ignored.forEach((k) => delete cleaned[k]);
