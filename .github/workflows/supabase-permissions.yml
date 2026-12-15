@@ -6,6 +6,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'supabase/tests/**'
+      - 'supabase/rollbacks/**'
       - 'supabase/config.toml'
       - 'supabase/functions/**'
       - 'scripts/supabase-permissions/**'
