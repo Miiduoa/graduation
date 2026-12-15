@@ -26,7 +26,7 @@ textarea::placeholder {
   );
   --page-padding-inline: 32px;
   --page-padding-block: 32px;
-  --page-title-size: clamp(1.375rem, 2vw, var(--type-title-size));
+  --page-title-size: calc(clamp(1.375rem, 2vw, 1.75rem) + var(--font-h1-size) - 1.5rem);
 
   /* ── Motion (same values as the app) ── */
   --duration-instant: 100ms;
