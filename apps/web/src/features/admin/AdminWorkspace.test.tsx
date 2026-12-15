@@ -1914,3 +1914,56 @@ it('focuses the review queue and opens the requested management section from the
   expect(window.location.hash).toBe('#school-review');
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
 });
+
+it('adds accounts and platform admins to the sidebar only when the API can do them', async () => {
+  const extra = capable('account-lookup', 'account-suspension', 'platform-operators');
+  fetcher.mockImplementation(async (url: string) => {
+    if (url === '/api/platform-admin/operators')
+      return ok({
+        operators: [
+          {
+            platformAccountId: 'pa_11111111-1111-4111-8111-111111111111',
+            displayName: '林自己',
+            email: 'me@campus.example',
+            grantedAt: '2026-10-01T02:00:00.000Z',
+            isSelf: true,
+          },
+        ],
+      });
+    return extra(url) ?? standard(url);
+  });
+  render(<AdminWorkspace />);
+  const nav = within(screen.getByRole('navigation', { name: '平台管理項目' }));
+  fireEvent.click(await nav.findByRole('button', { name: '帳號' }));
+  expect(window.location.hash).toBe('#accounts');
+  expect(screen.getByRole('heading', { level: 1, name: '帳號' })).toBeTruthy();
+  expect(screen.getByLabelText('信箱或帳號代號')).toBeTruthy();
+  expect(nav.getByText('帳號與權限')).toBeTruthy();
+  fireEvent.click(nav.getByRole('button', { name: '平台管理員' }));
+  expect(window.location.hash).toBe('#operators');
+  expect(await screen.findByText('林自己（你）')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /移除林自己/ })).toBeNull();
+});
+
+it('keeps accounts and platform admins out of sight while the API cannot do them', async () => {
+  window.history.replaceState(null, '', '/admin#accounts');
+  fetcher.mockImplementation(async (url: string) =>
+    url === '/api/platform-admin/capabilities'
+      ? new Response(JSON.stringify({ error: 'NOT_FOUND' }), {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        })
+      : standard(url),
+  );
+  render(<AdminWorkspace />);
+  // A saved link settles once the capability read fails, instead of loading forever.
+  expect(await screen.findByRole('heading', { name: '帳號查詢尚未開通' })).toBeTruthy();
+  const nav = within(screen.getByRole('navigation', { name: '平台管理項目' }));
+  expect(nav.queryByRole('button', { name: '帳號' })).toBeNull();
+  expect(nav.queryByRole('button', { name: '平台管理員' })).toBeNull();
+  expect(nav.queryByText('帳號與權限')).toBeNull();
+  expect(screen.queryByLabelText('信箱或帳號代號')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '回營運總覽' }));
+  expect(window.location.hash).toBe('#overview');
+  expect(fetcher.mock.calls.some(([url]) => /\/(accounts|operators)/.test(url))).toBe(false);
+});
