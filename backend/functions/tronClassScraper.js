@@ -1392,6 +1392,31 @@ function httpError(status) {
   return error;
 }
 
+const SITE_ANNOUNCEMENT_PAGE_SIZE = 50;
+const SITE_ANNOUNCEMENT_MAX_PAGES = 20;
+const SITE_ANNOUNCEMENT_MAX_ITEMS = 5000;
+
+/** Empty `errors: []` / `error: null` are success envelopes, not failed pages. */
+function tronClassJsonEnvelopeFailed(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return true;
+  if (data.success === false) return true;
+  if (typeof data.status === 'number' && data.status >= 400) return true;
+  if (data.error != null && data.error !== false && data.error !== '') return true;
+  if (!Object.hasOwn(data, 'errors')) return false;
+  if (Array.isArray(data.errors)) return data.errors.length > 0;
+  return data.errors != null && data.errors !== false;
+}
+
+function tronClassAnnouncementNeedsAnotherPage(data, accumulated) {
+  if (data.has_next === true || data.has_more === true || data.next_page != null || data.next_cursor != null) {
+    return true;
+  }
+  if (data.total == null) return false;
+  const total = homeworkPaginationNumber(data.total, false);
+  if (total === null) return true;
+  return accumulated < total;
+}
+
 function isLegacyPaginationNumberInput(value) {
   if (Array.isArray(value)) return value.every(isLegacyPaginationNumberInput);
   return value == null || ['number', 'string', 'boolean', 'bigint'].includes(typeof value);
@@ -1655,18 +1680,40 @@ async function tcFetchAnnouncements(cookies) {
 
 /** @param {TronClassReadOptions=} readOptions */
 async function tcFetchAnnouncementsStrict(cookies, readOptions) {
-  // 未帶讀取選項的舊呼叫端維持原本行為，不套用新的逾時與大小上限。
-  const data = await tcFetchJson(`${tcBase()}/api/announcement`, cookies,
-    readOptions === undefined ? {}
-      : { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
-  const items = data?.announcements;
-  if (!Array.isArray(items)) throw httpError(502);
-  if (readOptions !== undefined && ('error' in data || 'errors' in data || data.success === false ||
-    (typeof data.status === 'number' && data.status >= 400) ||
-    (data.has_next !== undefined && data.has_next !== false) || (data.has_more !== undefined && data.has_more !== false) ||
-    data.next_page != null || data.next_cursor != null ||
-    (data.total != null && data.total !== items.length && data.total !== String(items.length)))) throw httpError(502);
-  return items;
+  const strict = readOptions !== undefined;
+  // 未帶讀取選項的舊呼叫端維持原本行為，不套用新的逾時、分頁與大小上限。
+  const limits = strict
+    ? { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 }
+    : {};
+  const seen = new Set();
+  const items = [];
+  let page = 1;
+  while (page <= SITE_ANNOUNCEMENT_MAX_PAGES) {
+    const path = page === 1
+      ? '/api/announcement'
+      : `/api/announcement?page=${page}&page_size=${SITE_ANNOUNCEMENT_PAGE_SIZE}`;
+    const data = await tcFetchJson(`${tcBase()}${path}`, cookies, limits);
+    const pageItems = data?.announcements;
+    if (!Array.isArray(pageItems) || (strict && tronClassJsonEnvelopeFailed(data))) throw httpError(502);
+    if (strict && page > 1 && pageItems.length > SITE_ANNOUNCEMENT_PAGE_SIZE) throw httpError(502);
+    let added = 0;
+    for (const row of pageItems) {
+      const id = row && typeof row === 'object' && Number.isSafeInteger(row.id) ? row.id : null;
+      if (id != null) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      items.push(row);
+      added += 1;
+    }
+    if (!strict) return items;
+    if (items.length > SITE_ANNOUNCEMENT_MAX_ITEMS) throw httpError(502);
+    if (!tronClassAnnouncementNeedsAnotherPage(data, items.length)) return items;
+    if (added === 0 && page > 1) throw httpError(502);
+    const reportedPage = homeworkPaginationNumber(data.page, false);
+    page = (reportedPage ?? page) + 1;
+  }
+  throw httpError(502);
 }
 
 /**

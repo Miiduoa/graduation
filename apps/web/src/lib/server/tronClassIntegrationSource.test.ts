@@ -62,9 +62,28 @@ describe('independent TronClass source', () => {
     expect(index.courses[1]).not.toHaveProperty('scheduleReadError');
     expect(index.partial).toBe(true);
     expect(index.errors).toEqual([{ courseId: null, area: 'courses', message: '部分課程的上課時間尚未完整讀取，請重新整理。' }]);
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(async (_cookies, courseId) => ({
+      ok: true, value: {
+        homework_activities: [{ ...assignment, id: 200 + courseId, course_id: courseId }],
+        total: 1,
+      },
+    }));
     const snapshot = await reader('platform:owner', { revision: binding.revision });
     expect(snapshot.courses[0].datedMeetings).toEqual(datedMeetings);
-    expect(snapshot.partial).toBe(true);
+    expect(snapshot.partial).toBe(false);
+    expect(snapshot.errors).toEqual([]);
+  });
+
+  it('does not treat leftover timetable read errors as missing homework during a coursework overview', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [{ ...course, datedMeetings: [{ date: '2026-12-19', startTime: '09:25', endTime: '11:15' }],
+        scheduleReadError: 'unavailable' }] : []);
+    const snapshot = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(snapshot.homework).toHaveLength(1);
+    expect(snapshot.partial).toBe(false);
+    expect(snapshot.errors).toEqual([]);
+    expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === undefined)).toBe(true);
   });
 
   it('retains successful empty dated reads but does not publish invalid occurrences as complete', async () => {
@@ -133,6 +152,27 @@ describe('independent TronClass source', () => {
     expect(result.announcements).toEqual([{ id: 'site:45', title: '校園日', courseId: null, courseName: '全校公告',
       content: '下午一點', publishedAt: null, source: 'site', href: 'https://tronclass.pu.edu.tw/' }]);
     expect(bindings.assertCurrent).toHaveBeenLastCalledWith('platform:owner', binding.revision, binding.userId);
+  });
+
+  it('reads homework for every listed course instead of marking a display cap as a failed source', async () => {
+    const { reader, source } = setup();
+    const rows = Array.from({ length: 41 }, (_, index) => ({
+      ...course, id: 101 + index, name: `課程${index + 1}`,
+    }));
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing' ? rows : []);
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(async (_cookies, courseId) => ({
+      ok: true, value: {
+        homework_activities: [{ ...assignment, id: 1000 + courseId, course_id: courseId, title: `作業${courseId}` }],
+        total: 1,
+      },
+    }));
+    const snapshot = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map(call => call[1]).sort((a, b) => a - b))
+      .toEqual(rows.map(row => row.id));
+    expect(snapshot.homework).toHaveLength(41);
+    expect(snapshot.partial).toBe(false);
+    expect(snapshot.errors).toEqual([]);
+    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls).toHaveLength(40);
   });
 
   it('preserves the other verified coursework when only the school-wide announcement feed fails', async () => {

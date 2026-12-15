@@ -30,6 +30,7 @@ import { teacherReviewHref } from './teacherReviewNavigation';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import type { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
+import { schoolCourseworkGapCopy } from '@/lib/schoolCourseworkSources';
 import {
   classroomCourses,
   classroomCourseInDirectory,
@@ -596,7 +597,7 @@ export function WorkspaceList({
                     : schoolMessage
                       ? schoolMessage
                       : schoolSnapshot
-                        ? '部分學校課務尚未取得。'
+                        ? schoolCourseworkGapCopy(schoolSnapshot.errors)
                         : '學校課程與作業尚未讀取。'}
                 {!schoolBusy && schoolCoursework.view.phase !== 'disconnected' && (
                   <button

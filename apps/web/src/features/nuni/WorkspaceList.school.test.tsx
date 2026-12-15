@@ -236,6 +236,29 @@ it('does not use the previous personal owner as the new platform school identity
   expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
 });
 
+it('hides the school coursework notice when every enabled TronClass source succeeded', async () => {
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  await screen.findByRole('link', { name: /學校資料庫/ });
+  expect(screen.queryByText('部分學校課務尚未取得。')).toBeNull();
+  expect(screen.queryByRole('button', { name: '重試學校課務' })).toBeNull();
+});
+
+it('names the failed school source instead of a generic partial banner', async () => {
+  const snapshot = state.view.snapshot!;
+  state.view = {
+    ...state.view,
+    snapshot: {
+      ...snapshot,
+      partial: true,
+      errors: [{ courseId: null, area: 'announcements', message: '全校公告暫時無法讀取。' }],
+    },
+  };
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  expect(screen.getByText(/全校公告暫時無法讀取/)).toBeTruthy();
+  expect(screen.queryByText('部分學校課務尚未取得。')).toBeNull();
+  expect(screen.getByRole('button', { name: '重試學校課務' })).toBeTruthy();
+});
+
 it('removes retained school courses during status verification without hiding nuni courses', async () => {
   const view = render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
   await screen.findByRole('link', { name: /平台程式設計/ });

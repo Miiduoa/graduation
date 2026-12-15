@@ -539,7 +539,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
               source.fetchCourses(binding.cookies, {
                 userId: binding.userId, status, ...(includeSchedule ? { includeSchedule: true } : {}),
               }, options)),
-            deniedStudentRoles, includeSchedule, binding.userId, incompleteSchedules, origin);
+            deniedStudentRoles, includeSchedule, binding.userId,
+            includeSchedule ? incompleteSchedules : undefined, origin);
             for (const item of rows) {
               const previous = indexed.get(item.id);
               if (!previous) {
@@ -958,19 +959,15 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
       }
       const selected = options.courseId
-        ? courses.filter((course) => course.id === options.courseId) : courses.slice(0, MAX_OVERVIEW_COURSES);
-      if (include.homework && !options.courseId && courses.length > MAX_OVERVIEW_COURSES) {
-        errors.push({ courseId: null, area: 'homework', message: `這次整理前 ${MAX_OVERVIEW_COURSES} 門課的作業；選擇個別課程可讀取該課完整清單。` });
-      }
+        ? courses.filter((course) => course.id === options.courseId) : courses;
+      const contentCourses = options.courseId
+        ? selected : courses.slice(0, MAX_OVERVIEW_COURSES);
+      const contentIds = new Set(contentCourses.map((course) => course.id));
       const homework: TronClassHomeworkItem[] = [];
       const overview = options.overviewContents === true && !options.courseId && !authorization && options.include === undefined;
       const contents: CourseContents = { announcements: [], materials: [], errors: [],
         ...(overview ? { otherActivities: [] } : {}) };
-      if (overview && (courseErrors.length > 0 || courses.length > selected.length)) delete contents.otherActivities;
-      if (overview && courses.length > selected.length) {
-        for (const area of ['announcements', 'materials'] as const)
-          errors.push({ courseId: null, area, message: `本次顯示前 ${selected.length} 門課的公告與教材。` });
-      }
+      if (overview && (courseErrors.length > 0 || contentCourses.length < courses.length)) delete contents.otherActivities;
       if (include.homework) {
         let cursor = 0;
         let stopped = false;
@@ -981,7 +978,7 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
               const result = await readHomework(source, binding.cookies, course, check, read);
               homework.push(...result.homework);
               errors.push(...result.errors);
-              if (overview) {
+              if (overview && contentIds.has(course.id)) {
                 const feed = await readContents(source, binding.cookies, course, check, read,
                   { announcements: true, materials: true, otherActivities: true });
                 if (contents.otherActivities) {
