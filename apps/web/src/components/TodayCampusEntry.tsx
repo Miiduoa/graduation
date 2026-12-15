@@ -33,6 +33,8 @@ import { SchoolQuickPicker } from './SchoolQuickPicker';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { AssistantWorkspaceEntry } from './AssistantWorkspaceEntry';
 import styles from './TodayCampusEntry.module.css';
+import gestureStyles from '@/features/nuni/assistant/AssistantGestures.module.css';
+import { useSheetHandle } from '@/features/nuni/assistant/useAssistantGestures';
 import {
   getAssistantRoleWorkflow,
   type AssistantWorkContext,
@@ -487,6 +489,31 @@ function LocalAssistantDisclosure({
     [draftScope],
   );
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
+  const sheetBody = useRef<HTMLDivElement>(null);
+  const lastToggle = useRef(false);
+  function handleToggle(panel: HTMLDetailsElement) {
+    if (lastToggle.current === panel.open) return;
+    lastToggle.current = panel.open;
+    setOpened(panel.open);
+    onOpenChange(panel.open);
+    if (panel.open) {
+      setHasOpened(true);
+      return;
+    }
+    stopAssistantVoice(panel);
+    clearAssistantAnchor('today-voice-entry');
+  }
+  // Dragging the handle opens and closes the panel like a sheet. State is
+  // reconciled once, when the sheet settles, so the layout above never jumps mid-drag.
+  const sheet = useSheetHandle<HTMLElement>({
+    body: sheetBody,
+    onPrepare: () => setHasOpened(true),
+    onSettle: (isOpen) => {
+      const panel = disclosure.current;
+      if (panel) handleToggle(panel);
+      if (isOpen) setFocusRequest((request) => request + 1);
+    },
+  });
 
   const openAssistant = useCallback(() => {
     const panel = disclosure.current;
@@ -573,7 +600,7 @@ function LocalAssistantDisclosure({
       <details
         ref={disclosure}
         id="today-voice-entry"
-        className={styles.disclosure}
+        className={`${styles.disclosure} ${gestureStyles.sheetHost}`}
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || event.nativeEvent.isComposing || !event.currentTarget.open)
             return;
@@ -588,23 +615,19 @@ function LocalAssistantDisclosure({
           (trigger?.isConnected ? trigger : event.currentTarget.querySelector('summary'))?.focus();
         }}
         onToggle={({ currentTarget: panel, target }) => {
-          if (target !== panel) return;
-          setOpened(panel.open);
-          onOpenChange(panel.open);
-          if (panel.open) {
-            setHasOpened(true);
-            return;
-          }
-          stopAssistantVoice(panel);
-          clearAssistantAnchor('today-voice-entry');
+          if (target !== panel || panel.hasAttribute('data-sheet-active')) return;
+          handleToggle(panel);
         }}
       >
-        <summary className={styles.trigger}>
+        <summary
+          {...sheet.bind}
+          className={`${styles.trigger} ${gestureStyles.sheetHandle}`}
+        >
           <CampusIcon name="social" size={20} />
           <strong>問 nuni</strong>
           <span className={styles.triggerHint}>打字或語音詢問</span>
         </summary>
-        <div className={styles.body}>
+        <div ref={sheetBody} className={`${styles.body} ${gestureStyles.sheetBody}`}>
           {hasOpened && (
             <TodayCampusEntry
               active={opened}

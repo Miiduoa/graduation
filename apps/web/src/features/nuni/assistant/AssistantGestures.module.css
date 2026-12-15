@@ -1,0 +1,405 @@
+/* Gesture surfaces. useAssistantGestures writes positions as custom
+   properties (--gesture-x, --composer-extra, --pull, --sheet-h), so the finger
+   moves things 1:1 and the release spring runs in JS. Motion tokens come from
+   the shared theme; --assistant-spring is defined by the assistant roots. */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Swipe a reply ── */
+
+.swipeRow {
+  position: relative;
+  --tray-w: 148px;
+}
+
+/* Clip only while the reply is out of place, so focus rings at rest stay whole. */
+.swipeRow[data-swipe-open] {
+  overflow-x: clip;
+}
+
+.swipeRow > :first-child {
+  translate: var(--gesture-x, 0px) 0;
+}
+
+.swipeToggle {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+/* Touch screens use the swipe; the button stays reachable for screen readers
+   and keyboards, and shows up whenever the tray is open. */
+.swipeRow:focus-within .swipeToggle,
+.swipeRow[data-swipe-open] .swipeToggle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .swipeRow:hover .swipeToggle {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .swipeToggle:hover {
+    background: var(--bg-soft);
+    color: var(--text);
+  }
+}
+
+.swipeTray {
+  position: absolute;
+  inset-block: 44px 0;
+  inset-inline-end: 0;
+  inline-size: var(--tray-w);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding-inline-start: 12px;
+  opacity: var(--gesture-p, 0);
+}
+
+.swipeTray[inert] {
+  pointer-events: none;
+}
+
+.trayButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-move) var(--assistant-spring, var(--ease-enter));
+}
+
+.trayButton:active:not(:disabled) {
+  background: var(--panel2);
+  transform: scale(0.95);
+  transition-duration: var(--duration-instant);
+}
+
+.trayButton:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .trayButton:hover:not(:disabled) {
+    background: var(--bg-soft);
+    border-color: var(--border-strong);
+  }
+}
+
+/* ── Press and hold to confirm ── */
+
+.hold {
+  gap: 8px;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.hold[data-holding] {
+  background: var(--brand2);
+}
+
+.holdRing {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  rotate: -90deg;
+}
+
+.holdTrack,
+.holdFill {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.holdTrack {
+  opacity: 0.35;
+}
+
+.holdFill {
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--hold, 0));
+  transition: stroke-dashoffset var(--duration-exit, 160ms) var(--ease-exit);
+}
+
+/* Progress is a timer, not decoration: it follows the hold 1:1 with no easing. */
+.hold[data-holding] .holdFill {
+  transition: none;
+}
+
+
+/* ── Composer grabber ── */
+
+form.composerHost textarea {
+  min-height: calc(44px + var(--composer-extra, 0px));
+  max-height: max(calc(8lh + 20px), calc(44px + var(--composer-extra, 0px)));
+}
+
+.grabber {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  inline-size: 88px;
+  block-size: 20px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A larger target that grows upward, away from the text field. */
+.grabber::after {
+  content: '';
+  position: absolute;
+  inset: -14px -8px 0;
+}
+
+.grabberBar {
+  inline-size: 32px;
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    scale var(--duration-move) var(--assistant-spring, var(--ease-enter));
+}
+
+.grabber:active .grabberBar {
+  background: var(--muted);
+  scale: 1.25 1;
+}
+
+/* ── Thread: pull down for suggestions ── */
+
+.thread {
+  position: relative;
+}
+
+.thread :global([role='log']) {
+  overscroll-behavior-y: contain;
+}
+
+.pullSheet {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: var(--pull-top, 0px);
+  inset-inline-start: var(--pull-left, 0px);
+  inline-size: var(--pull-width, 100%);
+  block-size: var(--pull, 0px);
+  overflow: hidden;
+  border-end-start-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
+  background: var(--bg-soft);
+}
+
+.pullChips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 12px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  opacity: var(--pull-p, 0);
+  translate: 0 calc((1 - var(--pull-p, 0)) * -16px);
+}
+
+.pullChips::-webkit-scrollbar {
+  display: none;
+}
+
+.pullChips > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* The keyboard way to the same suggestions: visible when focused. */
+.revealOnFocus {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 4;
+  inline-size: 1px;
+  block-size: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.revealOnFocus:focus-visible {
+  inline-size: auto;
+  block-size: auto;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  clip-path: none;
+  overflow: visible;
+}
+
+/* The jump pill rises with the same spring as messages. The doubled class
+   outranks the base animation in AssistantReply.module.css. */
+.jumpSpring.jumpSpring {
+  transform-origin: 50% 100%;
+  animation: jumpPillIn var(--duration-move, 320ms) var(--assistant-spring, var(--ease-enter))
+    backwards;
+}
+
+@keyframes jumpPillIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── Home panel sheet ── */
+
+.sheetHandle {
+  position: relative;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.sheetHandle::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  inline-size: 36px;
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  pointer-events: none;
+}
+
+.sheetHost[data-sheet-active] {
+  border-color: var(--border-strong);
+}
+
+/* While dragged, the sheet (not the unfold transition) sets the height. */
+.sheetHost[data-sheet-active]::details-content {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+.sheetHost[data-sheet-active] .sheetBody {
+  max-height: var(--sheet-h, 0px);
+  overflow: hidden;
+}
+
+/* ── Reduced motion ──
+   Dragging still follows the finger (that is input, not animation); every
+   transition and keyframe animation here is turned off, for both the system
+   preference and the account setting on <html>. */
+
+@media (prefers-reduced-motion: reduce) {
+  .swipeToggle,
+  .trayButton,
+  .holdFill,
+  .grabberBar {
+    transition: none;
+  }
+
+  .trayButton:active:not(:disabled) {
+    transform: none;
+    transition: none;
+  }
+
+  .grabber:active .grabberBar {
+    scale: none;
+  }
+
+  .jumpSpring.jumpSpring {
+    animation: none;
+  }
+
+  .sheetHost[data-sheet-active]::details-content {
+    transition: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .swipeToggle,
+:global(:root[data-reduced-motion='true']) .trayButton,
+:global(:root[data-reduced-motion='true']) .holdFill,
+:global(:root[data-reduced-motion='true']) .grabberBar {
+  transition: none;
+}
+
+:global(:root[data-reduced-motion='true']) .trayButton:active:not(:disabled) {
+  transform: none;
+  transition: none;
+}
+
+:global(:root[data-reduced-motion='true']) .grabber:active .grabberBar {
+  scale: none;
+}
+
+:global(:root[data-reduced-motion='true']) .jumpSpring.jumpSpring {
+  animation: none;
+}
+
+:global(:root[data-reduced-motion='true']) .sheetHost[data-sheet-active]::details-content {
+  transition: none;
+}
