@@ -13,6 +13,8 @@ import { StatusView } from '@/components/ui/StatusView';
 import { loadCampusPostBookmarks } from '@/lib/community/bookmarks';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { loginHref } from '@/lib/navigation';
+import { SavedPlaces } from './SavedPlaces';
 import styles from './saved.module.css';
 
 type SavedTab = 'all' | 'materials' | 'places' | 'posts';
@@ -96,13 +98,12 @@ export default function SavedPage() {
     </EntryGroup>
   );
 
-  const places = (
-    <StatusView
-      kind="unavailable"
-      size="compact"
-      title="地點收藏尚未開放"
-      action={{ label: '前往地圖', href: href('/map') }}
-    />
+  const places = school.ready ? (
+    <SavedPlaces schoolId={school.schoolId} search={campusSearch} />
+  ) : school.scopeStatus === 'loading' ? (
+    <StatusView kind="loading" size="compact" title="正在讀取校園目錄" />
+  ) : (
+    <StatusView kind="unavailable" size="compact" title="請先選擇校園" />
   );
 
   const postList = (standalone: boolean) => {
@@ -115,7 +116,7 @@ export default function SavedPage() {
             kind="unavailable"
             size="compact"
             title="登入後查看收藏的貼文"
-            action={{ label: '登入', href: '/login?returnUrl=%2Fsaved' }}
+            action={{ label: '登入', href: loginHref(href('/saved?tab=posts')) }}
           />
         </SignInPrompt>
       ) : null;
@@ -169,6 +170,10 @@ export default function SavedPage() {
               <div className={styles.section}>
                 <SectionHeading title="教材" />
                 {materials}
+              </div>
+              <div className={styles.section}>
+                <SectionHeading title="地點" />
+                {places}
               </div>
               {allPosts ? (
                 <div className={styles.section}>

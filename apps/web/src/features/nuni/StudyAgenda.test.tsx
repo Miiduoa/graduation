@@ -7,6 +7,7 @@ import { StudyAgenda } from './StudyAgenda';
 import type { StudyAgendaFilter } from './studyNavigation';
 
 const state = vi.hoisted(() => ({
+  push: vi.fn(),
   load: vi.fn(),
   importsReady: true,
   refresh: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock('@/lib/usePersonalImports', () => ({
   }),
 }));
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: state.push }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock('@campus/shared/src/nuniStudyAgenda', async () => ({
@@ -124,6 +126,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  state.push.mockReset();
   window.history.replaceState({}, '', '/classroom');
   state.load.mockReset().mockResolvedValue(agenda([]));
   state.refresh.mockReset();
@@ -471,4 +474,14 @@ it('keeps records unknown when the local scope has not finished loading', async 
   } finally {
     state.importsReady = true;
   }
+});
+
+it('hands only pending assignments to the assistant with the selected title encoded', async () => {
+  const title = '報告 A&B #2？';
+  state.load.mockResolvedValue(agenda([task(1, { title }), task(2, { kind: 'quiz' }), task(3)]));
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole('button', { name: `安排準備時間，${title}` }));
+  expect(state.push).toHaveBeenCalledExactlyOnceWith(`/ai-assistant?q=${encodeURIComponent(`幫我安排時間準備「${title}」`)}`);
+  expect(screen.queryByRole('button', { name: '安排準備時間，學習任務 2' })).toBeNull();
+  expect(screen.getByRole('button', { name: '安排準備時間，學習任務 3' })).toBeTruthy();
 });

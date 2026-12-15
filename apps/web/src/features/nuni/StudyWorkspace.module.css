@@ -211,6 +211,9 @@
   color: var(--text);
   text-decoration: none;
 }
+.schedulePreparation {
+  margin: 0 1rem 1rem 4.25rem;
+}
 .taskRow + .taskRow {
   border-top: 1px solid var(--border);
 }
@@ -539,6 +542,9 @@
   .agendaNote,
   .listFooter {
     padding-inline: 1rem;
+  }
+  .schedulePreparation {
+    margin-left: 1rem;
   }
   .taskLink {
     grid-template-columns: minmax(0, 1fr) auto;
