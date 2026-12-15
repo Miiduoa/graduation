@@ -37,6 +37,35 @@ import { ExternalMark } from '@/components/ExternalMark';
 const EMPTY_COURSES: PersonalCourse[] = [];
 type Filter = 'all' | 'open' | 'ended' | 'completed' | 'withdrawn';
 type LeaveData = { timetable: PersonalCourse[]; records: LeaveRequest[] };
+type LeavePrefill = { courseId: string; name: string; code: string; date: string };
+
+function leavePrefillFromParams(params: Pick<URLSearchParams, 'get'>): LeavePrefill {
+  return {
+    courseId: (params.get('course') ?? '').trim(),
+    name: (params.get('name') ?? '').trim(),
+    code: (params.get('code') ?? '').trim(),
+    date: (params.get('date') ?? '').trim(),
+  };
+}
+
+function courseCodeOf(course: PersonalCourse): string {
+  const raw = course as unknown as { courseCode?: unknown; code?: unknown };
+  const value = raw.courseCode ?? raw.code;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function findPrefillCourse(courses: PersonalCourse[], prefill: LeavePrefill): PersonalCourse | undefined {
+  if (prefill.courseId) {
+    const byId = courses.find((course) => course.id === prefill.courseId);
+    if (byId) return byId;
+  }
+  if (prefill.code) {
+    const byCode = courses.find((course) => courseCodeOf(course) === prefill.code);
+    if (byCode) return byCode;
+  }
+  if (prefill.name) return courses.find((course) => course.name.trim() === prefill.name);
+  return undefined;
+}
 
 function newId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -171,13 +200,15 @@ export function LeavePageClient({ leaveApiEnabled }: { leaveApiEnabled: boolean 
       linkedRequestId={params.get('requestId')}
       linkedSchoolId={params.get('schoolId')}
       returnUrl={returnUrl}
+      prefill={leavePrefillFromParams(params)}
     />
   );
 }
 
-function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequestId, linkedSchoolId, returnUrl }: {
+function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequestId, linkedSchoolId, returnUrl, prefill }: {
   uid: string; schoolId: string; schoolName: string; leaveApiEnabled: boolean;
   linkedRequestId: string | null; linkedSchoolId: string | null; returnUrl: string;
+  prefill: LeavePrefill;
 }) {
   const today = useMemo(() => taipeiToday(), []);
   const [startDate, setStartDate] = useState(today);
@@ -251,6 +282,21 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
   }, [load, leaveApiEnabled]);
 
   const loaded = view.status === 'empty' || view.status === 'ready' ? view.data : null;
+  const initialPrefill = useRef(prefill);
+  const prefillApplied = useRef(false);
+  useEffect(() => {
+    // Only the first loaded timetable is prefilled; later edits by the user are never overwritten.
+    if (!loaded || prefillApplied.current) return;
+    prefillApplied.current = true;
+    const wanted = initialPrefill.current;
+    const match = findPrefillCourse(loaded.timetable, wanted);
+    if (!match) return;
+    if (wanted.date && validLeaveDates(wanted.date, wanted.date)) {
+      setStartDate(wanted.date);
+      setEndDate(wanted.date);
+    }
+    setSelection([match.id]);
+  }, [loaded]);
   const timetable = loaded?.timetable ?? EMPTY_COURSES;
   const records = loaded?.records ?? [];
   const suggested = useMemo(() =>
