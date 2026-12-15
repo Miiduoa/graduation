@@ -7,6 +7,7 @@ import { StudyAgenda } from './StudyAgenda';
 import type { StudyAgendaFilter } from './studyNavigation';
 const state = vi.hoisted(() => ({
   push: vi.fn(),
+  selectedSchool: null as { id: string; code: string } | null,
   load: vi.fn(),
   refresh: vi.fn(),
   planner: vi.fn(),
@@ -16,6 +17,11 @@ vi.mock('@/lib/usePersonalImports', () => ({ usePersonalImportScope: () => ({ sc
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: state.push }),
   useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+vi.mock('@/components/SelectedSchoolProvider', () => ({
+  useOptionalSelectedSchool: () => state.selectedSchool
+    ? { selectedSchool: state.selectedSchool, loading: false, catalogStatus: 'ready' }
+    : null,
 }));
 vi.mock('./CourseUI', () => ({ useClasses: () => ({}) }));
 vi.mock('./Session', () => ({ useNuniSession: () => ({ refresh: state.refresh }) }));
@@ -46,6 +52,7 @@ function Harness({ school = snapshot }: { school?: TronClassSnapshot }) {
 }
 beforeEach(() => {
   state.push.mockReset();
+  state.selectedSchool = null;
   window.history.replaceState({}, '', '/classroom');
   state.load.mockReset().mockResolvedValue({ tasks: [localTask], workspaces: [workspace], studiedCourseCount: 1, failedCourseIds: [], limitedCourseIds: [] });
 });
@@ -185,9 +192,20 @@ it('does not treat unknown course roles as an empty confirmed school agenda', as
 });
 
 it('opens preparation for school homework without offering it for submitted work', async () => {
+  state.selectedSchool = { id: 'pu', code: 'PU' };
+  window.history.replaceState({}, '', '/classroom?campus=pu&schoolId=nthu&school=NTHU&task=all&taskProfile=merchant');
   render(<Harness />);
-  fireEvent.click(await screen.findByRole('button', { name: '安排準備時間，學校待交作業' }));
-  expect(state.push).toHaveBeenCalledExactlyOnceWith(`/ai-assistant?q=${encodeURIComponent('幫我安排時間準備「學校待交作業」')}`);
+  const prepare = await screen.findByRole('button', { name: '安排準備時間，學校待交作業' });
+  expect(state.push).not.toHaveBeenCalled();
+  fireEvent.click(prepare);
+  expect(state.push).toHaveBeenCalledOnce();
+  const destination = new URL(state.push.mock.calls[0][0], window.location.origin);
+  expect(destination.pathname).toBe('/ai-assistant');
+  expect([...destination.searchParams]).toEqual([
+    ['q', '幫我安排時間準備「學校待交作業」'],
+    ['schoolId', 'pu'], ['campus', 'pu'], ['school', 'PU'],
+  ]);
+  expect(destination.hash).toBe('');
   fireEvent.click(within(screen.getByRole('group', { name: '篩選課業待辦' })).getByRole('button', { name: /已繳交／作答/ }));
   expect(screen.getByRole('link', { name: /學校已交作業/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /安排準備時間/ })).toBeNull();

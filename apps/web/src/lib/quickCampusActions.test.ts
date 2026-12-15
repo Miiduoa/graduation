@@ -171,6 +171,15 @@ it.each(['打開開店頁', '開啟開店流程'])(
   },
 );
 
+it.each([
+  ['打開授課工作台', 'teacher', '/teacher'],
+  ['打開課務申訴審核', 'teacher-appeals', '/teacher/appeals'],
+])('opens the exact school workspace for %s', (utterance, serviceId, href) => {
+  expect(getQuickCampusActions(utterance)).toEqual([
+    expect.objectContaining({ href, serviceId, access: 'school' }),
+  ]);
+});
+
 it.each(['school', 'platform'] as const)(
   'opens the career service from an explicit request for a %s account',
   (audience) => {

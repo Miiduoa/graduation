@@ -196,7 +196,7 @@ it('returns a native course to the course overview without repeating the same de
 it.each([
   ['/teacher', '授課工作台'],
   ['/teacher/appeals', '課務申訴審核'],
-])('keeps the distinct teacher destination %s labelled as %s', (pathname, label) => {
+])('keeps the teacher destination %s in its original place', (pathname, label) => {
   navigation.pathname = pathname;
   render(<ServiceBreadcrumbs />);
   expect(screen.getByText(label).getAttribute('aria-current')).toBe('page');

@@ -1231,12 +1231,11 @@ function AccountWorkspace({
     </MerchantListLoader>
   );
   return withOperations(
-    showApplications || showLocations || hasVerifiedLocation ? (
+    view === 'overview' || showApplications || showLocations || hasVerifiedLocation ? (
       nativeList
     ) : (
       <AccountDemoDiningPanel
         view="merchant"
-        entryOnly={view === 'overview'}
         fallback={nativeList}
       />
     ),

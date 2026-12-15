@@ -261,15 +261,18 @@ async def merchant_scenario(browser, origin, width, theme, reports):
     scenario = Scenario(page, origin, width, theme, 'merchant', reports)
 
     account_demo_calls = 0
+    workspace_calls = 0
+    workspaces_available = False
 
     async def api(path):
-        nonlocal account_demo_calls
+        nonlocal account_demo_calls, workspace_calls
         if path == 'account-demo':
             account_demo_calls += 1
-            if account_demo_calls == 1:
-                return 503, {'error': 'FIXTURE_UNAVAILABLE'}
             return 200, {'demo': None}
         if path == 'merchant-workspaces':
+            workspace_calls += 1
+            if not workspaces_available:
+                return 503, {'error': 'FIXTURE_UNAVAILABLE'}
             return 200, {'workspaces': [PREPARING, OPERATING]}
         if path == 'merchant-applications':
             return 200, {'applications': [APPLICATION]}
@@ -292,13 +295,27 @@ async def merchant_scenario(browser, origin, width, theme, reports):
     try:
         await scenario.install_api(api)
         await page.goto(origin + '/merchant?theme=' + theme)
+        source_error = page.get_by_text('目前無法確認店家資料，請重新載入。', exact=True)
+        await expect(source_error).to_be_visible()
+        assert workspace_calls >= 1
+        assert account_demo_calls == 0
+        await expect(page.get_by_text('這個帳號目前沒有已核准的門市。', exact=False)).to_have_count(0)
+        reload_button = page.get_by_role('button', name='重新載入', exact=True)
+        await expect(reload_button).to_be_enabled()
+        calls_before_reload = workspace_calls
+        workspaces_available = True
+        await reload_button.click()
+        await expect(reload_button).to_be_enabled()
+        await expect(source_error).to_have_count(0)
+        assert workspace_calls > calls_before_reload
+        assert account_demo_calls == 0
         await expect(page.get_by_role('heading', name='1 筆申請需要補件')).to_be_visible()
-        await expect(page.get_by_text('暫時無法確認帳號資料，請重新讀取後再操作。', exact=True)).to_be_visible()
-        await page.get_by_role('button', name='重新讀取帳號資料', exact=True).click()
-        await expect(page.get_by_text('暫時無法確認帳號資料，請重新讀取後再操作。', exact=True)).to_have_count(0)
-        await expect(page.get_by_role('heading', name='1 筆申請需要補件')).to_be_visible()
-        scenario.checked('account-demo is expected; a failed showcase read keeps official merchant work')
-        await expect(page.get_by_role('button', name='重新載入', exact=True)).to_be_enabled()
+        await expect(page.get_by_role('heading', name='山城餐坊／北區準備門市', exact=True)).to_be_visible()
+        await expect(page.get_by_role('heading', name='山城餐坊／東區營運門市', exact=True)).to_be_visible()
+        progress = page.get_by_role('region', name='申請進度', exact=True)
+        await expect(progress.get_by_role('heading', name='山城餐坊／第二校區的新門市', exact=True)).to_be_visible()
+        await expect(progress.get_by_text('審核說明：' + APPLICATION['reviewerNote'], exact=True)).to_be_visible()
+        scenario.checked('A failed official merchant source stays visible; reload restores real stores and applications without reading account-demo')
         await expect(page.get_by_label('申請場域', exact=True)).to_have_count(0)
         await expect(page.get_by_role('heading', name='店家如何進駐')).to_have_count(0)
         await scenario.layout('existing-operator')
@@ -370,6 +387,7 @@ async def merchant_scenario(browser, origin, width, theme, reports):
         await expect(page.get_by_role('heading', name='1 筆申請需要補件', exact=True)).to_be_visible()
         await expect(page.get_by_label('申請場域', exact=True)).to_have_count(0)
         scenario.checked('Browser Back returns to the existing merchant work list')
+        assert account_demo_calls == 0
         await scenario.finish()
     except Exception as error:
         failure = error
