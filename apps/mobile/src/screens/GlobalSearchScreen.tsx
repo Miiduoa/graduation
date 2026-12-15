@@ -951,9 +951,11 @@ function SearchWorkspace({
                           if (activeScope.current !== scopeKey) return;
                           remember();
                           Keyboard.dismiss();
-                          action.params
-                            ? safeNavigate(navigation, action.route, action.params)
-                            : safeNavigate(navigation, action.route);
+                          if (action.params) {
+                            safeNavigate(navigation, action.route, action.params);
+                          } else {
+                            safeNavigate(navigation, action.route);
+                          }
                         }}
                         style={({ pressed }) => ({
                           minHeight: 52,
