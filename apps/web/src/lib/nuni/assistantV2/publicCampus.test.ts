@@ -35,7 +35,7 @@ describe('public-campus request and tool boundaries', () => {
     expect(parsed).toMatchObject({ kind, args: {} });
     expect(selectTools(question, false)).toEqual([parsed.tool]);
     expect(toolSelectionNotice(question, false, [parsed.tool])).toBe('');
-    expect(toolSelectionNotice(question, false, ['get_campus_info'])).toContain('尚未查詢');
+    expect(toolSelectionNotice(question, false, ['get_campus_info'])).toContain('尚未完成查詢');
   });
 
   it.each(['不要查公告', '開啟活動', '幫我報名活動', '查明天活動', '查今天公告', '查上週公告',

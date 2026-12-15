@@ -26,6 +26,8 @@ import { readPublicSocial } from './publicSocialAdapter';
 import { readTeachingOverview } from './teacherWorkspaceAdapter';
 import { readMerchantOverview } from './merchantWorkspaceAdapter';
 import { createAssignmentSubmissionAdapter } from './assignmentSubmissionAdapter';
+import { TRONCLASS_DUE_WORK_SOURCE_TIMEOUT_MS } from './tronClassDueWork';
+import { isTronClassIntegrationEnabled } from '../../tronClassIntegrationEnabled';
 function rows(raw: unknown, key: string, limit = 5): Obj[] {
   const v = object(raw);
   if (!Array.isArray(v[key])) throw new V2Error(502, 'INVALID_RESPONSE');
@@ -134,6 +136,7 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
         ...init,
         signal: AbortSignal.any([
           signal,
+          ...(init?.signal ? [init.signal] : []),
           ...(operationSignal() ? [operationSignal()!] : []),
           AbortSignal.timeout(4000),
         ]),
@@ -195,6 +198,14 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       },
     },
     simulation: false,
+    personalProfile: async () => {
+      if (schoolId !== 'pu') return {
+        source: 'tronclass', schoolId, checkedAt: new Date().toISOString(), status: 'unavailable', reason: 'unsupported_school',
+      };
+      const context = courseworkAccount();
+      const { readPersonalProfile } = await import('./personalProfileAdapter');
+      return readPersonalProfile({ ...context, schoolId });
+    },
     remainingApiCalls: () => Math.max(0, 12 - apiCalls),
     publicCourses: async (requested) => {
       const search = parsePublicCourseArguments(publicCourseArguments(requested));
@@ -400,6 +411,16 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       context.signal.throwIfAborted();
       return readTronClassOverview({ ...context, args });
     },
+    tronClassDueWork: async () => {
+      const context = courseworkAccount();
+      if (!isTronClassIntegrationEnabled()) return {
+        source: 'tronclass', tasks: [], partial: true, unqueried: [], href: '/tronclass', unavailable: 'unavailable',
+      };
+      if (++apiCalls > 12) throw new V2Error(429, 'API_BUDGET_EXCEEDED');
+      const { readTronClassDueWork } = await import('./tronClassOverviewAdapter');
+      return bounded(child => readTronClassDueWork({ ...context, signal: child }),
+        context.signal, TRONCLASS_DUE_WORK_SOURCE_TIMEOUT_MS);
+    },
     workloadCourse: async (courseId) => {
       // This endpoint verifies the active workspace, active membership, approved
       // student request and school directory in one transaction. It does not
@@ -426,7 +447,9 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       // the selected course. Bulk coursework reserves both activity reads for
       // every selected course. Sharing the bulk limit hid all later courses
       // even when the user only wanted to select one course's materials.
-      const remaining = Math.max(0, 12 - apiCalls);
+      const reserve = options?.reserveApiCalls ?? 0;
+      if (!Number.isInteger(reserve) || reserve < 0 || reserve > 10) throw new V2Error(422, 'INVALID_INPUT');
+      const remaining = Math.max(0, 12 - apiCalls - reserve);
       const limit = options?.purpose === 'catalog'
         ? Math.max(0, remaining - 2)
         : Math.floor(remaining / 3);

@@ -18,6 +18,9 @@ import {
 import { beginProposal, cardIssuer, signCard, machineId, confirm, reconcile, revoke, issueRoute, routeOwner, routeTarget } from './actions';
 import { createAdapter } from './adapter';
 import { directReads } from './directRead';
+import { isPersonalProfileQuestion } from './personalProfile';
+import { isSiteKnowledgeQuestion } from './siteKnowledge';
+import { parseAssistantTransitRequest } from './transitRequest';
 import { restrictedTronClassAnswer, restrictedTronClassRequest } from './tronClassOverview';
 import { directPlanRevision, selectPlanRevision, shiftPlanRevision } from './directPlanRevision';
 import {
@@ -241,6 +244,16 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
       conversationId,
       schoolId,
     };
+    if (action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined &&
+        (isSiteKnowledgeQuestion(String(raw.question)) || isPersonalProfileQuestion(String(raw.question)) ||
+          parseAssistantTransitRequest(String(raw.question), schoolId) !== null)) {
+      const release = claimFollowupRead(principal.platformAccountId, Date.now());
+      try {
+        return jsonResponse(await run({ question: String(raw.question), taskProfile: profile!.id,
+          history: [], binding, adapter: source.adapter, secret, writes: false, signal,
+          model: async () => { throw new V2Error(422, 'CONSENT_REQUIRED'); }, log }));
+      } finally { release(); }
+    }
     const restrictedTronClass = action === 'ask' && profile?.id === 'student' && !askScope.restricted
       ? restrictedTronClassRequest(String(raw.question)) : null;
     if (restrictedTronClass) {

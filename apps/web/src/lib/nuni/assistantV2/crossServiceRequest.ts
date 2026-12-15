@@ -16,6 +16,7 @@ import { parseCampusMapClause, parseCampusMapCommand } from './campusMapRequest'
 import { connectedServiceRead, publicPostActionRequested } from './connectedServiceReads';
 import { parsePublicLibraryRequest } from './publicLibraryRequest';
 import { parseReadScope, readScopeAllowsTool, type ReadScope } from './readScope';
+import { parseAssistantTransitRequest } from './transitRequest';
 
 export type CrossServiceOperation = {
   id: string;
@@ -141,7 +142,7 @@ function parseCrossServiceRequest(question: string, now: number, schoolId: strin
   const text = parseCampusMapCommand(normalized)?.kind === 'next-class' ? '下一堂課教室在哪裡' : normalized;
   if (/不要|不用|不必|不需要|無須|別幫|先別|不是要|翻譯|這句話|假設|如果|例如|範例|之前|曾經|昨天|前天|剛才|剛剛|每天|每日|每週|每月|自動|持續/.test(text)) return null;
   const split = (value: string) => value.split(/(?:然後|接著|順便|並且|另外|同時|以及|也幫我|再幫我|並幫我|[，,；;。！!？?、])+/)
-    .flatMap(part => parseLostFoundRead(part) || parseCampusMapClause(part) ? [part] : part.split(/[和與]+/))
+    .flatMap(part => parseLostFoundRead(part) || parseCampusMapClause(part) || parseAssistantTransitRequest(part, schoolId) ? [part] : part.split(/[和與]+/))
     .map(part => part.trim()).filter(Boolean).map(question => ({ question, publicCourseIntent: null }));
   const compound = publicCourseCompoundRequest(text, schoolId);
   const clauses: { question: string; publicCourseIntent: PublicCourseAssistantIntent | null }[] = compound
@@ -185,6 +186,12 @@ function parseCrossServiceRequest(question: string, now: number, schoolId: strin
     const connected = connectedServiceRead(clause);
     if (connected) {
       add({ kind: 'read', ...connected });
+      continue;
+    }
+    const transit = parseAssistantTransitRequest(clause, schoolId);
+    if (transit) {
+      add({ kind: 'transit', label: transit.action === 'direct' ? '查公車路線' : '查公車資訊',
+        serviceId: 'bus', args: transit, question: clause });
       continue;
     }
     const map = parseCampusMapClause(clause);
@@ -290,9 +297,6 @@ function parseCrossServiceRequest(question: string, now: number, schoolId: strin
     if (/^(?:午餐|晚餐|早餐|校園餐廳|餐廳|吃什麼|哪裡吃飯)$/.test(short)) {
       add({ kind: 'read', label: '查校園餐廳', serviceId: 'cafeteria', tool: 'get_dining', args: {} }); continue;
     }
-    if (/^(?:公車|交通|公車到站|公車站牌|公車站點|到站資訊|公車到站資訊)$/.test(short)) {
-      add({ kind: 'transit', label: '查公車資訊', serviceId: 'bus', args: { action: 'campus' } }); continue;
-    }
     const club = parseClubMembershipRead(clause);
     if (club || /^(?:社團|社團目錄|社團動態|已加入的社團)$/.test(short)) {
       const args = club ?? { membership: /目錄/.test(short) ? 'all' : 'joined', feed: /動態/.test(short) };
@@ -321,7 +325,7 @@ function parseCrossServiceRequest(question: string, now: number, schoolId: strin
     if (services[0] === 'lost-found' && !/^(?:開啟|打開|前往|進入)/.test(short)) return null;
     add({ kind: 'handoff', label: '', serviceId: services[0], args: {} });
   }
-  const singleSourceRead = requested.length === 1 && (requested[0].kind === 'clubs' && !!parseClubMembershipRead(text) ||
+  const singleSourceRead = requested.length === 1 && (requested[0].kind === 'transit' || requested[0].kind === 'clubs' && !!parseClubMembershipRead(text) ||
     requested[0].kind === 'read' && ['get_campus_announcements', 'get_campus_events', 'get_lost_found', 'get_campus_map', 'get_public_social', 'get_school_info', 'get_library_catalog', 'get_teaching_overview', 'get_merchant_overview'].includes(requested[0].tool || ''));
   const singleWorkSession = requested.length === 1 && Boolean(requested[0].workSession);
   if ((!singleSourceRead && !singleWorkSession && requested.length < 2) || requested.length > 12 || (!singleSourceRead && !singleWorkSession &&
