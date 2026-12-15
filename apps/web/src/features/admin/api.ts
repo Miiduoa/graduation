@@ -360,18 +360,6 @@ const failureCopy: Record<string, string> = {
   COURSE_OWNER_INACTIVE: '建立者已不是本校的有效成員，或帳號已停用，不能認證。',
   COURSE_MEMBERS_JOINED: '這門課已有其他成員加入，不能直接認證。',
   COURSE_SELF_REVIEW_FORBIDDEN: '不能認證自己建立的課程，請由另一位本校管理員處理。',
-  PLATFORM_ACCOUNT_LOOKUP_INVALID: '請填完整的信箱或帳號代號，兩個擇一。',
-  PLATFORM_ACCOUNT_NOT_FOUND: '找不到這個帳號，或這個帳號目前不是使用中。請重新查詢。',
-  PLATFORM_ACCOUNT_ALREADY_CLOSED: '這個帳號已由本人關閉，不能再停用或恢復。',
-  PLATFORM_ACCOUNT_SELF_SUSPEND: '不能停用自己的帳號。',
-  PLATFORM_ACCOUNT_OPERATOR_SUSPEND: '這個帳號是平台管理員。要先移除管理員身分，才能停用。',
-  PLATFORM_ACCOUNT_SUSPENSION_REASON_REQUIRED:
-    '停用或恢復帳號都要寫下理由（至少 5 個字），這次操作沒有執行。',
-  PLATFORM_OPERATOR_NOT_FOUND: '這個帳號不是平台管理員。',
-  PLATFORM_OPERATOR_SELF_REVOKE: '不能移除自己的平台管理員身分，請另一位管理員處理。',
-  PLATFORM_OPERATOR_LAST_ACTIVE: '這是最後一位平台管理員，至少要留一位。',
-  PLATFORM_OPERATOR_REASON_REQUIRED:
-    '新增或移除平台管理員都要寫下理由（至少 5 個字），這次操作沒有執行。',
 };
 
 export function adminError(error: unknown): string {

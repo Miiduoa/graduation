@@ -27,7 +27,6 @@ import {
   parseSchoolApplications,
 } from './reviewApi';
 import { useAdminResource } from './hooks';
-import { useOpsCapabilities } from './capabilities';
 import type { AdminLocation, AdminSection } from './adminNav';
 import { DeskTime } from './ManagementDesk';
 import styles from './Admin.module.css';
@@ -88,7 +87,6 @@ export function AdminOverview({
 }) {
   const [localCompleted, setLocalCompleted] = useState(false);
   const completed = completedView ?? localCompleted;
-  const capabilities = useOpsCapabilities();
   const [expanded, setExpanded] = useState(false);
   const schools = useAdminResource('schools', context, parseSchools, !suspended);
   const applications = useAdminResource(
@@ -209,11 +207,7 @@ export function AdminOverview({
 
   const queues = [
     { title: '學校申請', resource: applications as QueueResource, items: pendingSchools },
-    {
-      title: '店家申請',
-      resource: merchants as QueueResource,
-      items: merchantRows(false, '查看店家申請'),
-    },
+    { title: '店家申請', resource: merchants as QueueResource, items: merchantRows(false, '查看店家申請') },
     {
       title: '課班掛靠',
       resource: affiliations as QueueResource,
@@ -298,7 +292,9 @@ export function AdminOverview({
     (completed ? historyFailed && !historyLoading : !pendingLoading && failed.length > 0);
 
   // Applications are not schools yet; only tenants have services to manage.
-  const tenants = schoolsReady ? schools.value!.filter((school) => school.kind === 'tenant') : [];
+  const tenants = schoolsReady
+    ? schools.value!.filter((school) => school.kind === 'tenant')
+    : [];
   const provisioned = tenants.filter((school) => school.lifecycle === 'provisioned');
   const schoolRows = [
     ...provisioned,
@@ -416,11 +412,7 @@ export function AdminOverview({
               />
             )}
             {visible.length > CASE_LIMIT ? (
-              <Button
-                variant="ghost"
-                aria-expanded={expanded}
-                onClick={() => setExpanded(!expanded)}
-              >
+              <Button variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
                 {expanded ? '收合案件' : '查看全部案件'}
               </Button>
             ) : null}
@@ -571,20 +563,6 @@ export function AdminOverview({
               icon={<CampusIcon name="course" />}
               onClick={() => onNavigate('course-verifications')}
             />
-            {capabilities.has('account-lookup') && (
-              <EntryRow
-                name="帳號"
-                icon={<CampusIcon name="profile" />}
-                onClick={() => onNavigate('accounts')}
-              />
-            )}
-            {capabilities.has('platform-operators') && (
-              <EntryRow
-                name="平台管理員"
-                icon={<CampusIcon name="settings" />}
-                onClick={() => onNavigate('operators')}
-              />
-            )}
             <EntryRow name="操作稽核" icon={<CampusIcon name="import" />} onClick={openAudit} />
           </EntryGroup>
         </WorkbenchCard>

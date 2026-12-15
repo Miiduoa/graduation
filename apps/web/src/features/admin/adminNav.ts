@@ -1,6 +1,5 @@
 import { collapseInternalPathHash } from '@/lib/navigation';
 import { announceLocationHashChange } from '@/lib/locationHashEvents';
-import type { OpsCapability } from '@/lib/opsCapabilities';
 
 export type AdminSection =
   | 'overview'
@@ -12,8 +11,6 @@ export type AdminSection =
   | 'merchant-directory'
   | 'store-staff'
   | 'boards'
-  | 'accounts'
-  | 'operators'
   | 'audit'
   | 'lost-found'
   | 'clubs'
@@ -59,8 +56,6 @@ export const sectionMeta: Record<AdminSection, { label: string; heading: string 
   'merchant-directory': { label: '店家目錄', heading: '店家目錄' },
   'store-staff': { label: '店員', heading: '店員' },
   boards: { label: '公開看板', heading: '公開看板' },
-  accounts: { label: '帳號', heading: '帳號' },
-  operators: { label: '平台管理員', heading: '平台管理員' },
   audit: { label: '稽核紀錄', heading: '稽核紀錄' },
   'lost-found': { label: '失物', heading: '失物' },
   clubs: { label: '社團', heading: '社團' },
@@ -104,31 +99,15 @@ export const navGroups: Array<{ label: string; sections: AdminSection[] }> = [
     ],
   },
   { label: '內容與檢舉', sections: ['reports', 'boards', 'lost-found', 'clubs', 'events'] },
-  { label: '帳號與權限', sections: ['accounts', 'operators'] },
   { label: '稽核紀錄', sections: ['audit'] },
 ];
 
-/** Sections that exist only once the deployed API says it can do them. */
-export const sectionCapabilities: Partial<Record<AdminSection, OpsCapability>> = {
-  accounts: 'account-lookup',
-  operators: 'platform-operators',
-};
-
 /** Hide store-staff while the food-counter surface is off, so the sidebar does not open a dead page. */
-export function visibleNavGroups(
-  foodCounterEnabled: boolean,
-  capabilities: ReadonlySet<OpsCapability> = new Set(),
-) {
+export function visibleNavGroups(foodCounterEnabled: boolean) {
   return navGroups
     .map((group) => ({
       ...group,
-      sections: group.sections.filter((section) => {
-        // Likewise for sections the deployed API cannot do yet.
-        const needs = sectionCapabilities[section];
-        return (
-          (foodCounterEnabled || section !== 'store-staff') && (!needs || capabilities.has(needs))
-        );
-      }),
+      sections: group.sections.filter((section) => foodCounterEnabled || section !== 'store-staff'),
     }))
     .filter((group) => group.sections.length > 0);
 }

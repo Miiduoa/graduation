@@ -11,7 +11,6 @@ import {
   sectionGroupLabel,
   visibleNavGroups,
 } from './adminNav';
-import type { OpsCapability } from '@/lib/opsCapabilities';
 
 it('round-trips section, selection and loaded-scope filters in the hash', () => {
   const location = {
@@ -153,7 +152,6 @@ it('lists every section exactly once in the sidebar groups', () => {
     '資格審核',
     '學校與成員',
     '內容與檢舉',
-    '帳號與權限',
     '稽核紀錄',
   ]);
   // Sections carry no description paragraphs.
@@ -173,31 +171,6 @@ it('hides store-staff from the sidebar while the food counter is off', () => {
       'course-verifications',
     ]),
   );
-});
-
-it('shows accounts and platform admins only once the API says it can do them', () => {
-  const sections = (capabilities?: Set<OpsCapability>) =>
-    visibleNavGroups(true, capabilities).flatMap((group) => group.sections);
-  expect(sections()).not.toContain('accounts');
-  expect(sections()).not.toContain('operators');
-  expect(visibleNavGroups(true).map((group) => group.label)).not.toContain('帳號與權限');
-  expect(sections(new Set(['account-lookup']))).toContain('accounts');
-  expect(sections(new Set(['account-lookup']))).not.toContain('operators');
-  expect(sections(new Set(['account-suspension']))).not.toContain('accounts');
-  expect(sections(new Set(['platform-operators']))).toEqual(expect.arrayContaining(['operators']));
-  expect(sections(new Set(['platform-operators']))).not.toContain('accounts');
-  expect(sectionGroupLabel('accounts')).toBe('帳號與權限');
-  expect(sectionMeta.accounts.heading).toBe('帳號');
-  expect(sectionMeta.operators.heading).toBe('平台管理員');
-});
-
-it('keeps account and platform admin bookmarks free of the looked-up address', () => {
-  expect(parseAdminHash('#accounts').section).toBe('accounts');
-  expect(parseAdminHash('#operators').section).toBe('operators');
-  expect(serializeAdminHash(parseAdminHash('#accounts?email=someone%40school.example'))).toBe(
-    '#accounts',
-  );
-  expect(serializeAdminHash(parseAdminHash('#operators'))).toBe('#operators');
 });
 
 it('round-trips the audit school scope separately from free-text search', () => {
