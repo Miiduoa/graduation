@@ -93,7 +93,9 @@ export type HomeRecommendation = {
   id: string;
   kind: HomeRecommendationKind;
   title: string;
+  /** Visible secondary text: times, places, counts and amounts only; '' when none. */
   detail: string;
+  /** Why the card is shown. Exposed to assistive technology only, never as visible text. */
   reason: string;
   href: string;
   actionLabel: string;
@@ -107,21 +109,6 @@ export type HomeRecommendation = {
 };
 
 export const HOME_RECOMMENDATION_LIMIT = 5;
-
-/** Short row labels shown beside each card. */
-export const HOME_RECOMMENDATION_LABELS: Record<HomeRecommendationKind, string> = {
-  'next-class': '課表',
-  deadline: '截止',
-  'credit-required': '學分',
-  'credit-general': '學分',
-  'credit-total': '學分',
-  'graduation-condition': '畢業',
-  teaching: '授課',
-  'school-work': '校務',
-  operator: '平台',
-  'link-school': '開始使用',
-  'sign-in': '開始使用',
-};
 
 const DEADLINE_PROMPT = '幫我排這週要交的作業，先做最趕的';
 const CREDIT_PROMPT = '依我學校的成績審查，下學期怎麼排課補齊缺的學分？';
@@ -163,6 +150,12 @@ function taipeiDayIndex(ms: number): number {
 function dueWhen(at: number, nowMs: number): string {
   const word = ['今天', '明天', '後天'][taipeiDayIndex(at) - taipeiDayIndex(nowMs)];
   return word ? `${word} ${taipeiClock(at)}` : taipeiDueDate(at);
+}
+
+/** "：甲、乙、丙…" for the accessible reason; empty when there are no names. */
+function namedList(rows: ReadonlyArray<{ name: string }>): string {
+  const names = rows.slice(0, 3).map((row) => row.name.trim()).filter(Boolean);
+  return names.length ? `：${names.join('、')}${rows.length > 3 ? '…' : ''}` : '';
 }
 
 function formatCredits(value: number): string {
@@ -261,7 +254,6 @@ function creditCards(input: HomeRecommendationInput): HomeRecommendation[] {
   if (audit.requiredCourses.availability === 'available') {
     const open = audit.requiredCourses.rows.filter((row) => OPEN_STATUS.has(row.status));
     if (open.length) {
-      const names = open.slice(0, 3).map((row) => row.name.trim());
       const userGrade = gradeNumber(input.affiliation?.grade);
       const dueCount = userGrade === null ? 0 : open.filter((row) => {
         const g = gradeNumber(row.grade);
@@ -272,10 +264,10 @@ function creditCards(input: HomeRecommendationInput): HomeRecommendation[] {
         id: 'credit-required',
         kind: 'credit-required',
         title: '必修還沒修完',
-        detail: `共 ${open.length} 門：${names.join('、')}${open.length > 3 ? '…' : ''}${partial}`,
-        reason: due
+        detail: `${open.length} 門${partial}`,
+        reason: (due
           ? `你這個年級該修的必修還有 ${dueCount} 門沒修`
-          : `學校的成績審查顯示還有 ${open.length} 門必修沒修`,
+          : `學校的成績審查顯示還有 ${open.length} 門必修沒修`) + namedList(open),
         href: CREDIT_HREF,
         actionLabel: '查看學分規劃',
         priority: due ? 80 : 50,
@@ -305,13 +297,12 @@ function creditCards(input: HomeRecommendationInput): HomeRecommendation[] {
   if (audit.graduationConditions.availability === 'available') {
     const open = audit.graduationConditions.rows.filter((row) => OPEN_STATUS.has(row.status));
     if (open.length) {
-      const names = open.slice(0, 3).map((row) => row.name.trim());
       cards.push({
         id: 'graduation-condition',
         kind: 'graduation-condition',
         title: '畢業條件還沒完成',
-        detail: `${names.join('、')}${open.length > 3 ? '…' : ''}${partial}`,
-        reason: `學校的成績審查有 ${open.length} 項畢業條件未完成`,
+        detail: `${open.length} 項${partial}`,
+        reason: `學校的成績審查有 ${open.length} 項畢業條件未完成${namedList(open)}`,
         href: CREDIT_HREF,
         actionLabel: '查看學分規劃',
         priority: 40,
@@ -331,7 +322,7 @@ export function rankHomeRecommendations(input: HomeRecommendationInput): HomeRec
       id: 'sign-in',
       kind: 'sign-in',
       title: '登入後依你的身分推薦',
-      detail: '課表、作業與學分會依你的身分整理在這裡。',
+      detail: '',
       reason: '你目前還沒登入',
       href: SIGN_IN_HREF,
       actionLabel: '登入',
@@ -348,7 +339,7 @@ export function rankHomeRecommendations(input: HomeRecommendationInput): HomeRec
       id: 'link-school',
       kind: 'link-school',
       title: '連結學校帳號',
-      detail: '課表、學分、作業會自動帶進來',
+      detail: '',
       reason: '你的帳號還沒連結學校',
       href: input.school.connectHref || SCHOOL_STAFF_SIGN_IN_PATH,
       actionLabel: '開始連結',
@@ -368,7 +359,7 @@ export function rankHomeRecommendations(input: HomeRecommendationInput): HomeRec
       id: 'teaching',
       kind: 'teaching',
       title: '批改與成績',
-      detail: `${roles.teachingCourseCount} 門授課課程`,
+      detail: '',
       reason: `你在 ${roles.teachingCourseCount} 門課是授課老師`,
       href: roles.teacherHref || '/teacher',
       actionLabel: '開始批改',
@@ -384,7 +375,7 @@ export function rankHomeRecommendations(input: HomeRecommendationInput): HomeRec
       id: 'school-work',
       kind: 'school-work',
       title: '校方工作',
-      detail: links.map((link) => link.label).join('、'),
+      detail: '',
       reason: `你的校方身分可處理 ${links.length} 項工作`,
       href: roles.schoolWorkHref,
       actionLabel: `開啟${links[0].label}`,
@@ -398,7 +389,7 @@ export function rankHomeRecommendations(input: HomeRecommendationInput): HomeRec
       id: 'operator',
       kind: 'operator',
       title: '平台管理',
-      detail: '審核學校、店家資格與檢舉',
+      detail: '',
       reason: '你的帳號有平台管理權限',
       href: roles.operatorHref,
       actionLabel: '開啟平台管理',

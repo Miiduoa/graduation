@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { usePuOfficialCreditAudit } from './usePuOfficialCreditAudit';
+import { resetPuOfficialCreditAuditCache, usePuOfficialCreditAudit } from './usePuOfficialCreditAudit';
 import { PuOfficialCreditAuditError } from './puOfficialCreditAuditClient';
 import type { PuOfficialCreditAuditState } from './puOfficialCreditAudit';
 import { officialAuditFixture, officialAuditStateFixture, PU_AUDIT_TEST_NOW as NOW, PU_AUDIT_TEST_REVISION as REVISION } from '@/test/puOfficialCreditAudit';
@@ -22,6 +22,7 @@ const updated = () => officialAuditStateFixture({ snapshot: officialAuditFixture
 }) });
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); sessionStorage.clear(); localStorage.clear();
+  resetPuOfficialCreditAuditCache();
   state.auth = { user, loading: false, error: null, refreshUser: vi.fn(async () => {}) };
   state.nuni = null;
   state.api.saved.mockReset().mockResolvedValue(officialAuditStateFixture());
@@ -130,6 +131,48 @@ it('removes the report at connection expiry without reading the school again', a
   expect(hook.result.current.snapshot).toBeNull();
   expect(hook.result.current.error).toBe('PU_CREDIT_AUDIT_SESSION_EXPIRED');
   expect(state.api.saved).toHaveBeenCalledTimes(1);
+  expect(state.api.refresh).not.toHaveBeenCalled();
+});
+
+it('reuses the saved report on a second mount for the same identity without another saved read', async () => {
+  const first = renderHook(() => usePuOfficialCreditAudit('pu'));
+  await waitFor(() => expect(first.result.current.snapshot?.earnedCreditsSubtotal).toBe(100));
+  first.unmount();
+  const second = renderHook(() => usePuOfficialCreditAudit('pu'));
+  expect(second.result.current.snapshot?.earnedCreditsSubtotal).toBe(100);
+  expect(second.result.current.loading).toBe(false);
+  expect(second.result.current.canRefresh).toBe(true);
+  await act(async () => {});
+  expect(state.api.saved).toHaveBeenCalledTimes(1);
+  await act(async () => { await second.result.current.refresh(); });
+  expect(state.api.refresh).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), REVISION);
+  expect(second.result.current.snapshot?.earnedCreditsSubtotal).toBe(103);
+  await act(async () => { await second.result.current.reloadSaved(); });
+  expect(state.api.saved).toHaveBeenCalledTimes(2);
+});
+
+it('reads saved data again for a different identity instead of reusing the cache', async () => {
+  const first = renderHook(() => usePuOfficialCreditAudit('pu'));
+  await waitFor(() => expect(first.result.current.snapshot).not.toBeNull());
+  first.unmount();
+  state.auth = { ...state.auth, user: { ...user, uid: 'student-b' } };
+  state.api.saved.mockResolvedValue(officialAuditStateFixture({ ownerUid: 'student-b', snapshot: null }));
+  const second = renderHook(() => usePuOfficialCreditAudit('pu'));
+  expect(second.result.current.snapshot).toBeNull();
+  await waitFor(() => expect(state.api.saved).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(second.result.current.canRefresh).toBe(true));
+  expect(second.result.current.snapshot).toBeNull();
+});
+
+it('reads saved data again when the cached connection has expired', async () => {
+  state.api.saved.mockResolvedValueOnce(officialAuditStateFixture({ expiresAt: new Date(NOW + 1000).toISOString() }));
+  const first = renderHook(() => usePuOfficialCreditAudit('pu'));
+  await waitFor(() => expect(first.result.current.snapshot).not.toBeNull());
+  first.unmount();
+  vi.setSystemTime(NOW + 2000);
+  const second = renderHook(() => usePuOfficialCreditAudit('pu'));
+  expect(second.result.current.snapshot).toBeNull();
+  await waitFor(() => expect(state.api.saved).toHaveBeenCalledTimes(2));
   expect(state.api.refresh).not.toHaveBeenCalled();
 });
 

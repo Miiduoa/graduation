@@ -1,45 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  LayoutAnimation,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import {
-  HOME_RECOMMENDATION_LABELS,
-  type HomeRecommendation,
-} from '@campus/shared/src/homeRecommendations';
+import React, { useEffect, useRef } from 'react';
+import { Animated, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { HomeRecommendation } from '@campus/shared/src/homeRecommendations';
 import { theme } from '../ui/theme';
 import { kitSize, kitType } from '../ui/kit';
 import { SkeletonPulse } from '../ui/motion';
 import { useAnimatedValue } from '../hooks/useAnimatedValue';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 
 const STAGGER_MS = 60;
-
-/** The system "reduce motion" setting; motion stays on until it is known to be off. */
-function useSystemReduceMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    let active = true;
-    Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.())
-      .then((value) => {
-        if (active && value) setReduced(true);
-      })
-      .catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (value) => {
-      if (active) setReduced(Boolean(value));
-    });
-    return () => {
-      active = false;
-      subscription?.remove();
-    };
-  }, []);
-  return reduced;
-}
 
 export function HomeRecommendationsList({
   recommendations,
@@ -54,7 +23,8 @@ export function HomeRecommendationsList({
   onAsk?: (prompt: string) => void;
 }) {
   const s = useThemeStyleSheet(createStyles);
-  const reduceMotion = useSystemReduceMotion();
+  // System or account setting; reduced until the system preference is known.
+  const reduceMotion = useReducedMotion();
   // A new ranking settles into place with a spring layout transition.
   const order = recommendations.map((item) => item.id).join('\n');
   const previousOrder = useRef(order);
@@ -78,18 +48,12 @@ export function HomeRecommendationsList({
         <SkeletonPulse style={s.list}>
           {[0, 1].map((index) => (
             <View key={index} style={[s.row, s.main]}>
-              <View style={s.kindColumn}>
-                <View style={[s.skeletonBar, { width: 28 }]} />
-              </View>
               <View style={s.body}>
                 <View style={s.skeletonTitleLine}>
                   <View style={[s.skeletonBar, { width: '55%', height: 14 }]} />
                 </View>
                 <View style={s.skeletonSmallLine}>
                   <View style={[s.skeletonBar, { width: '75%' }]} />
-                </View>
-                <View style={s.skeletonSmallLine}>
-                  <View style={[s.skeletonBar, { width: '40%' }]} />
                 </View>
               </View>
             </View>
@@ -136,8 +100,9 @@ function RecommendationCard({
   onAsk?: (prompt: string) => void;
   styles: ReturnType<typeof createStyles>;
 }) {
-  const opacity = useAnimatedValue(0);
-  const translateY = useAnimatedValue(8);
+  // With reduced motion the card starts (and stays) at its final state.
+  const opacity = useAnimatedValue(reduceMotion ? 1 : 0);
+  const translateY = useAnimatedValue(reduceMotion ? 0 : 8);
   const scale = useAnimatedValue(1);
   // The stagger belongs to the card's first appearance, not to later reorders.
   const delay = useRef(index * STAGGER_MS).current;
@@ -178,24 +143,24 @@ function RecommendationCard({
 
   const prompt = item.assistantPrompt;
   return (
-    <Animated.View style={[s.row, { opacity, transform: [{ translateY }, { scale }] }]}>
+    <Animated.View
+      testID={`home-recommendation-${item.id}`}
+      style={[s.row, { opacity, transform: [{ translateY }, { scale }] }]}
+    >
       {item.tone === 'urgent' ? <View style={s.urgentBar} pointerEvents="none" /> : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}，${item.reason}`}
-        accessibilityHint={item.actionLabel}
+        accessibilityLabel={item.detail ? `${item.title}，${item.detail}` : item.title}
+        // The reason is for assistive technology only; rows show the name.
+        accessibilityHint={item.reason}
         onPress={() => onOpen(item.href)}
         onPressIn={() => pressTo(0.98)}
         onPressOut={() => pressTo(1)}
         style={({ pressed }) => [s.main, pressed && s.pressed]}
       >
-        <View style={s.kindColumn}>
-          <Text style={s.kind}>{HOME_RECOMMENDATION_LABELS[item.kind]}</Text>
-        </View>
         <View style={s.body}>
           <Text style={s.title}>{item.title}</Text>
           {item.detail ? <Text style={s.cardDetail}>{item.detail}</Text> : null}
-          <Text style={s.why}>{`為什麼推薦：${item.reason}`}</Text>
           <Text style={s.action}>{item.actionLabel}</Text>
         </View>
       </Pressable>
@@ -247,25 +212,15 @@ const createStyles = () =>
       borderRadius: kitSize.controlRadius,
     },
     pressed: { backgroundColor: theme.colors.surfaceInteractive },
-    kindColumn: { width: 56, minHeight: 20, justifyContent: 'center' },
-    kind: {
-      ...kitType.small,
-      fontSize: 12,
-      fontWeight: '600',
-      letterSpacing: 1.5,
-      color: theme.colors.textSecondary,
-      fontVariant: ['tabular-nums'],
-    },
     body: { flex: 1, minWidth: 0, gap: 2 },
     title: { ...kitType.label, fontWeight: '600', color: theme.colors.text },
     cardDetail: { ...kitType.small, color: theme.colors.text, fontVariant: ['tabular-nums'] },
-    why: { ...kitType.small, color: theme.colors.textSecondary },
     action: { ...kitType.small, fontWeight: '600', color: theme.colors.accent, marginTop: 4 },
     ask: {
       alignSelf: 'flex-start',
       minHeight: 44,
       justifyContent: 'center',
-      marginLeft: 78,
+      marginLeft: 10,
       marginBottom: 12,
       paddingHorizontal: 14,
       borderRadius: 999,

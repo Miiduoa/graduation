@@ -21,6 +21,24 @@ function live(data: PuOfficialCreditAuditState | null): data is PuOfficialCredit
   return !!data?.connected && !!data.revision && !!data.expiresAt && Date.parse(data.expiresAt) > Date.now();
 }
 
+// The last verified result for one identity key (uid + login scope), so opening
+// Today again does not repeat the saved read while the connection is still valid.
+// At most one entry; any new result for a key replaces or clears it.
+let cachedView: ScopedView | null = null;
+
+function cachedFor(key: string | null): View | null {
+  return key && cachedView?.key === key && live(cachedView.view.data) ? cachedView.view : null;
+}
+
+function remember(key: string, view: View) {
+  cachedView = view.phase === 'ready' && live(view.data) ? { key, view } : null;
+}
+
+/** Forgets the cached result (tests). */
+export function resetPuOfficialCreditAuditCache() {
+  cachedView = null;
+}
+
 export function usePuOfficialCreditAudit(schoolId: string | null) {
   const auth = useOptionalAuth();
   const nuni = useOptionalNuniSession();
@@ -36,18 +54,30 @@ export function usePuOfficialCreditAudit(schoolId: string | null) {
     !user.isAnonymous && !!loginScope && isProvidenceSchoolId(schoolId);
   const key = active ? JSON.stringify([user!.uid, loginScope]) : null;
   const pendingLogin = useSyncExternalStore(subscribePuTimetableLogin, pendingPuTimetableLogin, noPendingLogin);
-  const [stored, setStored] = useState<ScopedView>({ key: null, view: EMPTY });
+  const [stored, setStored] = useState<ScopedView>(() => {
+    const seed = cachedFor(key);
+    return seed && key ? { key, view: seed } : { key: null, view: EMPTY };
+  });
   const current = useRef<{ key: string; user: PuCreditAuditAuthUser } | null>(null);
   const latest = useRef<ScopedView>({ key: null, view: EMPTY });
   const generation = useRef(0);
   const pending = useRef<{ key: string; action: 'saved' | 'refresh'; controller: AbortController; promise: Promise<boolean> } | null>(null);
+  // Set when this key was seeded from the cache: the opening saved read is skipped once.
+  const skipSaved = useRef<string | null>(null);
+
+  const signedOut = !identityLoading && (!user || !!nuni?.pendingLogout);
+  useLayoutEffect(() => {
+    if (signedOut) cachedView = null;
+  }, [signedOut]);
 
   useLayoutEffect(() => {
     if (current.current?.key !== key) {
       generation.current += 1;
       pending.current?.controller.abort();
       pending.current = null;
-      latest.current = { key, view: EMPTY };
+      const seed = cachedFor(key);
+      skipSaved.current = seed ? key : null;
+      latest.current = { key, view: seed ?? EMPTY };
       setStored(latest.current);
     }
     current.current = key && user ? { key, user } : null;
@@ -72,6 +102,10 @@ export function usePuOfficialCreditAudit(schoolId: string | null) {
       latest.current = { key, view };
       setStored(latest.current);
     };
+    const settle = (view: View) => {
+      publish(view);
+      remember(key, view);
+    };
     publish({ ...previous, phase: action === 'refresh' ? 'refreshing' : 'checking', error: '' });
     const promise = Promise.resolve().then(async () => {
       try {
@@ -84,13 +118,13 @@ export function usePuOfficialCreditAudit(schoolId: string | null) {
         if (data.connected && !live(data)) throw new PuOfficialCreditAuditError('PU_CREDIT_AUDIT_SESSION_EXPIRED');
         // A saved response may establish a new revision. It replaces the whole
         // envelope; no report from the previous connection is carried forward.
-        publish({ phase: data.connected ? 'ready' : 'login-required', data, error: '' });
+        settle({ phase: data.connected ? 'ready' : 'login-required', data, error: '' });
         return data.connected;
       } catch (error) {
         if (!isCurrent()) return false;
         const issue = error instanceof PuOfficialCreditAuditError
           ? error : new PuOfficialCreditAuditError('PU_CREDIT_AUDIT_UNAVAILABLE');
-        publish({ phase: issue.terminal ? 'login-required' : 'error',
+        settle({ phase: issue.terminal ? 'login-required' : 'error',
           data: !issue.terminal && live(previous.data) ? previous.data : null, error: issue.code });
         return false;
       }
@@ -101,8 +135,13 @@ export function usePuOfficialCreditAudit(schoolId: string | null) {
 
   // The existing login handoff can finish while this page is mounted. Rechecking
   // its saved connection never starts another school scrape.
+  // A result cached for this exact key stands in for the opening read; a
+  // finished login handoff (pendingLogin change) or an explicit reload still reads.
   useEffect(() => {
-    if (key) void run('saved');
+    if (key) {
+      if (skipSaved.current === key) skipSaved.current = null;
+      else void run('saved');
+    }
     return () => {
       if (pending.current?.key === key && pending.current.action === 'saved') {
         generation.current += 1;
@@ -125,6 +164,7 @@ export function usePuOfficialCreditAudit(schoolId: string | null) {
       pending.current?.controller.abort();
       pending.current = null;
       latest.current = { key, view: { phase: 'login-required', data: null, error: 'PU_CREDIT_AUDIT_SESSION_EXPIRED' } };
+      remember(key, latest.current.view);
       setStored(latest.current);
     };
     check();

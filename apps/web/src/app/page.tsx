@@ -180,6 +180,11 @@ export default function HomePage() {
   const firstTeachingHref = teaching[0] ? teachingCourseHref(teaching[0]) : null;
   const teachingCount = teaching.length;
   const studyingCount = studying.length;
+  // Real school link state; "unlinked" only once course data resolved with no school courses.
+  const schoolLinkSignals =
+    Boolean(platformSession?.courseworkRevision && schoolCourseworkCampusId) ||
+    Boolean(schoolCoursework.view.connection?.connected) ||
+    Boolean(schoolRoles?.length);
   const creditAuditStatus = !schoolCourseworkCampusId
     ? 'unavailable'
     : creditAudit.loading
@@ -211,9 +216,7 @@ export default function HomePage() {
             schoolWorkHref: uid ? workbenchLanding({ schoolRoles }) : null,
           },
           school: {
-            linked: Boolean(
-              uid || (platformSession?.courseworkRevision && schoolCourseworkCampusId),
-            ),
+            linked: schoolLinkSignals || !lmsUnconnected,
             schoolId: schoolCourseworkCampusId ?? null,
           },
           affiliation: null,
