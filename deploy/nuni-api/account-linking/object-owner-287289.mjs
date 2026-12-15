@@ -12,11 +12,14 @@
  * Login stays neondb_owner. migrate287289 --confirm may GRANT nuni_migrator
  * TO neondb_owner when pg_has_role(neondb_owner, nuni_migrator, 'MEMBER') is
  * false. No password, attribute, or other-role change. GRANT runs inside the
- * same transaction as 287/289 DDL, after BEGIN and after 286-absence and
- * checksum checks pass. SET LOCAL ROLE runs immediately before the first
- * ALTER TABLE, after the runner's isolation, search-path, advisory-lock,
- * control-table and checksum queries. RESET ROLE runs before the
- * schema_migrations insert. Any failure rolls back GRANT, DDL and INSERT.
+ * same transaction as 287/289 DDL. BEGIN itself issues no extra statements
+ * (SET TRANSACTION ISOLATION LEVEL must remain the runner's next command).
+ * After the runner's isolation, search-path, advisory-lock, control-table
+ * and checksum queries, the first ALTER TABLE verifies 286 is absent and
+ * the pinned checksums, then GRANTs if needed, then SET LOCAL ROLE.
+ * RESET ROLE runs before the schema_migrations insert. ROLLBACK undoes
+ * GRANT, DDL and INSERT. Per-client WeakMap state; two Clients do not
+ * share inTransaction / roleSet / grantEnsured.
  *
  * --import as a preload intercepts BEGIN / DDL / INSERT inside dist/migrate.js.
  * readonly-290.mjs imports inspectObjectOwners only (no GRANT, no SET ROLE).
@@ -121,16 +124,21 @@ function isManifestInsert(sql) {
   return /\bINSERT\s+INTO\b/i.test(sql) && /schema_migrations/i.test(sql);
 }
 
-function isCommitOrRollback(sql) {
-  if (typeof sql !== 'string') return false;
+function transactionEndKind(sql) {
+  if (typeof sql !== 'string') return null;
   const text = sql.trim().replace(/;+\s*$/u, '').trim().toUpperCase();
-  return text === 'COMMIT'
-    || text === 'ROLLBACK'
+  if (text === 'COMMIT' || text === 'COMMIT TRANSACTION' || text === 'COMMIT WORK') {
+    return 'commit';
+  }
+  if (
+    text === 'ROLLBACK'
     || text === 'ABORT'
-    || text === 'COMMIT TRANSACTION'
     || text === 'ROLLBACK TRANSACTION'
-    || text === 'COMMIT WORK'
-    || text === 'ROLLBACK WORK';
+    || text === 'ROLLBACK WORK'
+  ) {
+    return 'rollback';
+  }
+  return null;
 }
 
 function looksLikeDdl(sql) {
@@ -351,19 +359,36 @@ export async function applySetLocalObjectOwner(query) {
   return inspection;
 }
 
+function clientState(stateByClient, client) {
+  if (client == null || (typeof client !== 'object' && typeof client !== 'function')) {
+    throw new Error('object-owner-client-required');
+  }
+  let state = stateByClient.get(client);
+  if (!state) {
+    state = {
+      inTransaction: false,
+      roleSet: false,
+      grantEnsured: false,
+      grantInThisTx: false,
+      pinsVerified: false,
+    };
+    stateByClient.set(client, state);
+  }
+  return state;
+}
+
 export function interceptClientQuery(originalQuery, options = {}) {
   const applyGrant = options.applyGrant !== false;
   const verifyPins = options.verifyPins !== false;
   const readFile = options.readFile ?? readFileSync;
   const readdir = options.readdir ?? readdirSync;
   const migrationsDir = options.migrationsDir ?? IMAGE_MIGRATIONS_DIR;
-  let grantEnsured = false;
-  let inTransaction = false;
-  let roleSet = false;
+  const stateByClient = new WeakMap();
 
   return function (...args) {
     const sql = sqlTextFromQueryArgs(args);
     const bound = (text, params) => originalQuery.call(this, text, params);
+    const state = clientState(stateByClient, this);
 
     if (isBegin(sql)) {
       return Promise.resolve().then(async () => {
@@ -372,40 +397,50 @@ export function interceptClientQuery(originalQuery, options = {}) {
           throw new Error('object-owner-unreported');
         }
         const value = await result;
-        inTransaction = true;
-        roleSet = false;
-        if (verifyPins) {
-          await verifyPinned287289(bound, { readFile, readdir, migrationsDir });
-        }
+        state.inTransaction = true;
+        state.roleSet = false;
+        state.grantInThisTx = false;
+        state.pinsVerified = false;
         return value;
       });
     }
 
-    if (isCommitOrRollback(sql)) {
-      inTransaction = false;
-      roleSet = false;
+    const end = transactionEndKind(sql);
+    if (end) {
+      if (end === 'rollback' && state.grantInThisTx) {
+        state.grantEnsured = false;
+      }
+      state.inTransaction = false;
+      state.roleSet = false;
+      state.grantInThisTx = false;
+      state.pinsVerified = false;
       return originalQuery.apply(this, args);
     }
 
     if (isManifestInsert(sql)) {
       return Promise.resolve().then(async () => {
-        if (roleSet) {
+        if (state.roleSet) {
           await originalQuery.call(this, RESET_ROLE_SQL);
-          roleSet = false;
+          state.roleSet = false;
         }
         return originalQuery.apply(this, args);
       });
     }
 
-    if (inTransaction && looksLikeDdl(sql)) {
+    if (state.inTransaction && looksLikeDdl(sql)) {
       return Promise.resolve().then(async () => {
-        if (applyGrant && !grantEnsured) {
-          await ensureNuniMigratorGrant(bound, { apply: true });
-          grantEnsured = true;
+        if (verifyPins && !state.pinsVerified) {
+          await verifyPinned287289(bound, { readFile, readdir, migrationsDir });
+          state.pinsVerified = true;
         }
-        if (!roleSet) {
+        if (applyGrant && !state.grantEnsured) {
+          const grant = await ensureNuniMigratorGrant(bound, { apply: true });
+          state.grantEnsured = true;
+          state.grantInThisTx = grant.granted === true;
+        }
+        if (!state.roleSet) {
           await applySetLocalObjectOwner(bound);
-          roleSet = true;
+          state.roleSet = true;
         }
         return originalQuery.apply(this, args);
       });

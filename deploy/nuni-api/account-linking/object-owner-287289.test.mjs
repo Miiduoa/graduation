@@ -101,6 +101,37 @@ const FIRST_BEGIN_VERIFIER_SQL = Object.freeze([
 const ALTER_287 = 'ALTER TABLE public.platform_assistant_permissions ADD COLUMN assignment boolean';
 const ALTER_289 = 'ALTER TABLE public.platform_assistant_permissions ADD COLUMN tronclass boolean';
 const INSERT_287 = 'INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)';
+const SET_TX_SQL = 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED';
+
+async function replayRunnerBeforeDdl(client) {
+  await client.query('BEGIN');
+  for (const sql of FIRST_BEGIN_VERIFIER_SQL) await client.query(sql);
+  for (const sql of RUNNER_SETUP_SQL) await client.query(sql);
+}
+
+function withPgSetTransactionGuard(innerQuery) {
+  let open = false;
+  let sawDataQuery = false;
+  return async function guarded(sql, params) {
+    const text = String(sql);
+    const ended = text.trim().replace(/;+\s*$/u, '').trim().toUpperCase();
+    if (ended === 'BEGIN') {
+      open = true;
+      sawDataQuery = false;
+      return innerQuery.call(this, sql, params);
+    }
+    if (open && /^(SELECT|INSERT|ALTER|CREATE|GRANT|RESET)\b/i.test(text.trim())) {
+      sawDataQuery = true;
+    }
+    if (open && /SET TRANSACTION ISOLATION LEVEL/i.test(text) && sawDataQuery) {
+      throw new Error('SET TRANSACTION ISOLATION LEVEL must be called before any query');
+    }
+    if (ended === 'COMMIT' || ended === 'ROLLBACK' || ended === 'ABORT') {
+      open = false;
+    }
+    return innerQuery.call(this, sql, params);
+  };
+}
 
 function fakeQuery({
   owner = EXPECTED_OBJECT_OWNER,
@@ -117,10 +148,18 @@ function fakeQuery({
   const calls = [];
   const current = { user: 'neondb_owner' };
   const membership = { member: grantMember ?? member };
+  const tx = { memberAtBegin: membership.member };
   const query = async (sql, params) => {
     const text = String(sql);
     calls.push({ text, params });
-    if (text.trim().replace(/;+\s*$/u, '').trim().toUpperCase() === 'BEGIN') {
+    const ended = text.trim().replace(/;+\s*$/u, '').trim().toUpperCase();
+    if (ended === 'BEGIN') {
+      tx.memberAtBegin = membership.member;
+      return { rows: [] };
+    }
+    if (ended === 'ROLLBACK' || ended === 'ABORT') {
+      membership.member = tx.memberAtBegin;
+      current.user = 'neondb_owner';
       return { rows: [] };
     }
     if (text.includes('nuni-287289-pg-class-owner')) {
@@ -166,7 +205,6 @@ function fakeQuery({
     if (/\bALTER\s+TABLE\b/i.test(text) || /\bINSERT\s+INTO\b/i.test(text)) {
       return { rows: [] };
     }
-    const ended = text.trim().replace(/;+\s*$/u, '').trim().toUpperCase();
     if (
       ended === 'COMMIT'
       || ended === 'ROLLBACK'
@@ -392,7 +430,10 @@ test('checksum mismatch aborts before SET LOCAL ROLE or INSERT', async () => {
       migrationsDir: '/tmp/nuni-287289-pins',
     }),
   };
-  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /image-287-checksum-mismatch/));
+  await captureLogs(async () => {
+    await replayRunnerBeforeDdl(client);
+    await assert.rejects(() => client.query(ALTER_287), /image-287-checksum-mismatch/);
+  });
   assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
   assert.equal(inner.calls.some((call) => /\bINSERT\s+INTO\b/i.test(call.text)), false);
   assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
@@ -412,7 +453,10 @@ test('a registered 286 row aborts the migrate transaction', async () => {
       migrationsDir: '/tmp/nuni-287289-pins',
     }),
   };
-  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /includes-286/));
+  await captureLogs(async () => {
+    await replayRunnerBeforeDdl(client);
+    await assert.rejects(() => client.query(ALTER_287), /includes-286/);
+  });
   assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
 });
 
@@ -428,7 +472,10 @@ test('applyGrant true: checksum mismatch issues no GRANT', async () => {
       migrationsDir: '/tmp/nuni-287289-pins',
     }),
   };
-  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /image-287-checksum-mismatch/));
+  await captureLogs(async () => {
+    await replayRunnerBeforeDdl(client);
+    await assert.rejects(() => client.query(ALTER_287), /image-287-checksum-mismatch/);
+  });
   assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
   assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
   assert.equal(inner.calls.some((call) => call.text === 'COMMIT'), false);
@@ -452,7 +499,10 @@ test('applyGrant true: registered 286 issues no GRANT', async () => {
       migrationsDir: '/tmp/nuni-287289-pins',
     }),
   };
-  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /includes-286/));
+  await captureLogs(async () => {
+    await replayRunnerBeforeDdl(client);
+    await assert.rejects(() => client.query(ALTER_287), /includes-286/);
+  });
   assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
   assert.equal(inner.calls.some((call) => call.text === 'COMMIT'), false);
 });
@@ -473,7 +523,10 @@ test('applyGrant true: 286 file in the image issues no GRANT', async () => {
       migrationsDir: '/tmp/nuni-287289-pins',
     }),
   };
-  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /includes-286/));
+  await captureLogs(async () => {
+    await replayRunnerBeforeDdl(client);
+    await assert.rejects(() => client.query(ALTER_287), /includes-286/);
+  });
   assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
   assert.equal(inner.calls.some((call) => call.text === 'COMMIT'), false);
 });
@@ -521,10 +574,14 @@ test('migrate intercept GRANTs once then SET ROLE / RESET ROLE around DDL and in
   const lockAt = texts.findIndex((text) => /pg_advisory_xact_lock/i.test(text));
   const controlAt = texts.findIndex((text) => /CREATE TABLE IF NOT EXISTS/i.test(text));
   const checksumAt = texts.findIndex((text) => /SELECT checksum/i.test(text));
+  const setTxAt = texts.indexOf(SET_TX_SQL);
   assert.equal(texts.includes(GRANT_MIGRATOR_SQL), true);
-  assert.equal(beginAt >= 0 && pinAt >= 0 && grantAt >= 0, true);
+  assert.equal(beginAt >= 0 && pinAt >= 0 && grantAt >= 0 && setTxAt >= 0, true);
+  assert.equal(beginAt < setTxAt, true);
+  assert.equal(setTxAt < pinAt, true);
   assert.equal(beginAt < pinAt, true);
   assert.equal(pinAt < grantAt, true);
+  assert.equal(lockAt < pinAt && controlAt < pinAt && checksumAt < pinAt, true);
   assert.equal(lockAt < grantAt && controlAt < grantAt && checksumAt < grantAt, true);
   assert.equal(grantAt < setAt, true);
   assert.equal(setAt < alterAt, true);
@@ -612,4 +669,89 @@ test('RESET ROLE then later ALTER TABLE in the same transaction SET ROLE again',
   assert.equal(resetIndexes[0] < setIndexes[1], true);
   assert.equal(setIndexes[1] < secondAlter, true);
   assert.equal(secondAlter < resetIndexes[1], true);
+});
+
+test('BEGIN issues no SELECT before SET TRANSACTION ISOLATION LEVEL', async () => {
+  const inner = fakeQuery({ grantMember: false, member: false, settable: true, authMember: true });
+  const files = matchingFiles();
+  const client = {
+    query: interceptClientQuery(withPgSetTransactionGuard(inner.query), {
+      applyGrant: true,
+      verifyPins: true,
+      readFile: files.readFile,
+      readdir: files.readdir,
+      migrationsDir: '/tmp/nuni-287289-pins',
+    }),
+  };
+  await captureLogs(async () => {
+    await client.query('BEGIN');
+    await client.query(SET_TX_SQL);
+    await client.query(ALTER_287);
+    await client.query(INSERT_287);
+    await client.query('COMMIT');
+  });
+  const texts = inner.calls.map((call) => call.text);
+  assert.equal(texts[0], 'BEGIN');
+  assert.equal(texts[1], SET_TX_SQL);
+  const pinAt = texts.findIndex((text) => text.includes('nuni-287289-pinned-migrations'));
+  const grantAt = texts.indexOf(GRANT_MIGRATOR_SQL);
+  assert.equal(pinAt > texts.indexOf(SET_TX_SQL), true);
+  assert.equal(grantAt > pinAt, true);
+  assert.equal(texts.indexOf(RESET_ROLE_SQL) < texts.indexOf(INSERT_287), true);
+});
+
+test('ROLLBACK undoes a GRANT issued in the same transaction', async () => {
+  const inner = fakeQuery({ grantMember: false, member: false, settable: true, authMember: true });
+  const files = matchingFiles();
+  const client = {
+    query: interceptClientQuery(inner.query, {
+      applyGrant: true,
+      verifyPins: true,
+      readFile: files.readFile,
+      readdir: files.readdir,
+      migrationsDir: '/tmp/nuni-287289-pins',
+    }),
+  };
+  await captureLogs(async () => {
+    await replayRunnerBeforeDdl(client);
+    await client.query(ALTER_287);
+    assert.equal(inner.membership.member, true);
+    await client.query('ROLLBACK');
+  });
+  assert.equal(inner.membership.member, false);
+  assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), true);
+  assert.equal(inner.calls.some((call) => call.text === 'COMMIT'), false);
+});
+
+test('interleaved dual clients RESET ROLE only on the client that SET ROLE', async () => {
+  const files = matchingFiles();
+  const dispatch = function dispatch(sql, params) {
+    return this.inner.query(sql, params);
+  };
+  const intercept = interceptClientQuery(dispatch, {
+    applyGrant: false,
+    verifyPins: true,
+    readFile: files.readFile,
+    readdir: files.readdir,
+    migrationsDir: '/tmp/nuni-287289-pins',
+  });
+  const innerA = fakeQuery();
+  const innerB = fakeQuery();
+  const clientA = { inner: innerA, query: intercept };
+  const clientB = { inner: innerB, query: intercept };
+  await captureLogs(async () => {
+    await clientA.query('BEGIN');
+    await clientA.query(ALTER_287);
+    await clientB.query('BEGIN');
+    await clientB.query(ALTER_289);
+    await clientA.query('COMMIT');
+    await clientB.query(INSERT_287, [TRONCLASS_PERMISSION_ID, TRONCLASS_PERMISSION_CHECKSUM]);
+  });
+  const textsB = innerB.calls.map((call) => call.text);
+  const resetB = textsB.indexOf(RESET_ROLE_SQL);
+  const insertB = textsB.indexOf(INSERT_287);
+  assert.equal(resetB >= 0 && insertB >= 0, true);
+  assert.equal(resetB < insertB, true);
+  assert.equal(innerA.calls.some((call) => call.text === INSERT_287), false);
+  assert.equal(innerA.calls.some((call) => call.text === 'COMMIT'), true);
 });
