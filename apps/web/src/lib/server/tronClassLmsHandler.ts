@@ -360,7 +360,7 @@ async function readPagedHomework(
       }
     }
     if (!result.ok) {
-      if (result.status === 404 || result.status === 410) {
+      if (result.status === 403 || result.status === 404 || result.status === 410) {
         return { items: [], error: null };
       }
       requireAuthorizedSchoolRead(result.status);

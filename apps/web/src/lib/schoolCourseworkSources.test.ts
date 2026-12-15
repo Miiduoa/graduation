@@ -76,7 +76,7 @@ describe('schoolCourseworkGapCopy', () => {
         { courseId: null, area: 'announcements', message: '全校公告暫時無法讀取。' },
         homework(12, '資料庫管理'),
       ]),
-    ).toBe('全校公告暫時無法讀取。資料庫管理的作業暫時讀不到。');
+    ).toBe('2 項學校課務尚未完整讀取，請重新整理。');
   });
 
   it('does not treat skipped rows as unread courses', () => {
@@ -125,5 +125,12 @@ describe('schoolCourseworkGapCopy', () => {
       labels: ['課程1', '課程2', '課程3', '課程4', '課程5'],
       extra: 7,
     });
+  });
+
+  it('joins distinct failed areas without dropping either source', () => {
+    expect(schoolCourseworkGapCopy([
+      { courseId: null, area: 'announcements', message: '全校公告暫時無法讀取。' },
+      { courseId: 12, area: 'homework', message: '資料庫管理的作業尚未完整讀取，請重新整理。' },
+    ])).toBe('2 項學校課務尚未完整讀取，請重新整理。');
   });
 });

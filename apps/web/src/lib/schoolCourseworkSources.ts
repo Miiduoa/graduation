@@ -110,7 +110,8 @@ export function schoolCourseworkGapCopy(errors: readonly TronClassSyncError[]): 
       parts.push(withStop(`${areas.join('、')}尚未完整取得`));
     }
   }
-  if (parts.length) return parts.join('');
+  if (parts.length > 1) return `${parts.length} 項學校課務尚未完整讀取，請重新整理。`;
+  if (parts.length === 1) return parts[0];
   const areas = [...new Set(visible.map((error) => areaLabel(error.area)))];
   if (areas.length === 1) return `${areas[0]}尚未完整取得。`;
   if (areas.length > 1) return `${areas.join('、')}尚未完整取得。`;
