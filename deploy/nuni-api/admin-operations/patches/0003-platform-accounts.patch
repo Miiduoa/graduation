@@ -1,0 +1,1908 @@
+diff --git a/apps/api/src/accounts/platform-ops-account-service.ts b/apps/api/src/accounts/platform-ops-account-service.ts
+new file mode 100644
+index 0000000..8e7687e
+--- /dev/null
++++ b/apps/api/src/accounts/platform-ops-account-service.ts
+@@ -0,0 +1,497 @@
++import { randomUUID } from "node:crypto";
++import {
++  platformOpsAccountLookupLimit,
++  type PlatformOpsAccount,
++  type PlatformOpsAccountLookup,
++  type PlatformOpsAccountSchoolRole,
++  type PlatformOpsAccountState,
++  type PlatformOpsAccountSuspension,
++  type PlatformOpsOperatorChange,
++  type PlatformOpsOperators,
++  type SchoolOpsPersonRole,
++  type SchoolOpsPersonState,
++} from "@campus/contracts";
++import type { CampusDatabase, SqlExecutor } from "../database";
++import { DomainError } from "../domain-error";
++import type { PlatformActor } from "./platform-account-service";
++
++type Queryable = { query: CampusDatabase["query"] } | SqlExecutor;
++
++const platformAccountIdShape = /^pa_[0-9a-f-]{36}$/u;
++const emailShape = /^[^\s@]+@[^\s@]+$/u;
++
++/**
++ * 所有改「誰是平台管理員」的寫入都先排這個隊。新增與移除一次只會有一個在進行，
++ * 「至少留一位」與「操作的人自己還是不是管理員」才不會被兩個同時進來的請求各算一次。
++ */
++const operatorAssignmentLock = "platform-operator-assignments";
++
++/**
++ * 平台營運處理單一帳號：用完整信箱或帳號代號查人、停用或恢復整個帳號、
++ * 新增或移除平台管理員。全部只給有效的平台管理員。
++ *
++ * 這裡沒有任何刪除：停用只是讓帳號不能登入、清掉登入中的 session，登入方式都留著，
++ * 恢復之後照常可以登入。每一次真的改了東西都寫一筆稽核；已經是那個狀態時什麼都不寫。
++ * 重試識別碼和改校名、改功能開關一樣只驗格式、不另外存：這些都是「設成某個樣子」，
++ * 同樣的請求重送一次不會再改任何東西。
++ */
++export class PlatformOpsAccountService {
++  constructor(private readonly db: CampusDatabase) {}
++
++  /**
++   * 用完整信箱或帳號代號找人，兩個擇一。只比對完全相同的值，不做前綴或部分比對，
++   * 一次最多回五筆；停用、已由本人關閉的帳號也找得到，營運才有辦法恢復。
++   *
++   * 每次查詢都留紀錄：查到幾個帳號就寫幾筆，一筆都沒有也寫一筆。紀錄只寫「用信箱查」
++   * 或「用代號查」，不寫查的是哪個信箱。
++   */
++  async lookup(
++    actor: PlatformActor,
++    input: { email?: string | undefined; accountId?: string | undefined },
++  ): Promise<PlatformOpsAccountLookup> {
++    await requirePlatformOperator(this.db, actor.platformAccountId);
++    const email = (input.email ?? "").trim().toLowerCase();
++    const accountId = (input.accountId ?? "").trim();
++    if ((email === "") === (accountId === "")) throw lookupInvalid();
++    if (email !== "" && (email.length > 320 || !emailShape.test(email))) throw lookupInvalid();
++    if (accountId !== "" && !platformAccountIdShape.test(accountId)) throw lookupInvalid();
++    const kind = email !== "" ? "email" : "id";
++
++    return this.db.transaction(async (tx) => {
++      const found = await tx.query<{
++        id: string;
++        display_name: string;
++        state: PlatformOpsAccountState;
++        primary_email: string | null;
++        created_at: string | Date;
++      }>(
++        kind === "id"
++          ? `SELECT id, display_name, state, primary_email, created_at
++               FROM platform_accounts
++              WHERE id = $1
++              LIMIT $2`
++          : `SELECT account.id, account.display_name, account.state, account.primary_email, account.created_at
++               FROM platform_accounts account
++              WHERE lower(btrim(account.primary_email)) = $1
++                 OR EXISTS (
++                   SELECT 1 FROM platform_account_credentials credential
++                    WHERE credential.platform_account_id = account.id
++                      AND lower(btrim(credential.email_at_registration)) = $1
++                 )
++              ORDER BY account.created_at ASC, account.id ASC
++              LIMIT $2`,
++        [kind === "id" ? accountId : email, platformOpsAccountLookupLimit],
++      );
++      const ids = found.rows.map((row) => row.id);
++      const methods = ids.length === 0 ? new Map<string, string[]>() : await loadSignInMethods(tx, ids);
++      const roles = ids.length === 0
++        ? new Map<string, PlatformOpsAccountSchoolRole[]>()
++        : await loadSchoolRoles(tx, ids);
++      const operators = ids.length === 0 ? new Set<string>() : await loadActiveOperators(tx, ids);
++
++      for (const subjectId of ids.length === 0 ? ["none"] : ids) {
++        await insertAccountAudit(tx, {
++          actorPlatformAccountId: actor.platformAccountId,
++          action: "account-lookup",
++          subjectId,
++          detail: kind,
++        });
++      }
++
++      const accounts: PlatformOpsAccount[] = found.rows.map((row) => ({
++        platformAccountId: row.id,
++        displayName: row.display_name,
++        state: row.state,
++        email: row.primary_email,
++        createdAt: asIso(row.created_at),
++        signInMethods: methods.get(row.id) ?? [],
++        schoolRoles: roles.get(row.id) ?? [],
++        isPlatformOperator: operators.has(row.id),
++        isSelf: row.id === actor.platformAccountId,
++      }));
++      return { accounts };
++    });
++  }
++
++  /**
++   * 停用或恢復整個帳號。效果和學校管理端的停權相同：帳號狀態、停用時刻、清掉所有登入中的
++   * session、停權帳本加一列；這裡的帳本列記在 'platform' 底下，決定的人是這位營運。
++   * 登入方式與其他資料都不動，恢復後照常登入。
++   */
++  async setSuspension(
++    actor: PlatformActor,
++    platformAccountIdInput: string,
++    input: { action: "suspend" | "reinstate"; reason: string; idempotencyKey: string },
++  ): Promise<PlatformOpsAccountSuspension> {
++    await requirePlatformOperator(this.db, actor.platformAccountId);
++    const platformAccountId = platformAccountIdInput.trim();
++    if (!platformAccountIdShape.test(platformAccountId)) throw accountNotFound();
++    const reason = input.reason.trim();
++    if (reason.length < 5 || reason.length > 1000) {
++      throw new DomainError(
++        "PLATFORM_ACCOUNT_SUSPENSION_REASON_REQUIRED",
++        "停權或恢復都要寫下理由（至少 5 個字）。",
++        422,
++      );
++    }
++    requireIdempotencyKey(input.idempotencyKey);
++    if (input.action === "suspend" && platformAccountId === actor.platformAccountId) {
++      throw new DomainError("PLATFORM_ACCOUNT_SELF_SUSPEND", "不能停用自己的帳號。", 409);
++    }
++
++    return this.db.transaction(async (tx) => {
++      const account = (await tx.query<{ id: string; state: PlatformOpsAccountState }>(
++        `SELECT id, state FROM platform_accounts WHERE id = $1 FOR UPDATE`,
++        [platformAccountId],
++      )).rows[0];
++      if (!account) throw accountNotFound();
++      if (account.state === "deleted") {
++        throw new DomainError(
++          "PLATFORM_ACCOUNT_ALREADY_CLOSED",
++          "這個帳號已由本人停用，不能再停權或恢復。",
++          409,
++        );
++      }
++      const targetState = input.action === "suspend" ? "suspended" : "active";
++      if (account.state === targetState) return { platformAccountId, state: targetState };
++
++      if (input.action === "suspend") {
++        const assignment = await tx.query(
++          `SELECT 1 FROM platform_operator_assignments
++            WHERE platform_account_id = $1 AND state = 'active' AND role_key = 'platform-operator'
++            FOR UPDATE`,
++          [platformAccountId],
++        );
++        if (assignment.rows[0]) {
++          throw new DomainError(
++            "PLATFORM_ACCOUNT_OPERATOR_SUSPEND",
++            "這個帳號是平台管理員。要先移除管理員身分，才能停用。",
++            409,
++          );
++        }
++        await tx.query(
++          `UPDATE platform_accounts SET state = 'suspended', suspended_at = now(), updated_at = now() WHERE id = $1`,
++          [platformAccountId],
++        );
++        await tx.query(`DELETE FROM platform_account_sessions WHERE platform_account_id = $1`, [platformAccountId]);
++      } else {
++        await tx.query(
++          `UPDATE platform_accounts SET state = 'active', suspended_at = NULL, updated_at = now() WHERE id = $1`,
++          [platformAccountId],
++        );
++      }
++      await tx.query(
++        `INSERT INTO platform_account_suspensions
++           (id, platform_account_id, tenant_id, action, decided_by, reason_detail)
++         VALUES ($1,$2,'platform',$3,$4,$5)`,
++        [`pas_${randomUUID()}`, platformAccountId, input.action, actor.platformAccountId, reason],
++      );
++      await insertAccountAudit(tx, {
++        actorPlatformAccountId: actor.platformAccountId,
++        action: input.action === "suspend" ? "account-suspend" : "account-reinstate",
++        subjectId: platformAccountId,
++        detail: reason,
++      });
++      return { platformAccountId, state: targetState };
++    });
++  }
++
++  /** 目前在職的平台管理員，最早加入的在前。已移除的不在這裡。 */
++  async listOperators(actor: PlatformActor): Promise<PlatformOpsOperators> {
++    await requirePlatformOperator(this.db, actor.platformAccountId);
++    const rows = await this.db.query<{
++      platform_account_id: string;
++      display_name: string;
++      primary_email: string | null;
++      granted_at: string | Date;
++    }>(
++      `SELECT assignment.platform_account_id, account.display_name, account.primary_email, assignment.granted_at
++         FROM platform_operator_assignments assignment
++         JOIN platform_accounts account ON account.id = assignment.platform_account_id
++        WHERE assignment.state = 'active' AND assignment.role_key = 'platform-operator'
++        ORDER BY assignment.granted_at ASC, assignment.platform_account_id ASC`,
++    );
++    return {
++      operators: rows.rows.map((row) => ({
++        platformAccountId: row.platform_account_id,
++        displayName: row.display_name,
++        email: row.primary_email,
++        grantedAt: asIso(row.granted_at),
++        isSelf: row.platform_account_id === actor.platformAccountId,
++      })),
++    };
++  }
++
++  /**
++   * 把一個使用中的帳號設成平台管理員。移除過的人再加回來，沿用原本那一列、加入時間重算。
++   * 已經是管理員時什麼都不改、不留紀錄。
++   */
++  async grantOperator(
++    actor: PlatformActor,
++    input: { platformAccountId: string; reason: string; idempotencyKey: string },
++  ): Promise<PlatformOpsOperatorChange> {
++    await requirePlatformOperator(this.db, actor.platformAccountId);
++    const platformAccountId = input.platformAccountId.trim();
++    if (!platformAccountIdShape.test(platformAccountId)) throw accountNotFound();
++    const reason = requireOperatorReason(input.reason);
++    requireIdempotencyKey(input.idempotencyKey);
++
++    return this.db.transaction(async (tx) => {
++      await lockOperatorAssignments(tx);
++      await requireOperatorStillActive(tx, actor.platformAccountId);
++      const account = (await tx.query<{ state: PlatformOpsAccountState }>(
++        `SELECT state FROM platform_accounts WHERE id = $1 FOR UPDATE`,
++        [platformAccountId],
++      )).rows[0];
++      if (!account || account.state !== "active") throw accountNotFound();
++      const existing = (await tx.query<{ state: "active" | "revoked" }>(
++        `SELECT state FROM platform_operator_assignments WHERE platform_account_id = $1 FOR UPDATE`,
++        [platformAccountId],
++      )).rows[0];
++      if (existing?.state === "active") return { platformAccountId, state: "active" };
++      if (existing) {
++        await tx.query(
++          `UPDATE platform_operator_assignments
++              SET state = 'active', revoked_at = NULL, granted_at = now(), updated_at = now()
++            WHERE platform_account_id = $1`,
++          [platformAccountId],
++        );
++      } else {
++        await tx.query(
++          `INSERT INTO platform_operator_assignments (platform_account_id, role_key, state)
++           VALUES ($1, 'platform-operator', 'active')`,
++          [platformAccountId],
++        );
++      }
++      await insertAccountAudit(tx, {
++        actorPlatformAccountId: actor.platformAccountId,
++        action: "operator-grant",
++        subjectId: platformAccountId,
++        detail: reason,
++      });
++      return { platformAccountId, state: "active" };
++    });
++  }
++
++  /**
++   * 移除一位平台管理員。不能移除自己，也不能移除最後一位：先鎖住所有在職的那幾列再數，
++   * 兩位管理員同時互相移除時，後到的那一個會被擋下來，不會兩個都被移除。
++   * 已經移除過的再移除一次算成功，不留紀錄。
++   */
++  async revokeOperator(
++    actor: PlatformActor,
++    platformAccountIdInput: string,
++    input: { reason: string; idempotencyKey: string },
++  ): Promise<PlatformOpsOperatorChange> {
++    await requirePlatformOperator(this.db, actor.platformAccountId);
++    const platformAccountId = platformAccountIdInput.trim();
++    if (!platformAccountIdShape.test(platformAccountId)) throw operatorNotFound();
++    const reason = requireOperatorReason(input.reason);
++    requireIdempotencyKey(input.idempotencyKey);
++    if (platformAccountId === actor.platformAccountId) {
++      throw new DomainError(
++        "PLATFORM_OPERATOR_SELF_REVOKE",
++        "不能移除自己的平台管理員身分，請另一位管理員處理。",
++        409,
++      );
++    }
++
++    return this.db.transaction(async (tx) => {
++      await lockOperatorAssignments(tx);
++      const active = await tx.query<{ platform_account_id: string }>(
++        `SELECT platform_account_id FROM platform_operator_assignments
++          WHERE state = 'active' AND role_key = 'platform-operator'
++          ORDER BY platform_account_id
++          FOR UPDATE`,
++      );
++      const activeIds = new Set(active.rows.map((row) => row.platform_account_id));
++      const target = (await tx.query<{ state: "active" | "revoked" }>(
++        `SELECT state FROM platform_operator_assignments
++          WHERE platform_account_id = $1 AND role_key = 'platform-operator'`,
++        [platformAccountId],
++      )).rows[0];
++      if (!target) throw operatorNotFound();
++      if (target.state !== "active") return { platformAccountId, state: "revoked" };
++      if (activeIds.size <= 1) {
++        throw new DomainError(
++          "PLATFORM_OPERATOR_LAST_ACTIVE",
++          "這是最後一位平台管理員，至少要留一位。",
++          409,
++        );
++      }
++      if (!activeIds.has(actor.platformAccountId)) throw operatorRequired();
++      await tx.query(
++        `UPDATE platform_operator_assignments
++            SET state = 'revoked', revoked_at = now(), updated_at = now()
++          WHERE platform_account_id = $1 AND state = 'active'`,
++        [platformAccountId],
++      );
++      await insertAccountAudit(tx, {
++        actorPlatformAccountId: actor.platformAccountId,
++        action: "operator-revoke",
++        subjectId: platformAccountId,
++        detail: reason,
++      });
++      return { platformAccountId, state: "revoked" };
++    });
++  }
++}
++
++/** 和平台管理其他路徑同一個判斷：帳號要是使用中，而且有一筆在職的平台管理員指派。 */
++async function requirePlatformOperator(executor: Queryable, platformAccountId: string): Promise<void> {
++  const account = await executor.query(
++    `SELECT 1 FROM platform_accounts WHERE id = $1 AND state = 'active'`,
++    [platformAccountId],
++  );
++  if (account.rows.length === 0) throw accountNotFound();
++  await requireOperatorStillActive(executor, platformAccountId);
++}
++
++async function requireOperatorStillActive(executor: Queryable, platformAccountId: string): Promise<void> {
++  const result = await executor.query(
++    `SELECT 1 FROM platform_operator_assignments
++      WHERE platform_account_id = $1 AND state = 'active' AND role_key = 'platform-operator'`,
++    [platformAccountId],
++  );
++  if (result.rows.length === 0) throw operatorRequired();
++}
++
++async function lockOperatorAssignments(tx: SqlExecutor): Promise<void> {
++  await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [operatorAssignmentLock]);
++}
++
++/** 還能用的登入方式。帳號密碼登入本身就是一筆 method = 'password' 的登入方式。 */
++async function loadSignInMethods(executor: Queryable, ids: string[]): Promise<Map<string, string[]>> {
++  const rows = await executor.query<{ platform_account_id: string; method: string }>(
++    `SELECT DISTINCT platform_account_id, method
++       FROM platform_account_credentials
++      WHERE platform_account_id = ANY($1::text[]) AND state = 'active'
++      ORDER BY platform_account_id, method`,
++    [ids],
++  );
++  const methods = new Map<string, string[]>();
++  for (const row of rows.rows) {
++    methods.set(row.platform_account_id, [...(methods.get(row.platform_account_id) ?? []), row.method]);
++  }
++  return methods;
++}
++
++/**
++ * 校方身分的來源和學校人員名單、校方權限判斷是同一處：一般帳號在學校裡的那個人
++ * （platform_tenant_personas）在學校人員名單（platform_school_people）上的角色與狀態。
++ * 名單建立以前就綁好的第一位老師只記在 role-admin 指派裡，照人員名單的做法補成使用中的學校管理員。
++ */
++async function loadSchoolRoles(
++  executor: Queryable,
++  ids: string[],
++): Promise<Map<string, PlatformOpsAccountSchoolRole[]>> {
++  const rows = await executor.query<{
++    platform_account_id: string;
++    tenant_id: string;
++    school_name: string;
++    role_key: SchoolOpsPersonRole;
++    state: SchoolOpsPersonState;
++  }>(
++    `SELECT platform_account_id, tenant_id, school_name, role_key, state
++       FROM (
++         SELECT persona.platform_account_id, assignment.tenant_id, tenant.display_name AS school_name,
++                assignment.role_key, assignment.state
++           FROM platform_tenant_personas persona
++           JOIN platform_school_people assignment
++             ON assignment.tenant_id = persona.tenant_id AND assignment.person_id = persona.person_id
++           JOIN tenants tenant ON tenant.id = assignment.tenant_id
++          WHERE persona.platform_account_id = ANY($1::text[])
++            AND assignment.tenant_id <> 'campus-demo'
++         UNION
++         SELECT persona.platform_account_id, legacy.tenant_id, tenant.display_name AS school_name,
++                'school_admin' AS role_key, 'active' AS state
++           FROM platform_tenant_personas persona
++           JOIN platform_role_admin_assignments legacy
++             ON legacy.tenant_id = persona.tenant_id AND legacy.person_id = persona.person_id
++           JOIN tenants tenant ON tenant.id = legacy.tenant_id
++          WHERE persona.platform_account_id = ANY($1::text[])
++            AND legacy.tenant_id <> 'campus-demo'
++            AND legacy.role_key = 'role-admin'
++            AND (legacy.valid_until IS NULL OR legacy.valid_until > now())
++            AND NOT EXISTS (
++              SELECT 1 FROM platform_school_people listed
++               WHERE listed.tenant_id = legacy.tenant_id AND listed.person_id = legacy.person_id
++            )
++       ) roles
++      ORDER BY platform_account_id, school_name, tenant_id`,
++    [ids],
++  );
++  const roles = new Map<string, PlatformOpsAccountSchoolRole[]>();
++  for (const row of rows.rows) {
++    roles.set(row.platform_account_id, [
++      ...(roles.get(row.platform_account_id) ?? []),
++      { tenantId: row.tenant_id, schoolName: row.school_name, role: row.role_key, state: row.state },
++    ]);
++  }
++  return roles;
++}
++
++async function loadActiveOperators(executor: Queryable, ids: string[]): Promise<Set<string>> {
++  const rows = await executor.query<{ platform_account_id: string }>(
++    `SELECT platform_account_id FROM platform_operator_assignments
++      WHERE platform_account_id = ANY($1::text[]) AND state = 'active' AND role_key = 'platform-operator'`,
++    [ids],
++  );
++  return new Set(rows.rows.map((row) => row.platform_account_id));
++}
++
++async function insertAccountAudit(
++  tx: SqlExecutor,
++  input: {
++    actorPlatformAccountId: string;
++    action: "account-lookup" | "account-suspend" | "account-reinstate" | "operator-grant" | "operator-revoke";
++    subjectId: string;
++    detail: string;
++  },
++): Promise<void> {
++  await tx.query(
++    `INSERT INTO platform_ops_audit
++       (id, actor_platform_account_id, action, subject_type, subject_id, detail)
++     VALUES ($1,$2,$3,'platform-account',$4,$5)`,
++    [`poa_${randomUUID()}`, input.actorPlatformAccountId, input.action, input.subjectId, input.detail],
++  );
++}
++
++function requireIdempotencyKey(value: string): void {
++  const idempotencyKey = value.trim();
++  if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
++    throw new DomainError("SCHOOL_ONBOARDING_IDEMPOTENCY_INVALID", "重試識別碼格式不正確。", 422);
++  }
++}
++
++function requireOperatorReason(value: string): string {
++  const reason = value.trim();
++  if (reason.length < 5 || reason.length > 1000) {
++    throw new DomainError(
++      "PLATFORM_OPERATOR_REASON_REQUIRED",
++      "新增或移除平台管理員都要寫下理由（至少 5 個字），這次操作沒有執行。",
++      422,
++    );
++  }
++  return reason;
++}
++
++function lookupInvalid(): DomainError {
++  return new DomainError("PLATFORM_ACCOUNT_LOOKUP_INVALID", "請填完整的信箱或帳號代號，兩個擇一。", 422);
++}
++
++function accountNotFound(): DomainError {
++  return new DomainError("PLATFORM_ACCOUNT_NOT_FOUND", "找不到這個一般帳號。", 404);
++}
++
++function operatorNotFound(): DomainError {
++  return new DomainError("PLATFORM_OPERATOR_NOT_FOUND", "這個帳號不是平台管理員。", 404);
++}
++
++function operatorRequired(): DomainError {
++  return new DomainError("PLATFORM_OPERATOR_REQUIRED", "只有平台營運人員可以使用這項操作。", 403);
++}
++
++function asIso(value: string | Date): string {
++  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
++}
+diff --git a/apps/api/src/accounts/platform-ops-accounts.test.ts b/apps/api/src/accounts/platform-ops-accounts.test.ts
+new file mode 100644
+index 0000000..764f3d8
+--- /dev/null
++++ b/apps/api/src/accounts/platform-ops-accounts.test.ts
+@@ -0,0 +1,876 @@
++import { randomUUID } from "node:crypto";
++import { SignJWT, exportJWK, generateKeyPair } from "jose";
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
++import { platformOpsAccountLookupLimit, platformOpsAuditActionLabels, platformOpsCapabilities } from "@campus/contracts";
++import { createApp } from "../app";
++import { createDatabase, type CampusDatabase } from "../database";
++import { DomainError } from "../domain-error";
++import { PlatformOpsAccountService } from "./platform-ops-account-service";
++
++const attendanceCodeSecret = "ops-accounts-test-secret-over-thirty-two-chars";
++
++type Session = { headers: { authorization: string }; platformAccountId: string; email: string; subject: string };
++
++const accountFields = [
++  "createdAt",
++  "displayName",
++  "email",
++  "isPlatformOperator",
++  "isSelf",
++  "platformAccountId",
++  "schoolRoles",
++  "signInMethods",
++  "state",
++];
++
++describe("platform ops: one account at a time, and who runs the platform", () => {
++  let db: CampusDatabase;
++  let app: Awaited<ReturnType<typeof createApp>>;
++  let privateKey: CryptoKey;
++  let operator: Session;
++  let secondOperator: Session;
++  let plain: Session;
++  let alphaAdmin: Session;
++  let alphaStaff: Session;
++  let callCount = 0;
++  let subjectCount = 0;
++
++  /** 每條寫入路徑各自有「同一個來源每分鐘十次」的限制；每次換一個來源位址，測的才是行為，不是節流。 */
++  function nextRemoteAddress(): string {
++    callCount += 1;
++    return `203.0.${Math.floor(callCount / 250) % 250}.${(callCount % 250) + 1}`;
++  }
++
++  async function call(
++    method: "GET" | "POST",
++    url: string,
++    session?: Session | null,
++    payload?: Record<string, unknown>,
++  ) {
++    return app.inject({
++      method,
++      url,
++      remoteAddress: nextRemoteAddress(),
++      ...(session ? { headers: session.headers } : {}),
++      ...(payload === undefined ? {} : { payload }),
++    });
++  }
++
++  async function attemptLogin(subject: string, email: string, displayName: string) {
++    const start = await call("POST", "/v1/auth/platform/login-transactions", null, { kind: "google-consumer" });
++    expect(start.statusCode).toBe(200);
++    const transaction = start.json() as { transactionId: string; nonce: string };
++    const idToken = await new SignJWT({ nonce: transaction.nonce, email, email_verified: true })
++      .setProtectedHeader({ alg: "RS256", kid: "ops-accounts-key", typ: "JWT" })
++      .setIssuer("https://accounts.google.com")
++      .setAudience("google-platform-client")
++      .setSubject(subject)
++      .setIssuedAt()
++      .setExpirationTime("10m")
++      .sign(privateKey);
++    return call("POST", "/v1/auth/platform/sessions", null, {
++      kind: "google-consumer",
++      transactionId: transaction.transactionId,
++      nonce: transaction.nonce,
++      idToken,
++      displayName,
++    });
++  }
++
++  async function login(subject: string, email: string, displayName: string): Promise<Session> {
++    const completed = await attemptLogin(subject, email, displayName);
++    expect(completed.statusCode, completed.body).toBe(201);
++    const session = completed.json() as { sessionHandle: string; platformAccountId: string };
++    return {
++      headers: { authorization: `Platform ${session.sessionHandle}` },
++      platformAccountId: session.platformAccountId,
++      email,
++      subject,
++    };
++  }
++
++  /** 每次給一個沒用過的 Google 帳號。 */
++  async function newAccount(email: string, displayName: string): Promise<Session> {
++    subjectCount += 1;
++    return login(`ops-accounts-subject-${subjectCount}`, email, displayName);
++  }
++
++  async function makeOperator(session: Session): Promise<void> {
++    await db.query(
++      `INSERT INTO platform_operator_assignments (platform_account_id, role_key, state)
++       VALUES ($1,'platform-operator','active')`,
++      [session.platformAccountId],
++    );
++  }
++
++  function errorCode(response: { json: () => unknown }): string | undefined {
++    return (response.json() as { error?: { code?: string } }).error?.code;
++  }
++
++  async function lookup(query: string, session: Session = operator) {
++    const response = await call("GET", `/v1/auth/platform/ops/accounts?${query}`, session);
++    expect(response.statusCode, response.body).toBe(200);
++    return (response.json() as { accounts: Array<Record<string, unknown>> }).accounts;
++  }
++
++  async function auditRows(action: string, subjectId?: string) {
++    const rows = await db.query<{
++      actor_platform_account_id: string;
++      subject_type: string;
++      subject_id: string;
++      detail: string;
++    }>(
++      `SELECT actor_platform_account_id, subject_type, subject_id, detail
++         FROM platform_ops_audit
++        WHERE action = $1 AND ($2::text IS NULL OR subject_id = $2)
++        ORDER BY created_at, id`,
++      [action, subjectId ?? null],
++    );
++    return rows.rows;
++  }
++
++  async function ledgerRows(platformAccountId: string) {
++    const rows = await db.query<{ tenant_id: string; action: string; decided_by: string; reason_detail: string }>(
++      `SELECT tenant_id, action, decided_by, reason_detail
++         FROM platform_account_suspensions
++        WHERE platform_account_id = $1
++        ORDER BY created_at, id`,
++      [platformAccountId],
++    );
++    return rows.rows;
++  }
++
++  async function sessionCount(platformAccountId: string): Promise<number> {
++    const rows = await db.query<{ count: number }>(
++      `SELECT count(*)::int AS count FROM platform_account_sessions WHERE platform_account_id = $1`,
++      [platformAccountId],
++    );
++    return rows.rows[0]!.count;
++  }
++
++  async function assignment(platformAccountId: string) {
++    const rows = await db.query<{ state: string; revoked_at: string | Date | null; granted_at: string | Date }>(
++      `SELECT state, revoked_at, granted_at FROM platform_operator_assignments WHERE platform_account_id = $1`,
++      [platformAccountId],
++    );
++    return rows.rows[0];
++  }
++
++  function change(reason: string, idempotencyKey: string) {
++    return { reason, idempotencyKey };
++  }
++
++  beforeAll(async () => {
++    const pair = await generateKeyPair("RS256", { extractable: true });
++    privateKey = pair.privateKey;
++    const publicJwk = { ...(await exportJWK(pair.publicKey)), kid: "ops-accounts-key", alg: "RS256", use: "sig" };
++    db = await createDatabase({ attendanceCodeSecret, seedDemo: false });
++    await db.query(
++      `INSERT INTO platform_identity_providers
++         (kind, issuer, client_id, jwks_uri, authorization_endpoint, token_endpoint, state)
++       VALUES ('google-consumer','https://accounts.google.com','google-platform-client',
++               'https://www.googleapis.com/oauth2/v3/certs',
++               'https://accounts.google.com/o/oauth2/v2/auth',
++               'https://oauth2.googleapis.com/token','enabled')`,
++    );
++    app = await createApp(db, {
++      auth: { mode: "campus-account" },
++      campusAccountSessionSecret: "ops-accounts-session-secret-over-thirty-two-chars",
++      attendanceCodeSecret,
++      enableDemoAuth: false,
++      externalIdpJwksFetch: async () => new Response(JSON.stringify({ keys: [publicJwk] }), {
++        status: 200,
++        headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" },
++      }),
++    });
++    operator = await newAccount("accounts.operator@gmail.com", "平台營運");
++    await makeOperator(operator);
++    secondOperator = await newAccount("accounts.operator.two@gmail.com", "平台營運二");
++    await makeOperator(secondOperator);
++    plain = await newAccount("accounts.plain@gmail.com", "一般帳號");
++    alphaAdmin = await newAccount("accounts.alpha.admin@gmail.com", "阿爾法管理員");
++    alphaStaff = await newAccount("accounts.alpha.staff@gmail.com", "阿爾法職員");
++
++    // 阿爾法大學：一位管理員、一位已經被停用的職員。都走真的加人路徑。
++    await db.query(
++      `INSERT INTO tenants (id, display_name, state, directory_source) VALUES ('acct-alpha','阿爾法大學','provisioned','manual')`,
++    );
++    for (const [session, role] of [[alphaAdmin, "school_admin"], [alphaStaff, "school_staff"]] as const) {
++      const bound = await call("POST", "/v1/auth/platform/ops/people/bind", operator, {
++        tenantId: "acct-alpha",
++        email: session.email,
++        role,
++        idempotencyKey: `bind-acct-alpha-${role}`,
++      });
++      expect(bound.statusCode, bound.body).toBe(200);
++    }
++    const staffPerson = await db.query<{ person_id: string }>(
++      `SELECT person_id FROM platform_tenant_personas WHERE platform_account_id = $1 AND tenant_id = 'acct-alpha'`,
++      [alphaStaff.platformAccountId],
++    );
++    const suspended = await call(
++      "POST",
++      `/v1/auth/platform/ops/people/acct-alpha/${staffPerson.rows[0]!.person_id}/suspend`,
++      operator,
++      { idempotencyKey: "suspend-acct-alpha-staff" },
++    );
++    expect(suspended.statusCode, suspended.body).toBe(200);
++  }, 120_000);
++
++  afterAll(async () => {
++    await app?.close();
++    await db?.close();
++  });
++
++  it("is closed to everyone who is not a platform operator, including a school's own admin", async () => {
++    const someone = `pa_${randomUUID()}`;
++    const routes: Array<["GET" | "POST", string, Record<string, unknown>?]> = [
++      ["GET", `/v1/auth/platform/ops/accounts?email=${encodeURIComponent(plain.email)}`],
++      ["GET", `/v1/auth/platform/ops/accounts?accountId=${plain.platformAccountId}`],
++      ["POST", `/v1/auth/platform/ops/accounts/${someone}/suspend`, change("想停用這個帳號。", "deny-suspend-01")],
++      ["POST", `/v1/auth/platform/ops/accounts/${someone}/reinstate`, change("想恢復這個帳號。", "deny-reinstate-01")],
++      ["GET", "/v1/auth/platform/ops/operators"],
++      ["POST", "/v1/auth/platform/ops/operators", { ...change("想加自己當管理員。", "deny-grant-01"), platformAccountId: plain.platformAccountId }],
++      ["POST", `/v1/auth/platform/ops/operators/${operator.platformAccountId}/revoke`, change("想移除這位管理員。", "deny-revoke-01")],
++    ];
++    for (const [method, url, payload] of routes) {
++      const unsigned = await call(method, url, null, payload);
++      expect(unsigned.statusCode, `${method} ${url}`).toBe(401);
++      for (const session of [plain, alphaAdmin, alphaStaff]) {
++        const denied = await call(method, url, session, payload);
++        expect(denied.statusCode, `${method} ${url} ${denied.body}`).toBe(403);
++        expect(errorCode(denied)).toBe("PLATFORM_OPERATOR_REQUIRED");
++      }
++    }
++    // 被擋下來的請求不留任何帳號操作紀錄，也沒有改到任何人。
++    for (const action of ["account-lookup", "account-suspend", "account-reinstate", "operator-grant", "operator-revoke"]) {
++      expect(await auditRows(action), action).toEqual([]);
++    }
++    expect(await assignment(plain.platformAccountId)).toBeUndefined();
++    expect(await assignment(operator.platformAccountId)).toMatchObject({ state: "active" });
++  });
++
++  it("tells the console this build can look people up, suspend accounts and manage operators", async () => {
++    const response = await call("GET", "/v1/auth/platform/ops/capabilities", operator);
++    expect(response.statusCode).toBe(200);
++    const capabilities = (response.json() as { capabilities: string[] }).capabilities;
++    for (const capability of ["account-lookup", "account-suspension", "platform-operators"]) {
++      expect(capabilities).toContain(capability);
++      expect(platformOpsCapabilities).toContain(capability);
++    }
++  });
++
++  describe("looking an account up", () => {
++    it("finds an account by its exact address, in any letter case, with only what the operator needs", async () => {
++      const accounts = await lookup(`email=${encodeURIComponent("  ACCOUNTS.Alpha.Staff@Gmail.com ")}`);
++      expect(accounts).toHaveLength(1);
++      expect(Object.keys(accounts[0]!).sort()).toEqual(accountFields);
++      expect(accounts[0]).toEqual({
++        platformAccountId: alphaStaff.platformAccountId,
++        displayName: "阿爾法職員",
++        state: "active",
++        email: alphaStaff.email,
++        createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/u),
++        signInMethods: ["google"],
++        // 停用的校方身分也列出來，帶著狀態。
++        schoolRoles: [{ tenantId: "acct-alpha", schoolName: "阿爾法大學", role: "school_staff", state: "suspended" }],
++        isPlatformOperator: false,
++        isSelf: false,
++      });
++
++      const admin = await lookup(`email=${encodeURIComponent(alphaAdmin.email)}`);
++      expect(admin[0]).toMatchObject({
++        platformAccountId: alphaAdmin.platformAccountId,
++        schoolRoles: [{ tenantId: "acct-alpha", schoolName: "阿爾法大學", role: "school_admin", state: "active" }],
++      });
++
++      const self = await lookup(`email=${encodeURIComponent(operator.email)}`);
++      expect(self[0]).toMatchObject({ platformAccountId: operator.platformAccountId, isPlatformOperator: true, isSelf: true });
++    });
++
++    it("also matches the address a sign-in method registered with, when the account's own address differs", async () => {
++      const renamed = await newAccount("first.address@gmail.com", "換過信箱的人");
++      await db.query(
++        `UPDATE platform_accounts SET primary_email = 'second.address@gmail.com' WHERE id = $1`,
++        [renamed.platformAccountId],
++      );
++      for (const address of ["First.Address@gmail.com", "second.address@gmail.com"]) {
++        const accounts = await lookup(`email=${encodeURIComponent(address)}`);
++        expect(accounts.map((account) => account.platformAccountId), address).toEqual([renamed.platformAccountId]);
++        expect(accounts[0]!.email).toBe("second.address@gmail.com");
++      }
++    });
++
++    it("finds an account by its id", async () => {
++      const accounts = await lookup(`accountId=${plain.platformAccountId}`);
++      expect(accounts).toEqual([expect.objectContaining({
++        platformAccountId: plain.platformAccountId,
++        displayName: "一般帳號",
++        state: "active",
++        schoolRoles: [],
++        isPlatformOperator: false,
++      })]);
++      expect(await lookup(`accountId=pa_${randomUUID()}`)).toEqual([]);
++    });
++
++    it("only matches whole addresses: no prefix, no fragment, no wildcard", async () => {
++      for (const partial of [
++        "accounts.plain@gmail",
++        "ccounts.plain@gmail.com",
++        "accounts.plain@gmail.co",
++        "%@gmail.com",
++        "accounts.%@gmail.com",
++        "_ccounts.plain@gmail.com",
++      ]) {
++        expect(await lookup(`email=${encodeURIComponent(partial)}`), partial).toEqual([]);
++      }
++    });
++
++    it("returns at most five accounts, oldest first", async () => {
++      const crowd: Session[] = [];
++      for (let index = 0; index < platformOpsAccountLookupLimit + 1; index += 1) {
++        crowd.push(await newAccount("crowd.person@gmail.com", `同信箱 ${index + 1}`));
++      }
++      const accounts = await lookup(`email=${encodeURIComponent("crowd.person@gmail.com")}`);
++      expect(platformOpsAccountLookupLimit).toBe(5);
++      expect(accounts.map((account) => account.platformAccountId))
++        .toEqual(crowd.slice(0, 5).map((session) => session.platformAccountId));
++    });
++
++    it("asks for exactly one of a whole address or an account id", async () => {
++      for (const query of [
++        "",
++        `email=${encodeURIComponent(plain.email)}&accountId=${plain.platformAccountId}`,
++        "email=",
++        "email=not-an-address",
++        "email=two%20words@gmail.com",
++        "accountId=plain",
++        "accountId=pa_123",
++        `email=${encodeURIComponent(plain.email)}&email=${encodeURIComponent(operator.email)}`,
++      ]) {
++        const response = await call("GET", `/v1/auth/platform/ops/accounts?${query}`, operator);
++        expect(response.statusCode, query).toBe(422);
++        expect(errorCode(response), query).toBe("PLATFORM_ACCOUNT_LOOKUP_INVALID");
++      }
++    });
++
++    it("records every lookup, one row per account found, without the address that was searched", async () => {
++      const before = (await auditRows("account-lookup")).length;
++      const unknownAddress = "nobody.at.all@gmail.com";
++      expect(await lookup(`email=${encodeURIComponent(unknownAddress)}`)).toEqual([]);
++      expect(await lookup(`email=${encodeURIComponent("crowd.person@gmail.com")}`)).toHaveLength(5);
++      expect(await lookup(`accountId=${alphaAdmin.platformAccountId}`)).toHaveLength(1);
++      expect(await lookup(`accountId=pa_${randomUUID()}`)).toEqual([]);
++
++      const rows = (await auditRows("account-lookup")).slice(before);
++      expect(rows).toHaveLength(1 + 5 + 1 + 1);
++      expect(rows[0]).toEqual({
++        actor_platform_account_id: operator.platformAccountId,
++        subject_type: "platform-account",
++        subject_id: "none",
++        detail: "email",
++      });
++      expect(rows.slice(1, 6).every((row) => row.detail === "email" && /^pa_/u.test(row.subject_id))).toBe(true);
++      expect(rows[6]).toMatchObject({ subject_id: alphaAdmin.platformAccountId, detail: "id" });
++      expect(rows[7]).toMatchObject({ subject_id: "none", detail: "id" });
++
++      // 查過的信箱不在任何一筆稽核裡，也不在營運看的紀錄清單裡。
++      for (const address of [unknownAddress, "crowd.person@gmail.com", "first.address@gmail.com", "second.address@gmail.com"]) {
++        const stored = await db.query<{ count: number }>(
++          `SELECT count(*)::int AS count FROM platform_ops_audit audit
++            WHERE position($1 in lower(row_to_json(audit)::text)) > 0`,
++          [address],
++        );
++        expect(stored.rows[0]!.count, address).toBe(0);
++      }
++      const listed = await call("GET", "/v1/auth/platform/ops/audit", operator);
++      expect(listed.statusCode).toBe(200);
++      expect(listed.body).not.toContain(unknownAddress);
++      expect(listed.body).not.toContain("crowd.person@gmail.com");
++    });
++  });
++
++  describe("suspending and reinstating a whole account", () => {
++    const suspendUrl = (id: string) => `/v1/auth/platform/ops/accounts/${id}/suspend`;
++    const reinstateUrl = (id: string) => `/v1/auth/platform/ops/accounts/${id}/reinstate`;
++
++    it("signs the person out everywhere, keeps their sign-in methods, and records the decision", async () => {
++      const target = await newAccount("suspend.target@gmail.com", "要停用的人");
++      const secondDevice = await login(target.subject, target.email, "要停用的人");
++      expect(await sessionCount(target.platformAccountId)).toBe(2);
++      expect((await call("GET", "/v1/auth/platform/sessions/current", target)).statusCode).toBe(200);
++
++      const reason = "  冒用他人身分，先停用等候查證。  ";
++      const suspended = await call("POST", suspendUrl(target.platformAccountId), operator, change(reason, "suspend-target-01"));
++      expect(suspended.statusCode, suspended.body).toBe(200);
++      expect(suspended.json()).toEqual({ platformAccountId: target.platformAccountId, state: "suspended" });
++
++      expect(await sessionCount(target.platformAccountId)).toBe(0);
++      for (const session of [target, secondDevice]) {
++        expect((await call("GET", "/v1/auth/platform/sessions/current", session)).statusCode).toBe(401);
++      }
++      const stored = await db.query<{ state: string; suspended_at: string | Date | null }>(
++        `SELECT state, suspended_at FROM platform_accounts WHERE id = $1`,
++        [target.platformAccountId],
++      );
++      expect(stored.rows[0]!.state).toBe("suspended");
++      expect(stored.rows[0]!.suspended_at).not.toBeNull();
++      expect(await ledgerRows(target.platformAccountId)).toEqual([{
++        tenant_id: "platform",
++        action: "suspend",
++        decided_by: operator.platformAccountId,
++        reason_detail: "冒用他人身分，先停用等候查證。",
++      }]);
++      expect(await auditRows("account-suspend", target.platformAccountId)).toEqual([{
++        actor_platform_account_id: operator.platformAccountId,
++        subject_type: "platform-account",
++        subject_id: target.platformAccountId,
++        detail: "冒用他人身分，先停用等候查證。",
++      }]);
++
++      // 登入方式都留著，只是現在不能用；查得到，狀態是停用。
++      const found = await lookup(`accountId=${target.platformAccountId}`);
++      expect(found[0]).toMatchObject({ state: "suspended", signInMethods: ["google"] });
++      const refused = await attemptLogin(target.subject, target.email, "要停用的人");
++      expect(refused.statusCode).toBe(403);
++      expect(errorCode(refused)).toBe("PLATFORM_LOGIN_ACCOUNT_UNAVAILABLE");
++
++      // 已經停用：回同樣的結果，不多一筆帳本或紀錄。
++      const again = await call("POST", suspendUrl(target.platformAccountId), secondOperator, change("再停用一次看看。", "suspend-target-02"));
++      expect(again.statusCode, again.body).toBe(200);
++      expect(again.json()).toEqual({ platformAccountId: target.platformAccountId, state: "suspended" });
++      expect(await ledgerRows(target.platformAccountId)).toHaveLength(1);
++      expect(await auditRows("account-suspend", target.platformAccountId)).toHaveLength(1);
++
++      // 停用中的帳號不能被加成平台管理員。
++      const grant = await call("POST", "/v1/auth/platform/ops/operators", operator, {
++        ...change("停用中的人不能當管理員。", "grant-suspended-01"),
++        platformAccountId: target.platformAccountId,
++      });
++      expect(grant.statusCode).toBe(404);
++      expect(errorCode(grant)).toBe("PLATFORM_ACCOUNT_NOT_FOUND");
++
++      const reinstated = await call("POST", reinstateUrl(target.platformAccountId), secondOperator, change("查證完畢，恢復使用。", "reinstate-target-01"));
++      expect(reinstated.statusCode, reinstated.body).toBe(200);
++      expect(reinstated.json()).toEqual({ platformAccountId: target.platformAccountId, state: "active" });
++      const restored = await db.query<{ state: string; suspended_at: string | Date | null }>(
++        `SELECT state, suspended_at FROM platform_accounts WHERE id = $1`,
++        [target.platformAccountId],
++      );
++      expect(restored.rows[0]).toEqual({ state: "active", suspended_at: null });
++      expect((await ledgerRows(target.platformAccountId)).map((row) => [row.action, row.decided_by, row.tenant_id])).toEqual([
++        ["suspend", operator.platformAccountId, "platform"],
++        ["reinstate", secondOperator.platformAccountId, "platform"],
++      ]);
++      expect(await auditRows("account-reinstate", target.platformAccountId)).toEqual([{
++        actor_platform_account_id: secondOperator.platformAccountId,
++        subject_type: "platform-account",
++        subject_id: target.platformAccountId,
++        detail: "查證完畢，恢復使用。",
++      }]);
++      // 用原本的登入方式就能再登入。
++      const back = await login(target.subject, target.email, "要停用的人");
++      expect((await call("GET", "/v1/auth/platform/sessions/current", back)).statusCode).toBe(200);
++
++      // 已經是使用中：恢復一次什麼都不多寫。
++      const noop = await call("POST", reinstateUrl(target.platformAccountId), operator, change("再恢復一次看看。", "reinstate-target-02"));
++      expect(noop.statusCode).toBe(200);
++      expect(noop.json()).toEqual({ platformAccountId: target.platformAccountId, state: "active" });
++      expect(await ledgerRows(target.platformAccountId)).toHaveLength(2);
++      expect(await auditRows("account-reinstate", target.platformAccountId)).toHaveLength(1);
++    });
++
++    it("refuses to suspend the operator themself or another operator", async () => {
++      const self = await call("POST", suspendUrl(operator.platformAccountId), operator, change("停用我自己。", "suspend-self-01"));
++      expect(self.statusCode).toBe(409);
++      expect(errorCode(self)).toBe("PLATFORM_ACCOUNT_SELF_SUSPEND");
++
++      const other = await call("POST", suspendUrl(secondOperator.platformAccountId), operator, change("停用另一位管理員。", "suspend-operator-01"));
++      expect(other.statusCode).toBe(409);
++      expect(errorCode(other)).toBe("PLATFORM_ACCOUNT_OPERATOR_SUSPEND");
++
++      for (const session of [operator, secondOperator]) {
++        expect((await call("GET", "/v1/auth/platform/ops/operators", session)).statusCode).toBe(200);
++        expect(await ledgerRows(session.platformAccountId)).toEqual([]);
++      }
++      expect(await auditRows("account-suspend", operator.platformAccountId)).toEqual([]);
++      expect(await auditRows("account-suspend", secondOperator.platformAccountId)).toEqual([]);
++    });
++
++    it("leaves an account its owner closed exactly as it is", async () => {
++      const closer = await newAccount("closed.by.owner@gmail.com", "自己關掉的人");
++      const closed = await call("POST", "/v1/auth/platform/account/close", closer, { confirmClose: true });
++      expect(closed.statusCode, closed.body).toBe(200);
++
++      const found = await lookup(`email=${encodeURIComponent(closer.email)}`);
++      expect(found).toEqual([expect.objectContaining({
++        platformAccountId: closer.platformAccountId,
++        state: "deleted",
++        signInMethods: [],
++      })]);
++      for (const url of [suspendUrl(closer.platformAccountId), reinstateUrl(closer.platformAccountId)]) {
++        const refused = await call("POST", url, operator, change("想改本人關掉的帳號。", "closed-target-01"));
++        expect(refused.statusCode, url).toBe(409);
++        expect(errorCode(refused)).toBe("PLATFORM_ACCOUNT_ALREADY_CLOSED");
++      }
++      expect(await ledgerRows(closer.platformAccountId)).toEqual([]);
++      const state = await db.query<{ state: string }>(`SELECT state FROM platform_accounts WHERE id = $1`, [closer.platformAccountId]);
++      expect(state.rows[0]!.state).toBe("deleted");
++    });
++
++    it("says which part of the request is wrong", async () => {
++      for (const id of [`pa_${randomUUID()}`, "not-an-account"]) {
++        for (const url of [suspendUrl(id), reinstateUrl(id)]) {
++          const missing = await call("POST", url, operator, change("找不到這個人。", "missing-target-01"));
++          expect(missing.statusCode, url).toBe(404);
++          expect(errorCode(missing)).toBe("PLATFORM_ACCOUNT_NOT_FOUND");
++        }
++      }
++      for (const reason of ["短", "  四個字  ", "x".repeat(1001)]) {
++        const invalid = await call("POST", suspendUrl(plain.platformAccountId), operator, change(reason, "bad-reason-01"));
++        expect(invalid.statusCode).toBe(422);
++        expect(errorCode(invalid)).toBe("PLATFORM_ACCOUNT_SUSPENSION_REASON_REQUIRED");
++      }
++      const shortKey = await call("POST", suspendUrl(plain.platformAccountId), operator, change("重試識別碼太短。", "short"));
++      expect(shortKey.statusCode).toBe(422);
++      expect((await lookup(`accountId=${plain.platformAccountId}`))[0]).toMatchObject({ state: "active" });
++      expect(await ledgerRows(plain.platformAccountId)).toEqual([]);
++    });
++  });
++
++  describe("platform operators", () => {
++    async function operators() {
++      const response = await call("GET", "/v1/auth/platform/ops/operators", operator);
++      expect(response.statusCode, response.body).toBe(200);
++      return (response.json() as { operators: Array<Record<string, unknown>> }).operators;
++    }
++
++    it("lists the operators in office, oldest first", async () => {
++      const listed = await operators();
++      expect(listed).toEqual([
++        {
++          platformAccountId: operator.platformAccountId,
++          displayName: "平台營運",
++          email: operator.email,
++          grantedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/u),
++          isSelf: true,
++        },
++        {
++          platformAccountId: secondOperator.platformAccountId,
++          displayName: "平台營運二",
++          email: secondOperator.email,
++          grantedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/u),
++          isSelf: false,
++        },
++      ]);
++      const fromSecond = await call("GET", "/v1/auth/platform/ops/operators", secondOperator);
++      expect((fromSecond.json() as { operators: Array<{ isSelf: boolean }> }).operators.map((row) => row.isSelf))
++        .toEqual([false, true]);
++    });
++
++    it("adds an operator, removes them, and adds them back on the same row", async () => {
++      const candidate = await newAccount("next.operator@gmail.com", "下一位管理員");
++      const grantBody = { ...change("新同事加入平台營運。", "grant-candidate-01"), platformAccountId: candidate.platformAccountId };
++      const granted = await call("POST", "/v1/auth/platform/ops/operators", operator, grantBody);
++      expect(granted.statusCode, granted.body).toBe(200);
++      expect(granted.json()).toEqual({ platformAccountId: candidate.platformAccountId, state: "active" });
++      expect((await operators()).map((row) => row.platformAccountId)).toEqual([
++        operator.platformAccountId,
++        secondOperator.platformAccountId,
++        candidate.platformAccountId,
++      ]);
++      expect((await call("GET", "/v1/auth/platform/ops/operators", candidate)).statusCode).toBe(200);
++      expect(await auditRows("operator-grant", candidate.platformAccountId)).toEqual([{
++        actor_platform_account_id: operator.platformAccountId,
++        subject_type: "platform-account",
++        subject_id: candidate.platformAccountId,
++        detail: "新同事加入平台營運。",
++      }]);
++      expect((await lookup(`accountId=${candidate.platformAccountId}`))[0]).toMatchObject({ isPlatformOperator: true });
++
++      // 已經是管理員：什麼都不改，不多一筆紀錄。
++      const again = await call("POST", "/v1/auth/platform/ops/operators", secondOperator, {
++        ...grantBody,
++        idempotencyKey: "grant-candidate-02",
++      });
++      expect(again.statusCode).toBe(200);
++      expect(again.json()).toEqual({ platformAccountId: candidate.platformAccountId, state: "active" });
++      expect(await auditRows("operator-grant", candidate.platformAccountId)).toHaveLength(1);
++      const firstGrant = await assignment(candidate.platformAccountId);
++
++      const revokeUrl = `/v1/auth/platform/ops/operators/${candidate.platformAccountId}/revoke`;
++      const revoked = await call("POST", revokeUrl, secondOperator, change("調離平台營運。", "revoke-candidate-01"));
++      expect(revoked.statusCode, revoked.body).toBe(200);
++      expect(revoked.json()).toEqual({ platformAccountId: candidate.platformAccountId, state: "revoked" });
++      const afterRevoke = await assignment(candidate.platformAccountId);
++      expect(afterRevoke!.state).toBe("revoked");
++      expect(afterRevoke!.revoked_at).not.toBeNull();
++      const denied = await call("GET", "/v1/auth/platform/ops/operators", candidate);
++      expect(denied.statusCode).toBe(403);
++      expect(errorCode(denied)).toBe("PLATFORM_OPERATOR_REQUIRED");
++      expect((await operators()).map((row) => row.platformAccountId)).not.toContain(candidate.platformAccountId);
++      expect(await auditRows("operator-revoke", candidate.platformAccountId)).toEqual([{
++        actor_platform_account_id: secondOperator.platformAccountId,
++        subject_type: "platform-account",
++        subject_id: candidate.platformAccountId,
++        detail: "調離平台營運。",
++      }]);
++
++      // 已經移除：再移除一次算成功，不多一筆紀錄。
++      const twice = await call("POST", revokeUrl, operator, change("再移除一次看看。", "revoke-candidate-02"));
++      expect(twice.statusCode).toBe(200);
++      expect(twice.json()).toEqual({ platformAccountId: candidate.platformAccountId, state: "revoked" });
++      expect(await auditRows("operator-revoke", candidate.platformAccountId)).toHaveLength(1);
++
++      // 加回來：同一列重新生效，加入時間重算。
++      const regranted = await call("POST", "/v1/auth/platform/ops/operators", operator, {
++        ...change("回到平台營運。", "grant-candidate-03"),
++        platformAccountId: candidate.platformAccountId,
++      });
++      expect(regranted.statusCode, regranted.body).toBe(200);
++      const back = await assignment(candidate.platformAccountId);
++      expect(back!.state).toBe("active");
++      expect(back!.revoked_at).toBeNull();
++      expect(new Date(back!.granted_at).getTime()).toBeGreaterThan(new Date(firstGrant!.granted_at).getTime());
++      const rows = await db.query<{ count: number }>(
++        `SELECT count(*)::int AS count FROM platform_operator_assignments WHERE platform_account_id = $1`,
++        [candidate.platformAccountId],
++      );
++      expect(rows.rows[0]!.count).toBe(1);
++      expect(await auditRows("operator-grant", candidate.platformAccountId)).toHaveLength(2);
++      expect((await call("GET", "/v1/auth/platform/ops/operators", candidate)).statusCode).toBe(200);
++
++      // 收尾：之後的測試只留兩位管理員。
++      const cleanup = await call("POST", revokeUrl, operator, change("測試結束，移除。", "revoke-candidate-03"));
++      expect(cleanup.statusCode).toBe(200);
++    });
++
++    it("only adds an account that exists and is in use", async () => {
++      const closer = await newAccount("closed.candidate@gmail.com", "關掉帳號的人");
++      expect((await call("POST", "/v1/auth/platform/account/close", closer, { confirmClose: true })).statusCode).toBe(200);
++      for (const platformAccountId of [closer.platformAccountId, `pa_${randomUUID()}`, "not-an-account"]) {
++        const refused = await call("POST", "/v1/auth/platform/ops/operators", operator, {
++          ...change("不能加的人。", "grant-refused-01"),
++          platformAccountId,
++        });
++        expect(refused.statusCode, platformAccountId).toBe(404);
++        expect(errorCode(refused)).toBe("PLATFORM_ACCOUNT_NOT_FOUND");
++      }
++      expect(await assignment(closer.platformAccountId)).toBeUndefined();
++      const noReason = await call("POST", "/v1/auth/platform/ops/operators", operator, {
++        ...change("短", "grant-refused-02"),
++        platformAccountId: plain.platformAccountId,
++      });
++      expect(noReason.statusCode).toBe(422);
++      expect(errorCode(noReason)).toBe("PLATFORM_OPERATOR_REASON_REQUIRED");
++      expect(await assignment(plain.platformAccountId)).toBeUndefined();
++    });
++
++    it("refuses to remove yourself, someone who is not an operator, or without a reason", async () => {
++      const self = await call(
++        "POST",
++        `/v1/auth/platform/ops/operators/${operator.platformAccountId}/revoke`,
++        operator,
++        change("我不想當管理員了。", "revoke-self-01"),
++      );
++      expect(self.statusCode).toBe(409);
++      expect(errorCode(self)).toBe("PLATFORM_OPERATOR_SELF_REVOKE");
++
++      for (const platformAccountId of [plain.platformAccountId, `pa_${randomUUID()}`, "not-an-account"]) {
++        const missing = await call(
++          "POST",
++          `/v1/auth/platform/ops/operators/${platformAccountId}/revoke`,
++          operator,
++          change("移除不是管理員的人。", "revoke-missing-01"),
++        );
++        expect(missing.statusCode, platformAccountId).toBe(404);
++        expect(errorCode(missing)).toBe("PLATFORM_OPERATOR_NOT_FOUND");
++      }
++
++      const noReason = await call(
++        "POST",
++        `/v1/auth/platform/ops/operators/${secondOperator.platformAccountId}/revoke`,
++        operator,
++        change("  短  ", "revoke-reason-01"),
++      );
++      expect(noReason.statusCode).toBe(422);
++      expect(errorCode(noReason)).toBe("PLATFORM_OPERATOR_REASON_REQUIRED");
++      expect(await assignment(operator.platformAccountId)).toMatchObject({ state: "active" });
++      expect(await assignment(secondOperator.platformAccountId)).toMatchObject({ state: "active" });
++    });
++
++    it("never lets the last operator in office go: with two left, each can only remove the other", async () => {
++      const removed = await call(
++        "POST",
++        `/v1/auth/platform/ops/operators/${secondOperator.platformAccountId}/revoke`,
++        operator,
++        change("只留一位管理員。", "revoke-second-01"),
++      );
++      expect(removed.statusCode, removed.body).toBe(200);
++      // 只剩自己一位：唯一能移除的人是自己，而那會被擋。
++      const last = await call(
++        "POST",
++        `/v1/auth/platform/ops/operators/${operator.platformAccountId}/revoke`,
++        operator,
++        change("移除最後一位。", "revoke-last-01"),
++      );
++      expect(last.statusCode).toBe(409);
++      expect(errorCode(last)).toBe("PLATFORM_OPERATOR_SELF_REVOKE");
++      expect((await operators()).map((row) => row.platformAccountId)).toEqual([operator.platformAccountId]);
++
++      const restored = await call("POST", "/v1/auth/platform/ops/operators", operator, {
++        ...change("第二位管理員回來。", "grant-second-01"),
++        platformAccountId: secondOperator.platformAccountId,
++      });
++      expect(restored.statusCode, restored.body).toBe(200);
++      expect((await call("GET", "/v1/auth/platform/ops/operators", secondOperator)).statusCode).toBe(200);
++    });
++  });
++
++  it("shows every account action in the operators' record with its own label", async () => {
++    const response = await call("GET", "/v1/auth/platform/ops/audit", operator);
++    expect(response.statusCode, response.body).toBe(200);
++    const records = (response.json() as { records: Array<Record<string, unknown>> }).records;
++    const labels = new Map<string, string>();
++    for (const record of records) {
++      if (record.subjectType === "platform-account") labels.set(String(record.action), String(record.actionLabel));
++    }
++    expect(Object.fromEntries(labels)).toEqual({
++      "account-lookup": "查詢帳號",
++      "account-suspend": "停用帳號",
++      "account-reinstate": "恢復帳號",
++      "operator-grant": "新增平台管理員",
++      "operator-revoke": "移除平台管理員",
++    });
++    for (const [action, label] of labels) expect(platformOpsAuditActionLabels[action]).toBe(label);
++    const suspend = records.find((record) => record.action === "account-suspend");
++    expect(suspend).toMatchObject({
++      actorName: "平台營運",
++      subjectType: "platform-account",
++      detail: "冒用他人身分，先停用等候查證。",
++      via: "operator",
++      proxy: false,
++      targetTenantId: null,
++      targetSchoolName: null,
++    });
++  });
++});
++
++/**
++ * 兩位管理員幾乎同時操作時，後到的那一個看到的是先到的那一個已經寫進去的結果。
++ * PGlite 只有一條連線，做不出真的同時；這裡把「先到的那一筆已經寫進去」放在
++ * 權限檢查之後、交易開始之前，等於重現後到的那一個排隊等到鎖時看到的樣子。
++ */
++describe("platform operators when two operators act at the same moment", () => {
++  let db: CampusDatabase;
++
++  function actor(platformAccountId: string) {
++    return { platformAccountId, credentialId: `pac_${randomUUID()}`, expiresAt: Date.now() + 60_000 };
++  }
++
++  /** 交易開始前先做 `meanwhile`：模擬另一位管理員剛剛完成的操作。 */
++  function racing(meanwhile: () => Promise<void>): CampusDatabase {
++    return {
++      kind: db.kind,
++      query: (sql, parameters) => db.query(sql, parameters),
++      exec: (sql) => db.exec(sql),
++      transaction: async (callback, options) => {
++        await meanwhile();
++        return db.transaction(callback, options);
++      },
++      withPinnedSession: (work) => db.withPinnedSession(work),
++      checkReadiness: () => db.checkReadiness(),
++      close: () => db.close(),
++    };
++  }
++
++  async function accounts(count: number): Promise<string[]> {
++    const ids: string[] = [];
++    for (let index = 0; index < count; index += 1) {
++      const id = `pa_${randomUUID()}`;
++      await db.query(`INSERT INTO platform_accounts (id, display_name) VALUES ($1, $2)`, [id, `管理員 ${index + 1}`]);
++      ids.push(id);
++    }
++    return ids;
++  }
++
++  async function makeOperators(ids: string[]): Promise<void> {
++    for (const id of ids) {
++      await db.query(
++        `INSERT INTO platform_operator_assignments (platform_account_id, role_key, state) VALUES ($1,'platform-operator','active')`,
++        [id],
++      );
++    }
++  }
++
++  async function revokeDirectly(id: string): Promise<void> {
++    await db.query(
++      `UPDATE platform_operator_assignments SET state = 'revoked', revoked_at = now(), updated_at = now()
++        WHERE platform_account_id = $1`,
++      [id],
++    );
++  }
++
++  async function activeOperators(): Promise<string[]> {
++    const rows = await db.query<{ platform_account_id: string }>(
++      `SELECT platform_account_id FROM platform_operator_assignments WHERE state = 'active' ORDER BY platform_account_id`,
++    );
++    return rows.rows.map((row) => row.platform_account_id);
++  }
++
++  async function refusal(work: Promise<unknown>): Promise<string> {
++    const error = await work.then(() => null, (caught: unknown) => caught);
++    expect(error).toBeInstanceOf(DomainError);
++    return (error as DomainError).code;
++  }
++
++  beforeAll(async () => {
++    db = await createDatabase({ attendanceCodeSecret, seedDemo: false });
++  }, 120_000);
++
++  beforeEach(async () => {
++    await db.query(`DELETE FROM platform_operator_assignments`);
++  });
++
++  afterAll(async () => {
++    await db?.close();
++  });
++
++  it("keeps one operator when the only two remove each other", async () => {
++    const [first, second] = await accounts(2);
++    await makeOperators([first!, second!]);
++    // 第二位先把第一位移除了；第一位同時送出的「移除第二位」排到鎖時，只剩第二位在職。
++    const service = new PlatformOpsAccountService(racing(() => revokeDirectly(first!)));
++    const code = await refusal(service.revokeOperator(actor(first!), second!, {
++      reason: "互相移除的另一半。",
++      idempotencyKey: "race-revoke-01",
++    }));
++    expect(code).toBe("PLATFORM_OPERATOR_LAST_ACTIVE");
++    expect(await activeOperators()).toEqual([second]);
++  });
++
++  it("stops an operator who was removed a moment ago from removing anyone else", async () => {
++    const [first, second, third] = await accounts(3);
++    await makeOperators([first!, second!, third!]);
++    const service = new PlatformOpsAccountService(racing(() => revokeDirectly(first!)));
++    const code = await refusal(service.revokeOperator(actor(first!), third!, {
++      reason: "已經被移除的人還想移除別人。",
++      idempotencyKey: "race-revoke-02",
++    }));
++    expect(code).toBe("PLATFORM_OPERATOR_REQUIRED");
++    expect(await activeOperators()).toEqual([second, third].sort());
++  });
++
++  it("stops an operator who was removed a moment ago from adding anyone", async () => {
++    const [first, second, candidate] = await accounts(3);
++    await makeOperators([first!, second!]);
++    const service = new PlatformOpsAccountService(racing(() => revokeDirectly(first!)));
++    const code = await refusal(service.grantOperator(actor(first!), {
++      platformAccountId: candidate!,
++      reason: "已經被移除的人還想加人。",
++      idempotencyKey: "race-grant-01",
++    }));
++    expect(code).toBe("PLATFORM_OPERATOR_REQUIRED");
++    expect(await activeOperators()).toEqual([second]);
++  });
++});
+diff --git a/apps/api/src/accounts/platform-ops-admin-operations.test.ts b/apps/api/src/accounts/platform-ops-admin-operations.test.ts
+index 1856905..ff39d85 100644
+--- a/apps/api/src/accounts/platform-ops-admin-operations.test.ts
++++ b/apps/api/src/accounts/platform-ops-admin-operations.test.ts
+@@ -349,6 +349,9 @@ describe("platform ops admin operations", () => {
+       "merchant-application-on-behalf",
+       "merchant-interest-leads",
+       "school-invites",
++      "account-lookup",
++      "account-suspension",
++      "platform-operators",
+     ]);
+   });
+   describe("reopening a closed school", () => {
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+index 1e328c7..f38049e 100644
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -373,6 +373,7 @@ import { FoodMerchantWorkspaceService } from "./food/food-merchant-workspace-ser
+ import { ClassWorkspaceService } from "./accounts/class-workspace-service";
+ import { ClassWorkspaceAffiliationService } from "./accounts/class-workspace-affiliation-service";
+ import { SchoolOnboardingService } from "./accounts/school-onboarding-service";
++import { PlatformOpsAccountService } from "./accounts/platform-ops-account-service";
+ import { PlatformOpsService } from "./accounts/platform-ops-service";
+ import { SchoolInviteService } from "./accounts/school-invite-service";
+ import {
+@@ -904,6 +905,7 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+   const classWorkspaceAffiliations = new ClassWorkspaceAffiliationService(db);
+   const schoolOnboarding = new SchoolOnboardingService(db);
+   const platformOps = new PlatformOpsService(db);
++  const platformOpsAccounts = new PlatformOpsAccountService(db);
+   const foodProcurement = new FoodProcurementService(db);
+   const foodDisputes = new FoodDisputeService(db, payments);
+   const dormitory = new DormitoryService(db, {
+@@ -2739,6 +2741,54 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+     return platformOps.listAudit(actor);
+   });
+ 
++  // 平台營運處理單一帳號。查人只收完整信箱或帳號代號、兩個擇一，只比對完全相同的值；
++  // 條件或理由不對由服務回對應的說明，不在這裡用通用的欄位錯誤擋掉。
++  const opsAccountLookupQuery = z.object({
++    email: z.string().optional(),
++    accountId: z.string().optional(),
++  });
++  const opsAccountChangeBody = z.object({
++    reason: z.string(),
++    idempotencyKey: z.string().trim().min(8).max(100),
++  });
++
++  app.get("/v1/auth/platform/ops/accounts", async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const query = opsAccountLookupQuery.safeParse(request.query);
++    return platformOpsAccounts.lookup(actor, query.success ? query.data : {});
++  });
++
++  app.post("/v1/auth/platform/ops/accounts/:platformAccountId/suspend", publicAuthRateLimit, async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({ platformAccountId: z.string() }).parse(request.params);
++    const body = opsAccountChangeBody.parse(request.body);
++    return platformOpsAccounts.setSuspension(actor, params.platformAccountId, { action: "suspend", ...body });
++  });
++
++  app.post("/v1/auth/platform/ops/accounts/:platformAccountId/reinstate", publicAuthRateLimit, async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({ platformAccountId: z.string() }).parse(request.params);
++    const body = opsAccountChangeBody.parse(request.body);
++    return platformOpsAccounts.setSuspension(actor, params.platformAccountId, { action: "reinstate", ...body });
++  });
++
++  app.get("/v1/auth/platform/ops/operators", async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    return platformOpsAccounts.listOperators(actor);
++  });
++
++  app.post("/v1/auth/platform/ops/operators", publicAuthRateLimit, async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const body = opsAccountChangeBody.extend({ platformAccountId: z.string() }).parse(request.body);
++    return platformOpsAccounts.grantOperator(actor, body);
++  });
++
++  app.post("/v1/auth/platform/ops/operators/:platformAccountId/revoke", publicAuthRateLimit, async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({ platformAccountId: z.string() }).parse(request.params);
++    return platformOpsAccounts.revokeOperator(actor, params.platformAccountId, opsAccountChangeBody.parse(request.body));
++  });
++
+   app.post("/v1/auth/platform/ops/social/boards", publicAuthRateLimit, async (request, reply) => {
+     reply.header("Cache-Control", "no-store");
+     const actor = await platformAccounts.resolveSession(request.headers.authorization);
+diff --git a/apps/api/src/migrations/291_platform_ops_audit_account_actions.sql b/apps/api/src/migrations/291_platform_ops_audit_account_actions.sql
+new file mode 100644
+index 0000000..e76bd70
+--- /dev/null
++++ b/apps/api/src/migrations/291_platform_ops_audit_account_actions.sql
+@@ -0,0 +1,112 @@
++-- 平台營運的帳號操作：查帳號、停用／恢復整個帳號、新增／移除平台管理員。
++-- 這五件事都要留稽核，所以 platform_ops_audit.action 的允許清單要多五個值。
++-- 只換這一條 CHECK：不建表、不改資料、不給權限，也沒有交易控制（runner 本來就包在交易裡）。
++--
++-- 允許清單從 267 開始，272 換成現在的 19 個。正式資料庫可能跟這棵樹不一樣
++-- （例如有人手動改過、或另一支 migration 先動了它），直接 DROP 再 ADD 會把那些差異
++-- 安靜地蓋掉。所以先核對：這條 CHECK 的完整定義必須和 272 寫下的一模一樣，
++-- 而且 action 欄位上沒有別的 CHECK。對不上就整支停下來，什麼都不改，交給人看。
++--
++-- 比對時把伺服器自己輸出的定義拆開：形狀必須正好是「action = ANY (ARRAY[...])」，
++-- 清單裡的值（排序後）必須正好是 272 的 19 個，多一個、少一個、重複或多了別的條件都會停下來。
++-- 不建暫存表，所以 migration 角色不需要 TEMP 權限。
++
++DO $platform_ops_audit_291_guard$
++DECLARE
++  expected text[] := ARRAY[
++    'school-approve',
++    'school-reject',
++    'school-open',
++    'school-suspend',
++    'school-edit',
++    'school-modules',
++    'bind-first-teacher',
++    'bind-school-person',
++    'change-school-person-role',
++    'suspend-school-person',
++    'revoke-school-person',
++    'restore-school-person',
++    'merchant-interest-approve',
++    'merchant-interest-reject',
++    'merchant-application-approve',
++    'merchant-application-reject',
++    'merchant-mode',
++    'merchant-publish',
++    'merchant-unpublish'
++  ];
++  actual_def text;
++  actual text[];
++  action_attnum smallint;
++  other_checks text;
++BEGIN
++  SELECT pg_get_constraintdef(oid) INTO actual_def
++    FROM pg_constraint
++   WHERE conrelid = 'platform_ops_audit'::regclass
++     AND conname = 'platform_ops_audit_action_check'
++     AND contype = 'c';
++
++  IF actual_def IS NULL THEN
++    RAISE EXCEPTION '291_platform_ops_audit_account_actions 中止：platform_ops_audit 上找不到 platform_ops_audit_action_check。這個資料庫和 272 之後的樣子不同，什麼都沒有改，請先人工核對。';
++  END IF;
++
++  IF actual_def !~ '^CHECK \(\(action = ANY \(ARRAY\[''[a-z-]+''::text(, ''[a-z-]+''::text)*\]\)\)\)$' THEN
++    RAISE EXCEPTION E'291_platform_ops_audit_account_actions 中止：platform_ops_audit_action_check 不是單純的動作清單，什麼都沒有改，請先人工核對。\n  實際：%',
++      actual_def;
++  END IF;
++
++  SELECT array_agg(m[1] ORDER BY m[1]) INTO actual
++    FROM regexp_matches(actual_def, '''([a-z-]+)''::text', 'g') AS m;
++
++  IF actual IS DISTINCT FROM (SELECT array_agg(v ORDER BY v) FROM unnest(expected) AS v) THEN
++    RAISE EXCEPTION E'291_platform_ops_audit_account_actions 中止：platform_ops_audit_action_check 和 272 寫下的 19 個動作不一致，什麼都沒有改，請先人工核對。\n  預期：%\n  實際：%',
++      expected, actual_def;
++  END IF;
++
++  SELECT attnum INTO action_attnum
++    FROM pg_attribute
++   WHERE attrelid = 'platform_ops_audit'::regclass
++     AND attname = 'action'
++     AND NOT attisdropped;
++
++  SELECT string_agg(conname, ', ' ORDER BY conname) INTO other_checks
++    FROM pg_constraint
++   WHERE conrelid = 'platform_ops_audit'::regclass
++     AND contype = 'c'
++     AND conname <> 'platform_ops_audit_action_check'
++     AND action_attnum = ANY (conkey);
++
++  IF other_checks IS NOT NULL THEN
++    RAISE EXCEPTION '291_platform_ops_audit_account_actions 中止：action 欄位上還有其他 CHECK（%），只換 platform_ops_audit_action_check 新動作仍然寫不進去。什麼都沒有改，請先人工核對。',
++      other_checks;
++  END IF;
++END $platform_ops_audit_291_guard$;
++
++ALTER TABLE platform_ops_audit DROP CONSTRAINT platform_ops_audit_action_check;
++ALTER TABLE platform_ops_audit ADD CONSTRAINT platform_ops_audit_action_check
++  CHECK (action IN (
++    'school-approve',
++    'school-reject',
++    'school-open',
++    'school-suspend',
++    'school-edit',
++    'school-modules',
++    'bind-first-teacher',
++    'bind-school-person',
++    'change-school-person-role',
++    'suspend-school-person',
++    'revoke-school-person',
++    'restore-school-person',
++    'merchant-interest-approve',
++    'merchant-interest-reject',
++    'merchant-application-approve',
++    'merchant-application-reject',
++    'merchant-mode',
++    'merchant-publish',
++    'merchant-unpublish',
++    -- 291：平台營運的帳號操作。查帳號只記查的方式（email 或 id），不記查了什麼。
++    'account-lookup',
++    'account-suspend',
++    'account-reinstate',
++    'operator-grant',
++    'operator-revoke'
++  ));
+diff --git a/apps/api/src/platform-ops-audit-account-actions-migration.test.ts b/apps/api/src/platform-ops-audit-account-actions-migration.test.ts
+new file mode 100644
+index 0000000..91e287e
+--- /dev/null
++++ b/apps/api/src/platform-ops-audit-account-actions-migration.test.ts
+@@ -0,0 +1,145 @@
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++import { afterAll, beforeAll, describe, expect, it } from "vitest";
++import { createDatabase, type CampusDatabase } from "./database";
++
++/**
++ * 291 只換 platform_ops_audit.action 的允許清單，但換之前先核對：現在那條 CHECK 必須和 272
++ * 寫下的 19 個動作完全一樣，而且 action 上沒有別的 CHECK。正式資料庫不一樣的時候，
++ * 它要整支停下來、什麼都不改，而不是安靜地把差異蓋掉。
++ *
++ * 這裡每一題先把資料庫做成某個樣子，再跑真正的 291 檔案。
++ */
++describe("migration 291 widens the ops audit actions only from the shape 272 left", () => {
++  const attendanceCodeSecret = "ops-audit-291-migration-secret-thirty-two";
++  const migration = readFileSync(
++    join(__dirname, "migrations", "291_platform_ops_audit_account_actions.sql"),
++    "utf8",
++  );
++  const from267 = [
++    "school-approve",
++    "school-reject",
++    "school-open",
++    "school-suspend",
++    "bind-first-teacher",
++    "merchant-interest-approve",
++    "merchant-interest-reject",
++    "merchant-application-approve",
++    "merchant-application-reject",
++  ];
++  const from272 = [
++    "school-approve",
++    "school-reject",
++    "school-open",
++    "school-suspend",
++    "school-edit",
++    "school-modules",
++    "bind-first-teacher",
++    "bind-school-person",
++    "change-school-person-role",
++    "suspend-school-person",
++    "revoke-school-person",
++    "restore-school-person",
++    "merchant-interest-approve",
++    "merchant-interest-reject",
++    "merchant-application-approve",
++    "merchant-application-reject",
++    "merchant-mode",
++    "merchant-publish",
++    "merchant-unpublish",
++  ];
++  const added = ["account-lookup", "account-suspend", "account-reinstate", "operator-grant", "operator-revoke"];
++  let db: CampusDatabase;
++
++  async function setActions(actions: string[]): Promise<void> {
++    const list = actions.map((action) => `'${action}'`).join(", ");
++    await db.exec(`
++      ALTER TABLE platform_ops_audit DROP CONSTRAINT IF EXISTS platform_ops_audit_action_check;
++      ALTER TABLE platform_ops_audit ADD CONSTRAINT platform_ops_audit_action_check CHECK (action IN (${list}));
++    `);
++  }
++
++  async function currentDefinition(): Promise<string | null> {
++    const rows = await db.query<{ def: string }>(
++      `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
++        WHERE conrelid = 'platform_ops_audit'::regclass AND conname = 'platform_ops_audit_action_check'`,
++    );
++    return rows.rows[0]?.def ?? null;
++  }
++
++  async function applyMigration(): Promise<void> {
++    await db.transaction(async (tx) => {
++      await tx.exec(migration);
++    });
++  }
++
++  function listed(definition: string | null): string[] {
++    return [...(definition ?? "").matchAll(/'([^']+)'/gu)].map((match) => match[1]!);
++  }
++
++  beforeAll(async () => {
++    db = await createDatabase({ seedDemo: false, attendanceCodeSecret });
++  }, 120_000);
++
++  afterAll(async () => {
++    await db?.close();
++  });
++
++  it("leaves a freshly migrated database with the 19 actions from 272 plus the five account actions", async () => {
++    expect(listed(await currentDefinition())).toEqual([...from272, ...added]);
++    // 不給權限、沒有交易控制、不改資料：關鍵字大寫才算，動作名稱裡的 grant／revoke 是小寫。
++    expect(migration).not.toMatch(/\b(GRANT|REVOKE|COMMIT|ROLLBACK|SAVEPOINT|INSERT|UPDATE|DELETE|TRUNCATE)\b|\bBEGIN\s*;|START TRANSACTION/u);
++  });
++
++  it("widens the list when the constraint is exactly what 272 wrote", async () => {
++    await setActions(from272);
++    await applyMigration();
++    expect(listed(await currentDefinition())).toEqual([...from272, ...added]);
++  });
++
++  for (const [name, actions] of [
++    ["the older list from 267", from267],
++    ["272 with one action missing", from272.slice(0, -1)],
++    ["272 with an action nobody wrote", [...from272, "merchant-delete"]],
++    ["the list after 291 already ran", [...from272, ...added]],
++    ["272 with one action listed twice", [...from272.slice(1), from272[1]!]],
++  ] as const) {
++    it(`stops without changing anything when the constraint is ${name}`, async () => {
++      await setActions([...actions]);
++      const before = await currentDefinition();
++      await expect(applyMigration()).rejects.toThrow(/291_platform_ops_audit_account_actions 中止/u);
++      expect(await currentDefinition()).toBe(before);
++    });
++  }
++
++  it("stops when the same CHECK carries another condition besides the list", async () => {
++    const list = from272.map((action) => `'${action}'`).join(", ");
++    await db.exec(`
++      ALTER TABLE platform_ops_audit DROP CONSTRAINT IF EXISTS platform_ops_audit_action_check;
++      ALTER TABLE platform_ops_audit ADD CONSTRAINT platform_ops_audit_action_check
++        CHECK (action IN (${list}) AND length(action) < 40);
++    `);
++    const before = await currentDefinition();
++    await expect(applyMigration()).rejects.toThrow(/不是單純的動作清單/u);
++    expect(await currentDefinition()).toBe(before);
++  });
++
++  it("stops when the constraint is not there at all", async () => {
++    await db.exec(`ALTER TABLE platform_ops_audit DROP CONSTRAINT IF EXISTS platform_ops_audit_action_check`);
++    await expect(applyMigration()).rejects.toThrow(/找不到 platform_ops_audit_action_check/u);
++    expect(await currentDefinition()).toBeNull();
++  });
++
++  it("stops when another CHECK also limits the action column", async () => {
++    await setActions(from272);
++    await db.exec(`
++      ALTER TABLE platform_ops_audit ADD CONSTRAINT platform_ops_audit_action_extra
++        CHECK (action <> 'account-lookup');
++    `);
++    await expect(applyMigration()).rejects.toThrow(/platform_ops_audit_action_extra/u);
++    expect(listed(await currentDefinition())).toEqual(from272);
++    await db.exec(`ALTER TABLE platform_ops_audit DROP CONSTRAINT platform_ops_audit_action_extra`);
++    await applyMigration();
++    expect(listed(await currentDefinition())).toEqual([...from272, ...added]);
++  });
++});
+diff --git a/packages/contracts/src/platform-ops.test.ts b/packages/contracts/src/platform-ops.test.ts
+index 36d228e..c56d2cb 100644
+--- a/packages/contracts/src/platform-ops.test.ts
++++ b/packages/contracts/src/platform-ops.test.ts
+@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
+ import { platformOperatorDeskEntrances } from "./platform-home-persona";
+ import {
+   isPlatformOpsNavId,
++  platformOpsAccountLookupLimit,
+   platformOpsAffiliationHref,
+   platformOpsAuditActionLabels,
+   platformOpsAuditDiffCopy,
+@@ -147,11 +148,21 @@ describe("platform ops shell contracts", () => {
+       "merchant-application-on-behalf",
+       "merchant-interest-leads",
+       "school-invites",
++      "account-lookup",
++      "account-suspension",
++      "platform-operators",
+     ]);
+     expect(new Set(platformOpsCapabilities).size).toBe(platformOpsCapabilities.length);
+     expect(platformOpsAuditActionLabels["merchant-application-on-behalf"]).toBe("代店家送件");
+     expect(platformOpsAuditActionLabels["school-invite-hold"]).toBe("保留身分");
+     expect(platformOpsAuditActionLabels["school-invite-cancel"]).toBe("取消保留身分");
++    expect(platformOpsAuditActionLabels["account-lookup"]).toBe("查詢帳號");
++    expect(platformOpsAuditActionLabels["account-suspend"]).toBe("停用帳號");
++    expect(platformOpsAuditActionLabels["account-reinstate"]).toBe("恢復帳號");
++    expect(platformOpsAuditActionLabels["operator-grant"]).toBe("新增平台管理員");
++    expect(platformOpsAuditActionLabels["operator-revoke"]).toBe("移除平台管理員");
++    // 查帳號是為了處理一個人，不是拿名單：一次最多幾筆是固定的。
++    expect(platformOpsAccountLookupLimit).toBe(5);
+     // 保留有期限也有上限：不會無限期留著一個沒人用的管理員身分。
+     expect(schoolInviteValidDays).toBe(14);
+     expect(schoolInvitePendingLimit).toBe(50);
+diff --git a/packages/contracts/src/platform-ops.ts b/packages/contracts/src/platform-ops.ts
+index 05fb107..3c2cb14 100644
+--- a/packages/contracts/src/platform-ops.ts
++++ b/packages/contracts/src/platform-ops.ts
+@@ -140,6 +140,9 @@ export const platformOpsCapabilities = [
+   "merchant-application-on-behalf",
+   "merchant-interest-leads",
+   "school-invites",
++  "account-lookup",
++  "account-suspension",
++  "platform-operators",
+ ] as const;
+ 
+ export type PlatformOpsCapability = (typeof platformOpsCapabilities)[number];
+@@ -168,6 +171,60 @@ export type PlatformOpsSchoolInvites = {
+   invites: PlatformOpsSchoolInvite[];
+ };
+ 
++/** 一次查帳號最多回幾筆。只用完整信箱或帳號代號查，不是名單。 */
++export const platformOpsAccountLookupLimit = 5;
++
++export type PlatformOpsAccountState = "active" | "suspended" | "deleted";
++
++/** 這個帳號在某所學校的校方身分。停用、撤銷的也列出來，帶著當時的狀態。 */
++export type PlatformOpsAccountSchoolRole = {
++  tenantId: string;
++  schoolName: string;
++  role: SchoolOpsPersonRole;
++  state: SchoolOpsPersonState;
++};
++
++/** 查到的一個帳號。只有處理這個人需要的欄位，不是匯出。 */
++export type PlatformOpsAccount = {
++  platformAccountId: string;
++  displayName: string;
++  state: PlatformOpsAccountState;
++  email: string | null;
++  createdAt: string;
++  /** 目前還能用的登入方式，例如 google、apple、password。 */
++  signInMethods: string[];
++  schoolRoles: PlatformOpsAccountSchoolRole[];
++  isPlatformOperator: boolean;
++  isSelf: boolean;
++};
++
++export type PlatformOpsAccountLookup = {
++  accounts: PlatformOpsAccount[];
++};
++
++export type PlatformOpsAccountSuspension = {
++  platformAccountId: string;
++  state: "active" | "suspended";
++};
++
++/** 目前在職的平台管理員，最早加入的在前。 */
++export type PlatformOpsOperator = {
++  platformAccountId: string;
++  displayName: string;
++  email: string | null;
++  grantedAt: string;
++  isSelf: boolean;
++};
++
++export type PlatformOpsOperators = {
++  operators: PlatformOpsOperator[];
++};
++
++export type PlatformOpsOperatorChange = {
++  platformAccountId: string;
++  state: "active" | "revoked";
++};
++
+ export const platformOpsPeopleHonesty =
+   "可以隨時再加一位老師或職員。還沒有管理員時，第一位要先設成學校管理員。已經有管理員後，才可以再加學校職員。不會蓋掉現有的人。核准學校時仍然不會自動把申請人設成管理員。";
+ 
+@@ -218,6 +275,11 @@ export const platformOpsAuditActionLabels: Record<string, string> = {
+   "merchant-application-on-behalf": "代店家送件",
+   "school-invite-hold": "保留身分",
+   "school-invite-cancel": "取消保留身分",
++  "account-lookup": "查詢帳號",
++  "account-suspend": "停用帳號",
++  "account-reinstate": "恢復帳號",
++  "operator-grant": "新增平台管理員",
++  "operator-revoke": "移除平台管理員",
+ };
+ 
+ export type PlatformOpsSchoolRow = {
+diff --git a/packages/contracts/src/user-facing-api-error.test.ts b/packages/contracts/src/user-facing-api-error.test.ts
+index 17c4015..faae643 100644
+--- a/packages/contracts/src/user-facing-api-error.test.ts
++++ b/packages/contracts/src/user-facing-api-error.test.ts
+@@ -66,6 +66,13 @@ describe("user-facing service errors", () => {
+     [{ status: 409, code: "SCHOOL_INVITE_ALREADY_PENDING", message: "unique index" }, "這個信箱已經保留了身分，還在等對方第一次登入。"],
+     [{ status: 409, code: "SCHOOL_INVITE_LIMIT_REACHED", message: "pending count" }, "這所學校等待對方登入的名額已滿。請先取消不需要的，再保留新的。"],
+     [{ status: 404, code: "SCHOOL_INVITE_NOT_FOUND", message: "platform_school_invites" }, "這筆保留的身分已經生效、取消或過期。"],
++    [{ status: 422, code: "PLATFORM_ACCOUNT_LOOKUP_INVALID", message: "email xor accountId" }, "請填完整的信箱或帳號代號，兩個擇一。"],
++    [{ status: 409, code: "PLATFORM_ACCOUNT_SELF_SUSPEND", message: "actor = target" }, "不能停用自己的帳號。"],
++    [{ status: 409, code: "PLATFORM_ACCOUNT_OPERATOR_SUSPEND", message: "platform_operator_assignments" }, "這個帳號是平台管理員。要先移除管理員身分，才能停用。"],
++    [{ status: 404, code: "PLATFORM_OPERATOR_NOT_FOUND", message: "platform_operator_assignments" }, "這個帳號不是平台管理員。"],
++    [{ status: 409, code: "PLATFORM_OPERATOR_SELF_REVOKE", message: "actor = target" }, "不能移除自己的平台管理員身分，請另一位管理員處理。"],
++    [{ status: 409, code: "PLATFORM_OPERATOR_LAST_ACTIVE", message: "active count" }, "這是最後一位平台管理員，至少要留一位。"],
++    [{ status: 422, code: "PLATFORM_OPERATOR_REASON_REQUIRED", message: "reason length" }, "新增或移除平台管理員都要寫下理由（至少 5 個字），這次操作沒有執行。"],
+     [{ status: 404, code: "PERSON_NOT_FOUND", message: "person_id" }, "找不到這位使用者。"],
+     [{ status: 409, code: "SECTION_FULL", message: "seat_count" }, "這門課名額已滿。"],
+     [{ status: 409, code: "SCHEDULE_CONFLICT", message: "meeting_times" }, "課程時間與既有課表衝突。"],
+diff --git a/packages/contracts/src/user-facing-api-error.ts b/packages/contracts/src/user-facing-api-error.ts
+index 3c4592b..6af4ba6 100644
+--- a/packages/contracts/src/user-facing-api-error.ts
++++ b/packages/contracts/src/user-facing-api-error.ts
+@@ -533,6 +533,10 @@ const codeMessages: Readonly<Record<string, string>> = {
+     "這個帳號已由本人停用，不能再停權或恢復。本人停用是不可逆的，與學校端的停權是兩件事。",
+   PLATFORM_ACCOUNT_SUSPENSION_REASON_REQUIRED: "停權或恢復都要寫下理由（至少 5 個字），這次操作沒有執行。",
+   PLATFORM_ACCOUNT_SUSPENSION_ACTION_INVALID: "動作必須是停權或恢復，這次操作沒有執行。",
++  // 平台營運查帳號、停用整個帳號（讀者是平台營運）
++  PLATFORM_ACCOUNT_LOOKUP_INVALID: "請填完整的信箱或帳號代號，兩個擇一。",
++  PLATFORM_ACCOUNT_SELF_SUSPEND: "不能停用自己的帳號。",
++  PLATFORM_ACCOUNT_OPERATOR_SUSPEND: "這個帳號是平台管理員。要先移除管理員身分，才能停用。",
+   CLASS_WORKSPACE_TITLE_INVALID: "課班名稱請介於 2 到 120 字。",
+   CLASS_WORKSPACE_IDEMPOTENCY_INVALID: "重試識別碼格式不正確，請重新整理後再試。",
+   CLASS_WORKSPACE_INVITE_LIMIT_INVALID: "邀請人數上限不正確。",
+@@ -592,6 +596,10 @@ const codeMessages: Readonly<Record<string, string>> = {
+   SCHOOL_ONBOARDING_ALREADY_DECIDED: "這筆申請已經審核過了。",
+   SCHOOL_ONBOARDING_TENANT_SUSPENDED: "這所學校目前暫停中，不能用接入申請直接恢復。",
+   PLATFORM_OPERATOR_REQUIRED: "只有平台營運人員可以使用這項操作。",
++  PLATFORM_OPERATOR_NOT_FOUND: "這個帳號不是平台管理員。",
++  PLATFORM_OPERATOR_SELF_REVOKE: "不能移除自己的平台管理員身分，請另一位管理員處理。",
++  PLATFORM_OPERATOR_LAST_ACTIVE: "這是最後一位平台管理員，至少要留一位。",
++  PLATFORM_OPERATOR_REASON_REQUIRED: "新增或移除平台管理員都要寫下理由（至少 5 個字），這次操作沒有執行。",
+   PLATFORM_PASSWORD_LOGIN_INVALID: "帳號或密碼不正確，請稍後再試。",
+   PLATFORM_PASSWORD_ACCOUNT_UNAVAILABLE: "這個帳號目前不能新增登入方式。",
+   PLATFORM_PASSWORD_CREDENTIAL_UNAVAILABLE: "這個登入方式已撤銷，未變更帳號。",

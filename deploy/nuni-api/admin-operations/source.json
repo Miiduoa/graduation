@@ -1,6 +1,6 @@
 {
   "schema": "campus.nuni-api-admin-operations/v1",
-  "description": "平台管理與校方管理頁需要的 nuni-api 擴充：重新開通學校、讀單一學校與其店家、開放店家申請、代店家送件、公開合作意向進審核清單、替還沒登入過的人保留校方身分。",
+  "description": "平台管理與校方管理頁需要的 nuni-api 擴充：重新開通學校、讀單一學校與其店家、開放店家申請、代店家送件、公開合作意向進審核清單、替還沒登入過的人保留校方身分、查詢與停用整個帳號、管理平台管理員名單。",
   "baseCommit": "9de47b4b3492325e430562c37bcad552867162db",
   "verifiedBase": {
     "tree": "b0a10ac814cd03fbfb45132566035acce8339f17",
@@ -32,14 +32,19 @@
   "liveStackRelease": {
     "flag": "--admin-operations",
     "patch": "0001-admin-operations.patch",
-    "patches": ["0001"],
-    "refusesMigrationPrefix": "286_",
+    "patches": [
+      "0001"
+    ],
+    "refusesMigrationPrefixes": [
+      "286_",
+      "291_"
+    ],
     "images": {
       "--campus-login-candidate": "nuni-api:campus-login-admin-ops-candidate",
       "--campus-login-assignment-candidate": "nuni-api:campus-login-assignment-admin-ops-candidate"
     },
     "candidateTreePinned": false,
-    "note": "只換映像：不加 migration（286 屬 0002，不在這次）、不改 env／開關、不部署。回滾就是把兩台服務機器換回原本的映像，資料庫不用動。"
+    "note": "只換映像：不加 migration（286 屬 0002、291 屬 0003，都不在這次）、不改 env／開關、不部署。回滾就是把兩台服務機器換回原本的映像，資料庫不用動。"
   },
   "patches": [
     {
@@ -60,11 +65,28 @@
       "file": "0002-school-invites.patch",
       "sha256": "b9b0c8d5609c9a23359a35386f1a407b3847b832d89965e4dbabf7f56aeeaa2d",
       "resultTree": "d2bad117f31963dfe7f45ff3754346ee30793942",
-      "capabilities": ["school-invites"],
-      "migrations": ["286_platform_school_invites"]
+      "capabilities": [
+        "school-invites"
+      ],
+      "migrations": [
+        "286_platform_school_invites"
+      ]
+    },
+    {
+      "file": "0003-platform-accounts.patch",
+      "sha256": "c68400d40b8cdcf0f204da4f9b1a4d555662c07c68b79dba519426ab69dca80f",
+      "resultTree": "9f0941809452fb9c9f379cd41a86924256fd8ea2",
+      "capabilities": [
+        "account-lookup",
+        "account-suspension",
+        "platform-operators"
+      ],
+      "migrations": [
+        "291_platform_ops_audit_account_actions"
+      ]
     }
   ],
-  "candidateTree": "d2bad117f31963dfe7f45ff3754346ee30793942",
+  "candidateTree": "9f0941809452fb9c9f379cd41a86924256fd8ea2",
   "capabilities": [
     "school-reopen",
     "school-detail",
@@ -72,7 +94,10 @@
     "merchant-onboarding",
     "merchant-application-on-behalf",
     "merchant-interest-leads",
-    "school-invites"
+    "school-invites",
+    "account-lookup",
+    "account-suspension",
+    "platform-operators"
   ],
   "migrations": [
     {
@@ -81,6 +106,13 @@
       "sha256": "0ac17d80fa6564b0b51030965593ea4a674517f0fbc3da3966f06877dfb8d2e9",
       "copy": "286_platform_school_invites.sql",
       "reviewOnlyGrants": "286_runtime_grants.review-only.sql"
+    },
+    {
+      "id": "291_platform_ops_audit_account_actions",
+      "path": "apps/api/src/migrations/291_platform_ops_audit_account_actions.sql",
+      "sha256": "6bc4f2d34c54c7705a76fa871efb3ba1740d3efdbe42d3da5c2911689641b3c1",
+      "copy": "291_platform_ops_audit_account_actions.sql",
+      "reviewOnlyGrants": "291_runtime_grants.review-only.sql"
     }
   ],
   "deploys": false,

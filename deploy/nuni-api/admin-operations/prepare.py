@@ -113,12 +113,12 @@ def verify_live_stack_manifest(manifest: dict) -> None:
         raise SystemExit('liveStackRelease must name exactly one listed patch')
     if listed[release['patch']]['migrations']:
         raise SystemExit('The live-stack patch must not carry a migration')
-    refused = release['refusesMigrationPrefix']
-    if not any(migration['id'].startswith(refused) for migration in manifest['migrations']):
-        raise SystemExit('liveStackRelease must refuse the migration the other patch adds')
+    refused = tuple(release['refusesMigrationPrefixes'])
+    if sorted(refused) != sorted(migration['id'].split('_', 1)[0] + '_' for migration in manifest['migrations']):
+        raise SystemExit('liveStackRelease must refuse exactly the migrations the other patches add')
     for migrations in stacks:
         if any(Path(path).name.startswith(refused) for path in migrations):
-            raise SystemExit('The refused migration cannot be part of production')
+            raise SystemExit('A refused migration cannot be part of production')
     if release['candidateTreePinned'] is not False:
         raise SystemExit('The live-stack candidate tree is not pinned in this repository')
 
@@ -176,10 +176,10 @@ def expected_live_migrations(manifest: dict, with_assignment: bool) -> dict[str,
 
 
 def verify_live_stack_source(checkout: Path, manifest: dict, with_assignment: bool, files: dict[str, str]) -> None:
-    refused = manifest['liveStackRelease']['refusesMigrationPrefix']
+    refused = tuple(manifest['liveStackRelease']['refusesMigrationPrefixes'])
     occupied = sorted(name for name in files if Path(name).name.startswith(refused))
     if occupied:
-        raise ValueError(f'Migration {refused.rstrip("_")} must not be part of this release: {", ".join(occupied)}')
+        raise ValueError(f'Migrations of the later patches must not be part of this release: {", ".join(occupied)}')
     for name, checksum in expected_live_migrations(manifest, with_assignment).items():
         if name not in files:
             raise ValueError(f'The live stack requires {name}')

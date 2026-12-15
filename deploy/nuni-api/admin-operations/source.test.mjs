@@ -118,7 +118,7 @@ test('the API advertises exactly the operations the management pages know', () =
   );
 });
 
-test('286 belongs to 0002 only, is not live, carries no privileges, and the live-stack release refuses it', () => {
+test('286 and 291 belong to 0002 and 0003, are not live, carry no privileges, and the live-stack release refuses them', () => {
   const added = manifest.patches.flatMap((patch) =>
     touched(patch.file).filter((path) => /\/migrations\/[^/]+\.sql$/.test(path)),
   );
@@ -138,7 +138,7 @@ test('286 belongs to 0002 only, is not live, carries no privileges, and the live
   assert.deepEqual(manifest.patches[0].migrations, []);
   assert.deepEqual(touched(release.patch).filter((path) => path.includes('/migrations/')), []);
   for (const migration of manifest.migrations) {
-    assert.ok(migration.id.startsWith(release.refusesMigrationPrefix), migration.id);
+    assert.ok(release.refusesMigrationPrefixes.some((prefix) => migration.id.startsWith(prefix)), migration.id);
     assert.ok(!live.includes(migration.path), migration.id);
     assert.ok(!manifest.patches[0].migrations.includes(migration.id), migration.id);
     assert.equal(migration.path, `apps/api/src/migrations/${migration.id}.sql`);
@@ -146,7 +146,13 @@ test('286 belongs to 0002 only, is not live, carries no privileges, and the live
     assert.equal(sha256(join(here, migration.copy)), migration.sha256, migration.id);
     // The reviewed copy is byte for byte what the patch adds to the source.
     const owner = manifest.patches.find((patch) => patch.migrations.includes(migration.id));
-    assert.equal(owner.file, '0002-school-invites.patch', migration.id);
+    assert.equal(
+      owner.file,
+      { '286_platform_school_invites': '0002-school-invites.patch', '291_platform_ops_audit_account_actions': '0003-platform-accounts.patch' }[
+        migration.id
+      ],
+      migration.id,
+    );
     const section = patchText(owner.file)
       .split(/^diff --git /m)
       .find((part) => part.startsWith(`a/${migration.path} b/${migration.path}\n`));
@@ -155,8 +161,10 @@ test('286 belongs to 0002 only, is not live, carries no privileges, and the live
       .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
       .map((line) => line.slice(1));
     assert.equal(`${lines.join('\n')}\n`, sql, migration.id);
-    assert.doesNotMatch(sql, /^\s*(BEGIN|COMMIT)\s*;/im, migration.id);
-    assert.doesNotMatch(sql, /\bGRANT\b|\bCREATE\s+ROLE\b|\bDROP\s+TABLE\b/i, migration.id);
+    // Check the statements, not string literals or comments: 291's action names include 'operator-grant'.
+    const statements = sql.replace(/--.*$/gm, '').replace(/'(?:[^']|'')*'/g, "''");
+    assert.doesNotMatch(statements, /^\s*(BEGIN|COMMIT)\s*;/im, migration.id);
+    assert.doesNotMatch(statements, /\bGRANT\b|\bCREATE\s+ROLE\b|\bDROP\s+TABLE\b/i, migration.id);
     assert.ok(readFileSync(join(here, migration.reviewOnlyGrants), 'utf8').includes('GRANT'));
   }
 });

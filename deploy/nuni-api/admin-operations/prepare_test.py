@@ -172,14 +172,16 @@ class ManifestTests(unittest.TestCase):
         })
         self.assertFalse(current['boundToThisTree'])
 
-    def test_release_is_0001_only_and_refuses_286(self):
+    def test_release_is_0001_only_and_refuses_286_and_291(self):
         manifest = admin.load_manifest()
         release = manifest['liveStackRelease']
         self.assertEqual(release['patch'], '0001-admin-operations.patch')
         self.assertEqual(release['patches'], ['0001'])
-        self.assertEqual(release['refusesMigrationPrefix'], '286_')
+        self.assertEqual(release['refusesMigrationPrefixes'], ['286_', '291_'])
         owner = next(p for p in manifest['patches'] if p['file'] == '0002-school-invites.patch')
         self.assertEqual(owner['migrations'], ['286_platform_school_invites'])
+        owner = next(p for p in manifest['patches'] if p['file'] == '0003-platform-accounts.patch')
+        self.assertEqual(owner['migrations'], ['291_platform_ops_audit_account_actions'])
         self.assertEqual(manifest['patches'][0]['migrations'], [])
         self.assertEqual(release['images'], {
             '--campus-login-candidate': 'nuni-api:campus-login-admin-ops-candidate',
@@ -192,6 +194,10 @@ class ManifestTests(unittest.TestCase):
         broken = copy.deepcopy(manifest)
         broken['currentProduction']['migrations']['apps/api/src/migrations/286_x.sql'] = '0' * 64
         with self.assertRaisesRegex(SystemExit, 'refused migration'):
+            admin.verify_live_stack_manifest(broken)
+        broken = copy.deepcopy(manifest)
+        broken['liveStackRelease']['refusesMigrationPrefixes'] = ['286_']
+        with self.assertRaisesRegex(SystemExit, 'refuse exactly the migrations'):
             admin.verify_live_stack_manifest(broken)
 
     def test_patch_paths_come_from_the_patch_headers_and_split_without_loss(self):
@@ -285,7 +291,7 @@ class ApplyOnLiveStackTests(unittest.TestCase):
             self.assertIn('290_platform_tronclass_login_schools.sql', names)
             self.assertEqual(with_assignment, '287_platform_assistant_assignment_permission.sql' in names)
             self.assertEqual(with_assignment, '289_platform_assistant_tronclass_permission.sql' in names)
-            self.assertFalse(any(name.startswith('286_') for name in names))
+            self.assertFalse(any(name.startswith(('286_', '291_')) for name in names))
             # The result is staged and clean, ready for docker build.
             admin.assert_clean(stack.checkout)
 
@@ -323,7 +329,14 @@ class ApplyOnLiveStackTests(unittest.TestCase):
             stack = LiveStack(directory)
             (stack.checkout / 'apps/api/src/migrations/286_platform_school_invites.sql').write_text('-- no\n')
             subprocess.run(['git', 'add', '.'], cwd=stack.checkout, check=True)
-            self.refused(stack, 'Migration 286 must not be part of this release')
+            self.refused(stack, 'must not be part of this release: 286_platform_school_invites.sql')
+
+    def test_refuses_291(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stack = LiveStack(directory)
+            (stack.checkout / 'apps/api/src/migrations/291_platform_ops_audit_account_actions.sql').write_text('-- no\n')
+            subprocess.run(['git', 'add', '.'], cwd=stack.checkout, check=True)
+            self.refused(stack, 'must not be part of this release: 291_platform_ops_audit_account_actions.sql')
 
     def test_refuses_drifted_or_missing_288_290(self):
         with tempfile.TemporaryDirectory() as directory:

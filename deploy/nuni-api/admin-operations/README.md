@@ -1,6 +1,6 @@
 # nuni-api 管理操作擴充：候選補丁
 
-管理頁（`/admin`、`/school/admin`）有幾件事是 API 本來做不到的：關閉的學校開不回來、不能替學校開放店家申請、不能替店家送件、公開表單的合作意向進不了審核清單、校方管理員讀不到自己學校的資料與店家、對方沒登入過就不能先給校方身分。本目錄是補上這些的兩份 API 補丁。
+管理頁（`/admin`、`/school/admin`）有幾件事是 API 本來做不到的：關閉的學校開不回來、不能替學校開放店家申請、不能替店家送件、公開表單的合作意向進不了審核清單、校方管理員讀不到自己學校的資料與店家、對方沒登入過就不能先給校方身分；平台管理員也查不到帳號、停用不了整個帳號，平台管理員名單只能改資料庫。本目錄是補上這些的三份 API 補丁。
 
 **狀態：沒有部署。** 沒有建映像、沒有推 registry、沒有跑 migration、沒有套 GRANT、沒有碰任何正式機器。要上線需要擁有者另外的明確同意，並照「啟用順序」逐步做。
 
@@ -14,7 +14,8 @@
 | 開發與測試所用的基底          | tree `b0a10ac814cd03fbfb45132566035acce8339f17`（來源 commit ＋ `security/patches/0000-production-tree-b0a10ac.patch`） |
 | `0001-admin-operations.patch` | 結果 tree `09585e0e08e29541e95492474d124c0189160ec6`，不需要 migration                                                  |
 | `0002-school-invites.patch`   | 結果 tree `d2bad117f31963dfe7f45ff3754346ee30793942`，需要 migration `286_platform_school_invites`                      |
-| 候選 tree                     | `d2bad117f31963dfe7f45ff3754346ee30793942`                                                                              |
+| `0003-platform-accounts.patch` | 結果 tree `9f0941809452fb9c9f379cd41a86924256fd8ea2`，需要 migration `291_platform_ops_audit_account_actions`          |
+| 候選 tree                     | `9f0941809452fb9c9f379cd41a86924256fd8ea2`                                                                              |
 | 現行正式（`currentProduction`） | 映像 `sha256:d9e8a6be…`：授權正式 checkout tree `ce60150a…` ＋ campus-login overlay（288、290、TronClass／Google-link host）——**沒有綁定** |
 | 287／289 先上線時（`assignmentStack`） | 上面再加 287、289 與 submit-first（`--campus-login-assignment-candidate`）                                         |
 
@@ -24,9 +25,9 @@
 
 這代表：
 
-- 候選 tree `d2bad117…` **不能直接拿去建正式映像**。它沒有 migration 280–285、288、290 與之後的程式。
+- 候選 tree `9f094180…` **不能直接拿去建正式映像**。它沒有 migration 280–285、288、290 與之後的程式。
 - 只上 `0001` 的結果 tree 沒有釘選（`liveStackRelease.candidateTreePinned` 是 `false`）。它要在擁有者那份來源上用 `build.py --admin-operations` 產生，產生時逐項核對輸入、套用與結果（見下一節）。
-- 兩份補丁各自獨立釘選。`0001` 不需要 migration，可以先單獨上；`0002` 要等 286 與 GRANT，不在這次。只上 `0001` 時，API 不會回報 `school-invites`，網頁端也就不會出現「保留身分」。
+- 三份補丁依序釘選。`0001` 不需要 migration，可以先單獨上；`0002` 要等 286 與 GRANT；`0003` 是疊在 `0002` 之上做的（上下文含 `0002` 的程式），要等 286、291 與 GRANT。後兩份都不在只上 `0001` 的這次。只上 `0001` 時，API 不會回報 `school-invites`，網頁端也就不會出現「保留身分」。
 - 若正式環境已先換成別的映像，`source.json` 的 `currentProduction` 要先改成當時真正在跑的映像與疊法。
 
 ## 在現行正式 API 上只上 0001
@@ -75,6 +76,9 @@ python3 deploy/nuni-api/build.py --campus-login-candidate --admin-operations \
 | `merchant-application-on-behalf` | 0001 | `POST ops/merchants/applications/on-behalf`                                            | 平台營運                             |
 | `merchant-interest-leads`        | 0001 | `GET ops/merchants` 的 `interest[]`、既有的意向審核路徑                                | 平台營運                             |
 | `school-invites`                 | 0002 | `GET`／`POST ops/school-invites`、`POST ops/school-invites/:tenantId/:inviteId/revoke` | 平台營運（同上）；該校的學校管理員   |
+| `account-lookup`                 | 0003 | `GET ops/accounts?email=` 或 `?accountId=`                                             | 平台營運                             |
+| `account-suspension`             | 0003 | `POST ops/accounts/:platformAccountId/suspend`、`…/reinstate`                          | 平台營運                             |
+| `platform-operators`             | 0003 | `GET`／`POST ops/operators`、`POST ops/operators/:platformAccountId/revoke`            | 平台營運                             |
 
 路徑都在 `/v1/auth/platform/` 底下。既有路徑的行為不變。
 
@@ -98,6 +102,14 @@ python3 deploy/nuni-api/build.py --campus-login-candidate --admin-operations \
 - **紀錄**：保留與取消會出現在營運與校方的紀錄清單（讀自保留的那一筆）；生效的那一刻寫一筆既有的「加人」，算在當初保留的人名下。稽核表的動作清單沒有改。
 - 不寄信。通知對方來登入是保留的人自己的事，網頁端會提示。
 
+### 0003 的行為：查帳號、停用整個帳號、平台管理員名單
+
+- **查帳號**：`GET ops/accounts?email=` 或 `?accountId=pa_…`，兩個擇一（否則 422 `PLATFORM_ACCOUNT_LOOKUP_INVALID`）。只做完全比對：信箱去掉前後空白、不分大小寫，比對主要信箱或任何登入方式註冊時的信箱；沒有前綴或部分比對、沒有列表或分頁，最多 5 筆，舊的在前。停用中與已關閉的帳號也查得到，才能恢復。每筆回 `platformAccountId`、`displayName`、`state`、`email`、`createdAt`、`signInMethods`、`schoolRoles`（學校、角色、狀態）、`isPlatformOperator`、`isSelf`，只有處理一個人需要的欄位，不是匯出。每次查詢對每個結果寫一筆稽核（沒查到寫一筆 `none`），稽核只記查的方式（`email` 或 `id`），不記查了哪個信箱。
+- **停用與恢復**：`POST ops/accounts/:id/suspend`、`…/reinstate`，`{ reason（5–1000 字）, idempotencyKey }`。效果和既有的校方停用相同：改狀態、停用時刪掉這個帳號所有平台 session、在 `platform_account_suspensions` 記一筆（`tenant_id` 為 `platform`，`decided_by` 為操作的平台管理員），再寫一筆營運稽核。已經是那個狀態就什麼都不寫、直接回狀態。拒絕：找不到（404 `PLATFORM_ACCOUNT_NOT_FOUND`）、帳號已被本人關閉（409 `PLATFORM_ACCOUNT_ALREADY_CLOSED`）、停用自己（409 `PLATFORM_ACCOUNT_SELF_SUSPEND`）、對方是平台管理員（409 `PLATFORM_ACCOUNT_OPERATOR_SUSPEND`，要先移除管理員身分）。登入方式保留，**沒有任何路徑會刪除帳號或資料**。和校方停用一樣，學校核發的校園 session 不在這次的範圍。
+- **平台管理員名單**：`GET ops/operators` 列出使用中的平台管理員（舊的在前）。`POST ops/operators { platformAccountId, reason, idempotencyKey }` 新增：對方要是使用中的帳號，撤銷過的會重新啟用。`POST ops/operators/:id/revoke { reason, idempotencyKey }` 移除：不能移除自己（409 `PLATFORM_OPERATOR_SELF_REVOKE`），也不能移除最後一位（409 `PLATFORM_OPERATOR_LAST_ACTIVE`，先取交易鎖再數）；不是平台管理員回 404 `PLATFORM_OPERATOR_NOT_FOUND`。理由不足 5 字回 422 `PLATFORM_OPERATOR_REASON_REQUIRED`。
+- **稽核**：五個新動作 `account-lookup`、`account-suspend`、`account-reinstate`、`operator-grant`、`operator-revoke`，紀錄清單顯示為「查詢帳號」「停用帳號」「恢復帳號」「新增平台管理員」「移除平台管理員」。
+- 查詢的信箱放在網址參數裡，上游代理的存取紀錄可能會記下；API 自己的請求紀錄是關的。
+
 ## Migration 286 與權限
 
 `286_platform_school_invites.sql`（sha256 `0ac17d80fa6564b0b51030965593ea4a674517f0fbc3da3966f06877dfb8d2e9`）只建一張新表 `platform_school_invites` 與四個索引。不改任何既有資料表，沒有 GRANT、沒有交易控制。正式環境已經跑到 290（288、290），286 是比它小的空號。正式的 migrate 依 id 補缺，不要求連號（見 `assignment-first-submission/migrate-gap-fill.test.mjs`），但現有的一次性 migration 閘門都拒絕 286，所以 `0002` 上線前要另外準備。只上 `0001` 時不跑 286。
@@ -109,9 +121,17 @@ python3 deploy/nuni-api/build.py --campus-login-candidate --admin-operations \
 
 測試是用內嵌 PostgreSQL 以超級使用者跑的，**只證明查詢正確，不證明權限足夠**。檔案開頭附了用 `has_table_privilege` 核對的查詢。
 
+## Migration 291 與權限
+
+`291_platform_ops_audit_account_actions.sql`（sha256 `6bc4f2d34c54c7705a76fa871efb3ba1740d3efdbe42d3da5c2911689641b3c1`）只換 `platform_ops_audit.action` 的允許清單（`platform_ops_audit_action_check`），在 272 的 19 個動作後面加上 0003 的 5 個。不建表、不改資料、沒有 GRANT、沒有交易控制，也不需要 TEMP 權限。
+
+換之前先核對，對不上就整支停下、什麼都不改：這條 CHECK 必須存在、形狀必須正好是 `action = ANY (ARRAY[…])`、清單排序後必須正好是 272 的 19 個（多、少、重複、夾帶別的條件都停），而且 `action` 欄位上沒有別的 CHECK。正式資料庫若被手動改過或已經跑過 291，也會停下來交給人看。
+
+`291_runtime_grants.review-only.sql` 同樣**只供審查**：0003 需要的表權限，其中真正新增的是 `platform_operator_assignments` 的 INSERT 與 UPDATE；其餘（停用帳號、刪 session、寫停用紀錄、讀登入方式與校方身分）既有的校方停用與登入大多已經在用。角色名稱是佔位的 `neondb_owner`，實際的服務角色要擁有者確認。
+
 ### 相容回滾
 
-286 套用之後，沒有這支 SQL 的映像在驗證模式下會拒絕啟動。所以套 286 之前要先準備好相容回滾映像：當時正在服務的映像加上同一份 286 SQL，資料庫不倒退。`Dockerfile.rollback` 是這個映像的定義，做法與 `agent-awareness/Dockerfile.rollback` 相同；它還沒有被建置過。只上 `0001` 時不需要。
+286 或 291 套用之後，沒有這些 SQL 的映像在驗證模式下會拒絕啟動。所以套 286（或 291）之前要先準備好相容回滾映像：當時正在服務的映像加上同一份 286（與 291）SQL，資料庫不倒退。`Dockerfile.rollback` 是這個映像的定義，做法與 `agent-awareness/Dockerfile.rollback` 相同；它還沒有被建置過。只上 `0001` 時不需要。
 
 ## 準備來源
 
@@ -196,3 +216,4 @@ python3 deploy/nuni-api/build.py --campus-login-candidate --admin-operations \
 5. 一台一台換映像（`fly machine update <id> --image`），不碰 `8303d0c7191918`，不 `fly deploy`，不跑 migration，不改 env 或開關。
 6. 用平台營運帳號開 `/admin`，確認新按鈕出現。
 7. `0002` 另案：先建好相容回滾映像、準備好套 286 的一次性程序，再跑 migration 286，接著套 B 節 GRANT，最後換上含 `0002` 的映像。用一個沒登入過的信箱走一次「保留身分 → 對方登入 → 身分生效」。
+8. `0003` 另案，在 `0002` 之後（或和 `0002` 一起）：唯讀確認 `platform_ops_audit_action_check` 還是 272 的 19 個動作，唯讀核對 `291_runtime_grants.review-only.sql` 的權限；相容回滾映像要同時帶 286 與 291；跑 migration 291，換上含 `0003` 的映像。用平台管理員查一個測試帳號、停用再恢復，新增再移除一位測試管理員，確認紀錄清單出現這五種動作。
