@@ -25,7 +25,13 @@ const order = {
 function serve(accepting: boolean) {
   state.request.mockImplementation(async (path: string, _context?: string, input?: unknown) => {
     if (path === 'food-counter/stores/pu/pu-yami')
-      return { store: { tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting }, items: menu };
+      return {
+        store: {
+          tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting,
+          estimatedPickupMinutes: accepting ? 10 : null,
+        },
+        items: menu,
+      };
     if (path === 'food-counter/orders' && input) return { order };
     if (path === 'food-counter/orders') return { orders: [] };
     throw new Error(`unexpected ${path}`);
@@ -64,12 +70,15 @@ it('places a pay-at-counter order with only item IDs and quantities, then shows 
   fireEvent.click(add);
   expect(screen.queryByRole('button', { name: '增加 排骨飯' })).toBeNull();
   expect(screen.getByText('NT$180')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '送出訂單・到店付款' }));
+  expect(screen.getByText('約 10 分鐘')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '送出訂單・取餐時現金付款' }));
   await waitFor(() => expect(screen.getByText('#7')).toBeTruthy());
   const call = state.request.mock.calls.find(([path, , input]) => path === 'food-counter/orders' && input);
   expect(call?.[2]).toMatchObject({ tenantId: 'pu', locationId: 'pu-yami', items: [{ id: 'item-1', quantity: 2 }], note: '' });
   expect(call?.[2]).not.toHaveProperty('total');
+  expect(call?.[2]).not.toHaveProperty('paymentMethod');
   expect(screen.getByText('等店家接單')).toBeTruthy();
+  expect(screen.getAllByText('取餐時現金付款').length).toBeGreaterThan(0);
 });
 
 it('renders nothing for stores without counter ordering', async () => {

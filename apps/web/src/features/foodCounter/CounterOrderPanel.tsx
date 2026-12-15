@@ -9,6 +9,7 @@ import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { loginHref } from '@/lib/navigation';
 import {
   FOOD_COUNTER_ACTIVE_STATES,
+  FOOD_COUNTER_CASH_PAYMENT_LABEL,
   formatTwd,
   type FoodCounterMenuItem,
   type FoodCounterOrder,
@@ -193,6 +194,7 @@ export function CounterOrderPanel({
           {store.accepting ? '接單中' : '目前未接單'}
         </span>
       </div>
+      {store.estimatedPickupMinutes ? <p>約 {store.estimatedPickupMinutes} 分鐘</p> : null}
 
       {readyNotice ? (
         <p role="alert" className={`${styles.status} ${styles.statusReady}`}>
@@ -291,7 +293,7 @@ export function CounterOrderPanel({
             </p>
           ) : null}
           <Button type="submit" variant="primary" loading={submitting} fullWidth>
-            送出訂單・到店付款
+            送出訂單・{FOOD_COUNTER_CASH_PAYMENT_LABEL}
           </Button>
         </form>
       ) : submitError ? (

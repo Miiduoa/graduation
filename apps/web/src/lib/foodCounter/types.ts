@@ -12,7 +12,8 @@ export type FoodCounterOrderState =
   | 'ready'
   | 'picked_up'
   | 'rejected'
-  | 'cancelled';
+  | 'cancelled'
+  | 'no_show';
 
 export const FOOD_COUNTER_ACTIVE_STATES: readonly FoodCounterOrderState[] = [
   'placed',
@@ -20,11 +21,15 @@ export const FOOD_COUNTER_ACTIVE_STATES: readonly FoodCounterOrderState[] = [
   'ready',
 ];
 
+export const FOOD_COUNTER_CASH_PAYMENT_LABEL = '取餐時現金付款';
+
 export type FoodCounterStore = {
   tenantId: string;
   locationId: string;
   name: string;
   accepting: boolean;
+  estimatedPickupMinutes: number | null;
+  maxActiveOrders?: number;
 };
 
 export type FoodCounterMenuItem = {
@@ -64,7 +69,7 @@ export type FoodCounterAdminStore = FoodCounterStore & {
   staff: FoodCounterStaff[];
 };
 
-export type FoodCounterStaffAction = 'accept' | 'reject' | 'ready' | 'picked-up';
+export type FoodCounterStaffAction = 'accept' | 'reject' | 'ready' | 'picked-up' | 'no-show';
 
 export const FOOD_COUNTER_STATE_LABEL: Record<FoodCounterOrderState, string> = {
   placed: '等店家接單',
@@ -73,6 +78,7 @@ export const FOOD_COUNTER_STATE_LABEL: Record<FoodCounterOrderState, string> = {
   picked_up: '已取餐',
   rejected: '店家未接單',
   cancelled: '已取消',
+  no_show: '未取餐',
 };
 
 export const FOOD_COUNTER_ERROR_TEXT: Record<string, string> = {
@@ -81,7 +87,11 @@ export const FOOD_COUNTER_ERROR_TEXT: Record<string, string> = {
   STORE_NOT_FOUND: '找不到這間店。',
   STORE_NOT_ACCEPTING: '店家目前沒有接單。',
   ITEM_UNAVAILABLE: '有餐點剛售完，請重新選擇。',
-  TOO_MANY_OPEN_ORDERS: '這間店已有 3 張進行中的訂單，取餐後再點。',
+  TOO_MANY_OPEN_ORDERS: '這間店已有進行中的訂單，取餐後再點。',
+  TOO_MANY_ACCOUNT_ORDERS: '已有 2 張進行中的訂單，取餐後再點。',
+  STORE_AT_CAPACITY: '店家目前訂單已滿，請稍後再點。',
+  ORDERING_PAUSED: '點餐已暫停，請改到店排隊或聯絡店家。',
+  SCHOOL_NOT_VERIFIED: '請先確認這所學校的校園身分再點餐。',
   ORDER_NOT_FOUND: '找不到這張訂單。',
   ORDER_STATE_CHANGED: '訂單狀態已更新，請重新整理。',
   STAFF_ALREADY_INVITED: '這個信箱已經是這間店的店員。',
@@ -92,6 +102,7 @@ export const FOOD_COUNTER_ERROR_TEXT: Record<string, string> = {
   INVALID_INPUT: '資料格式不正確。',
   OPERATOR_REQUIRED: '需要平台管理員帳號。',
   FOOD_COUNTER_UNAVAILABLE: '點餐服務暫時無法使用，請稍後再試。',
+  RATE_LIMITED: '送出太頻繁，請稍後再試。',
 };
 
 export function foodCounterErrorText(code: string): string {
@@ -141,15 +152,21 @@ const STATES: readonly FoodCounterOrderState[] = [
   'picked_up',
   'rejected',
   'cancelled',
+  'no_show',
 ];
 
 export function parseFoodCounterStore(value: unknown): FoodCounterStore {
   const row = record(value);
+  const minutes = row.estimatedPickupMinutes;
+  const cap = row.maxActiveOrders;
   return {
     tenantId: id(row.tenantId, FOOD_COUNTER_TENANT),
     locationId: id(row.locationId, FOOD_COUNTER_LOCATION),
     name: text(row.name, 200, false),
     accepting: bool(row.accepting),
+    estimatedPickupMinutes:
+      minutes === null || minutes === undefined ? null : integer(minutes, 1, 180),
+    ...(cap === undefined ? {} : { maxActiveOrders: integer(cap, 1, 200) }),
   };
 }
 

@@ -44,6 +44,9 @@ const DOMAIN_STATUS: Record<string, number> = {
   STORE_NOT_ACCEPTING: 409,
   ITEM_UNAVAILABLE: 409,
   TOO_MANY_OPEN_ORDERS: 409,
+  TOO_MANY_ACCOUNT_ORDERS: 409,
+  STORE_AT_CAPACITY: 409,
+  ORDERING_PAUSED: 409,
   ORDER_STATE_CHANGED: 409,
   STAFF_ALREADY_INVITED: 409,
   MENU_TOO_LARGE: 409,
@@ -101,7 +104,7 @@ export class FoodCounterRepository {
     const rows = this.rows(
       await this.request(
         `food_counter_stores?tenant_id=eq.${encodeURIComponent(tenantId)}` +
-          '&select=tenant_id,location_id,name,accepting&order=name.asc&limit=200',
+          '&select=tenant_id,location_id,name,accepting,estimated_pickup_minutes,max_active_orders&order=name.asc&limit=200',
       ),
     );
     return rows.map(toStore);
@@ -111,7 +114,7 @@ export class FoodCounterRepository {
     const rows = this.rows(
       await this.request(
         `food_counter_stores?tenant_id=eq.${encodeURIComponent(tenantId)}` +
-          `&location_id=eq.${encodeURIComponent(locationId)}&select=tenant_id,location_id,name,accepting`,
+          `&location_id=eq.${encodeURIComponent(locationId)}&select=tenant_id,location_id,name,accepting,estimated_pickup_minutes,max_active_orders`,
       ),
     );
     return rows[0] ? toStore(rows[0]) : null;
@@ -174,7 +177,7 @@ export class FoodCounterRepository {
     const rows = this.rows(
       await this.request(
         `food_counter_staff?platform_account_id=eq.${encodeURIComponent(accountId)}&removed_at=is.null` +
-          '&select=food_counter_stores(tenant_id,location_id,name,accepting)&limit=100',
+          '&select=food_counter_stores(tenant_id,location_id,name,accepting,estimated_pickup_minutes,max_active_orders)&limit=100',
       ),
     );
     return rows
@@ -220,6 +223,47 @@ export class FoodCounterRepository {
         p_accepting: accepting,
       })) as Row,
     );
+  }
+
+  async setStoreSettings(
+    tenantId: string,
+    locationId: string,
+    accountId: string,
+    maxActiveOrders: number,
+    estimatedPickupMinutes: number | null,
+  ): Promise<FoodCounterStore> {
+    return toStore(
+      (await this.rpc('food_counter_set_store_settings', {
+        p_tenant: tenantId,
+        p_location: locationId,
+        p_account: accountId,
+        p_max_active: maxActiveOrders,
+        p_pickup_minutes: estimatedPickupMinutes,
+      })) as Row,
+    );
+  }
+
+  async restoreOrdering(accountId: string, actorId: string, tenantId: string | null, locationId: string | null): Promise<boolean> {
+    const value = await this.rpc('food_counter_restore_ordering', {
+      p_account: accountId,
+      p_by: actorId,
+      p_tenant: tenantId,
+      p_location: locationId,
+    });
+    return value === true;
+  }
+
+  async restoreOrderAccount(orderId: string, actorId: string): Promise<boolean> {
+    const value = await this.rpc('food_counter_restore_order_account', {
+      p_order: orderId,
+      p_by: actorId,
+    });
+    return value === true;
+  }
+
+  async isAccountPaused(accountId: string): Promise<boolean> {
+    const value = await this.rpc('food_counter_account_is_paused', { p_account: accountId });
+    return value === true;
   }
 
   async transition(orderId: string, accountId: string, action: FoodCounterStaffAction): Promise<FoodCounterOrder> {
@@ -296,6 +340,7 @@ export class FoodCounterRepository {
         locationId: item.locationId,
         name: item.name,
         accepting: false,
+        estimatedPickupMinutes: null,
         registered: false,
         staff: [],
       });
@@ -349,11 +394,15 @@ const ORDER_COLUMNS =
   'id,tenant_id,location_id,items,total,note,state,pickup_number,created_at,updated_at';
 
 function toStore(row: Row): FoodCounterStore {
+  const minutes = row.estimated_pickup_minutes;
+  const cap = row.max_active_orders;
   return {
     tenantId: String(row.tenant_id),
     locationId: String(row.location_id),
     name: String(row.name),
     accepting: row.accepting === true,
+    estimatedPickupMinutes: typeof minutes === 'number' ? minutes : null,
+    ...(typeof cap === 'number' ? { maxActiveOrders: cap } : {}),
   };
 }
 

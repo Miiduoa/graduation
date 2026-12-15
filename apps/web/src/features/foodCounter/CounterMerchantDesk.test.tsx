@@ -12,7 +12,10 @@ vi.mock('@/features/nuni/Session', () => ({
 }));
 vi.mock('@/features/admin/api', () => ({ managementRequest: vi.fn() }));
 
-const store = { tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting: false };
+const store = {
+  tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting: false,
+  estimatedPickupMinutes: 10, maxActiveOrders: 30,
+};
 const order = (state: string) => ({
   id: '00000000-0000-4000-8000-0000000000aa', tenantId: 'pu', locationId: 'pu-yami', storeName: 'YAMI快餐',
   items: [{ id: 'item-1', name: '雞腿飯', price: 90, quantity: 1 }], total: 90, note: '少飯', state,
@@ -31,9 +34,21 @@ beforeEach(() => {
       accepting = input?.accepting === true;
       return { store: { ...store, accepting } };
     }
+    if (path === 'food-counter/merchant/pu/pu-yami/settings') {
+      return {
+        store: {
+          ...store,
+          accepting,
+          maxActiveOrders: Number(input?.maxActiveOrders),
+          estimatedPickupMinutes: (input?.estimatedPickupMinutes as number | null) ?? null,
+        },
+      };
+    }
     const action = /^food-counter\/merchant\/orders\/[^/]+\/(.+)$/.exec(path)?.[1];
+    if (action === 'restore') return { restored: true };
     if (action) {
-      current = { accept: 'accepted', ready: 'ready', 'picked-up': 'picked_up' }[action] ?? current;
+      current =
+        { accept: 'accepted', ready: 'ready', 'picked-up': 'picked_up', 'no-show': 'no_show' }[action] ?? current;
       return { order: order(current) };
     }
     throw new Error(`unexpected ${path}`);
@@ -57,4 +72,27 @@ it('tells accounts that are not staff anywhere instead of showing a desk', async
   state.request.mockImplementation(async () => ({ stores: [] }));
   render(<CounterMerchantDesk />);
   expect(await screen.findByText('這個帳號還不是任何店家的店員。')).toBeTruthy();
+});
+
+it('lets staff pause a no-show and change the pending-order cap', async () => {
+  render(<CounterMerchantDesk />);
+  fireEvent.click(await screen.findByRole('button', { name: '未取餐' }));
+  fireEvent.click(await screen.findByText('今天已完成 1 張'));
+  fireEvent.click(await screen.findByRole('button', { name: '恢復點餐' }));
+  await waitFor(() =>
+    expect(state.request).toHaveBeenCalledWith(
+      'food-counter/merchant/orders/00000000-0000-4000-8000-0000000000aa/restore',
+      'c'.repeat(43),
+      {},
+    ),
+  );
+  fireEvent.change(screen.getByLabelText('進行中上限'), { target: { value: '8' } });
+  fireEvent.change(screen.getByLabelText('預估分鐘'), { target: { value: '15' } });
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+  await waitFor(() =>
+    expect(state.request).toHaveBeenCalledWith('food-counter/merchant/pu/pu-yami/settings', 'c'.repeat(43), {
+      maxActiveOrders: 8,
+      estimatedPickupMinutes: 15,
+    }),
+  );
 });

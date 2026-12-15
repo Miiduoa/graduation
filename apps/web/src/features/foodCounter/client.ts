@@ -82,6 +82,28 @@ export async function setStoreAccepting(
   return parseFoodCounterStore(value?.store);
 }
 
+export async function setCounterStoreSettings(
+  context: string,
+  tenantId: string,
+  locationId: string,
+  input: { maxActiveOrders: number; estimatedPickupMinutes: number | null },
+): Promise<FoodCounterStore> {
+  const value = (await browserRequest(
+    path('merchant', tenantId, locationId, 'settings'),
+    context,
+    input,
+  )) as Record<string, unknown>;
+  return parseFoodCounterStore(value?.store);
+}
+
+export async function restoreCounterOrdering(context: string, orderId: string): Promise<boolean> {
+  const value = (await browserRequest(path('merchant', 'orders', orderId, 'restore'), context, {})) as Record<
+    string,
+    unknown
+  >;
+  return value?.restored === true;
+}
+
 export async function transitionCounterOrder(
   context: string,
   orderId: string,
