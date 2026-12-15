@@ -118,6 +118,13 @@ async def wait_store(page, name=A_NAME):
     await expect(page.get_by_role("button", name="重新讀取門市狀態", exact=True)).to_be_enabled()
 
 
+async def select_menu_step(page):
+    step = page.get_by_role("button", name="前往建立菜單", exact=True)
+    await step.click()
+    await expect(step).to_have_attribute("aria-current", "step")
+    await expect(page.get_by_label("品項 1 名稱", exact=True)).to_be_visible()
+
+
 async def wait_orders(page, codes):
     desk = page.get_by_role("region", name="門市訂單工作台", exact=True)
     await expect(desk).to_be_visible()
@@ -208,7 +215,7 @@ async def verify_drafts_and_access(page, report):
     await page.get_by_role("link", name=link_name("返回我的門市")).click()
     await page.get_by_role("link", name=link_name(B_LINK)).click()
     await wait_store(page, B_NAME)
-    await page.get_by_role("button", name="前往建立菜單", exact=True).click()
+    await select_menu_step(page)
     draft = page.get_by_label("品項 1 名稱", exact=True)
     draft_value = "圖書館門市的手作便當草稿"
     await draft.fill(draft_value)
@@ -220,7 +227,7 @@ async def verify_drafts_and_access(page, report):
     await page.get_by_role("link", name=link_name("返回我的門市")).click()
     await page.get_by_role("link", name=link_name(B_LINK)).click()
     await wait_store(page, B_NAME)
-    await page.get_by_role("button", name="前往建立菜單", exact=True).click()
+    await select_menu_step(page)
     await expect(draft).to_have_value(draft_value)
     await page.get_by_role("navigation", name="門市工作").get_by_role("link", name=link_name("訂單與收銀")).click()
     await expect(page.get_by_role("heading", name="這間門市尚未開放訂單工作台", exact=True)).to_be_visible()
@@ -229,6 +236,7 @@ async def verify_drafts_and_access(page, report):
     assert not any(row["path"].endswith("store-b/orders") for row in snapshot["ledger"]["requests"])
     await layout(page, report, "unactivated-orders")
     await page.get_by_role("link", name=link_name("查看門市概況")).click()
+    await select_menu_step(page)
     await expect(draft).to_have_value(draft_value)
     report["checks"].append("Unsaved menu data stays with its store; another location cannot receive it and an unactivated store cannot load orders")
 
@@ -239,6 +247,7 @@ async def verify_drafts_and_access(page, report):
     await layout(page, report, "account-without-access")
     await page.get_by_role("button", name="切換合成帳號", exact=True).click()
     await wait_store(page, B_NAME)
+    await select_menu_step(page)
     await expect(draft).to_have_value("")
     report["checks"].append("A confirmed account change hides previous store data, rechecks authorization and clears the previous account's draft")
 

@@ -11,7 +11,11 @@ export {
   foodPageSubtitle,
 } from '@campus/shared/src/foodPageCopy';
 
-export function isWebOnlineOrderingEnabled(raw: string | undefined = process.env.NEXT_PUBLIC_ONLINE_ORDERING): boolean {
+export function isWebOnlineOrderingEnabled(
+  raw: string | undefined = typeof process === 'undefined'
+    ? undefined
+    : process.env.NEXT_PUBLIC_ONLINE_ORDERING,
+): boolean {
   return typeof raw === 'string' && /^(1|true|on|yes)$/i.test(raw.trim());
 }
 

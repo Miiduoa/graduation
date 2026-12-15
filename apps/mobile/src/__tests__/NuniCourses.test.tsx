@@ -327,7 +327,9 @@ it.each([403, 404])(
     fireEvent.press(view.getByRole('button', { name: '教材 1+' }));
     fireEvent.press(view.getByRole('button', { name: '新增教材' }));
     fireEvent.changeText(view.getByLabelText('教材標題'), '不再有權限的草稿');
-    fireEvent.press(view.getByRole('button', { name: '載入較早教材' }));
+    await act(async () => {
+      fireEvent.press(view.getByRole('button', { name: '載入較早教材' }));
+    });
     await waitFor(() => expect(view.queryByText('第 1 份教材')).toBeNull());
     expect(view.queryByText('校園訪談', { includeHiddenElements: true })).toBeNull();
     expect(

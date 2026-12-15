@@ -17,6 +17,13 @@ def link_name(label):
     return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 
+async def select_menu_step(page):
+    step = page.get_by_role('button', name='前往建立菜單', exact=True)
+    await step.click()
+    await expect(step).to_have_attribute('aria-current', 'step')
+    await expect(page.get_by_label('品項 1 名稱', exact=True)).to_be_visible()
+
+
 OUTPUT = Path(__file__).resolve().parents[3] / 'artifacts' / 'role-workflows'
 APPLICATION = {
     'tenantId': 'qa-campus', 'applicationId': 'qa-application',
@@ -304,14 +311,14 @@ async def merchant_scenario(browser, origin, width, theme, reports):
         preparing_link = page.get_by_role("link", name=link_name('繼續開店設定：北區準備門市'))
         await expect(preparing_link).to_have_attribute('href', '/merchant/workspace?tenant=qa-campus&location=qa-preparing')
         await preparing_link.click()
-        await page.get_by_role('button', name='前往建立菜單', exact=True).click()
+        await select_menu_step(page)
         name = page.get_by_label('品項 1 名稱', exact=True)
         await name.fill('保留的蔬菜便當草稿')
         await page.get_by_label('品項 1 售價（元）', exact=True).fill('85')
         await page.get_by_label('品項 1 初始庫存', exact=True).fill('20')
         await page.get_by_role("link", name=link_name('返回我的門市')).click()
         await page.get_by_role("link", name=link_name('繼續開店設定：北區準備門市')).click()
-        await page.get_by_role('button', name='前往建立菜單', exact=True).click()
+        await select_menu_step(page)
         await expect(name).to_have_value('保留的蔬菜便當草稿')
         await expect(page.get_by_label('品項 1 售價（元）', exact=True)).to_have_value('85')
         await expect(page.get_by_label('品項 1 初始庫存', exact=True)).to_have_value('20')

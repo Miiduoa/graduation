@@ -1,7 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { SiteShell } from '@/components/SiteShell';
 import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { Button } from '@/components/ui/Button';
@@ -19,7 +27,6 @@ import {
   type AdminSection,
   type SchoolLifecycleFilter,
 } from './adminNav';
-import { AdminHeader } from './AdminHeader';
 import { AdminContentModeration } from './AdminContentModeration';
 import { AdminDataSources } from './AdminDataSources';
 import { AdminCampusAnnouncements } from './AdminCampusAnnouncements';
@@ -45,6 +52,24 @@ import { NO_CAPABILITIES, parseCapabilitySet } from './operationsApi';
 import common from '@/app/servicePages.module.css';
 import styles from './Admin.module.css';
 
+/** Keep in step with Admin.module.css and AppHeader.module.css: the site rail starts at 1140px. */
+const ADMIN_RAIL_QUERY = '(min-width: 1140px)';
+
+function subscribeAdminRail(listener: () => void) {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  const media = window.matchMedia(ADMIN_RAIL_QUERY);
+  if (typeof media.addEventListener === 'function') {
+    media.addEventListener('change', listener);
+    return () => media.removeEventListener('change', listener);
+  }
+  media.addListener?.(listener);
+  return () => media.removeListener?.(listener);
+}
+
+function readAdminRail() {
+  return typeof window.matchMedia === 'function' && window.matchMedia(ADMIN_RAIL_QUERY).matches;
+}
+
 export function AdminWorkspace() {
   const auth = useNuniSession();
   return (
@@ -59,10 +84,7 @@ export function AdminWorkspace() {
         }
       }}
     >
-      <SiteShell
-        header={<AdminHeader />}
-        title={auth.session?.isPlatformOperator ? undefined : '平台管理'}
-      >
+      <SiteShell title={auth.session?.isPlatformOperator ? undefined : '平台管理'}>
         {auth.session?.isPlatformOperator ? (
           <Workspace
             key={`${auth.session.platformAccountId}:${auth.session.context}`}
@@ -270,6 +292,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
   }, []);
 
   const foodCounter = useFoodCounterEnabled();
+  const wideRail = useSyncExternalStore(subscribeAdminRail, readAdminRail, () => false);
   const meta = sectionMeta[location.section];
   const groups = visibleNavGroups(foodCounter, capabilities);
   const grouped = sectionGroup(location.section);
@@ -304,13 +327,14 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
             <button
               type="button"
               className={styles.mobileMenuToggle}
+              aria-label="管理選單"
               aria-expanded={menuOpen}
               aria-controls="admin-navigation"
               onClick={() => setMenuOpen((value) => !value)}
             >
-              <span>管理選單</span>
-              <span>
-                {group.label} <span aria-hidden="true">{menuOpen ? '−' : '+'}</span>
+              <span aria-hidden="true">管理選單</span>
+              <span aria-hidden="true">
+                {group.label} <span>{menuOpen ? '−' : '+'}</span>
               </span>
             </button>
             <nav
@@ -375,6 +399,21 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                   </Button>
                 )}
               </div>
+              {wideRail && group.sections.length > 1 ? (
+                <div className={styles.sectionTabs} role="group" aria-label={group.label}>
+                  {group.sections.map((section) => (
+                    <button
+                      type="button"
+                      key={section}
+                      className={styles.sectionTab}
+                      aria-pressed={location.section === section}
+                      onClick={() => openSection(section)}
+                    >
+                      {sectionMeta[section].label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </header>
 
             {location.section === 'overview' ? (

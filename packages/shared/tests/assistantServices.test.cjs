@@ -131,6 +131,57 @@ describe('assistant service destinations', () => {
     }
   });
 
+  test('preserves the public merchant entry and authorized location view with their exact school scope', () => {
+    assert.equal(getAssistantService('merchant-start').label, '在 nuni 開店');
+    assert.equal(getAssistantService('merchant-start').access, 'public');
+    assert.equal(getAssistantService('merchant').label, '店家工作區');
+    assert.equal(getAssistantService('merchant').access, 'merchant');
+    assert.equal(getAssistantService('merchant-workspace').access, 'merchant');
+    for (const [id, href] of [
+      ['merchant-start', '/merchant/start'],
+      ['merchant', '/merchant/workspace?view=locations'],
+      ['merchant-apply', '/merchant/apply'],
+      ['merchant-workspace', '/merchant/workspace?view=locations'],
+    ]) {
+      assert.equal(getAssistantService(id).href, href);
+      assert.equal(assistantServiceHref(id), href);
+      for (const audience of [undefined, 'school', 'platform']) {
+        const expected = `${href}${href.includes('?') ? '&' : '?'}schoolId=tw-pu`;
+        assert.equal(assistantServiceHref(id, 'tw-pu', audience), expected);
+        assert.equal(assistantServiceHref({ id, href: '/admin', view: 'applications' }, 'tw-pu', audience), expected);
+      }
+    }
+  });
+
+  test('opens the new merchant label and existing aliases without submitting or activating a shop', () => {
+    for (const question of [
+      '打開在 nuni 開店頁', '開啟在 NUNI 開店', '打開開店頁', '打開開店流程',
+      '打開店家合作', 'open merchant start', 'open merchant onboarding',
+    ]) {
+      const intent = resolveAssistantServiceIntent(question);
+      assert.equal(intent?.kind, 'open', question);
+      assert.equal(intent.service.id, 'merchant-start', question);
+      assert.equal(intent.service.href, '/merchant/start', question);
+    }
+    for (const question of ['打開店家工作區', '打開店家後台', '打開商家工作區', 'open merchant page']) {
+      const intent = resolveAssistantServiceIntent(question);
+      assert.equal(intent?.kind, 'open', question);
+      assert.equal(intent.service.id, 'merchant', question);
+      assert.equal(intent.service.href, '/merchant/workspace?view=locations', question);
+    }
+    for (const question of ['打開門市工作區', '打開門市後台', '打開授權門市', 'open merchant workspace']) {
+      const intent = resolveAssistantServiceIntent(question);
+      assert.equal(intent?.service.id, 'merchant-workspace', question);
+      assert.equal(intent.service.href, '/merchant/workspace?view=locations', question);
+    }
+    for (const question of [
+      '幫我送出店家申請', '幫我啟用門市', '打開在 nuni 開店並送出申請',
+      '打開門市工作區並啟用門市', '打開開店頁並幫我啟用門市', 'open merchant and activate my shop',
+    ]) {
+      assert.equal(resolveAssistantServiceIntent(question), null, question);
+    }
+  });
+
   test('opens explicit school attendance without selecting a course or changing generic nuni attendance', () => {
     for (const audience of [undefined, 'school', 'platform']) {
       assert.equal(
@@ -193,7 +244,7 @@ describe('assistant service destinations', () => {
     assert.equal(service.access, 'public');
     assert.equal(service.category, 'account');
     assert.equal(service.mobileRoute, undefined);
-    for (const question of ['打開在 nuni 開店頁', '開啟在 ｎｕｎｉ 開店', '打開開店說明', 'open merchant start page']) {
+    for (const question of ['打開在 nuni 開店頁', '開啟在 ｎｕｎｉ 開店', '打開開店說明', '打開店家進駐說明', 'open merchant start page']) {
       const intent = resolveAssistantServiceIntent(question);
       assert.equal(intent?.kind, 'open', question);
       assert.equal(intent.service.id, service.id, question);
@@ -201,13 +252,13 @@ describe('assistant service destinations', () => {
         assert.equal(assistantServiceHref(intent.service, 'pu', audience), '/merchant/start?schoolId=pu');
       }
     }
-    assert.equal(getAssistantService('merchant').href, '/merchant');
+    assert.equal(getAssistantService('merchant').href, '/merchant/workspace?view=locations');
     assert.equal(getAssistantService('merchant').access, 'merchant');
     assert.equal(resolveAssistantServiceIntent('打開店家合作')?.service.id, 'merchant-start');
     assert.equal(resolveAssistantServiceIntent('打開店家申請')?.service.id, 'merchant-apply');
     assert.equal(resolveAssistantServiceIntent('打開門市工作區')?.service.id, 'merchant-workspace');
     for (const audience of [undefined, 'school', 'platform']) {
-      assert.equal(assistantServiceHref('merchant', 'pu', audience), '/merchant?schoolId=pu');
+      assert.equal(assistantServiceHref('merchant', 'pu', audience), '/merchant/workspace?view=locations&schoolId=pu');
       assert.equal(assistantServiceHref('merchant-apply', 'pu', audience), '/merchant/apply?schoolId=pu');
       assert.equal(assistantServiceHref('merchant-workspace', 'pu', audience), '/merchant/workspace?view=locations&schoolId=pu');
     }

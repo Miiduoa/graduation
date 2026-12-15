@@ -371,6 +371,15 @@ export function TronClassWorkspace({
   const schoolAccountLink = platformSession && campusLoginAvailable && !schoolAccountLinked && !schoolAccountRestricted
     ? `/auth/platform/campus?${new URLSearchParams({ mode: 'link-existing', school: 'pu', returnUrl: schoolAccountReturn })}`
     : null;
+  // Reconnecting a verified PU account must also renew its E-campus handoff.
+  // The workspace resolves the actual binding's school before using this link.
+  // A trailing # prevents Next Link from copying the document hash onto the login URL.
+  const schoolAccountReconnectHref = platformSession && campusLoginAvailable && !platformSession.isPlatformOperator
+    ? `/auth/platform/campus?${new URLSearchParams({
+        mode: 'link-existing', school: 'pu',
+        returnUrl: currentReturnPath(schoolAccountReturn, undefined, hash),
+      })}${hash ? '#' : ''}`
+    : null;
   const firebaseOwner = platformSession ? null : (firebase.user?.uid ?? null);
   const latestFirebaseUser = useRef(firebase.user);
   useLayoutEffect(() => {
@@ -532,6 +541,7 @@ export function TronClassWorkspace({
               ?? null}
             tronClassLoginSchoolIds={tronClassLoginSchoolIds}
             schoolAccountLink={schoolAccountLink}
+            schoolAccountReconnectHref={schoolAccountReconnectHref}
             schoolAccountRestricted={schoolAccountRestricted}
           />
         )}
@@ -597,12 +607,14 @@ function AccountDraftRetention({
   pageSchoolId,
   tronClassLoginSchoolIds,
   schoolAccountLink,
+  schoolAccountReconnectHref,
   schoolAccountRestricted,
 }: {
   navigation: WorkspaceNavigation;
   workLanding: SchoolCourseLanding | null;
   lockToDestination: boolean;
   schoolAccountLink: string | null;
+  schoolAccountReconnectHref: string | null;
   schoolAccountRestricted: boolean;
   identity: TronClassIdentity;
   owner: string;
@@ -630,6 +642,7 @@ function AccountDraftRetention({
       pageSchoolId={pageSchoolId}
       tronClassLoginSchoolIds={tronClassLoginSchoolIds}
       schoolAccountLink={schoolAccountLink}
+      schoolAccountReconnectHref={schoolAccountReconnectHref}
       schoolAccountRestricted={schoolAccountRestricted}
     />
   ) : null;
@@ -648,12 +661,14 @@ function AccountWorkspace({
   pageSchoolId,
   tronClassLoginSchoolIds,
   schoolAccountLink,
+  schoolAccountReconnectHref,
   schoolAccountRestricted,
 }: {
   navigation: WorkspaceNavigation;
   workLanding: SchoolCourseLanding | null;
   lockToDestination: boolean;
   schoolAccountLink: string | null;
+  schoolAccountReconnectHref: string | null;
   schoolAccountRestricted: boolean;
   identity: TronClassIdentity;
   owner: string;
@@ -668,6 +683,16 @@ function AccountWorkspace({
   const agentClient = useMemo(() => createTronClassAgentClient(identity), [identity]);
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
   const connectSchool = workspaceConnectSchool(connection, pageSchoolId, tronClassLoginSchoolIds);
+  const canonicalReconnectHref = connectSchool?.schoolId === 'pu' && !schoolAccountLink
+    ? schoolAccountReconnectHref : null;
+  const legacyConnectSchoolId = !schoolAccountLink && !canonicalReconnectHref && !schoolAccountRestricted
+    ? connectSchool?.schoolId ?? null : null;
+  const currentLegacyConnectSchoolId = useRef(legacyConnectSchoolId);
+  // A captured form callback cannot outlive its current school/login policy.
+  useLayoutEffect(() => {
+    currentLegacyConnectSchoolId.current = legacyConnectSchoolId;
+    return () => { currentLegacyConnectSchoolId.current = null; };
+  }, [legacyConnectSchoolId]);
   const connectionSchool = connection ? getTronClassLoginSchool(connection.schoolId) : null;
   const [historyRevision, setHistoryRevision] = useState<string | null>(null);
   const coursePeriod = connection?.revision && historyRevision === connection.revision ? 'ended' : undefined;
@@ -918,7 +943,11 @@ function AccountWorkspace({
 
   async function connect(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (schoolAccountLink || schoolAccountRestricted || lock.current || submissionBusy || !account.trim() || !password || !connection || !connectSchool) return;
+    if (
+      !alive.current || schoolAccountLink || canonicalReconnectHref || schoolAccountRestricted ||
+      lock.current || submissionBusy || !account.trim() || !password || !connection || !connectSchool ||
+      currentLegacyConnectSchoolId.current !== connectSchool.schoolId
+    ) return;
     lock.current = true;
     const request = ++connectionRequest.current;
     const controller = new AbortController();
@@ -1172,6 +1201,17 @@ function AccountWorkspace({
             連結學校身分
           </Link>
         )}
+        {connection && editing && canonicalReconnectHref && !loading && !disconnecting && !busy && !submissionBusy && (
+          <Link
+            className="btn primary"
+            href={canonicalReconnectHref}
+            target={preserveLocalWork ? '_blank' : undefined}
+            rel={preserveLocalWork ? 'noopener noreferrer' : undefined}
+            aria-label={preserveLocalWork ? '重新連接學校帳號（另開分頁，保留此頁作業草稿）' : undefined}
+          >
+            重新連接學校帳號
+          </Link>
+        )}
         {schoolAccountRestricted && !loading && !disconnecting && !busy && !submissionBusy && (
           <div role="alert">
             <p>平台管理帳號無法連結學校身分，請使用個人帳號處理課務。</p>
@@ -1186,7 +1226,7 @@ function AccountWorkspace({
             </Link>
           </div>
         )}
-        {connection && editing && connectSchool && !schoolAccountLink && !schoolAccountRestricted && (
+        {connection && editing && connectSchool && !schoolAccountLink && !canonicalReconnectHref && !schoolAccountRestricted && (
           <form onSubmit={(event) => void connect(event)} className={styles.form}>
             <p className={styles.muted}>
               使用{connectSchool.name}的 TronClass 帳號與密碼連接。nuni
@@ -1260,7 +1300,18 @@ function AccountWorkspace({
           <details className={styles.connectionSettings} ref={connectionControls}>
             <summary>連線設定</summary>
             <div className={styles.actions}>
-              {!schoolAccountLink && !schoolAccountRestricted && (
+              {canonicalReconnectHref && !loading && !busy && !submissionBusy && (
+                <Link
+                  className="btn"
+                  href={canonicalReconnectHref}
+                  target={preserveLocalWork ? '_blank' : undefined}
+                  rel={preserveLocalWork ? 'noopener noreferrer' : undefined}
+                  aria-label={preserveLocalWork ? '重新連接學校帳號（另開分頁，保留此頁作業草稿）' : undefined}
+                >
+                  重新連接學校帳號
+                </Link>
+              )}
+              {!schoolAccountLink && !canonicalReconnectHref && !schoolAccountRestricted && (
                 <button
                   className="btn"
                   disabled={busy || submissionBusy}
