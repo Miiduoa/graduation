@@ -92,8 +92,17 @@ const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 const only = (value: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(value).every(key => keys.includes(key));
+function hasForbiddenAuditControl(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 8 || code === 11 || code === 12 || (code >= 14 && code <= 31) || code === 127) {
+      return true;
+    }
+  }
+  return false;
+}
 const text = (value: unknown, max = MAX_CELL): value is string =>
-  typeof value === 'string' && value.length <= max && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
+  typeof value === 'string' && value.length <= max && !hasForbiddenAuditControl(value);
 const credit = (value: unknown): value is number | null => value === null ||
   (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10_000 &&
     Math.round(value * 100) / 100 === value);

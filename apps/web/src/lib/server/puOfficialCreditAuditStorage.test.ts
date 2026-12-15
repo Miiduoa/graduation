@@ -64,6 +64,18 @@ describe('official credit audit Firestore storage', () => {
     expect(restored).toEqual(original);
   });
 
+  it('keeps tab, line feed and carriage return in cells and rejects other ASCII controls', () => {
+    const allowed = reportWithAllTables();
+    allowed.generalEducation[0].tables[0].rows[0][0] = '合成甲\t第二欄\n第三行\r';
+    expect(decodePuOfficialCreditAudit(allowed)).toEqual(allowed);
+    expect(decodePuOfficialCreditAuditStorage(encodePuOfficialCreditAuditStorage(allowed))).toEqual(allowed);
+    for (const char of ['\u0000', '\u0008', '\u000b', '\u000c', '\u000e', '\u001f', '\u007f']) {
+      const report = reportWithAllTables();
+      report.generalEducation[0].tables[0].rows[0][0] = `合成甲${char}`;
+      expect(decodePuOfficialCreditAudit(report)).toBeNull();
+    }
+  });
+
   it('removes all directly nested arrays before the real Firestore SDK validates canonical and handoff writes', async () => {
     const report = reportWithAllTables();
     expect(directlyNestedArrays(report)).toEqual([

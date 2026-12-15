@@ -240,4 +240,15 @@ describe('shared official credit-audit contract', () => {
     const report = parse(); report.earnedCreditsSubtotal = null; report.partial = false;
     expect(decodePuOfficialCreditAudit(report)).toMatchObject({ earnedCreditsSubtotal: null, partial: true });
   });
+
+  test('keeps tab, line feed and carriage return and rejects other ASCII controls', () => {
+    const allowed = parse();
+    allowed.generalEducation[0].tables[0].rows[0][0] = '合成通識甲\t第二欄\n第三行\r';
+    expect(decodePuOfficialCreditAudit(allowed)).toEqual(allowed);
+    for (const char of ['\u0000', '\u0008', '\u000b', '\u000c', '\u000e', '\u001f', '\u007f']) {
+      const report = parse();
+      report.generalEducation[0].tables[0].rows[0][0] = `合成通識甲${char}`;
+      expect(decodePuOfficialCreditAudit(report)).toBeNull();
+    }
+  });
 });
