@@ -1261,6 +1261,33 @@ describe('tronClassScraper', () => {
     expect(https.request.mock.calls[1][0].path).toBe('/api/announcement?page=2&page_size=50');
   });
 
+  test('reports a stuck site announcement page as a failed source instead of rereading it', async () => {
+    let n = 0;
+    https.request.mockImplementation((options, callback) => {
+      n += 1;
+      const req = new EventEmitter();
+      req.write = jest.fn();
+      req.destroy = jest.fn();
+      req.end = jest.fn(() => {
+        const res = new EventEmitter();
+        res.statusCode = 200;
+        res.headers = {};
+        callback(res);
+        process.nextTick(() => {
+          res.emit('data', Buffer.from(JSON.stringify({
+            announcements: [{ id: n, title: `公告${n}` }], has_next: true, page: 1,
+          })));
+          res.emit('end');
+        });
+      });
+      return req;
+    });
+    await expect(tcFetchAnnouncementsStrict({ session: 'fixture' }, { timeoutMs: 1_000 }))
+      .rejects.toMatchObject({ status: 502 });
+    expect(n).toBeLessThanOrEqual(20);
+    expect(n).toBeGreaterThan(0);
+  });
+
   test.each([{ total: 2 }, { has_next: true }])(
     'reports an incomplete site announcement response when later pages cannot be read: %j', async extra => {
       mockHttpsResponse({ body: JSON.stringify({ announcements: [], ...extra }) });
