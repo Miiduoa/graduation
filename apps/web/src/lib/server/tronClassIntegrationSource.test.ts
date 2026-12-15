@@ -5,6 +5,8 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
 import { matchTronClassCourses } from './tronClassCourseMatching';
 import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
+import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
+import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { createTronClassCourseIndexReader, createTronClassIntegrationReader, type TronClassSnapshotReadOptions } from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 
@@ -15,7 +17,18 @@ const { normalizeTcCourse } = createRequire(import.meta.url)(
 vi.mock('./tronClassLmsSource', () => ({ tronClassLmsReadonlySource: {} }));
 vi.mock('server-only', () => ({}));
 
-const course = { id: 101, name: '資料庫管理', course_code: 'CS01', teachers: [{ id: 501, name: '林老師' }], semester: { name: '115-1' }, status: 'ongoing' };
+const term = currentAcademicTermTaipei();
+const currentSemester = `${term.academicYear}-${term.semester}`;
+const course = {
+  id: 101, name: '資料庫管理', course_code: 'CS01', course_type: 1,
+  teachers: [{ id: 501, name: '林老師' }],
+  semester: { id: 68, name: currentSemester.replace('-', ''), code: currentSemester },
+  academic_year: { code: term.academicYear, id: 17 },
+  credit: '3.0',
+  start_date: '2026-09-14',
+  end_date: '2027-01-03',
+  status: 'ongoing',
+};
 const assignment = { id: 201, title: '期中報告', course_id: 101, submitted: false, deadline: '2026-11-20T15:59:00Z', data: { description: '<p>請上傳報告</p>' } };
 const binding = { schoolId: 'pu' as const, revision: 'revision_1234567890', account: '410000001', userId: 12, userName: '測試同學', cookies: { session: 'private-cookie' }, expiresAt: '2026-11-14T00:00:00Z' };
 
@@ -50,6 +63,29 @@ describe('independent TronClass source', () => {
         expect(result.courses[0]).not.toHaveProperty('earnedCredits');
       }
     });
+
+  it('omits scope fields from the persisted course-index so main decodeTronClassCourseIndex still accepts it', async () => {
+    const { source, bindings, reader } = setup();
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    for (const field of ['semesterCode', 'academicYear', 'startDate', 'endDate', 'courseType', 'courseScope']) {
+      expect(index.courses[0]).not.toHaveProperty(field);
+    }
+    const published = {
+      kind: 'course-index' as const,
+      revision: 'a'.repeat(32),
+      fetchedAt: '2026-12-11T00:00:00.000Z',
+      courses: index.courses,
+      errors: [],
+      partial: false,
+    };
+    expect(decodeTronClassCourseIndex(published)).toEqual(published);
+    const snapshot = await reader('platform:pa_fixture', { include: {} });
+    expect(snapshot.courses[0].semesterCode).toBe(currentSemester);
+    expect(decodeTronClassCourseIndex({
+      ...published,
+      courses: [{ ...index.courses[0], semesterCode: currentSemester }],
+    })).toBeNull();
+  });
 
   it('preserves verified dated meetings and marks incomplete timing reads without losing the course list', async () => {
     const { reader, source, bindings } = setup();
@@ -385,7 +421,14 @@ describe('independent TronClass source', () => {
     const snapshot = await reader('platform:pa_fixture');
     expect(snapshot.courses[0]).toMatchObject({ courseRole: expected, schedule: '每週三下午、教室另行公告' });
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
-    expect(index.courses[0]).toEqual(snapshot.courses[0]);
+    expect(index.courses[0]).toMatchObject({
+      id: snapshot.courses[0].id,
+      courseRole: snapshot.courses[0].courseRole,
+      schedule: snapshot.courses[0].schedule,
+    });
+    for (const field of ['semesterCode', 'academicYear', 'startDate', 'endDate', 'courseType', 'courseScope'] as const) {
+      expect(index.courses[0]).not.toHaveProperty(field);
+    }
   });
 
   it('keeps conflicting ongoing/upcoming course roles unknown', async () => {
@@ -1129,12 +1172,28 @@ describe('independent TronClass source', () => {
   });
 
   it('treats an incomplete second page as a partial sync, not as no homework', async () => {
-    const { reader, source } = setup();
-    vi.mocked(source.fetchHomeworkPage)
-      .mockResolvedValueOnce({ ok: true, value: { homework_activities: Array.from({ length: 50 }, (_, n) => ({ ...assignment, id: 201 + n })), total: 51 } })
-      .mockResolvedValueOnce({ ok: false, status: 503 });
-    const result = await reader('platform:pa_fixture');
-    expect(result).toMatchObject({ homework: [], partial: true, errors: [{ courseId: 101, area: 'homework' }] });
+    const { bindings, source } = setup();
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(async (_cookies, _id, page) => {
+      if (page === 1) {
+        return {
+          ok: true as const,
+          value: {
+            homework_activities: Array.from({ length: 50 }, (_, n) => ({ ...assignment, id: 201 + n })),
+            total: 51,
+          },
+        };
+      }
+      return { ok: false as const, status: 503 };
+    });
+    const result = await createTronClassIntegrationReader({ bindings, source, homeworkRetryMs: 0 })(
+      'platform:pa_fixture',
+    );
+    expect(result.homework).toHaveLength(50);
+    expect(result).toMatchObject({
+      partial: true,
+      errors: [expect.objectContaining({ courseId: 101, area: 'homework', kind: 'transient' })],
+    });
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(3);
   });
 
   it('does not turn a failed course listing into an empty successful result', async () => {
@@ -1461,7 +1520,12 @@ describe('independent TronClass source', () => {
     await vi.advanceTimersByTimeAsync(100);
     const result = await pending;
     expect(result).toMatchObject({ partial: true, homework: [], announcements: [],
-      materials: [{ courseId: 101, title: '已讀取講義' }], errors: [{ courseId: 102, area: 'materials' }] });
+      materials: [{ courseId: 101, title: '已讀取講義' }] });
+    expect(result.errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ courseId: 102, area: 'materials' }),
+      expect.objectContaining({ courseId: null, message: '已讀 1／共 2 門。' }),
+    ]));
+    expect(result.errors).toHaveLength(2);
     expect(signals.length).toBeGreaterThan(0);
     expect(signals.every(signal => signal.aborted)).toBe(true);
     expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
@@ -1665,5 +1729,134 @@ describe('independent TronClass source', () => {
     expect(source.fetchCourses).toHaveBeenCalled();
     expect(bindings.assertCurrent.mock.calls.length).toBeGreaterThan(0);
     expect(bindings.assertCurrent.mock.calls.every(call => call[2] === undefined)).toBe(true);
+  });
+
+  it('does not read homework for old-term spaces or shared rooms during an overview', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing' ? [
+      course,
+      { id: 204, name: 'ICDL 教學影片', course_code: '', status: 'ongoing' },
+      { id: 205, name: '115(1) 學生學習社群', course_code: '', status: 'ongoing', start_date: '2026-08-20' },
+      { id: 206, name: '112-2 英文(二)重要通知', course_code: '', status: 'ongoing' },
+    ] : []);
+    const result = await reader('platform:owner');
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map((call) => call[1])).toEqual([101]);
+    expect(result.errors.some((error) => error.courseId === 204 || error.courseId === 205 || error.courseId === 206)).toBe(false);
+  });
+
+  it('still reads homework for a shared space when that course is opened directly', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [{ id: 204, name: 'ICDL 教學影片', course_code: '', status: 'ongoing' }]
+      : []);
+    vi.mocked(source.fetchHomeworkPage).mockResolvedValue({
+      ok: true, value: { homework_activities: [], total: 0 },
+    });
+    const result = await reader('platform:owner', { courseId: 204 });
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map((call) => call[1])).toEqual([204]);
+    expect(result).toMatchObject({ homework: [], errors: [], partial: false });
+  });
+
+  it('keeps valid homework when one row on the page is malformed', async () => {
+    const { reader, source } = setup();
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.mocked(source.fetchHomeworkPage).mockResolvedValue({
+      ok: true,
+      value: {
+        homework_activities: [
+          assignment,
+          { ...assignment, id: 202, title: '' },
+          { ...assignment, id: 203, course_id: 999, title: '別門課' },
+          { ...assignment, id: 201, title: '重複編號' },
+          { ...assignment, id: 204, title: '週次練習' },
+        ],
+        total: 5,
+      },
+    });
+    const result = await reader('platform:owner');
+    expect(result.homework.map((item) => item.id)).toEqual([201, 204]);
+    expect(result.errors).toEqual([expect.objectContaining({
+      courseId: 101, area: 'homework', kind: 'partial',
+    })]);
+    expect(JSON.stringify(spy.mock.calls)).toContain('tronclass_homework_read_failed');
+    expect(JSON.stringify(spy.mock.calls)).not.toContain('資料庫管理');
+    spy.mockRestore();
+  });
+
+  it('treats a missing homework module as an empty list', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchHomeworkPage).mockResolvedValue({ ok: false, status: 404 });
+    const result = await reader('platform:owner');
+    expect(result).toMatchObject({ homework: [], errors: [], partial: false });
+  });
+
+  it('treats an empty homework page that echoes page 0 as no homework', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchHomeworkPage).mockResolvedValue({
+      ok: true, value: { homework_activities: [], total: 0, page: 0, page_size: 50 },
+    });
+    const result = await reader('platform:owner');
+    expect(result).toMatchObject({ homework: [], errors: [], partial: false });
+  });
+
+  it('still reconnects when homework reports a typed session rejection', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchHomeworkPage).mockRejectedValue(new Error('TronClass session 已失效，請重新登入'));
+    await expect(reader('platform:owner')).rejects.toMatchObject({
+      status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED',
+    });
+  });
+
+  it('retries a transient homework failure once before marking the course', async () => {
+    const { bindings, source } = setup();
+    vi.mocked(source.fetchHomeworkPage)
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, value: { homework_activities: [assignment], total: 1 } });
+    const result = await createTronClassIntegrationReader({
+      bindings, source, homeworkRetryMs: 0,
+    })('platform:owner');
+    expect(result).toMatchObject({ homework: [{ id: 201 }], errors: [], partial: false });
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks a current course transient after a 5xx retry still fails', async () => {
+    const { bindings, source } = setup();
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.mocked(source.fetchHomeworkPage).mockResolvedValue({ ok: false, status: 503 });
+    const result = await createTronClassIntegrationReader({
+      bindings, source, homeworkRetryMs: 0,
+    })('platform:owner');
+    expect(result.homework).toEqual([]);
+    expect(result.errors).toEqual([expect.objectContaining({
+      courseId: 101, area: 'homework', kind: 'transient', courseScope: 'current',
+    })]);
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(2);
+    expect(String(spy.mock.calls[0]?.[0])).toContain('"reason":"http"');
+    expect(String(spy.mock.calls[0]?.[0])).toContain('"status":503');
+    spy.mockRestore();
+  });
+
+  it('marks only unread current courses when the budget runs out', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing' ? [
+      course,
+      { ...course, id: 102, name: '專案實作(二)' },
+      { id: 301, name: '112學年度教學影片', course_code: '', status: 'ongoing' },
+    ] : []);
+    vi.mocked(source.fetchHomeworkPage).mockImplementation((_cookies, _course, _page, _size, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(new Error('private transport cancellation')), { once: true });
+      }));
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })(
+      'platform:owner', { revision: binding.revision },
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    const snapshot = await pending;
+    expect(snapshot.errors.some((error) => error.courseId === 101 && error.area === 'homework')).toBe(true);
+    expect(snapshot.errors.some((error) => error.courseId === 102 && error.area === 'homework')).toBe(true);
+    expect(snapshot.errors.some((error) => error.courseId === 301)).toBe(false);
+    expect(snapshot.errors.some((error) => error.message === '已讀 0／共 2 門。')).toBe(true);
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.every((call) => call[1] !== 301)).toBe(true);
   });
 });

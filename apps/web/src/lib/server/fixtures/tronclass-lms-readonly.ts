@@ -5,7 +5,12 @@ export const LMS_FIXTURE_COURSE = {
   course_code: 'CS2001',
   teachers: [{ name: '林老師' }],
   status: 'ongoing',
-  semester: '1142',
+  semester: { id: 68, name: '1151', code: '115-1' },
+  academic_year: { code: 115, id: 17 },
+  credit: '3.0',
+  start_date: '2026-09-14',
+  end_date: '2027-01-03',
+  course_type: 1,
 };
 
 export const LMS_FIXTURE_HOMEWORK_OPEN = {

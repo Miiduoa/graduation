@@ -447,9 +447,27 @@ it.each([true, false])('labels errors with partial:%s as incomplete instead of c
     errors: [{ courseId: 12, area: 'homework', message: '資料庫的作業尚未完整讀取。' }] }));
   render(element());
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-  await screen.findByText(/這次僅讀到部分課程資料/);
-  expect(screen.getByText(/不能據此判定校方作業都已完成/)).toBeTruthy();
+  await screen.findByText('資料庫的作業尚未完整讀取。');
+  expect(screen.queryByText(/不能據此判定校方作業都已完成/)).toBeNull();
+  expect(screen.queryByText(/這次僅讀到部分課程資料/)).toBeNull();
   expect(screen.queryByText(/沒有作業|全部完成/)).toBeNull();
+});
+
+it('does not use the generic incomplete hint for skipped homework rows', async () => {
+  api.sync.mockResolvedValue(snapshot({
+    homework: [],
+    partial: true,
+    errors: [{
+      courseId: 12, area: 'homework', kind: 'partial', courseName: '資料庫',
+      message: '資料庫有 1 筆作業資料無法解析。',
+    }],
+  }));
+  render(element());
+  fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  await screen.findByText('待辦仍需核對，請重新讀取課程資料。');
+  expect(screen.queryByText(/不能據此判定校方作業都已完成/)).toBeNull();
+  expect(screen.queryByText(/這次僅讀到部分課程資料/)).toBeNull();
+  expect(screen.queryByText(/作業暫時讀不到/)).toBeNull();
 });
 
 it('clears private rows and cancels a read when the known school binding expires', async () => {

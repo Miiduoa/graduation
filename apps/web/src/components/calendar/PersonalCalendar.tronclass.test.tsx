@@ -229,6 +229,23 @@ it('does not claim all deadlines are absent when the school snapshot is partial'
   expect(screen.getByRole('button', { name: '更新課務' })).toBeTruthy();
 });
 
+it('lists current-term homework misses in a collapsible course-name list', async () => {
+  state.sync.mockResolvedValue(snapshot({
+    homework: [],
+    partial: true,
+    errors: [
+      { courseId: 12, area: 'homework', message: '資料庫的作業暫時讀不到。', kind: 'transient', courseName: '資料庫', courseScope: 'current' },
+      { courseId: 13, area: 'homework', message: '統計學(一)的作業暫時讀不到。', kind: 'transient', courseName: '統計學(一)', courseScope: 'current' },
+    ],
+  }));
+  render(<PersonalCalendar />);
+  fireEvent.click(await screen.findByRole('button', { name: '更新課務' }));
+  await screen.findByText(/有 2 門課的作業暫時讀不到/);
+  fireEvent.click(screen.getByText('查看哪幾門'));
+  expect(screen.getByText('資料庫')).toBeTruthy();
+  expect(screen.getByText('統計學(一)')).toBeTruthy();
+});
+
 it.each([null, 'invalid'])('does not claim an empty month or day when every school deadline is unconfirmed (%s)', async (deadline) => {
   state.sync.mockResolvedValue(snapshot({ homework: [{ ...snapshot().homework[0], deadline }] }));
   render(<PersonalCalendar />);

@@ -66,6 +66,7 @@ export type FnRuntime = {
   academicFetchers?: AcademicFetchers;
   lmsCoursesFetcher?: LmsCoursesFetcher;
   lmsReadonlySource?: LmsReadonlySource;
+  lmsHomeworkRetryMs?: number;
   puTimetableSource?: PuTimetableSource;
   puOfficialCreditAuditSource?: PuOfficialCreditAuditSource;
   serviceAccount?: ServiceAccountSigner | null;
@@ -223,7 +224,11 @@ async function invokeHostedCallable(
     const { createTronClassLmsHandler } = await import('./tronClassLmsHandler');
     const source =
       lmsReadonlySource ?? (await import('./tronClassLmsSource')).tronClassLmsReadonlySource;
-    return createTronClassLmsHandler({ db: db as unknown as AcademicFirestore, source })(request);
+    return createTronClassLmsHandler({
+      db: db as unknown as AcademicFirestore,
+      source,
+      homeworkRetryMs: runtime.lmsHomeworkRetryMs,
+    })(request);
   }
   if (name === 'getMyAcademicRecords') {
     const { createAcademicRecordsHandler } = await import('./academicRecordsHandlers');

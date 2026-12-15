@@ -59,10 +59,15 @@ export type TronClassMaterial = {
   files: { name: string; allowDownload: boolean; downloadHref: string | null }[];
 };
 
+export type TronClassSyncErrorKind = 'transient' | 'unsupported' | 'partial';
+
 export type TronClassSyncError = {
   courseId: number | null;
   area: 'courses' | 'homework' | 'materials' | 'announcements';
   message: string;
+  kind?: TronClassSyncErrorKind;
+  courseScope?: 'current' | 'past' | 'non_course';
+  courseName?: string;
 };
 
 export type TronClassSnapshot = {

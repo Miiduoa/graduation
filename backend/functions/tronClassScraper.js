@@ -1441,6 +1441,13 @@ function homeworkPaginationNumber(value, required = true) {
   return parsed;
 }
 
+/** School empty lists often echo page 0 instead of the requested 1. */
+function emptyTronClassPageEchoOk(rows, total, sourcePage, requestedPage) {
+  if (!Array.isArray(rows) || rows.length !== 0 || total !== 0) return false;
+  return sourcePage === null || sourcePage === 0 || sourcePage === 1
+    || (requestedPage !== null && sourcePage === requestedPage);
+}
+
 /** @param {TronClassReadOptions=} readOptions */
 async function tcFetchHomeworkActivitiesPage(cookies, courseId, page, pageSize = 50, readOptions) {
   const strict = readOptions !== undefined;
@@ -1460,18 +1467,17 @@ async function tcFetchHomeworkActivitiesPage(cookies, courseId, page, pageSize =
   // as null can make a short or empty response appear complete and hide remaining
   // assignments. Legacy callers keep the older missing-total compatibility.
   const total = homeworkPaginationNumber(data.total, strict);
-  const sourcePage = strict ? homeworkPaginationNumber(data.page, true) : null;
-  const sourcePageSize = strict ? homeworkPaginationNumber(data.page_size, true) : null;
+  const emptyHomework = data.homework_activities.length === 0 && total === 0;
+  const sourcePage = strict
+    ? homeworkPaginationNumber(data.page, !emptyHomework)
+    : homeworkPaginationNumber(data.page, false);
+  // page_size echo can disagree with the request; completeness uses row count + total.
+  const sourcePageSize = homeworkPaginationNumber(data.page_size, false);
   const requestedPage = homeworkPaginationNumber(page, false);
   const requestedPageSize = homeworkPaginationNumber(pageSize, false);
-  // Use the requested limit even when the school reports a different page size.
   const pageLimit = requestedPageSize ?? 50;
-  // An empty course reports total=0 and page=0. Do not treat that as a wrong page.
-  const emptyHomeworkList = data.homework_activities.length === 0 && total === 0;
-  const emptyPage = emptyHomeworkList && (sourcePage === 0 || sourcePage === 1);
-  // Compare numerically so a legacy string page still matches a numeric school page.
-  if ((strict && sourcePage !== null && requestedPage !== null && sourcePage !== requestedPage && !emptyPage) ||
-    (strict && sourcePageSize !== null && requestedPageSize !== null && sourcePageSize !== requestedPageSize) ||
+  if ((strict && sourcePage !== null && requestedPage !== null && sourcePage !== requestedPage
+      && !emptyTronClassPageEchoOk(data.homework_activities, total, sourcePage, requestedPage)) ||
     (strict && data.homework_activities.length > pageLimit) ||
     (strict && total !== null && data.homework_activities.length > total)) {
     throw homeworkReadError('TC_HOMEWORK_RESPONSE_INVALID', 502);
@@ -1713,6 +1719,11 @@ async function tcFetchAnnouncementsStrict(cookies, readOptions) {
     if (!strict) return items;
     if (items.length > SITE_ANNOUNCEMENT_MAX_ITEMS) throw httpError(502);
     const reportedPage = homeworkPaginationNumber(data.page, false);
+    if (requestPage === 1 && pageItems.length === 0
+      && (reportedPage === null || reportedPage === 0 || reportedPage === 1)
+      && !tronClassAnnouncementNeedsAnotherPage(data, items.length)) {
+      return items;
+    }
     if (reportedPage !== null) {
       if (reportedPage <= lastReported) throw httpError(502);
       lastReported = reportedPage;
