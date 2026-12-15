@@ -166,6 +166,22 @@ export class FoodMerchantWorkspaceService {
       const current = await this.getWorkspaceRow(tx, actor.platformAccountId, tenantId, locationId, true);
       if (!current) throw new DomainError("FOOD_MERCHANT_WORKSPACE_NOT_FOUND", "找不到這個店家工作區。", 404);
       if (current.activated_at) throw new DomainError("FOOD_MERCHANT_ALREADY_ACTIVE", "店家已啟用。", 409);
+      const preparing =
+        current.merchant_status === "suspended" &&
+        current.location_status === "suspended" &&
+        current.public_access === false;
+      const settingsComplete =
+        Boolean(current.manager_confirmed_at) &&
+        current.terms_version === "merchant-terms-v1" &&
+        Array.isArray(current.service_modes) &&
+        current.service_modes.length > 0;
+      if (!preparing || !settingsComplete) {
+        throw new DomainError(
+          "FOOD_MERCHANT_MENU_NOT_READY",
+          "請先完成開店準備與營運設定。",
+          422,
+        );
+      }
       const existing = await tx.query(
         `SELECT 1 FROM food_menu_versions WHERE tenant_id=$1 AND location_id=$2 LIMIT 1 FOR UPDATE`,
         [tenantId, locationId],

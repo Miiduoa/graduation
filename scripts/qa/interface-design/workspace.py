@@ -47,7 +47,7 @@ async def check_workspace_navigation(page, config, report, capture):
     shell = page.locator('[data-workspace-shell="true"]')
     await expect(shell).to_have_count(1)
     header = shell.locator(':scope > header[data-campus-navigation="true"]')
-    trigger = header.locator('summary[aria-label="搜尋與所有服務"]')
+    trigger = header.locator('summary[aria-label="搜尋服務、搜尋與所有服務"]')
     assistant = header.get_by_role('button', name='問 nuni', exact=True)
     await expect(trigger).to_have_count(1)
     await expect(assistant).to_have_count(1)
@@ -82,7 +82,7 @@ async def check_workspace_navigation(page, config, report, capture):
       };
       const header = shell.querySelector(':scope > header');
       const nav = header.querySelector('nav[aria-label="主要導覽"]');
-      const trigger = header.querySelector('summary[aria-label="搜尋與所有服務"]');
+      const trigger = header.querySelector('summary[aria-label="搜尋服務、搜尋與所有服務"]');
       const assistant = header.querySelector('button[aria-label="問 nuni"]');
       return {
         viewport:{width:innerWidth,height:innerHeight}, documentWidth:document.documentElement.scrollWidth,

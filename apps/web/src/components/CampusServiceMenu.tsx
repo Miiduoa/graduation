@@ -342,7 +342,7 @@ export function CampusServiceMenu() {
       }}
     >
       <summary
-        aria-label="搜尋與所有服務"
+        aria-label="搜尋服務、搜尋與所有服務"
         aria-controls={`${id}-services`}
         aria-keyshortcuts="Control+k Meta+k"
         aria-current={pathname === '/search' ? 'page' : undefined}

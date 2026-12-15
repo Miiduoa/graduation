@@ -44,6 +44,13 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 const CONNECT_PENDING_TTL_MS = 60_000;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const object = (value: unknown): value is Data => !!value && typeof value === 'object' && !Array.isArray(value);
+function withoutOptionalSchoolAudit(data: Data): Data {
+  const next = { ...data };
+  delete next.officialCreditAudit;
+  delete next.officialCreditAuditRevision;
+  delete next.mypuCookies;
+  return next;
+}
 const stopped = (signal?: AbortSignal) => {
   if (signal?.aborted) throw new HttpsError('unavailable', '課表連線已取消。', { code: 'PU_TIMETABLE_UNAVAILABLE' });
 };
@@ -289,6 +296,26 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
                 pending.timetableRevision, claims.bindingRevision,
               ])).slice(0, 32) } : {}),
           };
+          if (!sessionData.officialCreditAudit && currentData) {
+            const savedAudit = decodePuOfficialCreditAuditStorage(currentData.officialCreditAudit);
+            const savedMypuCookies = schoolSessionCookies(currentData.mypuCookies);
+            const priorRevision = digest(JSON.stringify([
+              current?.revision ?? currentData.timetableRevision, claims.bindingRevision,
+            ])).slice(0, 32);
+            if (savedAudit && savedMypuCookies && currentData.officialCreditAuditRevision === priorRevision &&
+                savedAudit.studentId === studentId && savedAudit.summaryAvailability === 'available' &&
+                Date.parse(savedAudit.fetchedAt) <= claimedAt + 60_000 &&
+                Date.parse(savedAudit.fetchedAt) > claimedAt - PU_TIMETABLE_LOGIN_TTL_MS) {
+              sessionData = {
+                ...sessionData,
+                officialCreditAudit: encodePuOfficialCreditAuditStorage(savedAudit),
+                mypuCookies: savedMypuCookies,
+                officialCreditAuditRevision: digest(JSON.stringify([
+                  pending.timetableRevision, claims.bindingRevision,
+                ])).slice(0, 32),
+              };
+            }
+          }
           let claimedPending: Data = { ...pending, claimedUid: uid };
           // Older receipts may predate the writer's complete-document budget.
           // Apply the same audit-first fallback to both transaction writes.
@@ -297,10 +324,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
             delete timetableOnly.officialCreditAudit;
             delete timetableOnly.mypuCookies;
             claimedPending = { ...claimedPending, result: timetableOnly };
-            sessionData = { ...sessionData };
-            delete sessionData.officialCreditAudit;
-            delete sessionData.officialCreditAuditRevision;
-            delete sessionData.mypuCookies;
+            sessionData = withoutOptionalSchoolAudit(sessionData);
           }
           if (!fitsPuSchoolDocument(ref.path, sessionData) || !fitsPuSchoolDocument(pendingRef.path, claimedPending)) {
             // Never truncate courses or report a snapshot that cannot survive a
@@ -384,11 +408,12 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         ...retainedAudit,
       } : null;
       stopped(signal);
-      const pendingData = {
+      let pendingData: Data = {
         ...(previous ?? {}), ownerUid: uid, studentId, purpose: 'timetable',
         pendingTimetableRevision: revision,
         expiresAt: previous?.expiresAt ?? new Date(now() + CONNECT_PENDING_TTL_MS),
       };
+      if (!fitsPuSchoolDocument(ref.path, pendingData)) pendingData = withoutOptionalSchoolAudit(pendingData);
       if (!fitsPuSchoolDocument(ref.path, pendingData)) unavailable();
       tx.set(ref, pendingData);
     });

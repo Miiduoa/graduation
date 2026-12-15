@@ -220,6 +220,39 @@ it('takes the only verified preparing location directly into its opening work', 
   );
 });
 
+it('takes the first-prep store into opening work when an operating store is also listed', async () => {
+  mocks.request.mockImplementation((path: string) =>
+    path === 'merchant-workspaces'
+      ? Promise.resolve({ workspaces: [detail('store-a', true), detail('store-b')] })
+      : respond(path),
+  );
+  render(<MerchantWorkspace view="workspace" />);
+  const next = await screen.findByRole('link', { name: '繼續開店設定' });
+  expect(next.getAttribute('href')).toBe(href('store-b'));
+  expect(screen.getByRole('link', { name: '管理門市：一樓' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '繼續開店設定：二樓' })).toBeTruthy();
+});
+
+it('does not send 繼續開店設定 to a non-prep unactivated store when an operating store exists', async () => {
+  const unactivatedOpen = {
+    ...detail('store-b'),
+    merchantStatus: 'active' as const,
+    locationStatus: 'open' as const,
+    publicAccess: true,
+  };
+  mocks.request.mockImplementation((path: string) =>
+    path === 'merchant-workspaces'
+      ? Promise.resolve({ workspaces: [detail('store-a', true), unactivatedOpen] })
+      : respond(path),
+  );
+  render(<MerchantWorkspace view="workspace" />);
+  await screen.findByRole('heading', { name: '開始今天的門市工作' });
+  expect(screen.queryByRole('link', { name: '繼續開店設定' })).toBeNull();
+  expect(screen.getByRole('link', { name: '選擇門市' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '管理門市：一樓' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '繼續開店設定：二樓' })).toBeTruthy();
+});
+
 it('shows a verified direct-entry store when the first list request returns 503', async () => {
   const path = 'merchant-workspaces/campus-one/store-b';
   let revoked = false;

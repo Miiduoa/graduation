@@ -34,7 +34,7 @@ vi.mock('./SchoolSelector', () => ({ SchoolSelector: () => null }));
 vi.mock('./CampusServiceMenu', () => ({
   CampusServiceMenu: () => (
     <details>
-      <summary aria-label="搜尋與所有服務">搜尋與所有服務</summary>
+      <summary aria-label="搜尋服務、搜尋與所有服務">搜尋與所有服務</summary>
     </details>
   ),
 }));
@@ -714,7 +714,7 @@ it('keeps five primary destinations and preserves the service and companion entr
   const all = pathsIn(banner);
 
   expect(header.getAllByRole('button', { name: '問 nuni' })).toHaveLength(1);
-  expect(banner.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
+  expect(banner.querySelectorAll('summary[aria-label="搜尋服務、搜尋與所有服務"]')).toHaveLength(1);
   expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(0);
   expect(all).not.toContain('/search');
 
