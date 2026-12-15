@@ -308,10 +308,39 @@ async function mapPool<T, R>(
   return results;
 }
 
+const HOMEWORK_RETRY_MS = 500;
+
+function isTransientHomeworkStatus(status: number | null): boolean {
+  return status === 429 || (status !== null && status >= 500);
+}
+
+function wait(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function readHomeworkPage(
+  source: LmsReadonlySource,
+  cookies: Record<string, string>,
+  course: CourseRow,
+  page: number,
+): Promise<LmsReadResult<LmsHomeworkPage> | { sessionStatus: number }> {
+  try {
+    return await source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE);
+  } catch (error) {
+    const status = schoolFeedAuthStatus(error);
+    if (status !== null) return { sessionStatus: status };
+    throw error;
+  }
+}
+
 async function readPagedHomework(
   source: LmsReadonlySource,
   cookies: Record<string, string>,
   course: CourseRow,
+  retryMs: number,
 ): Promise<{ items: LmsHomeworkItem[]; error: LmsCourseError | null }> {
   const seen = new Set<number>();
   const items: LmsHomeworkItem[] = [];
@@ -319,15 +348,16 @@ async function readPagedHomework(
   const deniedIds = new Set<number>();
   let total: number | null = null;
   for (let page = 1; page <= HOMEWORK_MAX_PAGES; page += 1) {
-    let result: LmsReadResult<LmsHomeworkPage>;
-    try {
-      result = await source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE);
-    } catch (error) {
-      const status = schoolFeedAuthStatus(error);
-      if (status !== null) {
-        return { items: [], error: { courseId: course.id, courseName: course.name, area: 'homework', status } };
+    let result = await readHomeworkPage(source, cookies, course, page);
+    if ('sessionStatus' in result) {
+      return { items: [], error: { courseId: course.id, courseName: course.name, area: 'homework', status: result.sessionStatus } };
+    }
+    if (!result.ok && isTransientHomeworkStatus(result.status)) {
+      await wait(retryMs);
+      result = await readHomeworkPage(source, cookies, course, page);
+      if ('sessionStatus' in result) {
+        return { items: [], error: { courseId: course.id, courseName: course.name, area: 'homework', status: result.sessionStatus } };
       }
-      throw error;
     }
     if (!result.ok) {
       if (result.status === 404 || result.status === 410) {
@@ -698,10 +728,12 @@ export function createTronClassLmsHandler({
   db,
   source,
   now = Date.now,
+  homeworkRetryMs = HOMEWORK_RETRY_MS,
 }: {
   db: AcademicFirestore;
   source: LmsReadonlySource;
   now?: () => number;
+  homeworkRetryMs?: number;
 }) {
   return async (request: CallableRequest) => {
     if (!isSchoolLmsReadonlyEnabled()) {
@@ -986,7 +1018,7 @@ export function createTronClassLmsHandler({
                 credit: course.credit,
               }, new Date(now())) === 'current');
             homeworkResults = currentCourses.length
-              ? await readSchool(() => mapPool(currentCourses, LMS_COURSE_CONCURRENCY, (course) => readPagedHomework(source, cookies, course)))
+              ? await readSchool(() => mapPool(currentCourses, LMS_COURSE_CONCURRENCY, (course) => readPagedHomework(source, cookies, course, homeworkRetryMs)))
               : [];
           } catch (error) {
             if (!useStaleFallback(error)) throw error;

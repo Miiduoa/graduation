@@ -47,6 +47,7 @@ function setup(uid = UID) {
   const verifyIdToken = vi.fn().mockResolvedValue({ uid: uid, schoolId: 'pu' });
   const runtime: FnRuntime = {
     db: store.db as unknown as FnRuntime['db'], verifyIdToken, lmsReadonlySource: source,
+    lmsHomeworkRetryMs: 0,
   };
   const request = (data: unknown = {}, authorized = true) => dispatchFnRequest(
     'getMyTronClassLms', new Request('https://nuni.tw/api/fn/getMyTronClassLms', {
@@ -56,6 +57,12 @@ function setup(uid = UID) {
     }), runtime,
   );
   return { request, store, source, verifyIdToken };
+}
+
+function failHomeworkThroughRetry(source: LmsReadonlySource, status = 503) {
+  vi.mocked(source.fetchHomeworkPage)
+    .mockResolvedValueOnce({ ok: false, status })
+    .mockResolvedValueOnce({ ok: false, status });
 }
 
 beforeEach(() => {
@@ -203,6 +210,7 @@ it('pages homework until total and does not treat a later 500 as an empty course
         id: 21000 + index, title: `作業 ${index + 1}`, submitted: false, deadline: '2026-05-29T15:59:00Z',
       })), total: 51 },
     })
+    .mockResolvedValueOnce({ ok: false, status: 500 })
     .mockResolvedValueOnce({ ok: false, status: 500 });
   const body = await (await request()).json();
   expect(body.result.homework).toEqual([]);
@@ -230,7 +238,9 @@ it.each(['empty', 'error', 'repeated', 'recovered'] as const)(
         } });
 
     const body = await (await request()).json();
-    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(ending === 'repeated' ? 20 : 3);
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(
+      ending === 'repeated' ? 20 : ending === 'error' ? 4 : 3,
+    );
     if (ending === 'recovered') {
       expect(body.result.homework).toHaveLength(100);
       expect(body.result.courseErrors).toEqual([]);
@@ -282,9 +292,23 @@ it('counts source IDs even when a homework row has no displayable title', async 
   expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
 });
 
+it.each([503, 429, 500] as const)('retries a transient homework page once (%s)', async (status) => {
+  const { request, source } = setup();
+  vi.mocked(source.fetchHomeworkPage)
+    .mockResolvedValueOnce({ ok: false, status })
+    .mockResolvedValueOnce({
+      ok: true,
+      value: { homework_activities: [LMS_FIXTURE_HOMEWORK_OPEN, LMS_FIXTURE_HOMEWORK_DONE], total: 2 },
+    });
+  const body = await (await request()).json();
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(2);
+  expect(body.result.homework).toHaveLength(2);
+  expect(body.result.courseErrors).toEqual([]);
+});
+
 it('retries incomplete homework after a short TTL, including legacy cache entries', async () => {
   const { request, source, store } = setup();
-  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  failHomeworkThroughRetry(source);
 
   const first = await (await request()).json();
   expect(first.result.homework).toEqual([]);
@@ -298,7 +322,7 @@ it('retries incomplete homework after a short TTL, including legacy cache entrie
 
   const immediate = await (await request()).json();
   expect(immediate.result.cache.hit).toBe(true);
-  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(2);
 
   // An older release stored incomplete homework for ten minutes. Its expiry
   // alone must not prevent retrying the now-recovered school source.
@@ -309,7 +333,7 @@ it('retries incomplete homework after a short TTL, including legacy cache entrie
   expect(recovered.result.cache.hit).toBe(false);
   expect(recovered.result.homework).toHaveLength(2);
   expect(recovered.result.courseErrors).toEqual([]);
-  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(2);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(3);
   const renewed = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
   expect(Date.parse(renewed.cache.expiresAt) - Date.parse(renewed.fetchedAt))
     .toBeGreaterThan(580_000);
@@ -317,7 +341,7 @@ it('retries incomplete homework after a short TTL, including legacy cache entrie
 
 it('returns the clamped partial cache expiry to clients on a legacy cache hit', async () => {
   const { request, source, store } = setup();
-  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  failHomeworkThroughRetry(source);
   expect((await request()).status).toBe(200);
   const cached = store.docs.get(CACHE)! as { snapshot: LmsReadonlySnapshot; expiresAt: Date };
   cached.snapshot.cache.expiresAt = new Date(Date.now() + LMS_SNAPSHOT_TTL_MS).toISOString();
@@ -326,7 +350,7 @@ it('returns the clamped partial cache expiry to clients on a legacy cache hit', 
   const body = await (await request()).json();
   expect(body.result.cache.hit).toBe(true);
   expect(Date.parse(body.result.cache.expiresAt)).toBe(Date.parse(cached.snapshot.fetchedAt) + 60_000);
-  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(2);
 });
 
 it('refetches homework when a same-session snapshot claims a future fetch time', async () => {
@@ -1539,7 +1563,7 @@ it.each(
   const before = structuredClone(cached);
   const write = vi.spyOn(store.db, 'runTransaction');
   if (area === 'homework') {
-    vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+    failHomeworkThroughRetry(source);
   } else if (area === 'announcements') {
     vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 503 });
   } else if (area === 'upcoming') {
@@ -1590,7 +1614,7 @@ it.each(['homework', 'upcoming', 'materials'] as const)(
     if (area !== 'materials') store.docs.get(CACHE)!.expiresAt = new Date(0);
     const before = structuredClone(store.docs.get(CACHE));
     if (area === 'homework') {
-      vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+      failHomeworkThroughRetry(source);
     } else if (area === 'upcoming') {
       vi.mocked(source.fetchCourses).mockResolvedValueOnce([LMS_FIXTURE_COURSE])
         .mockRejectedValueOnce(new Error('upcoming unavailable'));
@@ -1623,6 +1647,8 @@ it.each(['homework', 'upcoming', 'materials'] as const)(
     expect(store.docs.get(CACHE)).not.toEqual(before);
     if (area === 'materials') {
       expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+    } else if (area === 'homework') {
+      expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(4);
     } else {
       expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(3);
     }
@@ -1636,7 +1662,7 @@ it.each(['homework', 'upcoming'] as const)(
     await request();
     const before = structuredClone(store.docs.get(CACHE));
     if (area === 'homework') {
-      vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+      failHomeworkThroughRetry(source);
     } else {
       vi.mocked(source.fetchCourses).mockResolvedValueOnce([LMS_FIXTURE_COURSE])
         .mockRejectedValueOnce(new Error('upcoming unavailable'));
@@ -1716,7 +1742,7 @@ it('does not overwrite a concurrent successful refresh with a retry result', asy
   const { request, source, store } = setup();
   await request();
   store.docs.get(CACHE)!.expiresAt = new Date(0);
-  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  failHomeworkThroughRetry(source);
   const runTransaction = store.db.runTransaction.bind(store.db);
   let winner: unknown;
   vi.spyOn(store.db, 'runTransaction').mockImplementationOnce(async (callback) => {
@@ -1737,7 +1763,7 @@ it('does not overwrite a concurrent successful refresh with a retry result', asy
 it.each([undefined, 1, 2, 3])('ignores a retry with an older visibility projection without hiding the current complete cache: %j', async projectionVersion => {
   const { request, source, store } = setup();
   await request({ courseId: 10001 });
-  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  failHomeworkThroughRetry(source);
   await request({ courseId: 10001, refresh: true });
   const retry = store.docs.get(RETRY)!;
   if (projectionVersion === undefined) delete retry.projectionVersion;
@@ -1759,7 +1785,7 @@ it('preserves both cache documents if saving a retry fails', async () => {
   await request();
   store.docs.get(CACHE)!.expiresAt = new Date(0);
   const before = structuredClone(store.docs.get(CACHE));
-  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  failHomeworkThroughRetry(source);
   store.failNextCommit();
 
   const body = await (await request()).json();
@@ -1775,7 +1801,7 @@ it.each([false, true])('preserves another account retry occupying a primary cach
   const { request, source, store } = setup(`${UID}__retry`);
   const otherRetry = { ownerUid: UID, snapshot: { homework: ['other-account-only'] } };
   await store.db.doc(RETRY).set(otherRetry);
-  if (partial) vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  if (partial) failHomeworkThroughRetry(source);
 
   const response = await request();
   expect(response.status).toBe(200);
@@ -1811,7 +1837,7 @@ it('preserves another owner document occupying the retry path', async () => {
   const otherCache = { ownerUid: `${UID}__retry`, snapshot: { homework: [] } };
   await store.db.doc(RETRY).set(otherCache);
   const before = structuredClone(store.docs.get(CACHE));
-  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  failHomeworkThroughRetry(source);
 
   const body = await (await request()).json();
   expect(body.result.courseErrors).toHaveLength(1);
@@ -1826,7 +1852,7 @@ it.each([
   const { request, source, store } = setup();
   await request();
   store.docs.get(CACHE)!.expiresAt = new Date(0);
-  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  failHomeworkThroughRetry(source);
   await request({ courseId: 10001 });
   expect(store.docs.has(RETRY)).toBe(true);
   await store.db.doc(LMS).set(session, { merge: true });

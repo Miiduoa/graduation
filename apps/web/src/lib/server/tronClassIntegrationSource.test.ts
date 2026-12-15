@@ -6,6 +6,7 @@ import { createTronClassAgentService } from './tronClassAgent';
 import { matchTronClassCourses } from './tronClassCourseMatching';
 import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
 import { currentAcademicTermTaipei } from '@campus/shared/src/tronClassCourseTerm';
+import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { createTronClassCourseIndexReader, createTronClassIntegrationReader, type TronClassSnapshotReadOptions } from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 
@@ -62,6 +63,29 @@ describe('independent TronClass source', () => {
         expect(result.courses[0]).not.toHaveProperty('earnedCredits');
       }
     });
+
+  it('omits scope fields from the persisted course-index so main decodeTronClassCourseIndex still accepts it', async () => {
+    const { source, bindings, reader } = setup();
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    for (const field of ['semesterCode', 'academicYear', 'startDate', 'endDate', 'courseType', 'courseScope']) {
+      expect(index.courses[0]).not.toHaveProperty(field);
+    }
+    const published = {
+      kind: 'course-index' as const,
+      revision: 'a'.repeat(32),
+      fetchedAt: '2026-12-11T00:00:00.000Z',
+      courses: index.courses,
+      errors: [],
+      partial: false,
+    };
+    expect(decodeTronClassCourseIndex(published)).toEqual(published);
+    const snapshot = await reader('platform:pa_fixture', { include: {} });
+    expect(snapshot.courses[0].semesterCode).toBe(currentSemester);
+    expect(decodeTronClassCourseIndex({
+      ...published,
+      courses: [{ ...index.courses[0], semesterCode: currentSemester }],
+    })).toBeNull();
+  });
 
   it('preserves verified dated meetings and marks incomplete timing reads without losing the course list', async () => {
     const { reader, source, bindings } = setup();
@@ -387,7 +411,14 @@ describe('independent TronClass source', () => {
     const snapshot = await reader('platform:pa_fixture');
     expect(snapshot.courses[0]).toMatchObject({ courseRole: expected, schedule: '每週三下午、教室另行公告' });
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
-    expect(index.courses[0]).toEqual(snapshot.courses[0]);
+    expect(index.courses[0]).toMatchObject({
+      id: snapshot.courses[0].id,
+      courseRole: snapshot.courses[0].courseRole,
+      schedule: snapshot.courses[0].schedule,
+    });
+    for (const field of ['semesterCode', 'academicYear', 'startDate', 'endDate', 'courseType', 'courseScope'] as const) {
+      expect(index.courses[0]).not.toHaveProperty(field);
+    }
   });
 
   it('keeps conflicting ongoing/upcoming course roles unknown', async () => {

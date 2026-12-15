@@ -239,6 +239,76 @@ describe('classifyTronClassCourse', () => {
     ).toBe('current');
   });
 
+  it('treats summer 115-3 as current when it is not a parseable older 1/2 term', () => {
+    expect(
+      classifyTronClassCourse(
+        {
+          name: '暑期實習',
+          code: 'SU01',
+          academicYear: '115',
+          credit: '1.0',
+          semester: '1153',
+          semesterCode: '115-3',
+        },
+        DEC_2026,
+      ),
+    ).toBe('current');
+  });
+
+  it('treats year-long courses without a 1/2 semester as current', () => {
+    expect(
+      classifyTronClassCourse(
+        {
+          name: '專題(全學年)',
+          code: 'YR01',
+          academicYear: '115',
+          credit: '2.0',
+          semester: '115學年度',
+        },
+        DEC_2026,
+      ),
+    ).toBe('current');
+  });
+
+  it('treats semester-null enrolled rows as current when credit or academic_year is present', () => {
+    expect(
+      classifyTronClassCourse(
+        {
+          name: '微積分',
+          code: 'MA01',
+          credit: '3.0',
+        },
+        DEC_2026,
+      ),
+    ).toBe('current');
+    expect(
+      classifyTronClassCourse(
+        {
+          name: '微積分',
+          code: 'MA01',
+          academicYear: '115',
+        },
+        DEC_2026,
+      ),
+    ).toBe('current');
+  });
+
+  it('treats a non-PU semester format as current instead of skipping it', () => {
+    expect(
+      classifyTronClassCourse(
+        {
+          name: '資料結構',
+          code: 'CS101',
+          academicYear: '2025',
+          credit: '3.0',
+          semester: '2025-Fall',
+          semesterCode: '2025-Fall',
+        },
+        DEC_2026,
+      ),
+    ).toBe('current');
+  });
+
   it('flips the current term on 1 Aug and 1 Feb in Taipei', () => {
     const course1151 = {
       name: '上學期',

@@ -261,6 +261,26 @@ function withCourseScope(course: TronClassCourseSummary, now: Date): TronClassCo
   return { ...course, courseScope: signals.scope };
 }
 
+/** Persisted course-index must stay readable by main's `decodeTronClassCourseIndex`. */
+function publishedCourseIndexCourse(course: TronClassCourseSummary): TronClassCourseSummary {
+  return {
+    id: course.id,
+    name: course.name,
+    code: course.code,
+    teachers: course.teachers,
+    semester: course.semester,
+    status: course.status,
+    href: course.href,
+    ...(course.credit === undefined ? {} : { credit: course.credit }),
+    ...(course.scheduleText === undefined ? {} : { scheduleText: course.scheduleText }),
+    ...(course.schedule === undefined ? {} : { schedule: course.schedule }),
+    ...(course.datedMeetings === undefined ? {} : { datedMeetings: course.datedMeetings }),
+    ...(course.scheduleWindow === undefined ? {} : { scheduleWindow: course.scheduleWindow }),
+    ...(course.courseRole === undefined ? {} : { courseRole: course.courseRole }),
+    ...(course.studentAuthorized ? { studentAuthorized: true as const } : {}),
+  };
+}
+
 async function readHomework(
   source: Source, cookies: Record<string, string>, course: TronClassCourseSummary,
   check: () => Promise<void>, read: ReadStep, retryMs: number,
@@ -782,7 +802,9 @@ export function createTronClassCourseIndexReader(dependencies: TronClassReaderDe
   return (ownerKey: string, signal?: AbortSignal, revision?: string, extra?: boolean | 'ended'): Promise<TronClassCourseIndex> =>
     operation(ownerKey, async ({ binding, courses, errors, now }) => ({
       kind: 'course-index' as const, revision: binding.revision,
-      fetchedAt: new Date(now()).toISOString(), courses, errors, partial: errors.length > 0,
+      fetchedAt: new Date(now()).toISOString(),
+      courses: courses.map(publishedCourseIndexCourse),
+      errors, partial: errors.length > 0,
     }), signal, undefined, revision, extra);
 }
 

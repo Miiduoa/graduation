@@ -3,7 +3,7 @@ import { isCourseCredit } from './courseCredits';
 import { consistentTronClassStudentGrant, isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
 import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow,
   type TronClassDatedMeeting, type TronClassScheduleWindow } from './tronClassSchedule';
-import { isTronClassCourseScope, type TronClassCourseScope } from './tronClassCourseScope';
+import { type TronClassCourseScope } from './tronClassCourseScope';
 
 /** A course picker can load before any homework, announcement or material feed. */
 export type TronClassCourseSummary = {
@@ -12,14 +12,14 @@ export type TronClassCourseSummary = {
   code: string;
   teachers: string[];
   semester: string | null;
-  /** School semester.code such as "115-1"; omitted when the listing did not send one. */
+  /** School semester.code such as "115-1". Homework reads keep this in memory; the persisted course-index omits it. */
   semesterCode?: string;
   academicYear?: string;
   startDate?: string;
   endDate?: string;
   /** School course_type; 1 is an ordinary enrolled course. */
   courseType?: number;
-  /** Homework overviews only read `current`. Omitted by older servers. */
+  /** Homework overviews only read `current`. Omitted from the persisted course-index. */
   courseScope?: TronClassCourseScope;
   /** School-provided course weight; omitted when unknown, never earned credits. */
   credit?: number;
@@ -85,18 +85,12 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
     return true;
   };
   for (const row of value.courses) {
-    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'semesterCode', 'academicYear', 'startDate', 'endDate', 'courseType', 'courseScope', 'credit', 'scheduleText', 'schedule', 'datedMeetings', 'scheduleWindow', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
+    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'credit', 'scheduleText', 'schedule', 'datedMeetings', 'scheduleWindow', 'status', 'href', 'courseRole', 'studentAuthorized']) ||
       typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id) ||
       !text(row.name, 300) || !row.name.trim() || !text(row.code, 100) ||
       !Array.isArray(row.teachers) || row.teachers.length > 30 ||
       (row.scheduleText !== undefined && !text(row.scheduleText, 300)) ||
       !(row.semester === null || text(row.semester, 100)) ||
-      (row.semesterCode !== undefined && !text(row.semesterCode, 40)) ||
-      (row.academicYear !== undefined && !text(row.academicYear, 20)) ||
-      (row.startDate !== undefined && !text(row.startDate, 40)) ||
-      (row.endDate !== undefined && !text(row.endDate, 40)) ||
-      (row.courseType !== undefined && (typeof row.courseType !== 'number' || !Number.isSafeInteger(row.courseType))) ||
-      (row.courseScope !== undefined && !isTronClassCourseScope(row.courseScope)) ||
       (row.credit !== undefined && !isCourseCredit(row.credit)) ||
       (row.schedule !== undefined && !text(row.schedule, 500)) || !text(row.status, 40) ||
       (Object.hasOwn(row, 'courseRole') && !isTronClassCourseRole(row.courseRole)) ||
@@ -116,12 +110,6 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
     courses.push({
       id: row.id, name: row.name, code: row.code, teachers,
       semester: typeof row.semester === 'string' ? row.semester : null,
-      ...(typeof row.semesterCode === 'string' ? { semesterCode: row.semesterCode } : {}),
-      ...(typeof row.academicYear === 'string' ? { academicYear: row.academicYear } : {}),
-      ...(typeof row.startDate === 'string' ? { startDate: row.startDate } : {}),
-      ...(typeof row.endDate === 'string' ? { endDate: row.endDate } : {}),
-      ...(typeof row.courseType === 'number' ? { courseType: row.courseType } : {}),
-      ...(isTronClassCourseScope(row.courseScope) ? { courseScope: row.courseScope } : {}),
       ...(isCourseCredit(row.credit) ? { credit: row.credit } : {}),
       ...(typeof row.scheduleText === 'string' ? { scheduleText: row.scheduleText } : {}),
       ...(typeof row.schedule === 'string' ? { schedule: row.schedule } : {}),

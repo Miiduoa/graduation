@@ -8,8 +8,6 @@ import {
 export const TRONCLASS_COURSE_SCOPES = ['current', 'past', 'non_course'] as const;
 export type TronClassCourseScope = (typeof TRONCLASS_COURSE_SCOPES)[number];
 
-const SEMESTER_CODE = /^\d{3}-[12]$/;
-
 export type TronClassCourseScopeInput = {
   name: string;
   code?: string | null;
@@ -32,17 +30,22 @@ export function isTronClassCourseScope(value: unknown): value is TronClassCourse
   return value === 'current' || value === 'past' || value === 'non_course';
 }
 
-function officialSemesterCode(course: TronClassCourseScopeInput): string | null {
+function labelled(value: string | number | null | undefined): boolean {
+  if (typeof value === 'number') return Number.isFinite(value);
+  return String(value ?? '').trim() !== '';
+}
+
+function parseableSemesterTerm(
+  course: TronClassCourseScopeInput,
+): { academicYear: number; semester: 1 | 2 } | null {
   for (const value of [course.semesterCode, course.semester]) {
-    const text = String(value ?? '').trim();
-    if (!text) continue;
-    if (SEMESTER_CODE.test(text)) return text;
-    const parsed = parseCourseSemester(text);
-    if (parsed?.semester) return `${parsed.academicYear}-${parsed.semester}`;
+    const parsed = parseCourseSemester(String(value ?? '').trim());
+    if (parsed?.semester) return { academicYear: parsed.academicYear, semester: parsed.semester };
   }
-  if (course.academicYear && course.semesterCode) {
+  if (labelled(course.academicYear) && labelled(course.semesterCode)) {
     const combined = `${String(course.academicYear).trim()}-${String(course.semesterCode).trim()}`;
-    if (SEMESTER_CODE.test(combined)) return combined;
+    const parsed = parseCourseSemester(combined);
+    if (parsed?.semester) return { academicYear: parsed.academicYear, semester: parsed.semester };
   }
   return null;
 }
@@ -53,32 +56,29 @@ function compareTerm(left: AcademicTerm, right: { academicYear: number; semester
   return left.semester - right.semester;
 }
 
-function enrolledCourse(course: TronClassCourseScopeInput): boolean {
-  const year = course.academicYear;
-  const yearText = typeof year === 'number' ? String(year) : String(year ?? '').trim();
-  return readCourseCredit(course.credit) !== null && yearText !== '';
+/** Shared spaces send semester null, no credit and no academic_year. */
+function clearNonCourseSpace(course: TronClassCourseScopeInput): boolean {
+  return !labelled(course.semester) && !labelled(course.semesterCode)
+    && readCourseCredit(course.credit) === null && !labelled(course.academicYear);
 }
 
 /**
- * School `ongoing` means the space is not closed. Official courses carry
- * `semester.code` like "115-1", a credit, and academic_year. Shared spaces
- * send `semester: null` and no credit — including current-term placement tests.
- * `course_type` is 1 for both, so it cannot classify.
+ * Skip only a parseable semester strictly older than today, or a space with
+ * no semester, no credit and no academic_year. Summer (115-3), year-long,
+ * other-school formats, and semester-null rows that still carry credit or
+ * academic_year stay current so homework is read.
  */
 export function tronClassCourseScopeSignals(
   course: TronClassCourseScopeInput,
   now = new Date(),
 ): TronClassCourseScopeSignals {
-  const code = officialSemesterCode(course);
-  if (!code) return { scope: 'non_course', missingTerm: true };
+  if (clearNonCourseSpace(course)) return { scope: 'non_course', missingTerm: true };
 
-  const term = parseCourseSemester(code);
-  if (!term?.semester) return { scope: 'non_course', missingTerm: true };
+  const term = parseableSemesterTerm(course);
+  if (!term) return { scope: 'current', missingTerm: true };
 
   const today = currentAcademicTermTaipei(now);
-  const delta = compareTerm(term, today);
-  if (delta < 0) return { scope: 'past', missingTerm: false };
-  if (!enrolledCourse(course)) return { scope: 'non_course', missingTerm: false };
+  if (compareTerm(term, today) < 0) return { scope: 'past', missingTerm: false };
   return { scope: 'current', missingTerm: false };
 }
 

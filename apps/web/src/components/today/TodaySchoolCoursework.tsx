@@ -127,17 +127,13 @@ function CourseworkResults({ snapshot, integrated }: { snapshot: TronClassSnapsh
   return (
     <div className={styles.results}>
       <p className={styles.meta}>來源：靜宜大學玩課雲 · 擷取於 {formatDate(snapshot.fetchedAt)}（台灣時間）</p>
-      {incomplete && noticeErrors.length > 0 && <div className={styles.notice} role="status">
-        <p>這次僅讀到部分課程資料，不能據此判定校方作業都已完成。請重新讀取，或前往玩課雲確認。</p>
-        {gapCopy ? <p>{gapCopy}</p> : null}
-        {homeworkDetails.labels.length > 0 && <details><summary>查看哪幾門</summary>
+      {gapCopy ? <div className={styles.notice} role="status">
+        <p>{gapCopy}</p>
+        {homeworkDetails.labels.length > 1 && <details><summary>查看哪幾門</summary>
           <ul>{homeworkDetails.labels.map((label) => <li key={label}>{label}</li>)}</ul>
           {homeworkDetails.extra > 0 && <p>另有 {homeworkDetails.extra} 門。</p>}
         </details>}
-      </div>}
-      {incomplete && noticeErrors.length === 0 && <div className={styles.notice} role="status">
-        <p>這次僅讀到部分課程資料，不能據此判定校方作業都已完成。請重新讀取，或前往玩課雲確認。</p>
-      </div>}
+      </div> : null}
       {!integrated && <HomeworkList title="已確認待交" items={pending} now={now} revision={snapshot.revision} />}
       {!integrated && pending.length === 0 && <p className={styles.meta}>{incomplete || unconfirmedCourses.length > 0
         ? '待辦仍需核對，請重新讀取課程資料。'
