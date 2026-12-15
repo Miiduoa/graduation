@@ -26,7 +26,7 @@ textarea::placeholder {
   );
   --page-padding-inline: 32px;
   --page-padding-block: 32px;
-  --page-title-size: calc(clamp(1.375rem, 2vw, 1.75rem) + var(--font-h1-size) - 1.5rem);
+  --page-title-size: clamp(1.375rem, 2vw, var(--type-title-size));
 
   /* ── Motion (same values as the app) ── */
   --duration-instant: 100ms;
@@ -123,12 +123,12 @@ textarea::placeholder {
   --radius-pill: 999px;
 
   /* ── Spacing（4px grid）── */
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 16px;
-  --space-lg: 24px;
-  --space-xl: 32px;
-  --space-2xl: 48px;
+  --space-xs: var(--s-1);
+  --space-sm: var(--s-2);
+  --space-md: var(--s-4);
+  --space-lg: var(--s-6);
+  --space-xl: var(--s-8);
+  --space-2xl: var(--s-12);
 
   /* ── Typography Scale（rem：跟隨瀏覽器字級偏好）──
      Chinese is set solid: headings keep letter-spacing at 0 (W3C clreq). */
@@ -154,6 +154,123 @@ textarea::placeholder {
   --font-label-sm-size: 0.75rem;
   --font-label-sm-line-height: 1.45;
   --font-label-sm-letter-spacing: 0;
+
+  /* ── 2026.12 design tokens (batch 1) ──
+     Additive only: every token above keeps its name and value.
+     Plan A values are active. Plan B values (need sign-off) appear in comments. */
+
+  /* Depth: canvas is the page floor, surface holds groups, raised floats. */
+  --canvas: var(--bg); /* plan B: light-dark(#f5f5f3, var(--bg)) */
+  --sidebar-fill: var(--surface); /* plan B: var(--fill-1) */
+  --separator: light-dark(#ecece9, #2a2b2e);
+  --fill-1: var(--panel);
+  --fill-2: var(--panel2);
+  --fill-3: light-dark(#e0e0dc, #2f3034);
+  --segment-pill: light-dark(#ffffff, #3a3b3f);
+  /* Selected pill edge: the system control border keeps ≥ 3:1 against the track. */
+  --segment-pill-border: var(--control-border);
+
+  /* Status colours moved onto one hue family per state. The earlier
+     --success / --*-soft tokens stay as they are; the kit reads these. */
+  --status-success: light-dark(#3b6b2e, #b2d49a);
+  --status-success-soft: light-dark(#e9f0e0, color-mix(in srgb, #b2d49a 16%, transparent));
+  --status-danger-soft: light-dark(#f7e9e3, color-mix(in srgb, #efac9a 16%, transparent));
+  --status-warning-soft: light-dark(#f6eeda, color-mix(in srgb, #dec080 16%, transparent));
+  --status-disabled-bg: light-dark(
+    color-mix(in srgb, var(--text) 8%, transparent),
+    color-mix(in srgb, var(--text) 10%, transparent)
+  );
+  /* Text on a solid danger fill (≥ 4.5:1 on both sides). */
+  --on-danger: light-dark(#ffffff, #2a0f09);
+
+  /* Material: header, bottom bar, sticky footer. */
+  --material-bar: color-mix(in srgb, var(--surface) 86%, transparent);
+  --material-filter: saturate(180%) blur(20px);
+
+  /* Raised layers only. */
+  --shadow-popover:
+    0 1px 2px light-dark(rgba(28, 29, 31, 0.06), rgba(0, 0, 0, 0.3)),
+    0 12px 32px light-dark(rgba(28, 29, 31, 0.14), rgba(0, 0, 0, 0.55));
+
+  /* ── Type roles (size / line / weight). Weights: 400, 500, 600, 700 only. ──
+     plan B: --type-title-large: 2.125rem for phone top-level pages. */
+  --type-title-size: 1.75rem;
+  --type-title-line: 1.25;
+  --type-title-weight: 700;
+  --type-section-size: 1.25rem;
+  --type-section-line: 1.3;
+  --type-section-weight: 600;
+  --type-headline-size: 1.0625rem;
+  --type-headline-line: 1.4;
+  --type-headline-weight: 600;
+  --type-body-size: 1rem;
+  --type-body-line: 1.5;
+  --type-body-weight: 400;
+  --type-row-size: 1rem;
+  --type-row-line: 1.5;
+  --type-row-weight: 500;
+  --type-sm-size: 0.875rem;
+  --type-sm-line: 1.45;
+  --type-sm-weight: 400;
+  --type-xs-size: 0.75rem;
+  --type-xs-line: 1.35;
+  --type-xs-weight: 500;
+
+  /* ── Spacing (4px scale + roles) ── */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --gap-section: 32px;
+  --gap-group: 24px;
+  --gap-heading: 12px;
+  --inset-card: 20px;
+  --inset-row: 16px;
+  /* Two touch heights only. */
+  --control-h: 44px;
+  --control-h-lg: 52px;
+
+  /* ── Radius roles (nested radius = outer − inset) ── */
+  --radius-tag: 4px;
+  --radius-inner: 8px;
+  --radius-control: 10px; /* plan B: 12px */
+  --radius-card: 12px; /* plan B: 16px */
+  --radius-popover: 16px; /* plan B: sheet 24px */
+
+  /* ── Icons ── */
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+  --icon-stroke: 1.75;
+  --icon-stroke-selected: 2.25;
+
+  /* ── Motion ── */
+  --duration-press-in: 60ms;
+  --duration-press-out: 260ms;
+  --duration-sheet-in: 320ms;
+  --duration-sheet-out: 220ms;
+  --duration-stream: 120ms;
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Material falls back to a solid surface when transparency is unwelcome. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --material-bar: var(--surface);
+    --material-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --material-bar: Canvas;
+    --material-filter: none;
+  }
 }
 
 /* A slight settle for indicators and press release; plain enter curve elsewhere. */
@@ -237,7 +354,7 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: 24px;
   scroll-padding-bottom: 16px;
-  background: var(--bg);
+  background: var(--canvas, var(--bg));
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -264,8 +381,9 @@ body {
   margin: 0;
   font-size: var(--font-body-size);
   color: var(--text);
-  background: var(--bg);
+  background: var(--canvas, var(--bg));
   font-family: var(--font-ui);
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -515,9 +633,20 @@ select.input option {
 .skeleton {
   position: relative;
   overflow: hidden;
-  background: var(--panel);
+  background: var(--fill-3, var(--panel));
   border-radius: var(--radius-sm);
-  animation: nuni-skeleton-pulse 1200ms var(--ease-move) infinite alternate;
+  /* The second animation holds opacity at 0 for the first 150ms, so a quick
+     load never flashes a placeholder. Later animations win the composite. */
+  animation:
+    nuni-skeleton-pulse 1200ms var(--ease-move) infinite alternate,
+    nuni-skeleton-delay var(--duration-fast) linear;
+}
+
+@keyframes nuni-skeleton-delay {
+  from,
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes nuni-skeleton-pulse {
@@ -545,13 +674,13 @@ select.input option {
 
 .list {
   display: grid;
-  gap: 14px;
+  gap: var(--s-3, 12px);
 }
 
 .pageStack {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--gap-section, 32px);
 }
 
 /* Leaflet panes use z-index up to 1000; keep them inside the map. */
@@ -561,25 +690,16 @@ select.input option {
 
 /* ============================
    Scrollbar Styling
+   Standard properties only: a custom ::-webkit-scrollbar turns macOS overlay
+   scrollbars into permanent grey tracks.
    ============================ */
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+html {
+  scrollbar-color: var(--border-strong) transparent;
 }
 
-::-webkit-scrollbar-track {
-  background: var(--panel);
-  border-radius: var(--radius-pill);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: var(--radius-pill);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--muted);
+:where(*) {
+  scrollbar-width: thin;
 }
 
 /* ============================
@@ -636,7 +756,10 @@ button,
   :root {
     --page-padding-inline: 20px;
     --page-padding-block: 20px;
-    --page-title-size: calc(1.5rem + var(--font-h1-size) - 1.5rem);
+    --type-title-size: 1.5rem;
+    --page-title-size: var(--type-title-size);
+    --gap-section: 28px;
+    --inset-card: 16px;
   }
 }
 
