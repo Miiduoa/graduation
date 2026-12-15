@@ -14,6 +14,7 @@ import { loadPublicCatalog } from '@/lib/nuni/cafeteriaCatalog';
 import { isFoodCounterEnabled } from './enabled';
 import { foodCounterStore, type FoodCounterRepository } from './store';
 import { createOrderRateLimiter } from './orderRateLimit';
+import { isVerifiedSchoolMembership } from './schoolVerified';
 import {
   FOOD_COUNTER_EMAIL,
   FOOD_COUNTER_ITEM,
@@ -26,25 +27,35 @@ import {
 type Deps = {
   store: () => FoodCounterRepository;
   account: (request: NextRequest) => Promise<string>;
+  schoolVerified: (request: NextRequest, tenantId: string) => Promise<boolean>;
+  clientIp: (request: NextRequest) => string;
   catalog: (tenantId: string) => Promise<Array<{ locationId: string; name: string }>>;
   now: () => number;
 };
 
+function sessionFrom(request: NextRequest) {
+  const native = readPlatformAuthorization(request);
+  if (request.headers.has('authorization') && !native) throw new NuniError(401, 'SIGN_IN_REQUIRED');
+  if (native && request.cookies.has(SESSION_COOKIE)) throw new NuniError(400, 'AMBIGUOUS_AUTHENTICATION');
+  if (
+    (!native && request.method === 'POST') ||
+    request.headers.has('origin') ||
+    request.headers.get('sec-fetch-site') === 'cross-site'
+  )
+    requireSameOrigin(request);
+  return native ?? requireSession(request);
+}
+
 const defaults: Deps = {
   store: () => foodCounterStore(),
-  account: async (request) => {
-    const native = readPlatformAuthorization(request);
-    if (request.headers.has('authorization') && !native) throw new NuniError(401, 'SIGN_IN_REQUIRED');
-    if (native && request.cookies.has(SESSION_COOKIE)) throw new NuniError(400, 'AMBIGUOUS_AUTHENTICATION');
-    if (
-      (!native && request.method === 'POST') ||
-      request.headers.has('origin') ||
-      request.headers.get('sec-fetch-site') === 'cross-site'
-    )
-      requireSameOrigin(request);
-    const session = native ?? requireSession(request);
-    return parseNuniPrincipal(await platformRequest('sessions/current', session)).platformAccountId;
-  },
+  account: async (request) =>
+    parseNuniPrincipal(await platformRequest('sessions/current', sessionFrom(request))).platformAccountId,
+  schoolVerified: async (request, tenantId) =>
+    isVerifiedSchoolMembership(await platformRequest('memberships', sessionFrom(request)), tenantId),
+  clientIp: (request) =>
+    request.headers.get('fly-client-ip')?.trim() ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown',
   catalog: async (tenantId) =>
     (await loadPublicCatalog(tenantId)).cafeterias.map((shop) => ({ locationId: shop.id, name: shop.name })),
   now: () => Date.now(),
@@ -106,7 +117,7 @@ function parseOrderItems(value: unknown): Array<{ id: string; quantity: number }
   });
 }
 
-const STAFF_ACTIONS: readonly FoodCounterStaffAction[] = ['accept', 'reject', 'ready', 'picked-up'];
+const STAFF_ACTIONS: readonly FoodCounterStaffAction[] = ['accept', 'reject', 'ready', 'picked-up', 'no-show'];
 
 /** `/api/nuni/food-counter/*`：學生點餐與店員接單。 */
 export function createFoodCounterHandler(overrides: Partial<Deps> = {}) {
@@ -137,6 +148,14 @@ export function createFoodCounterHandler(overrides: Partial<Deps> = {}) {
         throw new NuniError(404, 'NOT_FOUND');
       }
 
+      if (area === 'eligibility' && method === 'GET' && rest.length === 0) {
+        const keys = [...request.nextUrl.searchParams.keys()];
+        if (keys.length !== 1 || keys[0] !== 'schoolId') throw new NuniError(400, 'INVALID_INPUT');
+        const tenantId = tenant(request.nextUrl.searchParams.get('schoolId'));
+        await deps.account(request);
+        return noStore(jsonResponse({ verified: await deps.schoolVerified(request, tenantId) }));
+      }
+
       noQuery(request);
       const accountId = await deps.account(request);
       const store = deps.store();
@@ -154,7 +173,9 @@ export function createFoodCounterHandler(overrides: Partial<Deps> = {}) {
             idempotencyKey: uuid(input.idempotencyKey),
             note: input.note === undefined ? '' : shortText(input.note, 200),
           };
-          if (!orderRateLimiter.allow(accountId, deps.now())) throw new NuniError(429, 'RATE_LIMITED');
+          if (!(await deps.schoolVerified(request, order.tenantId))) throw new NuniError(403, 'SCHOOL_NOT_VERIFIED');
+          if (!orderRateLimiter.allow(accountId, deps.now(), deps.clientIp(request)))
+            throw new NuniError(429, 'RATE_LIMITED');
           return noStore(jsonResponse({ order: await store.placeOrder({ ...order, accountId }) }, 201));
         }
         if (method === 'POST' && rest.length === 2 && rest[1] === 'cancel') {
@@ -169,11 +190,17 @@ export function createFoodCounterHandler(overrides: Partial<Deps> = {}) {
         if (method === 'GET' && rest.length === 0)
           return noStore(jsonResponse({ stores: await store.listStaffStores(accountId) }));
         if (method === 'POST' && rest.length === 3 && rest[0] === 'orders') {
-          const action = rest[2] as FoodCounterStaffAction;
-          if (!STAFF_ACTIONS.includes(action)) throw new NuniError(404, 'NOT_FOUND');
+          const action = rest[2];
           const input = await body(request);
           exactKeys(input, []);
-          return noStore(jsonResponse({ order: await store.transition(uuid(rest[1]), accountId, action) }));
+          if (action === 'restore') {
+            const restored = await store.restoreOrderAccount(uuid(rest[1]), accountId);
+            return noStore(jsonResponse({ restored }));
+          }
+          if (!(STAFF_ACTIONS as readonly string[]).includes(action)) throw new NuniError(404, 'NOT_FOUND');
+          return noStore(
+            jsonResponse({ order: await store.transition(uuid(rest[1]), accountId, action as FoodCounterStaffAction) }),
+          );
         }
         if (rest.length < 2) throw new NuniError(404, 'NOT_FOUND');
         const tenantId = tenant(rest[0]);
@@ -196,6 +223,32 @@ export function createFoodCounterHandler(overrides: Partial<Deps> = {}) {
           if (typeof input.accepting !== 'boolean') throw new NuniError(422, 'INVALID_INPUT');
           return noStore(
             jsonResponse({ store: await store.setAccepting(tenantId, locationId, accountId, input.accepting) }),
+          );
+        }
+        if (tail.length === 1 && tail[0] === 'settings') {
+          exactKeys(input, ['maxActiveOrders'], ['estimatedPickupMinutes']);
+          if (
+            typeof input.maxActiveOrders !== 'number' ||
+            !Number.isInteger(input.maxActiveOrders) ||
+            input.maxActiveOrders < 1 ||
+            input.maxActiveOrders > 200
+          )
+            throw new NuniError(422, 'INVALID_INPUT');
+          const minutes = input.estimatedPickupMinutes;
+          if (minutes !== undefined && minutes !== null) {
+            if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 180)
+              throw new NuniError(422, 'INVALID_INPUT');
+          }
+          return noStore(
+            jsonResponse({
+              store: await store.setStoreSettings(
+                tenantId,
+                locationId,
+                accountId,
+                input.maxActiveOrders,
+                minutes === undefined ? null : (minutes as number | null),
+              ),
+            }),
           );
         }
         if (tail.length === 1 && tail[0] === 'menu') {
@@ -270,6 +323,13 @@ export function createFoodCounterAdminHandler(overrides: Partial<Deps> = {}) {
       exactKeys(input, ['staffId']);
       await store.removeStaff(uuid(input.staffId), operatorId);
       return noStore(jsonResponse({ removed: true }));
+    }
+    if (path === 'store-staff/restore') {
+      exactKeys(input, ['accountId']);
+      if (typeof input.accountId !== 'string' || !/^pa_[0-9a-f-]{36}$/.test(input.accountId))
+        throw new NuniError(422, 'INVALID_INPUT');
+      const restored = await store.restoreOrdering(input.accountId, operatorId, null, null);
+      return noStore(jsonResponse({ restored }));
     }
     throw new NuniError(404, 'NOT_FOUND');
   };

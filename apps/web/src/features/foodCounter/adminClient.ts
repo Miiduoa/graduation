@@ -31,3 +31,8 @@ export async function inviteCounterStaff(
 export async function removeCounterStaff(context: string, staffId: string): Promise<void> {
   await adminRequest('store-staff/remove', context, { staffId });
 }
+
+export async function restoreCounterAccount(context: string, accountId: string): Promise<boolean> {
+  const value = (await adminRequest('store-staff/restore', context, { accountId })) as Record<string, unknown>;
+  return value?.restored === true;
+}

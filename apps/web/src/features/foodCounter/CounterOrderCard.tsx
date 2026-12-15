@@ -2,7 +2,12 @@
 
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
-import { FOOD_COUNTER_STATE_LABEL, formatTwd, type FoodCounterOrder } from '@/lib/foodCounter/types';
+import {
+  FOOD_COUNTER_CASH_PAYMENT_LABEL,
+  FOOD_COUNTER_STATE_LABEL,
+  formatTwd,
+  type FoodCounterOrder,
+} from '@/lib/foodCounter/types';
 import styles from './FoodCounter.module.css';
 
 export function formatOrderTime(value: string): string {
@@ -51,6 +56,7 @@ export function CounterOrderCard({
         <time dateTime={order.createdAt}>{formatOrderTime(order.createdAt)}</time>
         <span className={styles.total}>{formatTwd(order.total)}</span>
       </div>
+      <p>{FOOD_COUNTER_CASH_PAYMENT_LABEL}</p>
       {onCancel || children ? (
         <div className={styles.actions}>
           {children}

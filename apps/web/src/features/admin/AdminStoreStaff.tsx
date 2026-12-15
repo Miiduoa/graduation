@@ -8,6 +8,7 @@ import {
   inviteCounterStaff,
   listAdminCounterStores,
   removeCounterStaff,
+  restoreCounterAccount,
 } from '@/features/foodCounter/adminClient';
 import { FOOD_COUNTER_EMAIL, type FoodCounterAdminStore } from '@/lib/foodCounter/types';
 import { parseSchools } from './api';
@@ -35,6 +36,7 @@ export function AdminStoreStaff({ context, suspended }: { context: string; suspe
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [restoreId, setRestoreId] = useState('');
 
   const load = useCallback(async () => {
     if (!activeTenant) return;
@@ -76,6 +78,25 @@ export function AdminStoreStaff({ context, suspended }: { context: string; suspe
     }
   };
 
+  const restore = async () => {
+    const accountId = restoreId.trim();
+    if (!/^pa_[0-9a-f-]{36}$/.test(accountId)) {
+      setError('請輸入正確的平台帳號。');
+      return;
+    }
+    setBusy('restore');
+    setNotice('');
+    try {
+      const restored = await restoreCounterAccount(context, accountId);
+      setNotice(restored ? `已恢復 ${accountId} 的點餐。` : `${accountId} 目前沒有暫停點餐。`);
+      setError('');
+    } catch (failure) {
+      setError(foodCounterMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const remove = async (store: FoodCounterAdminStore, staffId: string, email: string) => {
     if (!window.confirm(`將 ${email} 從「${store.name}」移除？`)) return;
     setBusy(`remove:${staffId}`);
@@ -103,6 +124,24 @@ export function AdminStoreStaff({ context, suspended }: { context: string; suspe
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {notice ? <p role="status">{notice}</p> : null}
+      <form
+        className={styles.panel}
+        aria-label="恢復點餐"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void restore();
+        }}
+      >
+        <Input
+          label="平台帳號"
+          autoComplete="off"
+          value={restoreId}
+          onChange={(event) => setRestoreId(event.target.value)}
+        />
+        <Button type="submit" loading={busy === 'restore'}>
+          恢復點餐
+        </Button>
+      </form>
       {stores === null ? (
         <p role="status">正在讀取店家…</p>
       ) : stores.length === 0 ? (

@@ -18,7 +18,9 @@ import {
   foodCounterMessage,
   listStaffStores,
   readStaffStore,
+  restoreCounterOrdering,
   saveCounterMenuItem,
+  setCounterStoreSettings,
   setStoreAccepting,
   transitionCounterOrder,
 } from './client';
@@ -115,12 +117,24 @@ function StoreDesk({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [incoming, setIncoming] = useState('');
+  const [cap, setCap] = useState(String(initial.maxActiveOrders ?? 30));
+  const [minutes, setMinutes] = useState(
+    initial.estimatedPickupMinutes == null ? '' : String(initial.estimatedPickupMinutes),
+  );
   const known = useRef<Set<string> | null>(null);
+  const draftsDirty = useRef(false);
+
+  const applyServerSettings = (next: FoodCounterStore) => {
+    setCap(String(next.maxActiveOrders ?? 30));
+    setMinutes(next.estimatedPickupMinutes == null ? '' : String(next.estimatedPickupMinutes));
+    draftsDirty.current = false;
+  };
 
   const load = useCallback(async () => {
     try {
       const value = await readStaffStore(context, initial.tenantId, initial.locationId);
       setStore(value.store);
+      if (!draftsDirty.current) applyServerSettings(value.store);
       setItems(value.items);
       setOrders(value.orders);
       const placed = value.orders.filter((order) => order.state === 'placed');
@@ -180,9 +194,49 @@ function StoreDesk({
     }
   };
 
+  const saveSettings = async () => {
+    const maxActiveOrders = Number(cap);
+    const estimatedPickupMinutes = minutes.trim() === '' ? null : Number(minutes);
+    if (!Number.isInteger(maxActiveOrders) || maxActiveOrders < 1 || maxActiveOrders > 200) return;
+    if (
+      estimatedPickupMinutes !== null &&
+      (!Number.isInteger(estimatedPickupMinutes) || estimatedPickupMinutes < 1 || estimatedPickupMinutes > 180)
+    )
+      return;
+    setBusy('settings');
+    try {
+      const next = await setCounterStoreSettings(context, store.tenantId, store.locationId, {
+        maxActiveOrders,
+        estimatedPickupMinutes,
+      });
+      setStore(next);
+      applyServerSettings(next);
+      onStore(next);
+      setError('');
+    } catch (failure) {
+      setError(foodCounterMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const restore = async (order: FoodCounterOrder) => {
+    setBusy(`restore:${order.id}`);
+    try {
+      await restoreCounterOrdering(context, order.id);
+      setError('');
+    } catch (failure) {
+      setError(foodCounterMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const lane = (state: FoodCounterOrder['state']) =>
     (orders ?? []).filter((order) => order.state === state).sort((a, b) => a.pickupNumber - b.pickupNumber);
-  const done = (orders ?? []).filter((order) => ['picked_up', 'rejected', 'cancelled'].includes(order.state));
+  const done = (orders ?? []).filter((order) =>
+    ['picked_up', 'rejected', 'cancelled', 'no_show'].includes(order.state),
+  );
 
   return (
     <section className={styles.stack} aria-labelledby="desk-heading">
@@ -201,6 +255,36 @@ function StoreDesk({
           {store.accepting ? '暫停接單' : '開始接單'}
         </Button>
       </div>
+      <form
+        className={`${styles.panel} ${styles.form}`}
+        aria-label="接單設定"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void saveSettings();
+        }}
+      >
+        <Input
+          label="進行中上限"
+          inputMode="numeric"
+          value={cap}
+          onChange={(event) => {
+            draftsDirty.current = true;
+            setCap(event.target.value.replace(/[^0-9]/g, ''));
+          }}
+        />
+        <Input
+          label="預估分鐘"
+          inputMode="numeric"
+          value={minutes}
+          onChange={(event) => {
+            draftsDirty.current = true;
+            setMinutes(event.target.value.replace(/[^0-9]/g, ''));
+          }}
+        />
+        <Button type="submit" loading={busy === 'settings'}>
+          儲存
+        </Button>
+      </form>
 
       {error ? (
         <p role="alert" className={styles.error}>
@@ -237,6 +321,9 @@ function StoreDesk({
                 <Button variant="outline" disabled={busy === order.id} onClick={() => void act(order, 'reject')}>
                   婉拒
                 </Button>
+                <Button variant="outline" disabled={busy === order.id} onClick={() => void act(order, 'no-show')}>
+                  未取餐
+                </Button>
               </>
             )}
           </Lane>
@@ -249,14 +336,22 @@ function StoreDesk({
                 <Button variant="outline" disabled={busy === order.id} onClick={() => void act(order, 'reject')}>
                   取消這張單
                 </Button>
+                <Button variant="outline" disabled={busy === order.id} onClick={() => void act(order, 'no-show')}>
+                  未取餐
+                </Button>
               </>
             )}
           </Lane>
           <Lane title="等待取餐" orders={lane('ready')}>
             {(order) => (
-              <Button variant="primary" loading={busy === order.id} onClick={() => void act(order, 'picked-up')}>
-                已收款取餐
-              </Button>
+              <>
+                <Button variant="primary" loading={busy === order.id} onClick={() => void act(order, 'picked-up')}>
+                  已收款取餐
+                </Button>
+                <Button variant="outline" disabled={busy === order.id} onClick={() => void act(order, 'no-show')}>
+                  未取餐
+                </Button>
+              </>
             )}
           </Lane>
           {done.length ? (
@@ -264,7 +359,17 @@ function StoreDesk({
               <summary>今天已完成 {done.length} 張</summary>
               <div className={styles.stack}>
                 {done.map((order) => (
-                  <CounterOrderCard key={order.id} order={order} />
+                  <CounterOrderCard key={order.id} order={order}>
+                    {order.state === 'no_show' ? (
+                      <Button
+                        variant="outline"
+                        loading={busy === `restore:${order.id}`}
+                        onClick={() => void restore(order)}
+                      >
+                        恢復點餐
+                      </Button>
+                    ) : null}
+                  </CounterOrderCard>
                 ))}
               </div>
             </details>

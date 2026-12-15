@@ -54,8 +54,8 @@ it('merges catalog stores with registered stores and active staff for the admin 
     { locationId: 'pu-louisa', name: '路易莎咖啡' },
   ]);
   expect(stores).toEqual([
-    { tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting: true, registered: true,
+    { tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting: true, estimatedPickupMinutes: null, registered: true,
       staff: [{ id: 's1', email: 'a@b.co', bound: false, createdAt: 't' }] },
-    { tenantId: 'pu', locationId: 'pu-louisa', name: '路易莎咖啡', accepting: false, registered: false, staff: [] },
+    { tenantId: 'pu', locationId: 'pu-louisa', name: '路易莎咖啡', accepting: false, estimatedPickupMinutes: null, registered: false, staff: [] },
   ].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')));
 });

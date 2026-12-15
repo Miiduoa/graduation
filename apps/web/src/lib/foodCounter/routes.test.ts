@@ -15,11 +15,12 @@ const order = {
   items: [{ id: 'item-1', name: '雞腿飯', price: 90, quantity: 2 }], total: 180, note: '', state: 'placed',
   pickupNumber: 1, createdAt: '2026-12-12T03:00:00Z', updatedAt: '2026-12-12T03:00:00Z',
 };
+const storeRow = { tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting: true, estimatedPickupMinutes: 10, maxActiveOrders: 30 };
 
 function fakeStore() {
   return {
-    listStores: vi.fn(async () => [{ tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting: true }]),
-    readStore: vi.fn(async () => ({ tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting: true })),
+    listStores: vi.fn(async () => [storeRow]),
+    readStore: vi.fn(async () => storeRow),
     readMenu: vi.fn(async () => []),
     placeOrder: vi.fn(async () => order),
     listAccountOrders: vi.fn(async () => [order]),
@@ -28,6 +29,10 @@ function fakeStore() {
     isStaff: vi.fn(async () => false),
     listStoreOrders: vi.fn(async () => []),
     setAccepting: vi.fn(),
+    setStoreSettings: vi.fn(async () => storeRow),
+    restoreOrdering: vi.fn(async () => true),
+    restoreOrderAccount: vi.fn(async () => true),
+    isAccountPaused: vi.fn(async () => false),
     transition: vi.fn(async () => ({ ...order, state: 'accepted' })),
     saveMenuItem: vi.fn(),
     deleteMenuItem: vi.fn(),
@@ -49,6 +54,8 @@ beforeEach(() => {
   handler = createFoodCounterHandler({
     store: () => store as unknown as FoodCounterRepository,
     account: signedIn as never,
+    schoolVerified: async () => true,
+    clientIp: () => '203.0.113.8',
     now: () => Date.parse('2026-12-12T03:00:00Z'),
   });
 });
@@ -87,6 +94,49 @@ it('places an order for the signed-in account only, with server-side validation'
   });
 });
 
+it('tells signed-in callers whether the campus identity is verified', async () => {
+  const ok = await call('food-counter/eligibility?schoolId=pu');
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toEqual({ verified: true });
+  expect(signedIn).toHaveBeenCalled();
+  expect((await call('food-counter/eligibility?schoolId=pu&x=1')).status).toBe(400);
+  handler = createFoodCounterHandler({
+    store: () => store as unknown as FoodCounterRepository,
+    account: signedIn as never,
+    schoolVerified: async () => false,
+    now: () => Date.parse('2026-12-12T03:00:00Z'),
+  });
+  const denied = await call('food-counter/eligibility?schoolId=pu');
+  expect(denied.status).toBe(200);
+  expect(await denied.json()).toEqual({ verified: false });
+});
+
+it('rejects orders from accounts without a verified campus identity for that school', async () => {
+  handler = createFoodCounterHandler({
+    store: () => store as unknown as FoodCounterRepository,
+    account: signedIn as never,
+    schoolVerified: async () => false,
+    now: () => Date.parse('2026-12-12T03:00:00Z'),
+  });
+  const response = await call('food-counter/orders', {
+    body: { tenantId: 'pu', locationId: 'pu-yami', items: [{ id: 'item-1', quantity: 1 }], idempotencyKey: key },
+  });
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({ error: 'SCHOOL_NOT_VERIFIED' });
+  expect(store.placeOrder).not.toHaveBeenCalled();
+});
+
+it('does not accept a payment-provider field on cash pickup orders', async () => {
+  const response = await call('food-counter/orders', {
+    body: {
+      tenantId: 'pu', locationId: 'pu-yami', items: [{ id: 'item-1', quantity: 1 }],
+      idempotencyKey: key, paymentMethod: 'credit_card',
+    },
+  });
+  expect(response.status).toBe(422);
+  expect(store.placeOrder).not.toHaveBeenCalled();
+});
+
 it.each([
   ['price from the client', { items: [{ id: 'item-1', quantity: 1, price: 1 }] }],
   ['duplicate items', { items: [{ id: 'item-1', quantity: 1 }, { id: 'item-1', quantity: 1 }] }],
@@ -121,6 +171,8 @@ it('passes staff actions through with the session account', async () => {
   const response = await call(`food-counter/merchant/orders/${order.id}/accept`, { body: {} });
   expect(response.status).toBe(200);
   expect(store.transition).toHaveBeenCalledWith(order.id, account, 'accept');
+  expect((await call(`food-counter/merchant/orders/${order.id}/no-show`, { body: {} })).status).toBe(200);
+  expect(store.transition).toHaveBeenCalledWith(order.id, account, 'no-show');
   expect((await call(`food-counter/merchant/orders/${order.id}/refund`, { body: {} })).status).toBe(404);
 });
 
@@ -140,6 +192,26 @@ it('lets the platform admin invite by email and rejects stores outside the catal
   });
   await expect(post('store-staff/invite', { tenantId: 'pu', locationId: 'pu-unknown', email: 'a@b.co' })).rejects.toMatchObject({ code: 'STORE_NOT_FOUND' });
   await expect(post('store-staff/invite', { tenantId: 'pu', locationId: 'pu-louisa', email: 'nope' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  const restored = await post('store-staff/restore', { accountId: 'pa_33333333-3333-4333-8333-333333333333' });
+  expect(restored.status).toBe(200);
+  expect(store.restoreOrdering).toHaveBeenCalledWith(
+    'pa_33333333-3333-4333-8333-333333333333', account, null, null,
+  );
+});
+
+it('lets staff set the pending-order cap and estimated pickup time', async () => {
+  store.isStaff.mockResolvedValue(true);
+  const response = await call('food-counter/merchant/pu/pu-yami/settings', {
+    body: { maxActiveOrders: 8, estimatedPickupMinutes: 15 },
+  });
+  expect(response.status).toBe(200);
+  expect(store.setStoreSettings).toHaveBeenCalledWith('pu', 'pu-yami', account, 8, 15);
+});
+
+it('lets staff restore ordering from a no-show order', async () => {
+  const response = await call(`food-counter/merchant/orders/${order.id}/restore`, { body: {} });
+  expect(response.status).toBe(200);
+  expect(store.restoreOrderAccount).toHaveBeenCalledWith(order.id, account);
 });
 
 it.each(['', 'false', 'TRUE', '1', 'yes', 'unset'])(
@@ -172,4 +244,22 @@ it('returns 429 without placing a seventh order in the same rolling minute', asy
   }
   expect((await call('food-counter/orders', { body: input })).status).toBe(429);
   expect(store.placeOrder).toHaveBeenCalledTimes(6);
+});
+
+it('returns 429 when the same IP places too many orders across accounts', async () => {
+  handler = createFoodCounterHandler({
+    store: () => store as unknown as FoodCounterRepository,
+    account: signedIn as never,
+    schoolVerified: async () => true,
+    clientIp: () => '198.51.100.77',
+    now: () => Date.parse('2026-12-12T03:00:00Z'),
+  });
+  const input = { tenantId: 'pu', locationId: 'pu-yami', items: [{ id: 'item-1', quantity: 1 }], idempotencyKey: key };
+  for (let i = 0; i < 20; i++) {
+    signedIn.mockResolvedValue(`pa_${i.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`);
+    expect((await call('food-counter/orders', { body: input })).status).toBe(201);
+  }
+  signedIn.mockResolvedValue('pa_aaaaaaaa-0000-4000-8000-000000000000');
+  expect((await call('food-counter/orders', { body: input })).status).toBe(429);
+  expect(store.placeOrder).toHaveBeenCalledTimes(20);
 });

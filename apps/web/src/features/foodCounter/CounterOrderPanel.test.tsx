@@ -4,6 +4,7 @@ import { CounterOrderPanel } from './CounterOrderPanel';
 
 const state = vi.hoisted(() => ({
   auth: null as null | { session: { context: string } | null; pendingLogout: boolean },
+  verified: true,
   request: vi.fn(),
 }));
 vi.mock('@/features/nuni/Session', () => ({
@@ -25,7 +26,14 @@ const order = {
 function serve(accepting: boolean) {
   state.request.mockImplementation(async (path: string, _context?: string, input?: unknown) => {
     if (path === 'food-counter/stores/pu/pu-yami')
-      return { store: { tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting }, items: menu };
+      return {
+        store: {
+          tenantId: 'pu', locationId: 'pu-yami', name: 'YAMI快餐', accepting,
+          estimatedPickupMinutes: accepting ? 10 : null,
+        },
+        items: menu,
+      };
+    if (path === 'food-counter/eligibility') return { verified: state.verified };
     if (path === 'food-counter/orders' && input) return { order };
     if (path === 'food-counter/orders') return { orders: [] };
     throw new Error(`unexpected ${path}`);
@@ -34,6 +42,7 @@ function serve(accepting: boolean) {
 
 beforeEach(() => {
   state.auth = { session: { context: 'c'.repeat(43) }, pendingLogout: false };
+  state.verified = true;
   state.request.mockReset();
 });
 afterEach(cleanup);
@@ -56,6 +65,16 @@ it('asks guests to sign in while the store is accepting', async () => {
   expect(screen.queryByRole('button', { name: '增加 雞腿飯' })).toBeNull();
 });
 
+it('tells signed-in users without a verified campus identity instead of offering submit', async () => {
+  serve(true);
+  state.verified = false;
+  render(<CounterOrderPanel tenantId="pu" locationId="pu-yami" returnPath="/cafeteria/pu-yami" />);
+  expect(await screen.findByText('請先確認這所學校的校園身分再點餐。')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '增加 雞腿飯' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '送出訂單・取餐時現金付款' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入後點餐' })).toBeNull();
+});
+
 it('places a pay-at-counter order with only item IDs and quantities, then shows the pickup number', async () => {
   serve(true);
   render(<CounterOrderPanel tenantId="pu" locationId="pu-yami" returnPath="/cafeteria/pu-yami" />);
@@ -64,12 +83,15 @@ it('places a pay-at-counter order with only item IDs and quantities, then shows 
   fireEvent.click(add);
   expect(screen.queryByRole('button', { name: '增加 排骨飯' })).toBeNull();
   expect(screen.getByText('NT$180')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '送出訂單・到店付款' }));
+  expect(screen.getByText('約 10 分鐘')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '送出訂單・取餐時現金付款' }));
   await waitFor(() => expect(screen.getByText('#7')).toBeTruthy());
   const call = state.request.mock.calls.find(([path, , input]) => path === 'food-counter/orders' && input);
   expect(call?.[2]).toMatchObject({ tenantId: 'pu', locationId: 'pu-yami', items: [{ id: 'item-1', quantity: 2 }], note: '' });
   expect(call?.[2]).not.toHaveProperty('total');
+  expect(call?.[2]).not.toHaveProperty('paymentMethod');
   expect(screen.getByText('等店家接單')).toBeTruthy();
+  expect(screen.getAllByText('取餐時現金付款').length).toBeGreaterThan(0);
 });
 
 it('renders nothing for stores without counter ordering', async () => {

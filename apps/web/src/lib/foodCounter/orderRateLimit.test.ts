@@ -37,3 +37,10 @@ it('reorders only accepted accounts and handles clock rollback conservatively', 
   expect(limiter.allow('d', 61_999)).toBe(false);
   expect(limiter.allow('d', 62_000)).toBe(true);
 });
+
+it('caps order creation per IP independently of the account quota', () => {
+  const limiter = createOrderRateLimiter();
+  for (let i = 0; i < 20; i++) expect(limiter.allow(`acct-${i}`, i * 100, '203.0.113.9')).toBe(true);
+  expect(limiter.allow('acct-extra', 19_000, '203.0.113.9')).toBe(false);
+  expect(limiter.allow('acct-extra', 19_000, '203.0.113.10')).toBe(true);
+});
