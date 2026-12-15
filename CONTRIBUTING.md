@@ -7,7 +7,7 @@ nuni 是靜宜大學資訊管理學系的畢業專題：把課表、課業與校
 
 ## 開始之前
 
-- 使用 [.nvmrc](.nvmrc) 指定的 Node.js 22.23.5 與 [package.json](package.json)
+- 使用 [.nvmrc](.nvmrc) 指定的 Node.js 22.24.0 與 [package.json](package.json)
   指定的 pnpm 10.28.2，安裝與啟動方式見 [README](README.md#本機開發)
   與 [新機器設定](docs/SETUP_NEW_MACHINE.md)。
 - 改 `apps/web` 或 `apps/mobile` 的畫面前，先讀
