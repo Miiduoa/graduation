@@ -450,6 +450,21 @@ it.each(['guest', 'reconnect', 'unavailable'] as const)(
   },
 );
 
+it('offers a manual update when no historical grades are saved yet', async () => {
+  navigation.search += '&tab=semester';
+  vi.mocked(loadAcademicRecords).mockRejectedValueOnce(new AcademicConnectionError('unsaved'));
+  render(<GradesPage />);
+  const message = await screen.findByText('還沒有保存的歷年成績。');
+  expect(message.closest('section')?.getAttribute('role')).toBe('status');
+  expect(screen.queryByText('E校園資料擷取已暫停')).toBeNull();
+  expect(screen.queryByText('請重新連線 TronClass')).toBeNull();
+  expect(screen.queryByRole('link', { name: '連線 TronClass' })).toBeNull();
+  expect(loadAcademicRecords).toHaveBeenCalledWith('grades', 'one', 'pu');
+  fireEvent.click(screen.getByRole('button', { name: '更新資料' }));
+  expect(await screen.findByText('真實來源科目')).toBeTruthy();
+  expect(loadAcademicRecords).toHaveBeenLastCalledWith('grades', 'one', 'pu', { refresh: true });
+});
+
 it('clears private records synchronously when signing out', async () => {
   navigation.search += '&tab=semester';
   const view = render(<GradesPage />);

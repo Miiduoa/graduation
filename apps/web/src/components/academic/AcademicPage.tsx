@@ -82,6 +82,19 @@ function RecordContent<K extends AcademicKind>({
     );
   }
   if (state.status === 'error' || !state.snapshot) {
+    if (state.reason === 'unsaved') {
+      return (
+        <section className={styles.status} role="status">
+          <p className={styles.eyebrow}>學校資料</p>
+          <p>還沒有保存的歷年成績。</p>
+          <div className={styles.actions}>
+            <button className="btn primary" onClick={() => void refresh()}>
+              更新資料
+            </button>
+          </div>
+        </section>
+      );
+    }
     const reconnect = state.reason === 'reconnect';
     const permission = state.reason === 'permission';
     // A TronClass sign-in is the school account but carries no E校園 session; while

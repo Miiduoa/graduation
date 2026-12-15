@@ -422,10 +422,16 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
       if (courseTimes && profileUserNo && lms.status === 'connected') {
         const bindingRevision = lms.revision;
         try {
-          const capture = times?.studentId === profileUserNo ? {
-            cookies: times.cookies, timetable: times.timetable, fetchedAt: times.fetchedAt,
-            ...(times.officialCreditAudit ? { officialCreditAudit: times.officialCreditAudit,
-              mypuCookies: times.mypuCookies } : {}),
+          const verified = times && times.studentId === profileUserNo ? times : null;
+          const hasGrades = verified?.historicalGrades !== undefined && verified?.historicalGradesFetchedAt !== undefined;
+          // Server-only handoff input: the MYPU session travels with whichever optional read succeeded.
+          const capture = verified ? {
+            cookies: verified.cookies, timetable: verified.timetable, fetchedAt: verified.fetchedAt,
+            ...(verified.officialCreditAudit ? { officialCreditAudit: verified.officialCreditAudit } : {}),
+            ...(hasGrades ? { historicalGrades: verified.historicalGrades,
+              historicalGradesFetchedAt: verified.historicalGradesFetchedAt } : {}),
+            ...((verified.officialCreditAudit || hasGrades) && verified.mypuCookies
+              ? { mypuCookies: verified.mypuCookies } : {}),
           } : null;
           const receipt = decodePuTimetableLoginReceipt(await wait(async () =>
             (dependencies.writeTimetableLogin ??

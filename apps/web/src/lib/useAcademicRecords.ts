@@ -21,7 +21,7 @@ export type AcademicRecordState<K extends AcademicKind> = {
   status: 'loading' | 'ready' | 'error';
   snapshot?: AcademicSnapshot<K>;
   refreshing?: boolean;
-  reason?: 'reconnect' | 'unavailable' | 'permission' | 'unconfigured' | 'connecting';
+  reason?: 'reconnect' | 'unavailable' | 'permission' | 'unconfigured' | 'connecting' | 'unsaved';
   error?: unknown;
 };
 
@@ -78,7 +78,8 @@ export function useAcademicRecords<K extends AcademicKind>(
           // 更新失敗時不推進時間戳，也不把舊資料當成新的成功結果。
           // 終止性錯誤會停止輪詢。
           if (current) setState({ scope, status: 'error', reason, error });
-          return reason;
+          // Nothing saved yet is not a school failure; only a manual update reads the school.
+          return reason === 'unsaved' ? 'unavailable' : reason;
         }
       },
     });

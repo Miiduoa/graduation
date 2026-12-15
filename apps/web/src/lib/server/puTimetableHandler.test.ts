@@ -31,6 +31,12 @@ const savedAudit = (bindingRevision = 'school-session') => ({
   mypuCookies: { MYPU: 'saved-private-mypu' },
 });
 
+const savedGrades = () => ({
+  historicalGrades: { success: true, allSemesters: ['1142'],
+    grades: [{ semester: '1142', courseName: '已保存課程', credits: 2, score: 91 }] },
+  historicalGradesFetchedAt: NOW - 10_000,
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -288,14 +294,48 @@ describe('PU timetable only connection', () => {
       expect(f.docs.get(REF)).not.toHaveProperty(key);
   });
 
-  it('clears the previous audit when a reconnect successfully replaces its session', async () => {
+  it('re-scopes the verified audit to the new session when a reconnect replaces it', async () => {
     const f = fixture({ connected: true });
-    Object.assign(f.docs.get(REF)!, savedAudit());
-    await f.call({ action: 'connect', password: 'replacement' });
+    const saved = savedAudit();
+    Object.assign(f.docs.get(REF)!, saved);
+    const result = await f.call({ action: 'connect', password: 'replacement' });
+    if (result.kind !== 'pu-timetable') throw new Error('Expected timetable snapshot');
+    expect(f.docs.get(REF)?.timetableRevision).toBe(result.revision);
     expect(f.docs.get(REF)?.timetableRevision).not.toBe(revision);
     expect(f.docs.get(REF)?.cookies).toEqual({ portal: 'fresh-secret' });
-    for (const key of ['officialCreditAudit', 'officialCreditAuditRevision', 'mypuCookies'])
-      expect(f.docs.get(REF)).not.toHaveProperty(key);
+    expect(f.docs.get(REF)).toMatchObject({
+      mypuCookies: saved.mypuCookies,
+      officialCreditAuditRevision: createHash('sha256')
+        .update(JSON.stringify([result.revision, 'school-session'])).digest('hex').slice(0, 32),
+    });
+    expect(decodePuOfficialCreditAuditStorage(f.docs.get(REF)?.officialCreditAudit)).toEqual(auditReport());
+    expect(f.docs.get(REF)).not.toHaveProperty('pendingTimetableRevision');
+  });
+
+  it('keeps saved grades and the audit after a successful reconnect', async () => {
+    const f = fixture({ connected: true });
+    Object.assign(f.docs.get(REF)!, savedAudit(), savedGrades());
+    const result = await f.call({ action: 'connect', password: 'replacement' });
+    if (result.kind !== 'pu-timetable') throw new Error('Expected timetable snapshot');
+    expect(f.docs.get(REF)).toMatchObject({
+      ownerUid: UID, studentId: STUDENT, cookies: { portal: 'fresh-secret' }, timetableRevision: result.revision,
+      ...savedGrades(), mypuCookies: { MYPU: 'saved-private-mypu' },
+    });
+    expect(decodePuOfficialCreditAuditStorage(f.docs.get(REF)?.officialCreditAudit)).toEqual(auditReport());
+    expect(f.docs.get(REF)).not.toHaveProperty('pendingTimetableRevision');
+  });
+
+  it('restores saved grades and their MYPU session after a failed reconnect', async () => {
+    const f = fixture({ connected: true });
+    Object.assign(f.docs.get(REF)!, savedGrades(), { mypuCookies: { MYPU: 'grades-mypu' } });
+    f.connect.mockRejectedValueOnce(Object.assign(new Error('private-html'), { kind: 'credentials' }));
+    await expect(f.call({ action: 'connect', password: 'wrong' }))
+      .rejects.toMatchObject({ details: { code: 'PU_TIMETABLE_CREDENTIALS' } });
+    expect(f.docs.get(REF)).toMatchObject({
+      cookies: { portal: 'school-secret' }, timetableRevision: revision,
+      ...savedGrades(), mypuCookies: { MYPU: 'grades-mypu' },
+    });
+    expect(f.docs.get(REF)).not.toHaveProperty('pendingTimetableRevision');
   });
 
   it('preserves the previous connection and audit when replacement cookies cannot fit in a document', async () => {
