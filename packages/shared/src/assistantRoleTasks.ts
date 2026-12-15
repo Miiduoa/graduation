@@ -22,10 +22,10 @@ const work: Record<Exclude<AssistantRoleProfileId, 'student'>, RegExp> = {
   platform: /平台|權限|帳號|資格|管理|停權|審核|核准|風險|維運|異常|紀錄|日誌|稽核|使用者|用戶|全站/,
 };
 const destinations: Record<Exclude<AssistantRoleProfileId, 'student'>, readonly AssistantServiceId[]> = {
-  teacher: ['classroom', 'leave-review', 'teacher'],
+  teacher: ['classroom', 'leave-review', 'teacher-appeals'],
   merchant: ['merchant'],
   club: ['clubs', 'events', 'community'],
-  school: ['school-account', 'leave-review', 'teacher'],
+  school: ['school-account', 'leave-review', 'teacher-appeals'],
   platform: ['admin'],
 };
 const explanation: Record<Exclude<AssistantRoleProfileId, 'student'>, string> = {

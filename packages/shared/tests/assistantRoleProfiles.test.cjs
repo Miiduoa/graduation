@@ -106,7 +106,13 @@ test('professional contexts cannot substitute student work or buyer orders for t
   }
   for (const [id, capabilityId] of [['teacher', 'teaching-services'], ['merchant', 'merchant-services'],
     ['school', 'school-services'], ['platform', 'platform-services']]) {
-    assert.equal(getAssistantRoleProfile(id).capabilities.find((capability) => capability.id === capabilityId).level, 'service');
+    const capability = getAssistantRoleProfile(id).capabilities.find((item) => item.id === capabilityId);
+    assert.equal(capability.level, 'service');
+    if (id === 'teacher' || id === 'school') {
+      const appeals = capability.serviceIds.map(getAssistantService).find((service) => service.id === 'teacher-appeals');
+      assert.equal(appeals?.href, '/teacher/appeals');
+      assert.equal(appeals?.label, '課務申訴審核');
+    }
   }
 });
 

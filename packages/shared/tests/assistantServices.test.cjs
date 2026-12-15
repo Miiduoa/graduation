@@ -133,8 +133,8 @@ describe('assistant service destinations', () => {
 
   test('keeps the teaching workspace and appeal review as distinct school-scoped destinations', () => {
     for (const [id, label, href] of [
-      ['teacher-workspace', '授課工作台', '/teacher'],
-      ['teacher', '課務申訴審核', '/teacher/appeals'],
+      ['teacher', '授課工作台', '/teacher'],
+      ['teacher-appeals', '課務申訴審核', '/teacher/appeals'],
     ]) {
       assert.equal(getAssistantService(id).label, label);
       assert.equal(getAssistantService(id).href, href);
@@ -152,12 +152,12 @@ describe('assistant service destinations', () => {
   test('preserves teaching and appeal aliases without converting requested teaching writes into navigation', () => {
     for (const question of ['打開授課工作台頁', '開啟老師工作台', '開啟教師工作台', 'open teacher workspace']) {
       const intent = resolveAssistantServiceIntent(question);
-      assert.equal(intent?.service.id, 'teacher-workspace', question);
+      assert.equal(intent?.service.id, 'teacher', question);
       assert.equal(intent.service.href, '/teacher', question);
     }
     for (const question of ['開啟課務申訴審核', '開啟申訴審核', '開啟教師申訴審核', 'open teacher review']) {
       const intent = resolveAssistantServiceIntent(question);
-      assert.equal(intent?.service.id, 'teacher', question);
+      assert.equal(intent?.service.id, 'teacher-appeals', question);
       assert.equal(intent.service.href, '/teacher/appeals', question);
     }
     for (const question of ['幫我批改作業', '幫我核准所有申訴', '打開授課工作台並發布成績', '打開課務申訴審核並核准申訴']) {
@@ -502,7 +502,8 @@ describe('assistant service command routing', () => {
     ['打開玩課雲作業', 'school-lms'],
     ['開啟請假核閱', 'leave-review'],
     ['打開課程申訴', 'appeals'],
-    ['打開課務申訴審核', 'teacher'],
+    ['打開授課工作台', 'teacher'],
+    ['打開課務申訴審核', 'teacher-appeals'],
     ['開啟點餐與取餐', 'food'],
     ['打開學校資格', 'school-account'],
     ['打開校園助理', 'assistant'],
