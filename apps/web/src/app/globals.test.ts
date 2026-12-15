@@ -16,4 +16,17 @@ describe('globals.css', () => {
     );
     expect(css).not.toContain(':where(button:not([class]):not(:disabled):active)');
   });
+
+  it('gives bare buttons a pressed background under prefers-reduced-motion', () => {
+    const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) {\n  html {'));
+    expect(block).toMatch(
+      /:where\(button:not\(\[class\]\):not\(:disabled\):not\(\[aria-disabled='true'\]\):active\)\s*\{[^}]*background:\s*var\(--panel2\)/,
+    );
+  });
+
+  it("gives bare buttons a pressed background under :root[data-reduced-motion='true']", () => {
+    expect(css).toMatch(
+      /:where\(\s*:root\[data-reduced-motion='true'\]\s*button:not\(\[class\]\):not\(:disabled\):not\(\[aria-disabled='true'\]\):active\s*\)\s*\{[^}]*background:\s*var\(--panel2\)/,
+    );
+  });
 });

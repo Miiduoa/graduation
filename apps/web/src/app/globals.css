@@ -1164,6 +1164,11 @@ summary {
     transform: none;
   }
 
+  /* No motion, so a bare button shows its press as a background change. */
+  :where(button:not([class]):not(:disabled):not([aria-disabled='true']):active) {
+    background: var(--panel2);
+  }
+
   :where(input[type='checkbox'], input[type='radio']):active:not(:disabled) {
     transform: none;
   }
@@ -1185,6 +1190,14 @@ summary {
 
 :root[data-reduced-motion='true'] .btn:active:not(:disabled) {
   transform: none;
+}
+
+/* No motion, so a bare button shows its press as a background change. */
+:where(
+    :root[data-reduced-motion='true']
+      button:not([class]):not(:disabled):not([aria-disabled='true']):active
+  ) {
+  background: var(--panel2);
 }
 
 :root[data-reduced-motion='true']::view-transition-group(*),
