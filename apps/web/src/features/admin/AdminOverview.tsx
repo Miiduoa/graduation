@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { CampusIcon } from '@/components/CampusIcon';
 import { Button } from '@/components/ui/Button';
-import { DataTable, type DataTableState } from '@/components/ui/DataTable';
+import { DataTable, type DataTableProps, type DataTableState } from '@/components/ui/DataTable';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { SectionHeading } from '@/components/ui/Headings';
 import { StatusPill } from '@/components/ui/StatusPill';
@@ -73,6 +73,21 @@ const lifecycleLabel: Record<AdminSchool['lifecycle'], string> = {
 
 const CASE_LIMIT = 4;
 const SCHOOL_LIMIT = 5;
+
+function OverviewTable<Row>(props: DataTableProps<Row>) {
+  const ready = !props.state || props.state.kind === 'ready';
+  return (
+    <div
+      className={styles.overviewTableScroll}
+      role="region"
+      aria-label={`${props.caption}表格`}
+      tabIndex={ready ? 0 : undefined}
+      data-ready={ready}
+    >
+      <DataTable {...props} className={styles.overviewTable} />
+    </div>
+  );
+}
 
 export function AdminOverview({
   context,
@@ -388,7 +403,7 @@ export function AdminOverview({
               </p>
             ) : null}
             {hideEmptyCases ? null : (
-              <DataTable<CaseRow>
+              <OverviewTable<CaseRow>
                 caption={caseTitle}
                 columns={[
                   { key: 'case', header: '案件', rowHeader: true, render: caseCell },
@@ -447,7 +462,7 @@ export function AdminOverview({
                 新增學校
               </Button>
             </div>
-            <DataTable<AdminSchool>
+            <OverviewTable<AdminSchool>
               caption="學校服務"
               columns={[
                 {

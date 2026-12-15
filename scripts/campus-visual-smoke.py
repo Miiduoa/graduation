@@ -743,11 +743,12 @@ async def open_account_role_links(page):
 async def check_unsigned_account_entry(page):
     await expect(page.get_by_role('heading', name='選擇登入方式', exact=True)).to_be_visible()
     role_links, role_summary = await open_account_role_links(page)
+    await expect(role_links.get_by_role('link', name='在 nuni 開店', exact=True)).to_have_attribute('href', '/merchant/start')
     await expect(role_links.get_by_role('link', name='第一次申請店家進駐')).to_have_attribute('href', '/merchant/apply')
-    await expect(role_links.get_by_role('link', name='查看申請或進入門市')).to_have_attribute('href', '/merchant/workspace')
+    await expect(role_links.get_by_role('link', name='查看申請或進入門市')).to_have_attribute('href', '/merchant/workspace?view=locations')
     await expect(role_links.get_by_role('link', name='學生與教師進入課程')).to_have_attribute('href', '/classroom')
     await expect(role_links.get_by_role('link', name='平台管理員登入')).to_have_attribute('href', '/admin/login')
-    await expect(role_links.get_by_role('link')).to_have_count(4)
+    await expect(role_links.get_by_role('link')).to_have_count(5)
     await expect(page.get_by_role('button', name='登入校園帳號')).to_be_visible()
     await expect(page.get_by_role('button', name='用 Google 繼續')).to_be_visible()
     await expect(page.get_by_role('button', name='尋找學校')).to_be_visible()
@@ -1003,14 +1004,15 @@ async def check_unsigned_login_entry(page):
     }
     roles, summary = await open_login_role_links(page)
     for label, href in [
+        ('在 nuni 開店', '/merchant/start'),
         ('第一次申請店家進駐', '/merchant/apply'),
-        ('查看申請或進入門市', '/merchant/workspace'),
+        ('查看申請或進入門市', '/merchant/workspace?view=locations'),
         ('學生與教師進入課程', '/classroom'),
         ('校方人員登入', '/login?reconnect=school&returnUrl=%2F'),
         ('平台管理員登入', '/admin/login'),
     ]:
         await expect(roles.get_by_role("link", name=link_name(label))).to_have_attribute('href', href)
-    await expect(roles.get_by_role('link')).to_have_count(5)
+    await expect(roles.get_by_role('link')).to_have_count(6)
     await summary.focus()
     await summary.press('Space')
     await expect(roles).not_to_be_visible()
@@ -1026,7 +1028,7 @@ async def check_unsigned_login_entry(page):
 async def check_merchant_entry_links(page):
     for entry, label, destination in [
         ('/login', '第一次申請店家進駐', '/merchant/apply'),
-        ('/auth/account', '查看申請或進入門市', '/merchant/workspace'),
+        ('/auth/account', '查看申請或進入門市', '/merchant/workspace?view=locations'),
     ]:
         await goto_path(page, entry)
         if entry == '/login':

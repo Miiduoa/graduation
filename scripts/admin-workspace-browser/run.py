@@ -594,6 +594,79 @@ async def check_layout(page, report, label):
     )
 
 
+async def check_overview_table_scroll(page, report, label):
+    original = await page.evaluate_handle("({active: document.activeElement, x: scrollX, y: scrollY})")
+    try:
+        for caption, last_column in (("需要處理", "狀態"), ("學校服務", "管理")):
+            region = page.get_by_role("region", name=caption + "表格", exact=True)
+            table = region.get_by_role("table", name=caption, exact=True)
+            row_header = table.get_by_role("rowheader").first
+            await expect(row_header).to_be_visible()
+            reading = await row_header.evaluate("""node => {
+              const style = getComputedStyle(node);
+              return (node.getBoundingClientRect().width - parseFloat(style.paddingLeft)
+                - parseFloat(style.paddingRight)) / parseFloat(style.fontSize);
+            }""")
+            assert reading >= 8, f"{label}/{caption}: row title has only {reading:.2f}em of reading width"
+            geometry = await region.evaluate("""node => {
+              const nested = [];
+              for (let child = node.querySelector('table'); child && child !== node; child = child.parentElement) {
+                const overflow = getComputedStyle(child).overflowX;
+                if (child.scrollWidth > child.clientWidth + 1 && !['visible', 'clip'].includes(overflow))
+                  nested.push({tag: child.tagName, overflow});
+              }
+              return {overflow: getComputedStyle(node).overflowX, width: node.clientWidth,
+                content: node.scrollWidth, left: node.scrollLeft, nested};
+            }""")
+            assert geometry["overflow"] in ("auto", "scroll") and geometry["content"] > geometry["width"] + 1, (
+                f"{label}/{caption}: named region is not the horizontal scroll container: {geometry}"
+            )
+            assert not geometry["nested"], f"{label}/{caption}: nested table scroll containers: {geometry['nested']}"
+            await region.focus()
+            await expect(region).to_be_focused()
+            handle = await region.element_handle()
+            await page.keyboard.press("ArrowRight")
+            await page.wait_for_function(
+                "({node, start}) => node.scrollLeft > start + 1",
+                arg={"node": handle, "start": geometry["left"]},
+                timeout=5000,
+            )
+            for key in ("ArrowRight", "ArrowLeft"):
+                await region.focus()
+                right = key == "ArrowRight"
+                edge = "({node, right}) => right ? node.scrollWidth - node.clientWidth - node.scrollLeft <= 1 : node.scrollLeft <= 1"
+                for _ in range(32):
+                    if await page.evaluate(edge, {"node": handle, "right": right}):
+                        break
+                    await page.keyboard.press(key, delay=60)
+                await page.wait_for_function(edge, arg={"node": handle, "right": right}, timeout=5000)
+                if right:
+                    await expect(table.get_by_role("columnheader", name=last_column, exact=True)).to_be_visible()
+                    last_cell = table.locator("tbody").get_by_role("row").first.get_by_role("cell").last
+                    await expect(last_cell).to_be_visible()
+                    contained = await last_cell.evaluate("""(node, region) => {
+                      const cell = node.getBoundingClientRect(), box = region.getBoundingClientRect();
+                      const left = box.left + region.clientLeft;
+                      return cell.left >= left - 1 && cell.right <= left + region.clientWidth + 1;
+                    }""", handle)
+                    assert contained, f"{label}/{caption}: rightmost {last_column} cell is clipped after keyboard scrolling"
+                    if last_column == "管理":
+                        action = last_cell.get_by_role("button")
+                        await expect(action).to_be_enabled()
+                        await action.focus()
+                        await expect(action).to_be_focused()
+            returned = await region.evaluate("node => node.scrollLeft")
+            assert abs(returned - geometry["left"]) <= 1, f"{label}/{caption}: keyboard did not return to the original position"
+            report["checks"].append(f"{label}/{caption}: 8em row title, one named scroller, native arrows reach {last_column} and return")
+    finally:
+        await page.evaluate("""original => {
+          document.activeElement?.blur();
+          if (original.active?.isConnected) original.active.focus({preventScroll: true});
+          window.scrollTo({left: original.x, top: original.y, behavior: 'instant'});
+        }""", original)
+        await original.dispose()
+
+
 async def nav(page, title):
     group = next(name for name, sections in NAV_GROUPS.items() if title in sections)
     navigation, role = await navigation_items(page)
@@ -644,6 +717,8 @@ async def scenarios(browser, report):
             # Queue counts are not shown on the overview; pending work is listed as rows.
             await expect(page.get_by_text(re.compile(r"\d+ 件待處理"))).to_have_count(0)
             await check_layout(page, report, f"{width}-{theme}/overview")
+            if width in (320, 390):
+                await check_overview_table_scroll(page, report, f"{width}-{theme}/overview")
             await capture(page, report, f"overview-{width}-{theme}.png")
             for title, section in (("學校申請", "school-review"), ("店家申請", "merchants"),
                                    ("課班掛靠", "affiliation"), ("社群檢舉", "reports"),
@@ -952,7 +1027,12 @@ async def scenarios(browser, report):
     await check_layout(page, report, "320-dark/merchant-confirmation")
     await capture(page, report, "merchant-confirm-320-dark.png")
     await merchant.get_by_role("button", name="確認核准", exact=True).click()
-    await expect(page.get_by_role("status").filter(has_text="用申請時的 Google 帳號登入")).to_be_visible()
+    approval_notice = page.get_by_role("status").filter(has_text="已核准這家店。")
+    await expect(approval_notice).to_be_visible()
+    await expect(approval_notice).to_have_text(
+        "已核准這家店。請通知店家：用申請時使用的帳號登入 nuni，"
+        "到「我的門市」頁（/merchant/workspace?view=locations）繼續開店設定。"
+    )
     await expect(page.get_by_role("heading", name="店家怎麼加入與登入", exact=True)).to_be_visible()
     await expect(page.get_by_text("目前開放店家申請的學校：青禾科技大學")).to_be_visible()
     await expect(page.get_by_role("button", name="複製店家申請頁網址", exact=True)).to_be_visible()

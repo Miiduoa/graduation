@@ -16,6 +16,7 @@ No school-data source, authentication boundary, permission, submission endpoint,
 - Profile uses identity and destination columns on wide screens, then a single column on phones. Saved items, friends, student card and records use the same entry rows. Existing profile records expose the account-settings edit action.
 - Settings separates destinations from sign-out, removes the duplicated navigation on its overview, and gives appearance choices and save feedback a clear structure. The overview retains a visible return to Profile and preserves the selected campus. Only fixed-size switches use a two-column grid; other controls can wrap at narrow widths or enlarged text. The switch knob styles no longer affect hidden screen-reader text.
 - Management keeps its sidebar when the dedicated AdminHeader is used. The sidebar is replaced only when an actual platform navigation rail is mounted; desktop users no longer lose all management destinations.
+- The two management overview tables retain readable column widths on phones and expose one named, keyboard-accessible horizontal scrolling region. Long case and school names wrap normally instead of collapsing into one-character columns; native table semantics and desktop layouts remain intact.
 
 ## Local validation
 
@@ -41,6 +42,8 @@ Independent code review identified the narrow Settings row intrinsic-sizing regr
 Remote checks also exposed two defects already present on the base: the management sidebar was hidden with no replacement rail, and Calendar's browser check expected a removed generic warning despite the component and unit test preserving the source-specific error. Management navigation is repaired and its browser checks now verify the actual 15 named section destinations. Calendar retains its incomplete-data and recovery checks while asserting the specific fixture error. No workflow or protection rule is changed.
 
 PR #1314 was merged by a separate operation while verification was still running, as `424a7dd378bb80471dd68fbd38ff7347854f204e`. Its original CI was cancelled before Lint & Type Check completed. The follow-up starts at current main `d24fd325610293406e3155f5a38068310a3b1fa1`, preserving the intervening school-data and merchant changes. All follow-up browser changes require a new exact-head Actions run. The production site could not be inspected from this session's browser, and its deployment is not claimed here.
+
+Follow-up head `5ca5aae37dbbb6c54c5ae420c43adbd036ddef31` integrates main `3e3cd30247dea0f4f4a9b68712be7f1a2f9dd36e`. Its full remote Lint & Type Check, Security Gates, Functions Tests, CodeQL, Interface, Calendar and Today Agent checks succeeded. Management reached 92 checks and 20 screenshots, exposing one remaining obsolete approval-message assertion and the narrow-table reading defect on visual review. The Admin fixture now explicitly inlines the same disabled ordering flag as the product default; browser assertions preserve the current approval receipt and exact merchant routes. The management-table changes have 36 passing component checks (including existing shared-kit checks), and still require their updated browser run. The final Settings/Profile 320px journey remains separately tracked until reached by the complete Timetable smoke flow.
 
 ## Design references
 
