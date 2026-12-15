@@ -302,6 +302,11 @@ export function SchoolSelector({
           closeMenu();
         }
       }}
+      onToggle={(event) => {
+        if (!event.currentTarget.open) return;
+        const close = event.currentTarget.querySelector<HTMLButtonElement>('[aria-label="關閉校園選擇"]');
+        close?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }}
     >
       <summary
         className={variant === 'name' ? styles.compactName : undefined}

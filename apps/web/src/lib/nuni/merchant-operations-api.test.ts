@@ -69,14 +69,21 @@ function call(
     path.split('/'),
   );
 }
-function respond(value: unknown, status = 200) {
-  fetcher.mockResolvedValue(
-    new Response(JSON.stringify(value), {
-      status,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-  );
+function json(value: unknown, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
+function respond(value: unknown, status = 200) {
+  fetcher.mockResolvedValue(json(value, status));
+}
+const readyWorkspace = {
+  ...workspace,
+  managerConfirmed: true,
+  termsVersion: 'merchant-terms-v1',
+  missingRequirements: ['menu'],
+};
 beforeEach(() => {
   vi.stubEnv('NUNI_CLASSROOM_ENABLED', 'true');
   vi.stubEnv('NUNI_API_BASE_URL', 'https://api.nuni.tw');
@@ -173,14 +180,43 @@ it.each(['logout', 'memberships', 'merchant-applications', 'class-workspaces'])(
   },
 );
 it('forwards validated initial-menu prices in whole TWD, and validates the creation receipt', async () => {
-  respond(
-    { menuVersionId: 'food-menu_11111111-1111-4111-8111-111111111111', createdItems: 1 },
-    201,
-  );
+  const receipt = { menuVersionId: 'food-menu_11111111-1111-4111-8111-111111111111', createdItems: 1 };
+  fetcher.mockResolvedValueOnce(json(readyWorkspace)).mockResolvedValueOnce(json(receipt, 201));
   expect((await call(`${root}/initial-menu`, 'POST', menu)).status).toBe(201);
-  expect(JSON.parse(fetcher.mock.calls[0][1].body).items[0].priceMinor).toBe(120);
-  respond({ menuVersionId: 'food-menu_11111111-1111-4111-8111-111111111111', createdItems: 2 });
+  expect(fetcher.mock.calls[0][0]).toBe(`https://api.nuni.tw/v1/auth/platform/${root}`);
+  expect(fetcher.mock.calls[0][1]).toEqual(expect.objectContaining({ method: 'GET' }));
+  expect(JSON.parse(fetcher.mock.calls[1][1].body).items[0].priceMinor).toBe(120);
+  fetcher
+    .mockResolvedValueOnce(json(readyWorkspace))
+    .mockResolvedValueOnce(json({ menuVersionId: 'food-menu_11111111-1111-4111-8111-111111111111', createdItems: 2 }));
   expect((await call(`${root}/initial-menu`, 'POST', menu)).status).toBe(502);
+});
+it('rejects initial-menu while opening settings are still incomplete, without creating the menu', async () => {
+  respond(workspace);
+  const response = await call(`${root}/initial-menu`, 'POST', menu);
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({ error: 'FOOD_MERCHANT_MENU_NOT_READY' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0][0]).toBe(`https://api.nuni.tw/v1/auth/platform/${root}`);
+  expect(fetcher.mock.calls[0][1]).toEqual(expect.objectContaining({ method: 'GET' }));
+});
+it('rejects initial-menu for an already operating store, without creating the menu', async () => {
+  respond({
+    ...workspace,
+    merchantStatus: 'active',
+    locationStatus: 'open',
+    activated: true,
+    publicAccess: true,
+    managerConfirmed: true,
+    termsVersion: 'merchant-terms-v1',
+    publishedMenuItems: 1,
+    missingRequirements: [],
+  });
+  const response = await call(`${root}/initial-menu`, 'POST', menu);
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({ error: 'FOOD_MERCHANT_MENU_NOT_READY' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0][1]).toEqual(expect.objectContaining({ method: 'GET' }));
 });
 it.each([
   ['settings', 'PUT', { ...settings, role: 'admin' }],

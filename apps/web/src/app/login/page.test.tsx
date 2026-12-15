@@ -1131,6 +1131,7 @@ it('puts account sign-in first and reveals specialist work entries on request', 
   fireEvent.click(roles.querySelector('summary')!);
   expect(roles.open).toBe(true);
   expect(screen.getByRole('link', { name: '第一次申請店家進駐' }).getAttribute('href')).toBe('/merchant/apply');
+  expect(screen.getByRole('link', { name: '在 nuni 開店' }).getAttribute('href')).toBe('/merchant/start');
   expect(screen.getByRole('link', { name: '查看申請或進入門市' }).getAttribute('href')).toBe('/merchant/workspace?view=locations');
   expect(screen.getByRole('link', { name: '學生與教師進入課程' }).getAttribute('href')).toBe('/classroom');
   // 校方工作由學校連線授權；登入後回首頁「我的工作」。
@@ -1172,6 +1173,7 @@ it('preserves an unavailable campus when opening a public alternative from sign-
 it.each([
   '/merchant',
   '/merchant/apply',
+  '/merchant/start',
   '/merchant/workspace',
   '/merchant/workspace?view=locations',
   '/merchant/workspace?view=applications#merchant-applications-title',

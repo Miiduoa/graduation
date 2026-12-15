@@ -53,7 +53,7 @@ function expandAllServices() {
 
 it('provides one search entry and one assistant entry in the shared header', () => {
   const { container } = render(<AppHeader />);
-  expect(container.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
+  expect(container.querySelectorAll('summary[aria-label="搜尋服務、搜尋與所有服務"]')).toHaveLength(1);
   expect(screen.getAllByRole('button', { name: '問 nuni' })).toHaveLength(1);
   expect(screen.queryByRole('link', { name: '搜尋服務與語音輸入' })).toBeNull();
   expect(screen.getByRole('link', { name: '支援與回饋' }).getAttribute('href')).toBe('/support');
@@ -61,8 +61,8 @@ it('provides one search entry and one assistant entry in the shared header', () 
 
 it('moves through visible results with arrows and returns from the first result to search', () => {
   render(<CampusServiceMenu />);
-  const menu = screen.getByLabelText('搜尋與所有服務').closest('details')!;
-  fireEvent.click(screen.getByLabelText('搜尋與所有服務'));
+  const menu = screen.getByLabelText('搜尋服務、搜尋與所有服務').closest('details')!;
+  fireEvent.click(screen.getByLabelText('搜尋服務、搜尋與所有服務'));
   fireEvent(menu, new Event('toggle'));
   const field = screen.getByRole('searchbox', { name: '搜尋服務' });
   expect(document.activeElement).toBe(field);
@@ -84,7 +84,7 @@ it('moves through visible results with arrows and returns from the first result 
 
 it.each(['touch', 'pen'])('lets a %s opening browse services before activating the software keyboard', (pointerType) => {
   render(<CampusServiceMenu />);
-  const trigger = screen.getByLabelText('搜尋與所有服務');
+  const trigger = screen.getByLabelText('搜尋服務、搜尋與所有服務');
   const menu = trigger.closest('details')!;
   trigger.focus();
   const pointer = new Event('pointerdown', { bubbles: true });
@@ -104,7 +104,7 @@ it.each(['touch', 'pen'])('lets a %s opening browse services before activating t
 
 it('keeps keyboard opening and the search shortcut available after touch browsing', () => {
   render(<CampusServiceMenu />);
-  const trigger = screen.getByLabelText('搜尋與所有服務');
+  const trigger = screen.getByLabelText('搜尋服務、搜尋與所有服務');
   const menu = trigger.closest('details')!;
   const pointer = new Event('pointerdown', { bubbles: true });
   Object.defineProperty(pointer, 'pointerType', { value: 'touch' });
@@ -123,7 +123,7 @@ it('keeps keyboard opening and the search shortcut available after touch browsin
 
 it('does not consume modified or composing result-navigation keys', () => {
   render(<CampusServiceMenu />);
-  screen.getByLabelText('搜尋與所有服務').closest('details')!.open = true;
+  screen.getByLabelText('搜尋服務、搜尋與所有服務').closest('details')!.open = true;
   const link = screen.getByRole('link', { name: '課表' });
   link.focus();
   for (const options of [
@@ -141,7 +141,7 @@ it('does not consume modified or composing result-navigation keys', () => {
 
 it('keeps modified and composing arrow keys in the search field', () => {
   render(<CampusServiceMenu />);
-  screen.getByLabelText('搜尋與所有服務').closest('details')!.open = true;
+  screen.getByLabelText('搜尋服務、搜尋與所有服務').closest('details')!.open = true;
   const field = screen.getByRole('searchbox', { name: '搜尋服務' });
   field.focus();
   for (const options of [
@@ -541,7 +541,7 @@ it('closes from the touch control and restores focus to the service disclosure',
   const summary = screen.getByText('搜尋與所有服務').closest('summary')!;
   const menu = summary.closest('details')!;
   menu.open = true;
-  expect(summary.getAttribute('aria-label')).toBe('搜尋與所有服務');
+  expect(summary.getAttribute('aria-label')).toBe('搜尋服務、搜尋與所有服務');
   fireEvent.click(screen.getByRole('button', { name: '關閉所有服務' }));
   expect(menu.open).toBe(false);
   expect(document.activeElement).toBe(summary);
@@ -575,7 +575,7 @@ it('finds a service in place, keeps its school context, and resets an empty filt
 it('offers the named result before description matches and keeps keyboard selection in that order', () => {
   navigation.search = 'campus=nthu&session=private';
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByLabelText('搜尋與所有服務'));
+  fireEvent.click(screen.getByLabelText('搜尋服務、搜尋與所有服務'));
   const search = screen.getByRole('searchbox', { name: '搜尋服務' });
   fireEvent.change(search, { target: { value: '作業' } });
   const results = within(screen.getByRole('region', { name: '搜尋結果' }));
@@ -638,7 +638,7 @@ it('marks settings in the work tools without selecting the search trigger or 我
   render(<AppHeader />);
   const settings = within(screen.getByRole('navigation', { name: '工作工具' })).getByRole('link', { name: '設定' });
   expect(settings?.getAttribute('aria-current')).toBe('page');
-  expect(screen.getByLabelText('搜尋與所有服務').getAttribute('aria-current')).toBeNull();
+  expect(screen.getByLabelText('搜尋服務、搜尋與所有服務').getAttribute('aria-current')).toBeNull();
   expect(screen.getByRole('link', { name: '我的' }).getAttribute('aria-current')).toBeNull();
   expect(
     screen

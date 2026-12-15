@@ -744,10 +744,11 @@ async def check_unsigned_account_entry(page):
     await expect(page.get_by_role('heading', name='選擇登入方式', exact=True)).to_be_visible()
     role_links, role_summary = await open_account_role_links(page)
     await expect(role_links.get_by_role('link', name='第一次申請店家進駐')).to_have_attribute('href', '/merchant/apply')
-    await expect(role_links.get_by_role('link', name='查看申請或進入門市')).to_have_attribute('href', '/merchant/workspace')
+    await expect(role_links.get_by_role('link', name='在 nuni 開店')).to_have_attribute('href', '/merchant/start')
+    await expect(role_links.get_by_role('link', name='查看申請或進入門市')).to_have_attribute('href', '/merchant/workspace?view=locations')
     await expect(role_links.get_by_role('link', name='學生與教師進入課程')).to_have_attribute('href', '/classroom')
     await expect(role_links.get_by_role('link', name='平台管理員登入')).to_have_attribute('href', '/admin/login')
-    await expect(role_links.get_by_role('link')).to_have_count(4)
+    await expect(role_links.get_by_role('link')).to_have_count(5)
     await expect(page.get_by_role('button', name='登入校園帳號')).to_be_visible()
     await expect(page.get_by_role('button', name='用 Google 繼續')).to_be_visible()
     await expect(page.get_by_role('button', name='尋找學校')).to_be_visible()
@@ -1004,13 +1005,14 @@ async def check_unsigned_login_entry(page):
     roles, summary = await open_login_role_links(page)
     for label, href in [
         ('第一次申請店家進駐', '/merchant/apply'),
-        ('查看申請或進入門市', '/merchant/workspace'),
+        ('在 nuni 開店', '/merchant/start'),
+        ('查看申請或進入門市', '/merchant/workspace?view=locations'),
         ('學生與教師進入課程', '/classroom'),
         ('校方人員登入', '/login?reconnect=school&returnUrl=%2F'),
         ('平台管理員登入', '/admin/login'),
     ]:
         await expect(roles.get_by_role("link", name=link_name(label))).to_have_attribute('href', href)
-    await expect(roles.get_by_role('link')).to_have_count(5)
+    await expect(roles.get_by_role('link')).to_have_count(6)
     await summary.focus()
     await summary.press('Space')
     await expect(roles).not_to_be_visible()
@@ -1026,7 +1028,7 @@ async def check_unsigned_login_entry(page):
 async def check_merchant_entry_links(page):
     for entry, label, destination in [
         ('/login', '第一次申請店家進駐', '/merchant/apply'),
-        ('/auth/account', '查看申請或進入門市', '/merchant/workspace'),
+        ('/auth/account', '查看申請或進入門市', '/merchant/workspace?view=locations'),
     ]:
         await goto_path(page, entry)
         if entry == '/login':
@@ -1045,7 +1047,7 @@ async def check_merchant_entry_links(page):
 
 async def check_progressive_service_menu(page):
     """Keep every task reachable behind a compact first level and through Back."""
-    menu = page.locator('header details:has(> summary[aria-label="搜尋與所有服務"])')
+    menu = page.locator('header details:has(> summary[aria-label="搜尋服務、搜尋與所有服務"])')
     await expect(menu).to_have_js_property('open', True)
     # First level: two everyday entries per category. The rest stay behind 更多.
     primary = {
@@ -1066,9 +1068,10 @@ async def check_progressive_service_menu(page):
         '/groups', '/announcements', '/events', '/clubs',
         '/messages?inbox=school', '/dms?inbox=school', '/social',
         '/community', '/friends', '/map', '/bus', '/food', '/cafeteria', '/dormitory',
-        '/lost-found', '/merchant', '/library', '/career', '/school-info', '/ai-assistant',
+        '/lost-found', '/merchant/start', '/library', '/career', '/school-info', '/ai-assistant',
         '/support', '/account-deletion', '/profile', '/settings', '/classroom/account',
-        '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace',
+        '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply',
+        '/merchant/workspace?view=locations',
         '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
         '/unsubscribe', '/account-deletion/status',
         '/requests',
@@ -1099,6 +1102,10 @@ async def check_progressive_service_menu(page):
             assert query.get('inbox') in [['school'], ['platform']], href
             expected_scope['inbox'] = query['inbox']
             extra.append('inbox=' + query['inbox'][0])
+        if href.path == '/merchant/workspace':
+            assert query.get('view') == ['locations'], href
+            expected_scope['view'] = query['view']
+            extra.append('view=locations')
         if href.path == '/classroom' and query.get('workspace'):
             assert query.get('workspace') == ['tasks'], href
             assert query.get('task') == ['all'], href
@@ -2255,7 +2262,7 @@ async def main():
             await check_home_personalization(page)
             results.append('home preferences start collapsed, support keyboard editing and cancel, persist only in their campus scope')
             await wait_for_campus_header(page, 'pu', '靜宜大學')
-            services = page.locator('header summary[aria-label="搜尋與所有服務"]')
+            services = page.locator('header summary[aria-label="搜尋服務、搜尋與所有服務"]')
             await services.click()
             await check_progressive_service_menu(page)
             results.append('global menu keeps eight everyday entries, expands all available services and restores secondary work on Back')
@@ -2391,7 +2398,7 @@ async def main():
             await page.screenshot(path=str(OUT / 'home-oled-desktop.png'), full_page=True, animations='disabled')
             await page.set_viewport_size({'width': 390, 'height': 844})
             await wait_for_campus_header(page, 'pu', '靜宜大學')
-            await page.locator('header summary[aria-label="搜尋與所有服務"]').click()
+            await page.locator('header summary[aria-label="搜尋服務、搜尋與所有服務"]').click()
             await page.screenshot(path=str(OUT / 'services-oled-mobile.png'), animations='disabled')
             await page.get_by_role('button', name='關閉所有服務').click()
 

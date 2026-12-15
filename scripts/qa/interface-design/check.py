@@ -309,7 +309,7 @@ async def check_short_service_menu(page, report, capture):
         for width, height in ((390, 320), (640, 360)):
             await page.set_viewport_size({'width': width, 'height': height})
             await page.evaluate('window.scrollTo({top:0,behavior:"instant"})')
-            trigger = page.locator('summary[aria-label="搜尋與所有服務"]')
+            trigger = page.locator('summary[aria-label="搜尋服務、搜尋與所有服務"]')
             await trigger.click()
             close = page.get_by_role('button', name='關閉所有服務')
             await expect(close).to_be_in_viewport(ratio=1)
@@ -565,7 +565,7 @@ async def scenario(browser, origin, config, report):
         account = page.locator('summary[aria-label="帳號"]')
         voice = page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True)
         school = page.locator('summary[aria-label="切換校園：靜宜大學"]')
-        services = page.locator('summary[aria-label="搜尋與所有服務"]')
+        services = page.locator('summary[aria-label="搜尋服務、搜尋與所有服務"]')
         if config['role'] != 'guest':
             await account.click()
             await expect_one_popover()

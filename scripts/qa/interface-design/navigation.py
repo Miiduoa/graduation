@@ -202,7 +202,7 @@ async def check_deadline_reminder(page):
 
 async def check_service_navigation(page, config, report, capture):
     await page.get_by_role('button', name='返回今天', exact=True).click()
-    trigger = page.locator('summary[aria-label="搜尋與所有服務"]')
+    trigger = page.locator('summary[aria-label="搜尋服務、搜尋與所有服務"]')
     await trigger.click()
     menu = page.locator('header details[name="campus-navigation-popover"][open]').filter(has=trigger)
     field = menu.get_by_role('searchbox', name='搜尋服務', exact=True)

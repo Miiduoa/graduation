@@ -42,6 +42,7 @@ import {
   MERCHANT_NEEDS_INFORMATION_WITHOUT_NOTE,
   findNeedsInformationApplication,
   needsInformationDuplicateMessage,
+  isMerchantWorkspacePreparing,
   merchantApplicationNextStep,
   merchantOverviewNextStep,
 } from '@campus/shared/src/merchantJourney';
@@ -838,7 +839,7 @@ function AccountWorkspace({
       ? merchantOverviewNextStep(overview)
       : null;
   const preparingLocations = overview?.workspaces.filter(
-    (item) => !item.activated && manageableWorkspaces.has(workspaceKey(item)),
+    (item) => isMerchantWorkspacePreparing(item) && manageableWorkspaces.has(workspaceKey(item)),
   ) ?? [];
   const nextLocation = nextStep?.section === 'locations' && preparingLocations.length === 1
     ? preparingLocations[0]
