@@ -707,6 +707,62 @@
   border-bottom: 0;
 }
 
+/* Overview tables keep native column relationships and one keyboard-scrollable surface. */
+.overviewTableScroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.overviewTableScroll:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.overviewTableScroll > .overviewTable {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 760px) {
+  .overviewTableScroll[data-ready='true'] table {
+    min-width: 42rem;
+    table-layout: fixed;
+  }
+
+  .overviewTableScroll[data-ready='true'] thead th:first-child {
+    width: 13rem;
+  }
+
+  .overviewTableScroll[data-ready='true'] thead th:nth-child(2) {
+    width: 12rem;
+  }
+
+  .overviewTableScroll[data-ready='true'] thead th:nth-child(3) {
+    width: 9rem;
+  }
+
+  .overviewTableScroll[data-ready='true'] tbody :is(th, td) {
+    padding-block: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .overviewTableScroll .linkButton {
+    max-width: 100%;
+    white-space: normal;
+    text-align: start;
+  }
+
+  .overviewTableScroll time {
+    white-space: nowrap;
+  }
+}
+
 /* ── Quiet Ink Stamps ── */
 
 .badge {

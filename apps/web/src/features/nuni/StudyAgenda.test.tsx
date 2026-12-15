@@ -8,6 +8,7 @@ import type { StudyAgendaFilter } from './studyNavigation';
 
 const state = vi.hoisted(() => ({
   push: vi.fn(),
+  selectedSchool: null as { id: string; code: string } | null,
   load: vi.fn(),
   importsReady: true,
   refresh: vi.fn(),
@@ -46,6 +47,11 @@ vi.mock('@/lib/usePersonalImports', () => ({
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: state.push }),
   useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+vi.mock('@/components/SelectedSchoolProvider', () => ({
+  useOptionalSelectedSchool: () => state.selectedSchool
+    ? { selectedSchool: state.selectedSchool, loading: false, catalogStatus: 'ready' }
+    : null,
 }));
 vi.mock('@campus/shared/src/nuniStudyAgenda', async () => ({
   ...(await vi.importActual<typeof import('@campus/shared/src/nuniStudyAgenda')>(
@@ -127,6 +133,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   state.push.mockReset();
+  state.selectedSchool = null;
   window.history.replaceState({}, '', '/classroom');
   state.load.mockReset().mockResolvedValue(agenda([]));
   state.refresh.mockReset();
@@ -476,12 +483,26 @@ it('keeps records unknown when the local scope has not finished loading', async 
   }
 });
 
-it('hands only pending assignments to the assistant with the selected title encoded', async () => {
-  const title = '報告 A&B #2？';
-  state.load.mockResolvedValue(agenda([task(1, { title }), task(2, { kind: 'quiz' }), task(3)]));
-  render(<Harness />);
-  fireEvent.click(await screen.findByRole('button', { name: `安排準備時間，${title}` }));
-  expect(state.push).toHaveBeenCalledExactlyOnceWith(`/ai-assistant?q=${encodeURIComponent(`幫我安排時間準備「${title}」`)}`);
-  expect(screen.queryByRole('button', { name: '安排準備時間，學習任務 2' })).toBeNull();
-  expect(screen.getByRole('button', { name: '安排準備時間，學習任務 3' })).toBeTruthy();
-});
+it.each([['pu', 'PU'], ['nthu', 'NTHU']])(
+  'hands only pending assignments to the assistant within the resolved %s campus',
+  async (schoolId, schoolCode) => {
+    const title = '報告 A&B #2？';
+    state.selectedSchool = { id: schoolId, code: schoolCode };
+    window.history.replaceState({}, '', `/classroom?campus=${schoolId}&schoolId=stale&school=OLD&q=old&task=all&taskProfile=merchant`);
+    state.load.mockResolvedValue(agenda([task(1, { title }), task(2, { kind: 'quiz' }), task(3)]));
+    render(<Harness />);
+    const prepare = await screen.findByRole('button', { name: `安排準備時間，${title}` });
+    expect(state.push).not.toHaveBeenCalled();
+    fireEvent.click(prepare);
+    expect(state.push).toHaveBeenCalledOnce();
+    const destination = new URL(state.push.mock.calls[0][0], window.location.origin);
+    expect(destination.pathname).toBe('/ai-assistant');
+    expect([...destination.searchParams]).toEqual([
+      ['q', `幫我安排時間準備「${title}」`],
+      ['schoolId', schoolId], ['campus', schoolId], ['school', schoolCode],
+    ]);
+    expect(destination.hash).toBe('');
+    expect(screen.queryByRole('button', { name: '安排準備時間，學習任務 2' })).toBeNull();
+    expect(screen.getByRole('button', { name: '安排準備時間，學習任務 3' })).toBeTruthy();
+  },
+);

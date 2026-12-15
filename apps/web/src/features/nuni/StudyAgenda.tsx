@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/Button';
 import { CampusIcon } from '@/components/CampusIcon';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
+import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { classroomTasks, classroomTaskFocus, classroomTaskStatus, groupClassroomTasks, sortClassroomTasks, schoolCourseKey, type ClassroomTask } from './unifiedCoursework';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { useClasses } from './CourseUI';
@@ -45,13 +46,18 @@ const filterLabels: [StudyAgendaFilter, string][] = [
 
 function SchedulePreparation({ title }: { title: string }) {
   const router = useRouter();
+  const params = useSearchParams();
+  const campusSearch = useCampusNavigationSearch(params);
   return (
     <Button
       type="button"
       variant="secondary"
       className={styles.schedulePreparation}
       aria-label={`安排準備時間，${title}`}
-      onClick={() => router.push(`/ai-assistant?q=${encodeURIComponent(`幫我安排時間準備「${title}」`)}`)}
+      onClick={() => router.push(campusServiceHref(
+        `/ai-assistant?q=${encodeURIComponent(`幫我安排時間準備「${title}」`)}`,
+        campusSearch,
+      ))}
     >
       安排準備時間
     </Button>
