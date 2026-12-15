@@ -403,6 +403,17 @@ export function writeStoredWebPreferences(
   storage.setItem(webPreferencesStorageKey, JSON.stringify(prefs));
 }
 
+export function applyBrowserThemeColor(
+  doc: Partial<Pick<Document, 'querySelectorAll'>>,
+  dark: boolean,
+) {
+  const color = dark ? themeChromeColors.dark : themeChromeColors.light;
+  doc.querySelectorAll?.('meta[name="theme-color"]').forEach((meta) => {
+    if (meta.getAttribute('content') !== color) meta.setAttribute('content', color);
+    if (meta.hasAttribute('media')) meta.removeAttribute('media');
+  });
+}
+
 export function applyWebAppearancePreferences(
   doc: Pick<Document, 'documentElement'> & Partial<Pick<Document, 'querySelectorAll'>>,
   appearance: WebAppearancePreferences,
@@ -439,8 +450,5 @@ export function applyWebAppearancePreferences(
   root.style.setProperty('--font-h3-size', fontScale.h3);
   root.style.setProperty('--font-label-size', fontScale.label);
   root.style.setProperty('--font-label-sm-size', fontScale.labelSm);
-  doc.querySelectorAll?.('meta[name="theme-color"]').forEach((meta) => {
-    meta.setAttribute('content', dark ? themeChromeColors.dark : themeChromeColors.light);
-    meta.removeAttribute('media');
-  });
+  applyBrowserThemeColor(doc, dark);
 }

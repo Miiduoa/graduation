@@ -30,10 +30,10 @@ test('recognizes complete club membership scopes without losing a different club
 
 test('professional questions point at existing workspaces without repeating private query text or claiming execution', () => {
   const cases = [
-    ['teacher', '幫我批改學生的作業 PRIVATE_STUDENT_MARKER', ['classroom', 'leave-review', 'teacher']],
+    ['teacher', '幫我批改學生的作業 PRIVATE_STUDENT_MARKER', ['classroom', 'leave-review', 'teacher-appeals']],
     ['merchant', '幫我把門市訂單退款 PRIVATE_BUYER_MARKER', ['merchant']],
     ['club', '幫我審核社團成員 PRIVATE_MEMBER_MARKER', ['clubs', 'events', 'community']],
-    ['school', '幫我核准學生資格 PRIVATE_SCHOOL_MARKER', ['school-account', 'leave-review', 'teacher']],
+    ['school', '幫我核准學生資格 PRIVATE_SCHOOL_MARKER', ['school-account', 'leave-review', 'teacher-appeals']],
     ['platform', '幫我把這個帳號停權 PRIVATE_ACCOUNT_MARKER', ['admin']],
   ];
   for (const [profileId, question, serviceIds] of cases) {

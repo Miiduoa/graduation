@@ -728,8 +728,8 @@
     position: fixed;
     z-index: var(--z-nav);
     inset: auto 0 0;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     align-items: stretch;
     gap: 0;
     /* The measured offset is shared with content and floating panels. It must
@@ -757,16 +757,17 @@
   }
 
   .nav > a {
+    flex: 1 0 max-content;
     flex-direction: column;
     gap: 4px;
-    min-width: 0;
+    min-width: 44px;
     min-height: 56px;
     height: auto;
     padding: 8px 2px 8px;
     font-size: var(--font-label-size);
     line-height: 1.2;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -782,6 +783,7 @@
 
   .navLabel {
     flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .nav > a::after {
@@ -865,33 +867,39 @@
   }
 }
 
-/* Give school context and search their own row on phones. Short windows keep
-   the compact toolbar so the campus picker close control stays in view. */
+/* Give school context and search their own row on portrait phones. Short
+   windows retain the compact toolbar so large-text menus stay reachable. */
 @media (max-width: 480px) and (min-height: 481px) {
   .header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'brand account'
-      'campus search';
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px 12px;
     padding: calc(8px + env(safe-area-inset-top, 0px))
       max(16px, env(safe-area-inset-right, 0px)) 12px
       max(16px, env(safe-area-inset-left, 0px));
   }
 
-  .header:has(.campus:empty) {
-    grid-template-areas:
-      'brand account'
-      'search search';
+  .brand {
+    order: 0;
+    flex: 1 1 44px;
+    justify-content: flex-start;
   }
 
   .campus:empty {
     display: none;
   }
 
-  .campus {
+  /* Text-sized bases let these controls share a row until their labels need
+     the full width. Keep the header free of layout containment for its panels. */
+  .campus,
+  .serviceSearch {
+    flex: 1 1 max(8em, calc(50% - 6px));
     min-width: 0;
     max-width: none;
+  }
+
+  .campus {
+    order: 2;
   }
 
   .campus > details > summary {
@@ -899,12 +907,14 @@
   }
 
   .serviceSearch {
+    order: 3;
     width: 100%;
-    max-width: none;
   }
 
   .account {
-    justify-self: stretch;
+    order: 1;
+    flex: 0 0 auto;
+    min-inline-size: calc(50% - 6px);
     justify-content: flex-end;
     gap: 0;
   }
