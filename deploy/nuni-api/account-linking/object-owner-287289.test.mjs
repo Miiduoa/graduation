@@ -80,6 +80,25 @@ function matchingFiles() {
   });
 }
 
+const RUNNER_SETUP_SQL = Object.freeze([
+  'SET TRANSACTION ISOLATION LEVEL READ COMMITTED',
+  "SELECT set_config('search_path', 'public', true)",
+  'SELECT pg_advisory_xact_lock($1)',
+  'CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, checksum text NOT NULL)',
+  'SELECT checksum FROM schema_migrations WHERE id = $1',
+]);
+
+const FIRST_BEGIN_VERIFIER_SQL = Object.freeze([
+  "SET LOCAL lock_timeout = '5s'",
+  "SET LOCAL statement_timeout = '60s'",
+  "SET LOCAL idle_in_transaction_session_timeout = '90s'",
+  "SELECT name, setting, unit FROM pg_settings WHERE name IN ('lock_timeout', 'statement_timeout', 'idle_in_transaction_session_timeout') ORDER BY name",
+]);
+
+const ALTER_287 = 'ALTER TABLE public.platform_assistant_permissions ADD COLUMN assignment boolean';
+const ALTER_289 = 'ALTER TABLE public.platform_assistant_permissions ADD COLUMN tronclass boolean';
+const INSERT_287 = 'INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)';
+
 function fakeQuery({
   owner = EXPECTED_OBJECT_OWNER,
   settable = true,
@@ -142,6 +161,21 @@ function fakeQuery({
       return { rows: [{ role: currentUserAfter ?? current.user }] };
     }
     if (/\bALTER\s+TABLE\b/i.test(text) || /\bINSERT\s+INTO\b/i.test(text)) {
+      return { rows: [] };
+    }
+    const ended = text.trim().replace(/;+\s*$/u, '').trim().toUpperCase();
+    if (
+      ended === 'COMMIT'
+      || ended === 'ROLLBACK'
+      || /SET TRANSACTION ISOLATION LEVEL/i.test(text)
+      || /^SET LOCAL /i.test(text.trim())
+      || /set_config/i.test(text)
+      || /search_path/i.test(text)
+      || /pg_advisory_xact_lock/i.test(text)
+      || /CREATE TABLE IF NOT EXISTS/i.test(text)
+      || /pg_settings/i.test(text)
+      || /SELECT checksum/i.test(text)
+    ) {
       return { rows: [] };
     }
     throw new Error(`unexpected-sql:${text.slice(0, 80)}`);
@@ -413,4 +447,84 @@ test('migrate intercept GRANTs once then SET ROLE / RESET ROLE around DDL and in
   assert.equal(texts.filter((text) => text === GRANT_MIGRATOR_SQL).length, 1);
   assert.equal(lines.join('\n').includes('postgresql://'), false);
   assert.match(PINNED_MIGRATIONS_SQL, /schema_migrations/);
+});
+
+test('owner switch stays armed through documented runner setup then SET ROLE before ALTER TABLE', async () => {
+  const inner = fakeQuery();
+  const client = {
+    query: interceptClientQuery(inner.query, { applyGrant: false, verifyPins: false }),
+  };
+  await captureLogs(async () => {
+    await client.query('BEGIN');
+    for (const sql of FIRST_BEGIN_VERIFIER_SQL) await client.query(sql);
+    for (const sql of RUNNER_SETUP_SQL) await client.query(sql);
+    await client.query(ALTER_287);
+    await client.query(INSERT_287, [ASSIGNMENT_MIGRATION_ID, ASSIGNMENT_MIGRATION_CHECKSUM]);
+    await client.query('COMMIT');
+  });
+  const texts = inner.calls.map((call) => call.text);
+  assert.equal(texts.includes(GRANT_MIGRATOR_SQL), false);
+  const setAt = texts.indexOf(SET_LOCAL_ROLE_SQL);
+  const alterAt = texts.indexOf(ALTER_287);
+  const lockAt = texts.findIndex((text) => /pg_advisory_xact_lock/i.test(text));
+  const controlAt = texts.findIndex((text) => /CREATE TABLE IF NOT EXISTS/i.test(text));
+  const checksumAt = texts.findIndex((text) => /SELECT checksum/i.test(text));
+  const resetAt = texts.indexOf(RESET_ROLE_SQL);
+  const insertAt = texts.indexOf(INSERT_287);
+  assert.equal(lockAt >= 0 && controlAt >= 0 && checksumAt >= 0, true);
+  assert.equal(setAt >= 0 && alterAt >= 0 && resetAt >= 0 && insertAt >= 0, true);
+  assert.equal(lockAt < setAt, true);
+  assert.equal(controlAt < setAt, true);
+  assert.equal(checksumAt < setAt, true);
+  assert.equal(setAt < alterAt, true);
+  assert.equal(alterAt < resetAt, true);
+  assert.equal(resetAt < insertAt, true);
+  assert.equal(texts.filter((text) => text === SET_LOCAL_ROLE_SQL).length, 1);
+});
+
+test('already-applied runner transaction never SET ROLE', async () => {
+  const inner = fakeQuery();
+  const client = {
+    query: interceptClientQuery(inner.query, { applyGrant: false, verifyPins: false }),
+  };
+  await captureLogs(async () => {
+    await client.query('BEGIN');
+    for (const sql of RUNNER_SETUP_SQL) await client.query(sql);
+    await client.query('COMMIT');
+  });
+  const texts = inner.calls.map((call) => call.text);
+  assert.equal(texts.includes(SET_LOCAL_ROLE_SQL), false);
+  assert.equal(texts.includes(RESET_ROLE_SQL), false);
+  assert.equal(texts.includes(GRANT_MIGRATOR_SQL), false);
+});
+
+test('RESET ROLE then later ALTER TABLE in the same transaction SET ROLE again', async () => {
+  const inner = fakeQuery();
+  const client = {
+    query: interceptClientQuery(inner.query, { applyGrant: false, verifyPins: false }),
+  };
+  await captureLogs(async () => {
+    await client.query('BEGIN');
+    for (const sql of RUNNER_SETUP_SQL) await client.query(sql);
+    await client.query(ALTER_287);
+    await client.query(INSERT_287, [ASSIGNMENT_MIGRATION_ID, ASSIGNMENT_MIGRATION_CHECKSUM]);
+    await client.query(ALTER_289);
+    await client.query(INSERT_287, [TRONCLASS_PERMISSION_ID, TRONCLASS_PERMISSION_CHECKSUM]);
+  });
+  const texts = inner.calls.map((call) => call.text);
+  const firstAlter = texts.indexOf(ALTER_287);
+  const secondAlter = texts.indexOf(ALTER_289);
+  const setIndexes = texts
+    .map((text, index) => (text === SET_LOCAL_ROLE_SQL ? index : -1))
+    .filter((index) => index >= 0);
+  const resetIndexes = texts
+    .map((text, index) => (text === RESET_ROLE_SQL ? index : -1))
+    .filter((index) => index >= 0);
+  assert.equal(setIndexes.length, 2);
+  assert.equal(resetIndexes.length, 2);
+  assert.equal(setIndexes[0] < firstAlter, true);
+  assert.equal(firstAlter < resetIndexes[0], true);
+  assert.equal(resetIndexes[0] < setIndexes[1], true);
+  assert.equal(setIndexes[1] < secondAlter, true);
+  assert.equal(secondAlter < resetIndexes[1], true);
 });

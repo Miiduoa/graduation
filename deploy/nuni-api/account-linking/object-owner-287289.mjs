@@ -12,7 +12,9 @@
  * Login stays neondb_owner. migrate287289 --confirm may GRANT nuni_migrator
  * TO neondb_owner when pg_has_role(neondb_owner, nuni_migrator, 'MEMBER') is
  * false. No password, attribute, or other-role change. SET LOCAL ROLE runs
- * before 287/289 DDL; RESET ROLE runs before the schema_migrations insert.
+ * immediately before 287/289 ALTER TABLE, after the runner's isolation,
+ * search-path, advisory-lock, control-table and checksum queries. RESET ROLE
+ * runs before the schema_migrations insert.
  *
  * --import as a preload intercepts BEGIN / DDL / INSERT inside dist/migrate.js.
  * readonly-290.mjs imports inspectObjectOwners only (no GRANT, no SET ROLE).
@@ -115,6 +117,18 @@ function isBegin(sql) {
 function isManifestInsert(sql) {
   if (typeof sql !== 'string') return false;
   return /\bINSERT\s+INTO\b/i.test(sql) && /schema_migrations/i.test(sql);
+}
+
+function isCommitOrRollback(sql) {
+  if (typeof sql !== 'string') return false;
+  const text = sql.trim().replace(/;+\s*$/u, '').trim().toUpperCase();
+  return text === 'COMMIT'
+    || text === 'ROLLBACK'
+    || text === 'ABORT'
+    || text === 'COMMIT TRANSACTION'
+    || text === 'ROLLBACK TRANSACTION'
+    || text === 'COMMIT WORK'
+    || text === 'ROLLBACK WORK';
 }
 
 function looksLikeDdl(sql) {
@@ -324,7 +338,7 @@ export function interceptClientQuery(originalQuery, options = {}) {
   const readFile = options.readFile ?? readFileSync;
   const migrationsDir = options.migrationsDir ?? IMAGE_MIGRATIONS_DIR;
   let grantEnsured = false;
-  let afterBegin = false;
+  let inTransaction = false;
   let roleSet = false;
 
   return function (...args) {
@@ -342,7 +356,7 @@ export function interceptClientQuery(originalQuery, options = {}) {
           throw new Error('object-owner-unreported');
         }
         const value = await result;
-        afterBegin = true;
+        inTransaction = true;
         roleSet = false;
         if (verifyPins) {
           await verifyPinned287289(bound, { readFile, migrationsDir });
@@ -351,30 +365,34 @@ export function interceptClientQuery(originalQuery, options = {}) {
       });
     }
 
+    if (isCommitOrRollback(sql)) {
+      inTransaction = false;
+      roleSet = false;
+      return originalQuery.apply(this, args);
+    }
+
     if (isManifestInsert(sql)) {
       return Promise.resolve().then(async () => {
         if (roleSet) {
           await originalQuery.call(this, RESET_ROLE_SQL);
           roleSet = false;
         }
-        afterBegin = false;
         return originalQuery.apply(this, args);
       });
     }
 
-    if (afterBegin && looksLikeDdl(sql)) {
-      afterBegin = false;
+    if (inTransaction && looksLikeDdl(sql)) {
       return Promise.resolve().then(async () => {
-        await applySetLocalObjectOwner(bound);
-        roleSet = true;
+        if (!roleSet) {
+          await applySetLocalObjectOwner(bound);
+          roleSet = true;
+        }
         return originalQuery.apply(this, args);
       });
     }
 
-    if (afterBegin) {
-      afterBegin = false;
-    }
-
+    // Isolation, search_path, advisory lock, control-table and checksum
+    // queries run after BEGIN and must not drop the pending owner switch.
     return originalQuery.apply(this, args);
   };
 }
