@@ -243,6 +243,62 @@ it('hides the school coursework notice when every enabled TronClass source succe
   expect(screen.queryByRole('button', { name: '重試學校課務' })).toBeNull();
 });
 
+it('summarises many current-term homework misses in one line', async () => {
+  const snapshot = state.view.snapshot!;
+  state.view = {
+    ...state.view,
+    snapshot: {
+      ...snapshot,
+      partial: true,
+      errors: Array.from({ length: 12 }, (_, index) => ({
+        courseId: 100 + index,
+        area: 'homework' as const,
+        message: `課程${index + 1}的作業尚未完整讀取，請重新整理。`,
+        kind: 'transient' as const,
+        courseScope: 'current' as const,
+        courseName: `課程${index + 1}`,
+      })),
+    },
+  };
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  expect(screen.getByText('有 12 門課的作業暫時讀不到，請重試。')).toBeTruthy();
+  expect(screen.queryByText(/尚未完整讀取，請重新整理/)).toBeNull();
+  expect(screen.getByText('查看哪幾門')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重試學校課務' })).toBeTruthy();
+});
+
+it('hides the school coursework notice when only old spaces failed', async () => {
+  const snapshot = state.view.snapshot!;
+  state.view = {
+    ...state.view,
+    snapshot: {
+      ...snapshot,
+      partial: true,
+      errors: [
+        {
+          courseId: 9,
+          area: 'homework',
+          message: '112-2 英文(二)重要通知的作業尚未完整讀取，請重新整理。',
+          kind: 'transient',
+          courseScope: 'non_course',
+          courseName: '112-2 英文(二)重要通知',
+        },
+        {
+          courseId: 8,
+          area: 'homework',
+          message: '109(1)營養代謝的作業尚未完整讀取，請重新整理。',
+          kind: 'transient',
+          courseScope: 'past',
+          courseName: '109(1)營養代謝',
+        },
+      ],
+    },
+  };
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  expect(screen.queryByText(/作業暫時讀不到/)).toBeNull();
+  expect(screen.queryByRole('button', { name: '重試學校課務' })).toBeNull();
+});
+
 it('names the failed school source instead of a generic partial banner', async () => {
   const snapshot = state.view.snapshot!;
   state.view = {

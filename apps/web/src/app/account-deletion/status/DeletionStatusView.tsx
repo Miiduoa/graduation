@@ -10,7 +10,6 @@ import {
   COOKIE_ABSENT_COPY,
   INVALID_TOKEN_COPY,
   NOT_FOUND_COPY,
-  PUBLIC_PAGE_INTRO,
   QUERY_UNAVAILABLE_COPY,
   REVOKE_CONFIRM_BODY,
   REVOKED_COPY,
@@ -94,7 +93,7 @@ export function DeletionStatus() {
   }
 
   return (
-    <SiteShell title="刪除進度" subtitle={PUBLIC_PAGE_INTRO}>
+    <SiteShell title="刪除進度">
       {error ? (
         <p role="alert" className={styles.errorNotice}>
           {error}

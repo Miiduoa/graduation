@@ -493,14 +493,14 @@ it('lets every signed-in account check its workspaces and hides the entry until 
   state.user = null;
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   const { rerender } = render(<ProfilePage />);
-  expect(screen.getByRole('link', { name: '切換工作' }).getAttribute('href')).toBe('/me/workspaces');
+  expect(screen.getByRole('link', { name: '切換工作' }).getAttribute('href')).toBe('/profile/work');
   state.nuni.loading = true;
   rerender(<ProfilePage />);
   expect(screen.queryByRole('link', { name: '切換工作' })).toBeNull();
   state.nuni.loading = false;
   state.nuni.session = { platformAccountId: 'pa_b', context: 'b', isPlatformOperator: false };
   rerender(<ProfilePage />);
-  expect(screen.getByRole('link', { name: '切換工作' }).getAttribute('href')).toBe('/me/workspaces');
+  expect(screen.getByRole('link', { name: '切換工作' }).getAttribute('href')).toBe('/profile/work');
   state.nuni.error = '無法確認登入狀態';
   rerender(<ProfilePage />);
   expect(screen.queryByRole('link', { name: '切換工作' })).toBeNull();

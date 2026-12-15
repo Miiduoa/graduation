@@ -6,6 +6,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useSyncExternalStore,
   ReactNode,
@@ -53,6 +54,29 @@ const subscribeToPageActivity = (onChange: () => void) => {
 const pageIsInactive = () => document.visibilityState !== 'visible' || !document.hasFocus();
 const serverPageIsInactive = () => true;
 
+// Exit and reposition timings come from the same CSS tokens as the stylesheet,
+// so the OS and account reduced-motion settings (which zero them) apply here too.
+const EXIT_FALLBACK_MS = 50;
+
+function readToken(name: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function tokenDuration(name: string, fallback: number) {
+  const raw = readToken(name);
+  const value = Number.parseFloat(raw);
+  if (Number.isNaN(value)) return fallback;
+  if (raw.endsWith('ms')) return value;
+  if (raw.endsWith('s')) return value * 1000;
+  return fallback;
+}
+
+function currentTranslateY(node: HTMLElement) {
+  const { transform } = getComputedStyle(node);
+  if (!transform || transform === 'none' || typeof DOMMatrixReadOnly !== 'function') return 0;
+  return new DOMMatrixReadOnly(transform).m42;
+}
+
 const ToastContext = createContext<ToastContextType | null>(null);
 
 export function useToast() {
@@ -87,6 +111,61 @@ export function ToastProvider({
     serverPageIsInactive,
   );
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const regionRef = useRef<HTMLDivElement>(null);
+  const layoutTops = useRef(new Map<string, number>());
+  const moves = useRef(new Map<string, Animation>());
+
+  // When a notification is added or removed, the others are measured before and
+  // after, then slide from their old place with a transform (no height or top).
+  useLayoutEffect(() => {
+    const region = regionRef.current;
+    if (!region) return;
+    const duration = tokenDuration('--duration-move', 320);
+    const easing = readToken('--ease-enter') || 'ease-out';
+    const canMove = duration > 0 && !prefersReducedMotion();
+    const regionTop = region.getBoundingClientRect().top - region.scrollTop;
+    const tops = new Map<string, number>();
+
+    region.querySelectorAll<HTMLElement>('[data-toast-id]').forEach((node) => {
+      const id = node.dataset.toastId;
+      if (!id) return;
+      const top = regionTop + node.offsetTop;
+      tops.set(id, top);
+      const previous = layoutTops.current.get(id);
+      const running = moves.current.get(id);
+      // Interrupted slide: continue from where the notification is drawn now.
+      const carried = running ? currentTranslateY(node) : 0;
+      if (running) {
+        running.cancel();
+        moves.current.delete(id);
+      }
+      if (
+        !canMove ||
+        previous === undefined ||
+        node.hasAttribute('data-leaving') ||
+        typeof node.animate !== 'function'
+      ) {
+        return;
+      }
+      const delta = previous - top + carried;
+      if (Math.abs(delta) < 1) return;
+      const animation = node.animate(
+        [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0px)' }],
+        { duration, easing },
+      );
+      const clear = () => {
+        if (moves.current.get(id) === animation) moves.current.delete(id);
+      };
+      animation.onfinish = clear;
+      animation.oncancel = clear;
+      moves.current.set(id, animation);
+    });
+
+    layoutTops.current = tops;
+    for (const id of moves.current.keys()) {
+      if (!tops.has(id)) moves.current.delete(id);
+    }
+  }, [toasts]);
 
   const dismiss = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -138,6 +217,7 @@ export function ToastProvider({
       {mounted &&
         createPortal(
           <div
+            ref={regionRef}
             className={styles.region}
             data-position={position}
             // Named in the document (not the CSS module) so globals.css keeps
@@ -174,33 +254,34 @@ function ToastItem({ toast, onDismiss, pageInactive }: ToastItemProps) {
   };
   const duration = toast.duration ?? 4000;
   const remaining = useRef(duration);
-  const element = useRef<HTMLDivElement>(null);
   const leavingRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = pageInactive || hovered || focused || leaving;
 
-  // Fade out before removal (exit is shorter than entry). Without the Web
-  // Animations API, or when motion is reduced, the toast is removed at once.
+  // Fade out before removal: `data-leaving` drives a CSS transition (opacity and
+  // transform, exit tokens). When motion is reduced the toast is removed at once.
   const leave = useCallback(() => {
     if (leavingRef.current) return;
     leavingRef.current = true;
-    const node = element.current;
-    if (!node || typeof node.animate !== 'function' || prefersReducedMotion()) {
+    if (prefersReducedMotion() || tokenDuration('--duration-exit', motion.duration.exit) <= 0) {
       onDismiss(toast.id);
       return;
     }
     setLeaving(true);
-    const remove = () => onDismiss(toast.id);
-    node
-      .animate([{ opacity: 0, transform: 'scale(0.98)' }], {
-        duration: motion.duration.exit,
-        easing: motion.easing.exit,
-        fill: 'forwards',
-      })
-      .finished.then(remove, remove);
   }, [onDismiss, toast.id]);
+
+  // The transition end removes the toast; this timer covers browsers or states
+  // where no transition event arrives.
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(
+      () => onDismiss(toast.id),
+      tokenDuration('--duration-exit', motion.duration.exit) + EXIT_FALLBACK_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [leaving, onDismiss, toast.id]);
 
   useEffect(() => {
     if (duration <= 0 || paused) return;
@@ -215,10 +296,13 @@ function ToastItem({ toast, onDismiss, pageInactive }: ToastItemProps) {
 
   return (
     <div
-      ref={element}
       className={`${styles.toast} ${styles[toast.type]}`}
+      data-toast-id={toast.id}
       data-leaving={leaving || undefined}
       inert={leaving || undefined}
+      onTransitionEnd={(event) => {
+        if (leavingRef.current && event.target === event.currentTarget) onDismiss(toast.id);
+      }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}

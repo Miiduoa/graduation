@@ -200,6 +200,7 @@ it.each([
   navigation.pathname = pathname;
   render(<ServiceBreadcrumbs />);
   expect(screen.getByText(label).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByText(label).getAttribute('aria-current')).toBe('page');
   expect(screen.queryByRole('link', { name: '課程工作台' })).toBeNull();
 });
 

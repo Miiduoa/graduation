@@ -23,6 +23,9 @@ import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
 import { takeSignedInLanding, workbenchLanding } from '@/lib/signedInLanding';
+import { usePuOfficialCreditAudit } from '@/lib/usePuOfficialCreditAudit';
+import { HomeRecommendations } from '@/components/today/HomeRecommendations';
+import { rankHomeRecommendations } from '@campus/shared/src/homeRecommendations';
 import { todayAgentTaskKey, tronClassTodayAgentTasks } from '@/lib/todayAgentTasks';
 import styles from './home.module.css';
 
@@ -173,6 +176,67 @@ export default function HomePage() {
     ...(!rows.nuni?.loading && !rows.nuni?.error ? nuniTasks ?? [] : []),
     ...schoolTasks,
   ], [nuniTasks, rows.nuni?.loading, rows.nuni?.error, schoolTasks]);
+  const creditAudit = usePuOfficialCreditAudit(schoolCourseworkCampusId ?? null);
+  const firstTeachingHref = teaching[0] ? teachingCourseHref(teaching[0]) : null;
+  const teachingCount = teaching.length;
+  const studyingCount = studying.length;
+  const creditAuditStatus = !schoolCourseworkCampusId
+    ? 'unavailable'
+    : creditAudit.loading
+      ? 'loading'
+      : creditAudit.needsLogin
+        ? 'needs-login'
+        : creditAudit.error
+          ? 'error'
+          : creditAudit.snapshot
+            ? 'ready'
+            : 'unavailable';
+  const recommendations =
+    !now || blocked || sessionLoading
+      ? []
+      : rankHomeRecommendations({
+          now,
+          signedIn,
+          roles: {
+            isPlatformOperator,
+            schoolRole: uid ? role : null,
+            campusRole: campusRole ?? null,
+            teachingCourseCount: teachingCount,
+            studyingCourseCount: studyingCount,
+            appealsAssigned,
+            operatorHref: isPlatformOperator
+              ? workbenchLanding({ isPlatformOperator: true })
+              : null,
+            teacherHref: firstTeachingHref,
+            schoolWorkHref: uid ? workbenchLanding({ schoolRoles }) : null,
+          },
+          school: {
+            linked: Boolean(
+              uid || (platformSession?.courseworkRevision && schoolCourseworkCampusId),
+            ),
+            schoolId: schoolCourseworkCampusId ?? null,
+          },
+          affiliation: null,
+          nextClass: null,
+          todos: todos.map((todo) => ({
+            id: todo.id,
+            title: todo.title,
+            dueAt:
+              typeof todo.dueAt === 'number' && Number.isFinite(todo.dueAt)
+                ? new Date(todo.dueAt).toISOString()
+                : null,
+            href: todo.href ?? null,
+          })),
+          todosStatus: !signedIn
+            ? 'unavailable'
+            : busy
+              ? 'loading'
+              : error || data?.tasksError
+                ? 'error'
+                : 'ready',
+          creditAudit: creditAuditStatus === 'ready' ? creditAudit.snapshot : null,
+          creditAuditStatus,
+        });
   const refreshing = loading && Boolean(data);
   // A missing school connection is setup, not a failed read; TodayWelcome holds the entry.
   const readFailures = sources.filter((source) => {
@@ -344,6 +408,12 @@ export default function HomePage() {
       )}
       {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <LinkedSchoolTimetable />}
       {blocked && assistant}
+      {!blocked && signedIn ? (
+        <HomeRecommendations
+          recommendations={recommendations}
+          loading={signedIn && (busy || creditAudit.loading) && !recommendations.length}
+        />
+      ) : null}
       {data?.recentFeedback?.length ? (
         // Published grades stay reachable from Today: one row per assignment, score and comment only.
         <section className={styles.todayFeedback} aria-labelledby="feedback-title">

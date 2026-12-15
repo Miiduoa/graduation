@@ -189,8 +189,12 @@ export function CampusTabBarView({
           styles.item,
           {
             borderRadius: theme.radius.lg,
+            // The sliding pill paints the selected background once it is measured;
+            // the tab paints it itself only before that.
             backgroundColor: focused
-              ? theme.colors.accentSoft
+              ? indicatorTarget === null
+                ? theme.colors.accentSoft
+                : 'transparent'
               : pressed
                 ? theme.colors.surfaceInteractive
                 : 'transparent',
@@ -339,16 +343,16 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: 'absolute',
-    top: -4,
-    right: -10,
-    minWidth: 16,
+    top: -6,
+    right: -12,
+    minWidth: 18,
     // Grows with the 1.3× text cap instead of clipping the count.
-    minHeight: 16,
+    minHeight: 18,
     paddingHorizontal: 4,
     borderRadius: 9999,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
   },
-  badgeText: { fontSize: 9, lineHeight: 12, fontWeight: '700' },
+  badgeText: { fontSize: 12, lineHeight: 16, fontWeight: '700' },
 });

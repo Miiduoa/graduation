@@ -15,6 +15,7 @@ import { schoolEnglishName } from '@campus/shared/src/schools';
 import { useAuth } from '@/components/AuthGuard';
 import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { SiteShell } from '@/components/SiteShell';
+import { ContextActions } from '@/components/ContextActions';
 import { buttonClassName } from '@/components/ui/Button';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { StatusPill } from '@/components/ui/StatusPill';
@@ -128,6 +129,7 @@ function SchoolInfoContent({
   return (
     <SiteShell title="學校資訊" schoolName={info.name}>
       <div className={`pageStack ${styles.page}`}>
+        <ContextActions screen="campusInfo" />
         <SummaryCard as="div" variant="soft" className={styles.header}>
           <div data-testid="school-info-plaque">
             <h2 className={styles.schoolName}>{info.name}</h2>

@@ -398,7 +398,7 @@ function BoardsContent(props: {
                           flexShrink: 0,
                         }}
                       >
-                        {isSub ? '🔔 已訂閱' : '訂閱'}
+                        {isSub ? '已訂閱' : '訂閱'}
                       </button>
                     </div>
                   );

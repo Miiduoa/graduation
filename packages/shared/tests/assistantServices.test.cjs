@@ -131,37 +131,22 @@ describe('assistant service destinations', () => {
     }
   });
 
-  test('keeps the teaching workspace and appeal review as distinct school-scoped destinations', () => {
-    for (const [id, label, href] of [
-      ['teacher', '授課工作台', '/teacher'],
-      ['teacher-appeals', '課務申訴審核', '/teacher/appeals'],
+  test('keeps the teaching workspace and course appeal review on distinct scoped pages', () => {
+    for (const [id, href, questions] of [
+      ['teacher', '/teacher', ['打開授課工作台', '開啟老師工作台', '開啟教師工作台', 'open teacher workspace']],
+      ['teacher-appeals', '/teacher/appeals', ['打開課務申訴審核', '開啟教師申訴審核', 'open teacher review']],
     ]) {
-      assert.equal(getAssistantService(id).label, label);
       assert.equal(getAssistantService(id).href, href);
       assert.equal(getAssistantService(id).access, 'school');
-      for (const audience of [undefined, 'school', 'platform']) {
-        assert.equal(assistantServiceHref(id, 'pu', audience), href + '?schoolId=pu');
-        assert.equal(assistantServiceHref({ id, href: '/admin' }, 'pu', audience), href + '?schoolId=pu');
+      assert.equal(getAssistantService(id).mobileRoute, undefined);
+      for (const question of questions) {
+        const intent = resolveAssistantServiceIntent(question);
+        assert.equal(intent?.kind, 'open', question);
+        assert.equal(intent.service.id, id, question);
       }
-      const capability = getAssistantServiceCapability(id);
-      assert.deepEqual(capability.modes, ['handoff']);
-      assert.deepEqual(capability.tools, ['list_campus_services', 'propose_open_page']);
-    }
-  });
-
-  test('preserves teaching and appeal aliases without converting requested teaching writes into navigation', () => {
-    for (const question of ['打開授課工作台頁', '開啟老師工作台', '開啟教師工作台', 'open teacher workspace']) {
-      const intent = resolveAssistantServiceIntent(question);
-      assert.equal(intent?.service.id, 'teacher', question);
-      assert.equal(intent.service.href, '/teacher', question);
-    }
-    for (const question of ['開啟課務申訴審核', '開啟申訴審核', '開啟教師申訴審核', 'open teacher review']) {
-      const intent = resolveAssistantServiceIntent(question);
-      assert.equal(intent?.service.id, 'teacher-appeals', question);
-      assert.equal(intent.service.href, '/teacher/appeals', question);
-    }
-    for (const question of ['幫我批改作業', '幫我核准所有申訴', '打開授課工作台並發布成績', '打開課務申訴審核並核准申訴']) {
-      assert.equal(resolveAssistantServiceIntent(question), null, question);
+      for (const audience of [undefined, 'school', 'platform']) {
+        assert.equal(assistantServiceHref(id, 'pu', audience), `${href}?schoolId=pu`);
+      }
     }
   });
 

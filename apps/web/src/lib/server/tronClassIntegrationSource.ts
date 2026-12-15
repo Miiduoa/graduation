@@ -3,6 +3,11 @@ import { normalizeTronClassOtherActivityType, type TronClassOtherActivity } from
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
 import { authorizedTronClassStudentRole, intersectDuplicateTronClassCourse, listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import {
+  classifyTronClassCourse,
+  tronClassCourseScopeSignals,
+  type TronClassCourseScope,
+} from '@campus/shared/src/tronClassCourseScope';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { normalizeTronClassScheduleText } from '@campus/shared/src/imports/tronClassTimetable';
 import { readCourseCredit } from '@campus/shared/src/courseCredits';
@@ -41,7 +46,10 @@ import { isTronClassSourceVisible } from './tronClassSourceVisibility';
 import { isTronClassMaterialDownloadAllowed, tronClassMaterialUploadKey } from './tronClassMaterialFile';
 
 const READ_BUDGET_MS = 50_000;
+const HOMEWORK_RETRY_MS = 500;
 const MAX_FEED_ITEMS = 5_000;
+
+type HomeworkReadReason = 'http' | 'invalid_shape' | 'invalid_row' | 'pagination' | 'timeout' | 'budget';
 
 type BindingService = ReturnType<typeof createTronClassBindingService>;
 /**
@@ -72,6 +80,22 @@ function time(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 80) return null;
   const instant = parseTaipeiInstant(value);
   return instant === null ? null : new Date(instant).toISOString();
+}
+
+function dateField(value: unknown): string | undefined {
+  const raw = text(value, 40);
+  return raw && parseTaipeiInstant(raw) !== null ? raw : undefined;
+}
+
+function courseTypeField(value: unknown): number | undefined {
+  const numeric = typeof value === 'number' ? value
+    : typeof value === 'string' && /^-?\d+$/.test(value.trim()) ? Number(value.trim()) : NaN;
+  return Number.isSafeInteger(numeric) ? numeric : undefined;
+}
+
+function yearCodeField(value: unknown): string {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 80 && value <= 200) return String(value);
+  return text(value, 20);
 }
 
 function rethrowSession(error: unknown): void {
@@ -106,6 +130,12 @@ function parseCourses(
     const teachers = Array.isArray(row.teachers) && row.teachers.length ? row.teachers
       : Array.isArray(row.instructors) ? row.instructors : [];
     const semester = record(row.semester);
+    const academicYear = record(row.academic_year);
+    const semesterCode = text(semester.code, 40);
+    const academicYearCode = yearCodeField(academicYear.code) || yearCodeField(row.academic_year);
+    const startDate = dateField(row.start_date);
+    const endDate = dateField(row.end_date);
+    const courseType = courseTypeField(row.course_type);
     const credit = readCourseCredit(row.credit ?? row.credits);
     const datedMeetings = row.datedMeetings === undefined ? undefined : decodeTronClassDatedMeetings(row.datedMeetings);
     const scheduleWindow = row.scheduleWindow === undefined ? undefined : decodeTronClassScheduleWindow(row.scheduleWindow);
@@ -123,6 +153,11 @@ function parseCourses(
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
+      ...(semesterCode ? { semesterCode } : {}),
+      ...(academicYearCode ? { academicYear: academicYearCode } : {}),
+      ...(startDate ? { startDate } : {}),
+      ...(endDate ? { endDate } : {}),
+      ...(courseType === undefined ? {} : { courseType }),
       ...(credit === null ? {} : { credit }),
       status: text(row.status, 40), href: tronClassCourseHref(id, origin),
       courseRole,
@@ -156,37 +191,148 @@ function parseHomework(raw: unknown, course: TronClassCourseSummary): TronClassH
   };
 }
 
-function courseError(course: TronClassCourseSummary, area: TronClassSyncError['area']): TronClassSyncError {
+function courseScopeOf(course: TronClassCourseSummary): TronClassCourseScope {
+  return course.courseScope ?? 'current';
+}
+
+function courseError(
+  course: TronClassCourseSummary,
+  area: TronClassSyncError['area'],
+  extra?: Pick<TronClassSyncError, 'kind' | 'message'>,
+): TronClassSyncError {
   const names = { homework: '作業', materials: '教材', announcements: '公告', courses: '課程' };
-  return { courseId: course.id, area, message: `${course.name}的${names[area]}尚未完整讀取，請重新整理。` };
+  return {
+    courseId: course.id,
+    area,
+    message: extra?.message ?? `${course.name}的${names[area]}尚未完整讀取，請重新整理。`,
+    kind: extra?.kind ?? 'transient',
+    courseScope: courseScopeOf(course),
+    courseName: course.name,
+  };
+}
+
+function logHomeworkReadFailed(
+  reason: HomeworkReadReason,
+  status: number | null | undefined,
+  course: TronClassCourseSummary,
+): void {
+  console.info(JSON.stringify({
+    msg: 'tronclass_homework_read_failed',
+    reason,
+    status: status ?? null,
+    semesterCode: course.semesterCode ?? course.semester ?? null,
+    courseType: course.courseType ?? null,
+  }));
+}
+
+function isAbsentHomeworkStatus(status: number | null): boolean {
+  return status === 404 || status === 410;
+}
+
+function isTransientHomeworkStatus(status: number | null): boolean {
+  return status === 429 || (status !== null && status >= 500);
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('aborted'));
+    };
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function withCourseScope(course: TronClassCourseSummary, now: Date): TronClassCourseSummary {
+  const signals = tronClassCourseScopeSignals(course, now);
+  if (signals.missingTerm && signals.scope === 'current') {
+    console.info(JSON.stringify({
+      msg: 'tronclass_course_scope_incomplete',
+      reason: 'missing_term',
+      courseType: course.courseType ?? null,
+    }));
+  }
+  return { ...course, courseScope: signals.scope };
+}
+
+/** Persisted course-index must stay readable by main's `decodeTronClassCourseIndex`. */
+function publishedCourseIndexCourse(course: TronClassCourseSummary): TronClassCourseSummary {
+  return {
+    id: course.id,
+    name: course.name,
+    code: course.code,
+    teachers: course.teachers,
+    semester: course.semester,
+    status: course.status,
+    href: course.href,
+    ...(course.credit === undefined ? {} : { credit: course.credit }),
+    ...(course.scheduleText === undefined ? {} : { scheduleText: course.scheduleText }),
+    ...(course.schedule === undefined ? {} : { schedule: course.schedule }),
+    ...(course.datedMeetings === undefined ? {} : { datedMeetings: course.datedMeetings }),
+    ...(course.scheduleWindow === undefined ? {} : { scheduleWindow: course.scheduleWindow }),
+    ...(course.courseRole === undefined ? {} : { courseRole: course.courseRole }),
+    ...(course.studentAuthorized ? { studentAuthorized: true as const } : {}),
+  };
 }
 
 async function readHomework(
   source: Source, cookies: Record<string, string>, course: TronClassCourseSummary,
-  check: () => Promise<void>, read: ReadStep,
+  check: () => Promise<void>, read: ReadStep, retryMs: number,
 ): Promise<{ homework: TronClassHomeworkItem[]; errors: TronClassSyncError[] }> {
   const items: TronClassHomeworkItem[] = [];
   const seen = new Set<number>();
   let accumulated = 0;
+  let skippedRows = 0;
+  const fail = (
+    reason: HomeworkReadReason,
+    status: number | null | undefined,
+    kind: TronClassSyncError['kind'] = 'transient',
+  ): { homework: TronClassHomeworkItem[]; errors: TronClassSyncError[] } => {
+    logHomeworkReadFailed(reason, status, course);
+    const message = kind === 'partial' && skippedRows > 0
+      ? `${course.name}有 ${skippedRows} 筆作業資料無法解析。`
+      : `${course.name}的作業暫時讀不到。`;
+    return {
+      homework: items,
+      errors: [courseError(course, 'homework', { kind, message })],
+    };
+  };
   try {
     for (let page = 1; page <= HOMEWORK_MAX_PAGES; page++) {
       await check();
-      const response = await read(options => source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE, options));
+      let response = await read(options => source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE, options));
+      if (!response.ok && (isTransientHomeworkStatus(response.status) || response.status === null)) {
+        await wait(retryMs);
+        await check();
+        response = await read(options => source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE, options));
+      }
       if (!response.ok) {
-        return { homework: [], errors: [courseError(course, 'homework')] };
+        if (isAbsentHomeworkStatus(response.status)) return { homework: items, errors: [] };
+        return fail('http', response.status);
       }
       const rows = response.value.homework_activities;
-      if (!Array.isArray(rows) || rows.length > HOMEWORK_PAGE_SIZE) throw new Error('Invalid homework page');
+      if (!Array.isArray(rows)) return fail('invalid_shape', 200);
+      if (rows.length > HOMEWORK_PAGE_SIZE) return fail('pagination', 200);
       for (const raw of rows) {
         const row = record(raw);
         const id = positiveId(row.id);
         if (!id || seen.has(id) || (row.course_id !== undefined && positiveId(row.course_id) !== course.id)) {
-          throw new Error('Invalid or repeated homework');
+          skippedRows += 1;
+          continue;
         }
         seen.add(id);
         if (!isTronClassSourceVisible(row)) continue;
         const item = parseHomework(row, course);
-        if (!item) throw new Error('Invalid homework');
+        if (!item) {
+          skippedRows += 1;
+          continue;
+        }
         items.push(item);
       }
       // The source total counts hidden rows too; filtering must not hide a
@@ -196,13 +342,24 @@ async function readHomework(
         page, pageSize: HOMEWORK_PAGE_SIZE, pageLength: rows.length,
         accumulated, total: response.value.total,
       });
-      if (next === 'complete') return { homework: items, errors: [] };
-      if (next === 'incomplete') break;
+      if (next === 'complete') {
+        if (skippedRows === 0) return { homework: items, errors: [] };
+        logHomeworkReadFailed('invalid_row', 200, course);
+        return {
+          homework: items,
+          errors: [courseError(course, 'homework', {
+            kind: 'partial',
+            message: `${course.name}有 ${skippedRows} 筆作業資料無法解析。`,
+          })],
+        };
+      }
+      if (next === 'incomplete') return fail('pagination', 200, items.length > 0 ? 'partial' : 'transient');
     }
   } catch (error) {
     rethrowSession(error);
+    return fail('timeout', null);
   }
-  return { homework: [], errors: [courseError(course, 'homework')] };
+  return fail('pagination', 200);
 }
 
 function announcement(raw: unknown, course: TronClassCourseSummary, source: 'course' | 'activity') {
@@ -412,6 +569,7 @@ async function readContents(
 
 export type TronClassReaderDependencies = {
   bindings?: BindingReader; source?: Source; now?: () => number; budgetMs?: number;
+  homeworkRetryMs?: number;
 };
 
 type TronClassReadBinding = Omit<TronClassBoundSession, 'schoolId'> & { schoolId: string };
@@ -435,6 +593,7 @@ type CourseReadContext = {
   now: () => number;
   deadline: number;
   keepPartialOnBudget: () => void;
+  homeworkRetryMs: number;
 };
 
 /** Shared identity, course-list and cancellation boundary for both read shapes. */
@@ -447,6 +606,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     extra?: boolean | 'ended'): Promise<T> => {
     const includeSchedule = extra === true;
     const coursePeriod = extra === 'ended' ? 'ended' as const : undefined;
+    const homeworkRetryMs = dependencies.homeworkRetryMs ?? HOMEWORK_RETRY_MS;
     const deadline = now() + (dependencies.budgetMs ?? READ_BUDGET_MS);
     const controller = new AbortController();
     let terminal: NuniError | undefined;
@@ -594,11 +754,15 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         if (incompleteSchedules.size > 0) {
           errors.push({ courseId: null, area: 'courses', message: '部分課程的上課時間尚未完整讀取，請重新整理。' });
         }
+        const clock = new Date(now());
+        for (let index = 0; index < courses.length; index++) {
+          courses[index] = withCourseScope(courses[index], clock);
+        }
         // Do not classify membership from a directory belonging to a replaced binding.
         await check();
         const result = await readResult({
           binding, origin, courses, deniedStudentRoles, statuses, errors, check, read, source, now,
-          deadline, keepPartialOnBudget: () => { keepPartialOnBudget = true; },
+          deadline, homeworkRetryMs, keepPartialOnBudget: () => { keepPartialOnBudget = true; },
         });
         // Consent can change while the last school response is in flight.
         // Recheck identity even after the school-read budget is exhausted;
@@ -638,7 +802,9 @@ export function createTronClassCourseIndexReader(dependencies: TronClassReaderDe
   return (ownerKey: string, signal?: AbortSignal, revision?: string, extra?: boolean | 'ended'): Promise<TronClassCourseIndex> =>
     operation(ownerKey, async ({ binding, courses, errors, now }) => ({
       kind: 'course-index' as const, revision: binding.revision,
-      fetchedAt: new Date(now()).toISOString(), courses, errors, partial: errors.length > 0,
+      fetchedAt: new Date(now()).toISOString(),
+      courses: courses.map(publishedCourseIndexCourse),
+      errors, partial: errors.length > 0,
     }), signal, undefined, revision, extra);
 }
 
@@ -984,7 +1150,7 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
     // Coursework still verifies current membership and refreshes its feeds.
     // Timetable enrichment belongs to the explicit course-index sync.
     return operation(ownerKey, async context => {
-      const { binding, courses, errors: courseErrors, check, read, source, now, deadline } = context;
+      const { binding, courses, errors: courseErrors, check, read, source, now, deadline, homeworkRetryMs } = context;
       context.keepPartialOnBudget();
       // Recheck automatic selection against the index used by this operation.
       const index = { courses, errors: courseErrors, partial: courseErrors.length > 0 };
@@ -1003,7 +1169,8 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
       }
       const selected = options.courseId
-        ? courses.filter((course) => course.id === options.courseId) : courses;
+        ? courses.filter((course) => course.id === options.courseId)
+        : courses.filter((course) => classifyTronClassCourse(course, new Date(now())) === 'current');
       const homework: TronClassHomeworkItem[] = [];
       const overview = options.overviewContents === true && !options.courseId && !authorization && options.include === undefined;
       // A permission-scoped Agent overview reads only its requested categories.
@@ -1018,6 +1185,7 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         let cursor = 0;
         let stopped = false;
         let unreadFrom: number | null = null;
+        let completed = 0;
         const unreadAreas: TronClassSyncError['area'][] = [
           ...(include.homework ? ['homework'] as const : []),
           ...(overview || include.announcements ? ['announcements'] as const : []),
@@ -1045,7 +1213,7 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
               let homeworkDone = false;
               try {
                 if (include.homework) {
-                  const result = await readHomework(source, binding.cookies, course, check, read);
+                  const result = await readHomework(source, binding.cookies, course, check, read, homeworkRetryMs);
                   homework.push(...result.homework);
                   errors.push(...result.errors);
                   homeworkDone = true;
@@ -1079,6 +1247,7 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
                   }
                   errors.push(...feed.errors);
                 }
+                completed += 1;
               } catch (error) {
                 if (!(error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT')) throw error;
                 noteUnread(course, unreadAreas.filter(area => area !== 'homework' || !homeworkDone));
@@ -1104,6 +1273,13 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         ]);
         if (unreadFrom !== null) {
           for (const course of selected.slice(unreadFrom)) noteUnread(course, unreadAreas);
+          errors.push({
+            courseId: null,
+            area: include.homework ? 'homework' : unreadAreas[0] ?? 'courses',
+            message: `已讀 ${completed}／共 ${selected.length} 門。`,
+            kind: 'transient',
+            courseScope: 'current',
+          });
           delete contents.otherActivities;
         }
         if (site) {

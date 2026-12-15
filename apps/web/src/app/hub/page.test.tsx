@@ -6,7 +6,9 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-it('sends /hub to the home page', () => {
-  HubPage();
-  expect(redirect).toHaveBeenCalledWith('/');
+it('sends /hub to the home page and keeps query parameters', async () => {
+  await HubPage({
+    searchParams: Promise.resolve({ campus: 'pu' }),
+  });
+  expect(redirect).toHaveBeenCalledWith('/?campus=pu');
 });

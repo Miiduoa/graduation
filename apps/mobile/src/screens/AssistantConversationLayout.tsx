@@ -121,6 +121,8 @@ export function AssistantConversationLayout({
             ref={chatScroll}
             testID="assistant-conversation-scroll"
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            showsVerticalScrollIndicator={false}
             scrollEventThrottle={16}
             onScroll={(event) => {
               if (!onChatScrollPosition) return;
@@ -129,7 +131,15 @@ export function AssistantConversationLayout({
               onChatScrollPosition(distance <= 96, { offsetY: contentOffset.y });
             }}
             style={{ flex: 1 }}
-            contentContainerStyle={{ paddingTop: 8, paddingBottom: 24, gap: 8 }}
+            contentContainerStyle={{
+              paddingTop: 8,
+              paddingBottom: 32,
+              gap: 8,
+              // A readable column on tablets; full width on phones.
+              width: '100%',
+              maxWidth: 720,
+              alignSelf: 'center',
+            }}
           >
             <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
               <PageTitle
@@ -171,7 +181,9 @@ export function AssistantConversationLayout({
             </View>
           ) : null}
         </View>
-        <View style={{ paddingBottom: bottomSpace, backgroundColor: aiTokens.bg }}>{composer}</View>
+        <View style={{ paddingBottom: bottomSpace, backgroundColor: aiTokens.bg }}>
+          <View style={{ width: '100%', maxWidth: 720, alignSelf: 'center' }}>{composer}</View>
+        </View>
       </View>
       {tools ? (
         <ScrollView

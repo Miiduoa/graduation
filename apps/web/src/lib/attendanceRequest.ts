@@ -59,7 +59,7 @@ export async function requestAttendance<T>(
   const body = JSON.stringify({ data: input });
   const controller = new AbortController();
   const unknownResult = () => attendanceRequestError(
-    '尚未收到完整確認，伺服器可能已保存。請確認原操作結果，不要另建一筆。',
+    '尚未收到完整確認，伺服器可能已儲存。請確認原操作結果，不要另建一筆。',
     ATTENDANCE_RESULT_UNKNOWN,
   );
   let timer: ReturnType<typeof setTimeout> | undefined;

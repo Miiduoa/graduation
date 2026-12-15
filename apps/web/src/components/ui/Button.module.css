@@ -1,19 +1,20 @@
 .button:global(.btn) {
-  --button-background: var(--surface);
-  --button-hover: var(--panel);
+  /* Default is a quiet fill: the label already carries 4.5:1, so no outline. */
+  --button-background: var(--fill-1, var(--surface));
+  --button-hover: var(--fill-2, var(--panel));
   --button-foreground: var(--text);
-  --button-border: var(--control-border);
+  --button-border: transparent;
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   box-sizing: border-box;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--control-h, 44px);
+  min-height: var(--control-h, 44px);
   padding: 6px 16px;
   border: 1px solid var(--button-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control, 6px);
   background: var(--button-background);
   color: var(--button-foreground);
   box-shadow: none;
@@ -29,7 +30,7 @@
     background-color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard),
     opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-instant) var(--ease-standard);
+    transform var(--duration-press-out, 260ms) var(--ease-spring);
 }
 
 .button.primary {
@@ -39,17 +40,27 @@
   --button-border: transparent;
 }
 
+/* Preferred variants: primary, secondary, default, ghost, danger.
+   outline, success, inverse and onBrand are legacy and kept as they are. */
 .button.success {
-  --button-background: var(--success-soft);
-  --button-hover: color-mix(in srgb, var(--success) 18%, var(--surface));
-  --button-foreground: var(--success);
+  --button-background: var(--status-success-soft, var(--success-soft));
+  --button-hover: color-mix(in srgb, var(--status-success, var(--success)) 18%, var(--surface));
+  --button-foreground: var(--status-success, var(--success));
   --button-border: transparent;
 }
 
 .button.danger {
-  --button-background: var(--danger-soft);
+  --button-background: var(--status-danger-soft, var(--danger-soft));
   --button-hover: color-mix(in srgb, var(--danger) 16%, var(--surface));
   --button-foreground: var(--danger);
+  --button-border: transparent;
+}
+
+/* Solid red for the last confirmation before deleting. */
+.button.dangerSolid {
+  --button-background: var(--danger);
+  --button-hover: color-mix(in srgb, var(--danger) 86%, var(--text));
+  --button-foreground: var(--on-danger, var(--on-brand));
   --button-border: transparent;
 }
 
@@ -98,15 +109,15 @@ a.button:global(.btn) {
 }
 
 .button.lg {
-  min-height: 52px;
+  min-height: var(--control-h-lg, 52px);
   padding-inline: 24px;
   font-size: var(--font-h3-size, 1.0625rem);
 }
 
 .button.action {
-  min-height: 52px;
+  min-height: var(--control-h-lg, 52px);
   padding-inline: 20px;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control, 8px);
   font-size: var(--font-body-size, 1rem);
   line-height: 1.5;
 }
@@ -131,6 +142,8 @@ a.button:global(.btn) {
   opacity: 0.86;
   box-shadow: none;
   transform: scale(0.97);
+  /* Pressing answers fast; release (base rule) settles on the shared spring. */
+  transition-duration: var(--duration-press-in, 60ms);
 }
 
 .button:global(.btn):focus-visible {

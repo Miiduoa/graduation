@@ -7,6 +7,13 @@ import { useThemeVersion } from './useThemeStyleSheet';
 import { Pill, StatusBadge } from './components';
 import { formatDateTime, formatRelativeTime, toDate } from '../utils/format';
 
+/** Row fill while pressed. Dark mode needs a lighter fill: surfaceMuted is darker than surface there. */
+function pressedFill(t: ReturnType<typeof getCurrentTheme>, pressed: boolean) {
+  if (!pressed) return t.colors.surface;
+  const mode = (t as { mode?: string }).mode;
+  return mode === 'dark' ? t.colors.surface2 : t.colors.surfaceMuted;
+}
+
 export type AnnouncementItemProps = {
   id: string;
   title: string;
@@ -28,12 +35,13 @@ export const AnnouncementItem = memo(
     useThemeVersion();
     const theme = getCurrentTheme();
     const handlePress = useCallback(() => onPress(id), [id, onPress]);
+    const detailText = [source, formatDateTime(publishedAt)].filter(Boolean).join('，');
 
     return (
       <Pressable
         onPress={handlePress}
         style={({ pressed }) => ({
-          backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.surface,
+          backgroundColor: pressedFill(theme, pressed),
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.separator,
           paddingVertical: 14,
@@ -45,6 +53,7 @@ export const AnnouncementItem = memo(
         accessible
         accessibilityRole="button"
         accessibilityLabel={`查看公告：${title}`}
+        accessibilityValue={{ text: detailText }}
       >
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -94,7 +103,8 @@ export const AnnouncementItem = memo(
       prev.title === next.title &&
       prev.body === next.body &&
       prev.source === next.source &&
-      prev.publishedAt === next.publishedAt
+      prev.publishedAt === next.publishedAt &&
+      prev.onPress === next.onPress
     );
   },
 );
@@ -143,6 +153,24 @@ export const EventItem = memo(
       : registeredCount
         ? `${registeredCount} 人報名`
         : '名額不限';
+    const statusText =
+      status === 'ongoing'
+        ? '進行中'
+        : status === 'ended'
+          ? '已結束'
+          : startDate
+            ? formatRelativeTime(startDate)
+            : '';
+    const detailText = [
+      statusText,
+      isFull ? '額滿' : '',
+      range,
+      location,
+      capacityText,
+      isFavorite ? '已收藏' : '',
+    ]
+      .filter(Boolean)
+      .join('，');
 
     if (viewMode === 'card') {
       return (
@@ -150,7 +178,7 @@ export const EventItem = memo(
           onPress={handlePress}
           style={({ pressed }) => ({
             borderRadius: theme.radius.lg,
-            backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.surface,
+            backgroundColor: pressedFill(theme, pressed),
             borderWidth: 1,
             borderColor: theme.colors.border,
             padding: 14,
@@ -159,6 +187,7 @@ export const EventItem = memo(
           accessible
           accessibilityRole="button"
           accessibilityLabel={`查看活動：${title}`}
+          accessibilityValue={{ text: detailText }}
         >
           <View
             style={{
@@ -231,7 +260,7 @@ export const EventItem = memo(
       <Pressable
         onPress={handlePress}
         style={({ pressed }) => ({
-          backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.surface,
+          backgroundColor: pressedFill(theme, pressed),
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.separator,
           paddingVertical: 14,
@@ -243,6 +272,7 @@ export const EventItem = memo(
         accessible
         accessibilityRole="button"
         accessibilityLabel={`查看活動：${title}`}
+        accessibilityValue={{ text: detailText }}
       >
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -308,7 +338,8 @@ export const EventItem = memo(
       prev.registeredCount === next.registeredCount &&
       prev.isFavorite === next.isFavorite &&
       prev.status === next.status &&
-      prev.viewMode === next.viewMode
+      prev.viewMode === next.viewMode &&
+      prev.onPress === next.onPress
     );
   },
 );
@@ -346,7 +377,7 @@ export const MenuItem = memo(
           alignItems: 'center',
           paddingVertical: 13,
           paddingHorizontal: 16,
-          backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.surface,
+          backgroundColor: pressedFill(theme, pressed),
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.separator,
           opacity: isAvailable ? 1 : 0.48,
@@ -396,7 +427,8 @@ export const MenuItem = memo(
       prev.price === next.price &&
       prev.cafeteria === next.cafeteria &&
       prev.availableOn === next.availableOn &&
-      prev.isAvailable === next.isAvailable
+      prev.isAvailable === next.isAvailable &&
+      prev.onPress === next.onPress
     );
   },
 );

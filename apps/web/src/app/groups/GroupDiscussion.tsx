@@ -739,7 +739,6 @@ export function GroupDiscussion({
       schoolName={school.name}
       schoolCode={school.code}
       title="群組討論"
-      subtitle="僅限目前 TronClass 帳號下、仍有效的群組成員讀寫。"
     >
       <nav className={styles.related} aria-label="相關頁面">
         <Link href={`/groups?schoolId=${encodeURIComponent(school.id)}`}>我的群組</Link>

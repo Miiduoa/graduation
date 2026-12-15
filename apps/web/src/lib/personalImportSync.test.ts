@@ -5,6 +5,7 @@ import {
   PERSONAL_IMPORT_SYNCING,
   PERSONAL_IMPORT_SYNC_NETWORK_FAILURE,
   type PersonalImportRecord,
+  type PersonalImportRow,
 } from '@campus/shared';
 import type { PersonalImportSnapshot } from '@campus/shared/src/imports/sync';
 import { browserRequest } from '@/features/nuni/Session';
@@ -32,6 +33,16 @@ const rows = (title = '資料庫') =>
     academicYear: '115',
     semester: '1',
   }).rows;
+const unscheduledTronClass = (title = '統計學(一)'): PersonalImportRow => ({
+  id: `tronclass-${title}-unscheduled`,
+  kind: 'timetable',
+  title,
+  schoolId: 'pu',
+  academicYear: '115',
+  semester: '1',
+  credits: 3,
+  source: { type: 'file', name: 'TronClass', line: 1, rawText: '' },
+});
 const now = '2026-10-18T00:00:00.000Z';
 let remote: PersonalImportSnapshot;
 let accepted: Map<string, Record<string, unknown>>;
@@ -453,5 +464,19 @@ describe('browser personal import synchronization', () => {
     } finally {
       stop();
     }
+  });
+
+  it('keeps no-time TronClass courses on this device and never sends them to the account API', async () => {
+    await savePersonalImportBatch(scope, rows());
+    await savePersonalImportBatch(scope, [unscheduledTronClass()]);
+    await setPersonalImportSyncEnabled(scope, true, () => true);
+    await syncPersonalImports(scope, identity, () => true);
+    const write = vi.mocked(browserRequest).mock.calls.find((call) => call[0] === 'personal-imports/write');
+    expect(write?.[2]?.records).toEqual([expect.objectContaining({ title: '資料庫' })]);
+    expect(write?.[2]?.records).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ title: '統計學(一)' })]),
+    );
+    expect(readPersonalImports(scope).map((row) => row.title)).toEqual(['資料庫', '統計學(一)']);
+    expect(remote.records.map((row) => row.title)).toEqual(['資料庫']);
   });
 });

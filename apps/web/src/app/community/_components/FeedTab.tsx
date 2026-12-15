@@ -49,12 +49,12 @@ type FilterKey = (typeof FEED_FILTERS)[number];
 const EMPTY_SAVED_POSTS: CampusPostDoc[] = [];
 const EMPTY_FOLLOWING_IDS: ReadonlySet<string> = new Set();
 
-const FILTERS: { key: FilterKey; label: string; icon: string }[] = [
-  { key: 'all', label: '全部', icon: '✨' },
-  { key: 'following', label: '追蹤', icon: '👥' },
-  { key: 'subscribed', label: '我訂閱', icon: '🔔' },
-  { key: 'media', label: '圖文', icon: '🖼' },
-  { key: 'saved', label: '收藏', icon: '🔖' },
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'following', label: '追蹤' },
+  { key: 'subscribed', label: '我訂閱' },
+  { key: 'media', label: '圖文' },
+  { key: 'saved', label: '收藏' },
 ];
 
 function formatTs(t: unknown): string {
@@ -780,13 +780,14 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
                     }}
                     className={styles.postMetricButton}
                   >
-                    {liked ? '❤️' : '🤍'} {likesOf(item)}
+                    {likesOf(item)}
                   </button>
                   <Link
                     href={`/community/post/${item.id}?schoolId=${encodeURIComponent(schoolId)}`}
                     className={styles.postMetricLink}
+                    aria-label={`留言 ${typeof item.commentCount === 'number' ? item.commentCount : 0}`}
                   >
-                    💬 {typeof item.commentCount === 'number' ? item.commentCount : 0}
+                    {typeof item.commentCount === 'number' ? item.commentCount : 0}
                   </Link>
                   <PostBookmarkShareActions
                     saved={savedIds.has(item.id)}

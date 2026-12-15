@@ -26,6 +26,7 @@ import { AccountMemberships } from '@/components/AccountMemberships';
 import { StudentSignIn } from '@/components/NuniSignIn';
 import { readLoginIssue } from '@/lib/loginIssue';
 import { SiteShell } from '@/components/SiteShell';
+import { ContextActions } from '@/components/ContextActions';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
@@ -708,7 +709,8 @@ function TronClassEntry({ context }: { context: string }) {
 
 function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   const pathname = usePathname() || '/';
-  const campusSearch = useCampusNavigationSearch(useSearchParams());
+  const searchParams = useSearchParams();
+  const campusSearch = useCampusNavigationSearch(searchParams);
   const hydrated = useClientHydrated();
   const { session, loading, error, refresh, pendingLogout, logout } = useNuniSession();
   let content: ReactNode;
@@ -754,16 +756,21 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     );
   else if (pathname === '/classroom')
     content = (
-      <UnifiedWorkspaceList
-        key={`${session.platformAccountId}:${session.context}`}
-        session={session}
-        paused={loading || !!error || !!pendingLogout}
-        refreshSession={refresh}
-        sidebarFooter={<>
-          <LinkedSchoolTimetable connectWhenDisconnected={false} />
-          <TronClassEntry key={session.context} context={session.context} />
-        </>}
-      />
+      <>
+        {searchParams.get('workspace') === 'tasks' && !loading && !error && !pendingLogout ? (
+          <ContextActions screen="assignments" />
+        ) : null}
+        <UnifiedWorkspaceList
+          key={`${session.platformAccountId}:${session.context}`}
+          session={session}
+          paused={loading || !!error || !!pendingLogout}
+          refreshSession={refresh}
+          sidebarFooter={<>
+            <LinkedSchoolTimetable connectWhenDisconnected={false} />
+            <TronClassEntry key={session.context} context={session.context} />
+          </>}
+        />
+      </>
     );
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;
   else if (/^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(pathname))

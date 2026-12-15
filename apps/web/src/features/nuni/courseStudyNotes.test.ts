@@ -67,7 +67,7 @@ describe('course study note downloads', () => {
     memory.note = ' \n ';
     memory.modes.understand.question = '尚未送出的私人問題';
     const text = buildCourseStudyNotes('資料庫', source, { '0:0': memory });
-    expect(text).toContain('本次尚未留下筆記、待複習標記或 AI 講解。');
+    expect(text).toContain('本次尚未留下筆記、待複習標記或講解。');
     expect(text).not.toContain('尚未送出的私人問題');
     expect(text).not.toContain('教材原文 · 第 1 段');
     expect(text).toContain('沒有標記不代表已學會');
@@ -195,7 +195,7 @@ describe('course study note downloads', () => {
       };
       const original = JSON.stringify(memory);
       const text = buildCourseStudyNotes('資料庫', source, { '0:0': memory });
-      expect(text).toContain('AI 講解：\n主鍵像是每位學生的學號。\n\nAI 引句（無法在本段逐字定位）：\n' + quote);
+      expect(text).toContain('本段講解：\n主鍵像是每位學生的學號。\n\nAI 引句（無法在本段逐字定位）：\n' + quote);
       expect(text).toContain('本步講解：\n先回到原文核對。\n本步 AI 引句（無法在本段逐字定位）：\n' + quote);
       expect(text).toContain('本步引用原文：\n主鍵');
       expect(text).toContain('本步 AI 引句（無法在本段逐字定位）：\n未出現的詞');
@@ -222,7 +222,7 @@ describe('course study note downloads', () => {
     };
     const before = JSON.stringify(memory);
     const text = buildCourseStudyNotes('統計', formulaSource, { '0:0': memory });
-    expect(text).toContain('AI 講解：\n先讀公式，再辨認比較符號。');
+    expect(text).toContain('本段講解：\n先讀公式，再辨認比較符號。');
     expect(text).toContain('分步講解：\n\n第 1 步：平均數\n本步講解：\n把總和除以筆數。\n保留這行補充說明。\n本步引用原文：\n平均數公式：μ = Σx / n。\n原文公式：\nμ = Σx / n');
     expect(text).toContain('第 2 步：比較符號\n本步講解：\n小於符號依原文顯示；<img src=x> 仍是文字。\n本步引用原文：\n比較符號 x < y 表示 x 小於 y。\n原文公式：\nx < y');
     expect(text).toContain('第 3 步：自己解釋\n本步講解：\n請用自己的話解釋符號。\n本步引用原文：\nx 小於 y\n\n自我檢查題：\nn 表示什麼？');
@@ -257,7 +257,7 @@ describe('course study note downloads', () => {
     expect(text).toContain('本步引用原文：\n。');
     expect(text).not.toContain('引用原文：\n教材沒有提到的外鍵定義');
     expect(text).not.toContain('本步引用原文：\n外鍵一定不能為空值');
-    expect(text).toContain('AI 講解：\n主鍵像是每位學生的學號。');
+    expect(text).toContain('本段講解：\n主鍵像是每位學生的學號。');
     expect(JSON.stringify(memory)).toBe(original);
   });
 

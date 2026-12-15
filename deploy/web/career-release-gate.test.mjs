@@ -82,6 +82,20 @@ test('checks every approved machine and rejects failed/ambiguous/forged probe re
   }
 });
 
+test('retries a transient probe failure per machine and still fails closed', () => {
+  let calls = 0;
+  const execute = () => {
+    calls += 1;
+    if (calls % 3 !== 0) throw new Error('transient');
+    return JSON.stringify({ stdout: 'CAREER_RELEASE:{"ready":true}\n' });
+  };
+  assert.equal(checkCareerMachines(rows, 'settings', execute, { delayMs: 0 }).length, 2);
+  assert.equal(calls, 6);
+  let failures = 0;
+  assert.throws(() => checkCareerMachines(rows, 'settings', () => { failures += 1; throw new Error('down'); }, { delayMs: 0 }), /Career release probe failed/);
+  assert.equal(failures, 3);
+});
+
 test('release blocks rollout on missing settings access and rolls back if fresh public feeds fail after rollout', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/web-release.yml', import.meta.url), 'utf8');
   const rollout = workflow.indexOf('      - name: Roll out to existing Web machines only');

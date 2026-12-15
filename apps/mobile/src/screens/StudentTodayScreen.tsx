@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   AppState,
+  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,11 @@ import {
   View,
 } from 'react-native';
 import { ClassroomMapButton } from '../components/ClassroomMapButton';
+import { HomeRecommendationsList } from '../components/HomeRecommendationsList';
+import {
+  rankHomeRecommendations,
+  type HomeRecommendationKind,
+} from '@campus/shared/src/homeRecommendations';
 import { CampusSessionGoogleLink } from './tronclass/CampusAccountEntry';
 import { CampusTimetable } from './tronclass/CampusTimetable';
 import { NextTimetableDayPreview } from '../components/NextTimetableDayPreview';
@@ -24,6 +30,7 @@ import type { InboxTask } from '../data/types';
 import { todayClassRowKey, todayClassTimeLabels } from '../utils/scheduleDisplayDays';
 import { safeNavigate } from '../utils/safeNavigate';
 import { rootNavigateNested } from '../app/rootNavigation';
+import { aiOverlay } from '../app/useAIOverlay';
 import { theme } from '../ui/theme';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import {
@@ -101,6 +108,9 @@ type TodoRow = TodayTodo & { task?: InboxTask };
 
 /** Remaining classes shown under 接下來 before the 再看 N 堂課 expander. */
 const VISIBLE_CLASSES = 3;
+
+/** Today already lists every to-do (待處理) and class (接下來); these cards would only repeat them. */
+const SHOWN_ON_TODAY: ReadonlySet<HomeRecommendationKind> = new Set(['deadline', 'next-class']);
 
 function todosFromInbox(tasks: InboxTask[]): TodoRow[] {
   return tasks.flatMap((task) => {
@@ -364,6 +374,55 @@ export default function StudentTodayScreen() {
   const openWeek = () =>
     rootNavigateNested('學習', 'PersonalTimetable', termKey ? { term: termKey } : undefined);
   const openImport = () => rootNavigateNested('學習', 'PersonalImport', { kind: 'timetable' });
+  const upcomingClass =
+    timetableStatus === 'ready' ? classRows.find((item) => item.endAt > now.getTime()) : undefined;
+  const recommendations = error
+    ? []
+    : rankHomeRecommendations({
+        now,
+        signedIn: !unsigned,
+        roles: {
+          isPlatformOperator: false,
+          schoolRole: profile?.role ?? null,
+          campusRole: profile?.role ?? null,
+          teachingCourseCount: 0,
+          studyingCourseCount: 0,
+          appealsAssigned: false,
+        },
+        // A pending LMS check counts as linked, so the card never flashes in.
+        school: { linked: Boolean(schoolId) && lmsConnected !== false, schoolId: schoolId ?? null },
+        affiliation: null,
+        nextClass: upcomingClass
+          ? {
+              title: upcomingClass.title,
+              startAt: new Date(upcomingClass.startAt).toISOString(),
+              endAt: new Date(upcomingClass.endAt).toISOString(),
+              location: upcomingClass.location || null,
+            }
+          : null,
+        todos: todos.map((item) => ({
+          id: item.id,
+          title: item.title,
+          dueAt: item.dueAt !== null ? new Date(item.dueAt).toISOString() : null,
+          href: null,
+          courseName: item.courseName,
+        })),
+        todosStatus: data && !data.checking ? 'ready' : 'loading',
+        creditAudit: null,
+        creditAuditStatus: 'unavailable',
+      }).filter((card) => !SHOWN_ON_TODAY.has(card.kind));
+  const openRecommendation = (href: string) => {
+    if (!href.startsWith('/')) return;
+    if (href.startsWith('/login')) {
+      rootNavigateNested('我的', isSchoolLoginEntryAvailable() ? 'SSOLogin' : 'MeHome');
+    } else if (href === '/assignments' || href.startsWith('/classroom')) {
+      rootNavigateNested('學習', 'Classroom');
+    } else if (href.startsWith('/timetable')) {
+      openWeek();
+    } else {
+      void Linking.openURL('https://nuni.tw' + href).catch(() => {});
+    }
+  };
   const refresh = async () => {
     const request = ++refreshGeneration.current;
     setRefreshState({ scope, request });
@@ -621,6 +680,12 @@ export default function StudentTodayScreen() {
         <CampusSessionGoogleLink schoolId={schoolId} />
         <CampusTimetable schoolId={schoolId} />
         <TronClassTimetableCourses schoolId={timetableScope?.schoolId} />
+        <HomeRecommendationsList
+          recommendations={recommendations}
+          loading={!updatedAt && !error}
+          onOpen={openRecommendation}
+          onAsk={(prompt) => aiOverlay.open({ prompt, source: 'home-recommendation' })}
+        />
       </ScrollView>
     </View>
   );

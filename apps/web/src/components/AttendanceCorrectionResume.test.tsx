@@ -36,7 +36,7 @@ it('distinguishes the saved decision from the current one, then explicitly relea
   rememberCorrectionBookmark(scope, 'request'); mount();
   expect(screen.getByText('開啟新的更正')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '查核原更正收據' }));
-  expect(await screen.findByText('原操作已保存：遲到')).toBeTruthy();
+  expect(await screen.findByText('原操作已儲存：遲到')).toBeTruthy();
   expect(screen.getByText('目前課堂狀態：請假')).toBeTruthy();
   expect(screen.getByText('開啟新的更正')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '已確認，關閉提醒' }));
@@ -88,7 +88,7 @@ it('does not issue concurrent receipt checks from double clicks', async () => {
 });
 it('cannot erase a newer pointer when acknowledging an older receipt', async () => {
   rememberCorrectionBookmark(scope, 'old'); mount();
-  fireEvent.click(screen.getByRole('button', { name: '查核原更正收據' })); await screen.findByText('原操作已保存：遲到');
+  fireEvent.click(screen.getByRole('button', { name: '查核原更正收據' })); await screen.findByText('原操作已儲存：遲到');
   sessionStorage.clear(); rememberCorrectionBookmark(scope, 'new');
   fireEvent.click(screen.getByRole('button', { name: '已確認，關閉提醒' }));
   expect(screen.getByRole('alert')).toBeTruthy(); expect(readCorrectionBookmark(scope)).toMatchObject({ bookmark: { requestId: 'new' } });

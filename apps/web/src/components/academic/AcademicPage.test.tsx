@@ -93,9 +93,6 @@ vi.mock('@/lib/academicClient', async (original) => ({
   ...(await original<typeof import('@/lib/academicClient')>()),
   loadAcademicRecords: vi.fn(),
 }));
-vi.mock('@/components/imports/PersonalImportSummary', () => ({
-  PersonalImportSummary: () => <section aria-label="自行匯入的資料">個人匯入入口</section>,
-}));
 const timetableApi = vi.hoisted(() => ({
   loadPersonalTimetable: vi.fn(),
   savePersonalTimetable: vi.fn(),
@@ -104,6 +101,10 @@ const timetableApi = vi.hoisted(() => ({
   loadFriendTimetable: vi.fn(),
   listMyMeetups: vi.fn(async () => []),
   respondMeetup: vi.fn(),
+}));
+const personalImports = vi.hoisted(() => ({
+  records: [] as PersonalImportRecord[],
+  error: '',
 }));
 vi.mock('@/lib/timetable/store', async (original) => ({
   ...(await original<typeof import('@/lib/timetable/store')>()),
@@ -122,7 +123,11 @@ vi.mock('@/lib/usePersonalImports', () => ({
     loading: false,
     schoolName: browse.schoolName || '未指定校園',
   }),
-  usePersonalImports: () => ({ records: [], error: '', loading: false }),
+  usePersonalImports: () => ({
+    records: personalImports.records,
+    error: personalImports.error,
+    loading: false,
+  }),
 }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({
   useSelectedSchool: () => selectedSchool(),
@@ -211,6 +216,8 @@ beforeEach(() => {
   account.studentId = true;
   schoolTimetable.records = [];
   schoolTimetable.error = '';
+  personalImports.records = [];
+  personalImports.error = '';
   officialAudit.snapshot = officialAuditFixture();
   navigation.path = '/grades';
   setBrowse('pu');
@@ -316,6 +323,67 @@ it('offers local credit planning in another campus without reading Providence gr
   });
   fireEvent.change(screen.getByLabelText('希望累計的學分'), { target: { value: '128' } });
   expect(screen.getByRole('region', { name: '個人學分試算' }).textContent).toContain('80 學分');
+});
+
+it('reads the personal timetable on the credit planner and lists current-term courses', async () => {
+  navigation.path = '/credit-planner';
+  timetableApi.loadPersonalTimetable.mockResolvedValue({
+    ...emptyTimetable(),
+    meta: { ...emptyTimetable().meta, year: '115', semester: '1' },
+    courses: [cleanCourse({ id: 'mine', name: '程式設計', day: 1, start: 3, end: 4 })],
+  });
+  render(<CreditPlannerPage />);
+  const table = await screen.findByRole('table', { name: '我的課表本學期課程' });
+  expect(within(table).getByRole('row', { name: /程式設計/ }).textContent).toContain('115 學年度第 1 學期');
+  expect(within(table).getByRole('row', { name: /程式設計/ }).textContent).toContain('學分未填');
+  expect(within(screen.getByRole('region', { name: '我的課表' })).getByText('我的課表')).toBeTruthy();
+  expect(timetableApi.loadPersonalTimetable).toHaveBeenCalledWith('one', 'pu', 'school:one');
+});
+
+it('shows imported timetable records on the credit planner without opening the planner form', async () => {
+  navigation.path = '/credit-planner';
+  personalImports.records = [{
+    id: 'imp-db',
+    kind: 'timetable',
+    title: '資料庫系統',
+    schoolId: 'pu',
+    academicYear: '115',
+    semester: '1',
+    credits: 3,
+    batchId: 'batch-1',
+    importedAt: '2026-12-14T04:00:00Z',
+    source: { type: 'paste', line: 1, rawText: '' },
+  }];
+  render(<CreditPlannerPage />);
+  const imported = await screen.findByRole('region', { name: '自行匯入的課表' });
+  expect(imported.textContent).toContain('已匯入 1 筆');
+  expect(within(imported).getByRole('link', { name: '資料庫系統' }).getAttribute('href'))
+    .toBe('/import?kind=timetable#record-imp-db');
+  expect(imported.textContent).toContain('3 學分');
+  expect(imported.textContent).not.toContain('0 學分');
+});
+
+it('points an empty personal timetable on the credit planner to timetable import', async () => {
+  navigation.path = '/credit-planner';
+  render(<CreditPlannerPage />);
+  expect(await screen.findByText(/目前沒有本學期課表/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: '匯入課表' }).getAttribute('href')).toBe('/import?kind=timetable');
+});
+
+it('keeps the personal timetable when E-campus grades are paused or fail to load', async () => {
+  navigation.path = '/credit-planner';
+  officialAudit.snapshot = null;
+  vi.mocked(loadAcademicRecords).mockRejectedValue(new AcademicConnectionError('unavailable'));
+  timetableApi.loadPersonalTimetable.mockResolvedValue({
+    ...emptyTimetable(),
+    meta: { ...emptyTimetable().meta, year: '115', semester: '1' },
+    courses: [cleanCourse({ id: 'mine', name: '線性代數', day: 2, start: 1, end: 2 })],
+  });
+  render(<CreditPlannerPage />);
+  expect(await screen.findByRole('row', { name: /線性代數/ })).toBeTruthy();
+  expect(screen.getByRole('region', { name: '我的課表' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: '自行匯入的課表' })).toBeTruthy();
+  expect(loadAcademicRecords).not.toHaveBeenCalled();
 });
 
 it('hides locally scoped plans while school selection or account state is unresolved', async () => {

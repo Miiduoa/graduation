@@ -690,7 +690,8 @@
     min-width: 0;
     font-size: var(--font-body-sm-size);
     line-height: 1.4;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
+    word-break: normal;
   }
 }
 

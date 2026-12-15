@@ -47,7 +47,7 @@ function jsonResponse(status: number, body: unknown) {
 it('renders the unsigned status form without a login gate', () => {
   render(<DeletionStatusPage />);
   expect(screen.getByRole('heading', { name: '刪除進度' })).toBeTruthy();
-  expect(screen.getByText(PUBLIC_PAGE_INTRO)).toBeTruthy();
+  expect(screen.queryByText(PUBLIC_PAGE_INTRO)).toBeNull();
   expect(screen.getByLabelText('查詢碼')).toBeTruthy();
   expect(screen.getByRole('button', { name: '查詢進度' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '用這個瀏覽器保存的查詢碼' })).toBeTruthy();

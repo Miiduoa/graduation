@@ -27,6 +27,7 @@ import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { ContextActions } from '../ui/ContextActions';
 import {
   ActionButton,
   ButtonPair,
@@ -317,6 +318,7 @@ export default function AssignmentsScreen({ navigation, route }: Props) {
           ) : undefined
         }
       />
+      <ContextActions screen="assignments" />
       {state.status === 'ready' && state.agenda.studiedCourseCount > 0 ? (
         <>
           <View

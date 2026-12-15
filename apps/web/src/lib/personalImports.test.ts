@@ -1,17 +1,84 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { parsePersonalImport, type PersonalImportRow } from '@campus/shared';
+import {
+  isUnscheduledTimetableImport,
+  parsePersonalImport,
+  periodProfileForSchool,
+  validatePersonalImportRow,
+  type PersonalImportRecord,
+  type PersonalImportRow,
+} from '@campus/shared';
+import { parsePersonalImportStorageJson } from '@campus/shared/src/imports/browserRecovery';
 import {
   savePersonalImportBatch,
   readPersonalImports,
   undoPersonalImports,
   changePersonalImport,
   personalImportsStorageKey,
+  personalImportLocalCreditStorageKey,
   PERSONAL_IMPORT_CHANGE,
+  PERSONAL_IMPORT_LIMIT,
 } from './personalImports';
 const scope = { owner: 'platform:one', schoolId: 'pu' };
 const rows = (text = '課程名稱,學分,成績\n資料庫,3,85') =>
   parsePersonalImport(text, { kind: 'grades', schoolId: 'pu', academicYear: '115', semester: '1' })
     .rows;
+const unscheduledTronClass = (title = '統計學(一)'): PersonalImportRow => ({
+  id: `tronclass-${title}-unscheduled`,
+  kind: 'timetable',
+  title,
+  schoolId: 'pu',
+  academicYear: '115',
+  semester: '1',
+  credits: 3,
+  source: { type: 'file', name: 'TronClass', line: 1, rawText: '' },
+});
+
+/** Ledger parser from main: one timetable row without a weekday fails the whole file. */
+function parsePersonalImportRecordsAsOnMain(
+  scope: { owner: string; schoolId: string },
+  raw: string | null,
+): PersonalImportRecord[] {
+  if (!raw) return [];
+  try {
+    const data: unknown = parsePersonalImportStorageJson(raw, true);
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('version' in data) ||
+      data.version !== 1 ||
+      !('records' in data) ||
+      !Array.isArray(data.records) ||
+      data.records.length > PERSONAL_IMPORT_LIMIT
+    )
+      throw new Error();
+    const ids = new Set<string>();
+    for (const row of data.records as PersonalImportRecord[]) {
+      const missingWeekday =
+        row?.kind === 'timetable' &&
+        (!Number.isInteger(row.dayOfWeek) || row.dayOfWeek! < 1 || row.dayOfWeek! > 7);
+      if (
+        !row ||
+        row.schoolId !== scope.schoolId ||
+        typeof row.id !== 'string' ||
+        ids.has(row.id) ||
+        typeof row.batchId !== 'string' ||
+        typeof row.importedAt !== 'string' ||
+        !row.source ||
+        typeof row.source.rawText !== 'string' ||
+        missingWeekday ||
+        isUnscheduledTimetableImport(row) ||
+        validatePersonalImportRow(row, {
+          periodProfile: periodProfileForSchool(scope.schoolId),
+        }).some((issue) => issue.severity === 'error')
+      )
+        throw new Error();
+      ids.add(row.id);
+    }
+    return data.records as PersonalImportRecord[];
+  } catch {
+    throw new Error('這份匯入紀錄暫時讀不到，原始資料仍保留。請勿清除瀏覽器資料，稍後再試。');
+  }
+}
 beforeEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
@@ -322,4 +389,15 @@ it('checks the damaged checkpoint snapshot before publishing sync', async () => 
   })).rejects.toThrow();
   expect(localStorage.getItem(key)).toBeNull();
   expect(localStorage.getItem(checkpoint)).toBe(replacement);
+});
+
+it('keeps the v1 ledger readable by the main-branch parser after a no-time TronClass import', async () => {
+  await savePersonalImportBatch(scope, rows());
+  await savePersonalImportBatch(scope, [unscheduledTronClass()]);
+  const raw = localStorage.getItem(personalImportsStorageKey(scope));
+  expect(parsePersonalImportRecordsAsOnMain(scope, raw).map((row) => row.title)).toEqual(['資料庫']);
+  expect(readPersonalImports(scope).map((row) => row.title)).toEqual(['資料庫', '統計學(一)']);
+  expect(
+    JSON.parse(localStorage.getItem(personalImportLocalCreditStorageKey(scope))!).records,
+  ).toEqual([expect.objectContaining({ title: '統計學(一)', kind: 'timetable' })]);
 });

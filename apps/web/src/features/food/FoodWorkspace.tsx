@@ -8,6 +8,7 @@ import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { SiteShell } from '@/components/SiteShell';
+import { ContextActions } from '@/components/ContextActions';
 import { AccountDemoDiningPanel } from './AccountDemoDiningPanel';
 import { StudentSignIn } from '@/components/NuniSignIn';
 import { Button } from '@/components/ui/Button';
@@ -149,6 +150,7 @@ export function FoodWorkspace({
   return (
     <SiteShell title="點餐與取餐">
       <div className={styles.stack}>
+        <ContextActions screen="ordering" />
         {cleanupError ? <p role="alert">{cleanupError}</p> : null}
         <nav className={styles.serviceNav} aria-label="餐飲服務">
           <Link href={campusServiceHref('/cafeteria', browseSearch)} className={styles.serviceLink}>

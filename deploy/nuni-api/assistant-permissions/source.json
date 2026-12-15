@@ -1,8 +1,8 @@
 {
   "schema": "campus.platform-assistant-permissions-source/v1",
   "baseManifestSha256": "8e0877e879c00830611cd2bfd7eb86986f02448c384b799dba7c6c1996471004",
-  "composedManifestSha256": "601cc595f84c8d2ce37430a23558c7ca64b0cdf390b53a253957f922f8e89518",
-  "lostFoundManifestSha256": "007ba0e25d575b82b91d401d5c5fc9387ad43b352d54e7d222c5eb866596d977",
+  "composedManifestSha256": "a17db967cd7d910e5e7079d7a3dde66a7acfe022e32f8f17ff79f804967ad76b",
+  "lostFoundManifestSha256": "9be8fbc0e5094a2a98c6f09c804dcad25c3648badfde7dab76d71e10b7bdb5ad",
   "adapterSha256": "e4385689866efd46e9ee66c4fe84353641e8d87be56a9b6242e0412e659d1e4a",
   "sourceFiles": {
     "apps/api/src/migrations/283_platform_assistant_permissions.sql": {

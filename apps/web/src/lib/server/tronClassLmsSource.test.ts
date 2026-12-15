@@ -61,6 +61,12 @@ describe('real read-only source cancellation bridge', () => {
     expect(scraper.tcFetchCourses).toHaveBeenCalledExactlyOnceWith(cookies, query, options);
   });
 
+  it('keeps the school HTTP status when a homework page is missing', async () => {
+    scraper.tcFetchHomeworkActivitiesPage.mockRejectedValue(Object.assign(new Error('HTTP 404'), { status: 404 }));
+    await expect(tronClassLmsReadonlySource.fetchHomeworkPage(cookies, 101, 1, 50))
+      .resolves.toEqual({ ok: false, status: 404 });
+  });
+
   it('forwards the operation signal and per-request timeout for every homework page', async () => {
     const options = { signal: new AbortController().signal, timeoutMs: 5678 };
     const page = { homework_activities: [], total: 0 };

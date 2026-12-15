@@ -77,12 +77,12 @@ it('requires browser locking and preserves the previous record on a storage fail
   const previous = await saveStudyWorkloadPreferences(scope, null, { settings }, () => true);
   const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
   await expect(saveStudyWorkloadPreferences(scope, previous.raw,
-    { estimate: { key: task, minutes: 90 } }, () => true)).rejects.toThrow('尚未保存');
+    { estimate: { key: task, minutes: 90 } }, () => true)).rejects.toThrow('尚未儲存');
   setItem.mockRestore();
   expect(readStudyWorkloadPreferences(scope).raw).toBe(previous.raw);
   Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
   await expect(saveStudyWorkloadPreferences(scope, previous.raw, { settings }, () => true))
-    .rejects.toThrow('安全保存');
+    .rejects.toThrow('安全儲存');
 });
 
 it('announces external updates without leaking preference or coursework content in events', async () => {

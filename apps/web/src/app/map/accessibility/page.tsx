@@ -30,7 +30,13 @@ export default function AccessibilityPage({ searchParams }: { searchParams?: Pro
   if (!schoolId || status !== 'ready')
     return (
       <SiteShell title="無障礙設施" schoolName={schoolName} compactHeading>
-        <SchoolQuickPicker />
+        {status === 'loading' ? (
+          <p role="status">正在讀取校園目錄…</p>
+        ) : status === 'error' ? (
+          <p role="alert">無法取得校園目錄</p>
+        ) : (
+          <SchoolQuickPicker />
+        )}
       </SiteShell>
     );
   return (

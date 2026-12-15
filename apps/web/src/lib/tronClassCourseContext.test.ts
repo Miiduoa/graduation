@@ -62,6 +62,18 @@ describe('authenticated course role context', () => {
     expect(decodeTronClassCourseIndex(index)?.courses[0]).not.toHaveProperty('courseRole');
   });
 
+  it.each([
+    { semesterCode: '115-1' },
+    { academicYear: '115' },
+    { startDate: '2026-09-14' },
+    { endDate: '2027-01-03' },
+    { courseType: 1 },
+    { courseScope: 'current' },
+  ])('rejects extra course-index fields the way main decodeTronClassCourseIndex does: %j', extra => {
+    expect(decodeTronClassCourseIndex(index)).toEqual(index);
+    expect(decodeTronClassCourseIndex({ ...index, courses: [{ ...course, ...extra }] })).toBeNull();
+  });
+
   it('preserves explicit dates and returns detached meeting records in the course index', () => {
     const datedMeetings = [{ date: '2026-12-19', startTime: '09:25', endTime: '11:15', location: '教室 A' }];
     const scheduleWindow = { startDate: '2026-12-14', endDate: '2026-12-27' };

@@ -43,14 +43,14 @@ it('requires a confirmed roster and explicit reason for an instructor to correct
   expect(screen.queryByLabelText('選擇學生')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '管理出席更正' }));
   expect(await screen.findByLabelText('選擇學生')).toBeTruthy();
-  expect(screen.getByRole('button', { name: '確認並保存更正' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: '確認並儲存更正' }).hasAttribute('disabled')).toBe(true);
   fireEvent.change(screen.getByLabelText('選擇學生'), { target: { value: 'student-two' } });
   fireEvent.change(screen.getByLabelText('核定狀態'), { target: { value: 'late' } });
   fireEvent.change(screen.getByLabelText('更正原因'), {
     target: { value: '教師已經核對學生的遲到時間' },
   });
-  await waitFor(() => expect(screen.getByRole('button', { name: '確認並保存更正' }).hasAttribute('disabled')).toBe(false));
-  fireEvent.click(screen.getByRole('button', { name: '確認並保存更正' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '確認並儲存更正' }).hasAttribute('disabled')).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '確認並儲存更正' }));
   await waitFor(() => expect(correctCourseAttendance).toHaveBeenCalledTimes(1));
   expect(correctCourseAttendance).toHaveBeenCalledWith(expect.objectContaining({
     groupId: 'class-a',
@@ -62,7 +62,7 @@ it('requires a confirmed roster and explicit reason for an instructor to correct
     expectedRevision: null,
   }));
   await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
-  expect(await screen.findByText('已保存更正，並建立操作稽核紀錄。')).toBeTruthy();
+  expect(await screen.findByText('已儲存更正，並建立操作稽核紀錄。')).toBeTruthy();
 });
 
 it('retries an ambiguous correction with the same idempotency key', async () => {
@@ -75,8 +75,8 @@ it('retries an ambiguous correction with the same idempotency key', async () => 
   fireEvent.change(screen.getByLabelText('選擇學生'), { target: { value: 'student-one' } });
   fireEvent.change(screen.getByLabelText('核定狀態'), { target: { value: 'absent' } });
   fireEvent.change(screen.getByLabelText('更正原因'), { target: { value: '授課老師已確認沒有出席' } });
-  await waitFor(() => expect(screen.getByRole('button', { name: '確認並保存更正' }).hasAttribute('disabled')).toBe(false));
-  fireEvent.click(screen.getByRole('button', { name: '確認並保存更正' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '確認並儲存更正' }).hasAttribute('disabled')).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '確認並儲存更正' }));
   await screen.findByRole('alert');
   await waitFor(() => expect(screen.getByRole('button', { name: '確認原更正結果' }).hasAttribute('disabled')).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: '確認原更正結果' }));
@@ -84,7 +84,7 @@ it('retries an ambiguous correction with the same idempotency key', async () => 
   const attempts = vi.mocked(correctCourseAttendance).mock.calls;
   expect(attempts[0][0].requestId).toBe(attempts[1][0].requestId);
   expect(attempts[0][0]).toEqual(attempts[1][0]);
-  expect(await screen.findByText('這筆更正已保存，已確認先前操作結果。')).toBeTruthy();
+  expect(await screen.findByText('這筆更正已儲存，已確認先前操作結果。')).toBeTruthy();
 });
 
 it('searches by student ID and requires deliberate matching selection', async () => {
@@ -94,7 +94,7 @@ it('searches by student ID and requires deliberate matching selection', async ()
   fireEvent.change(screen.getByLabelText('搜尋學生'), { target: { value: 'S002' } });
   expect(screen.queryByRole('option', { name: /學生甲/ })).toBeNull();
   expect(screen.getByRole('option', { name: /學生乙/ })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '確認並保存更正' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: '確認並儲存更正' }).hasAttribute('disabled')).toBe(true);
   fireEvent.change(screen.getByLabelText('搜尋學生'), { target: { value: 'UNKNOWN' } });
   expect(screen.getByText('沒有符合的學生，請調整姓名或學號搜尋條件。')).toBeTruthy();
 });

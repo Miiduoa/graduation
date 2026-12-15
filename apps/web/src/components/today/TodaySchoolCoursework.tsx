@@ -8,6 +8,11 @@ import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
+import {
+  schoolCourseworkGapCopy,
+  schoolCourseworkHomeworkDetails,
+  schoolCourseworkNoticeErrors,
+} from '@/lib/schoolCourseworkSources';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { NEW_TAB_LABEL } from '@/components/ExternalMark';
@@ -111,7 +116,10 @@ function CourseworkResults({ snapshot, integrated }: { snapshot: TronClassSnapsh
     const timer = window.setTimeout(() => setNow(Date.now()), Math.min(60_000, Math.max(1, nextDeadline - Date.now())));
     return () => window.clearTimeout(timer);
   }, [now, snapshot.homework]);
-  const incomplete = snapshot.partial || snapshot.errors.length > 0;
+  const noticeErrors = schoolCourseworkNoticeErrors(snapshot.errors);
+  const homeworkDetails = schoolCourseworkHomeworkDetails(snapshot.errors);
+  const gapCopy = schoolCourseworkGapCopy(snapshot.errors);
+  const incomplete = snapshot.partial || noticeErrors.length > 0;
   const pending = studyingHomework.filter(item => tronClassHomeworkState(item, now) === 'pending');
   const overdue = studyingHomework.filter(item => tronClassHomeworkState(item, now) === 'overdue');
   const unknown = studyingHomework.filter(item => item.submitted === null);
@@ -119,13 +127,13 @@ function CourseworkResults({ snapshot, integrated }: { snapshot: TronClassSnapsh
   return (
     <div className={styles.results}>
       <p className={styles.meta}>來源：靜宜大學玩課雲 · 擷取於 {formatDate(snapshot.fetchedAt)}（台灣時間）</p>
-      {incomplete && <div className={styles.notice} role="status">
-        <p>這次僅讀到部分課程資料，不能據此判定校方作業都已完成。請重新讀取，或前往玩課雲確認。</p>
-        {snapshot.errors.length > 0 && <details><summary>查看未完整讀取的項目（{snapshot.errors.length}）</summary>
-          <ul>{snapshot.errors.slice(0, 10).map((error, index) => <li key={index}>{error.message}</li>)}</ul>
-          {snapshot.errors.length > 10 && <p>另有 {snapshot.errors.length - 10} 項資料尚未完整讀取。</p>}
+      {gapCopy ? <div className={styles.notice} role="status">
+        <p>{gapCopy}</p>
+        {homeworkDetails.labels.length > 1 && <details><summary>查看哪幾門</summary>
+          <ul>{homeworkDetails.labels.map((label) => <li key={label}>{label}</li>)}</ul>
+          {homeworkDetails.extra > 0 && <p>另有 {homeworkDetails.extra} 門。</p>}
         </details>}
-      </div>}
+      </div> : null}
       {!integrated && <HomeworkList title="已確認待交" items={pending} now={now} revision={snapshot.revision} />}
       {!integrated && pending.length === 0 && <p className={styles.meta}>{incomplete || unconfirmedCourses.length > 0
         ? '待辦仍需核對，請重新讀取課程資料。'

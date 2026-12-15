@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Rebuilt legacy Nuni Web (linux/amd64). Does not copy private source into the
 # graduation context; build.py materializes a patched checkout first.
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS base
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS base
 RUN apk add --no-cache --upgrade 'ca-certificates>=20261020-r0' 'ca-certificates-bundle>=20261020-r0'
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH

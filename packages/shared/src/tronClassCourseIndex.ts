@@ -3,6 +3,7 @@ import { isCourseCredit } from './courseCredits';
 import { consistentTronClassStudentGrant, isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
 import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow,
   type TronClassDatedMeeting, type TronClassScheduleWindow } from './tronClassSchedule';
+import { type TronClassCourseScope } from './tronClassCourseScope';
 
 /** A course picker can load before any homework, announcement or material feed. */
 export type TronClassCourseSummary = {
@@ -11,6 +12,15 @@ export type TronClassCourseSummary = {
   code: string;
   teachers: string[];
   semester: string | null;
+  /** School semester.code such as "115-1". Homework reads keep this in memory; the persisted course-index omits it. */
+  semesterCode?: string;
+  academicYear?: string;
+  startDate?: string;
+  endDate?: string;
+  /** School course_type; 1 is an ordinary enrolled course. */
+  courseType?: number;
+  /** Homework overviews only read `current`. Omitted from the persisted course-index. */
+  courseScope?: TronClassCourseScope;
   /** School-provided course weight; omitted when unknown, never earned credits. */
   credit?: number;
   scheduleText?: string;

@@ -72,7 +72,6 @@ export function CampusEventSavedSection({ shortlist, schoolSearch, filters, onBr
     <section className={styles.saved} aria-labelledby={headingId} data-testid="saved-events">
       <div className={styles.savedHeader}>
         <h2 id={headingId} ref={heading} tabIndex={-1}>我的收藏活動</h2>
-        {phase === 'ready' ? <span className={styles.savedCount}>共 {items.length} 場</span> : null}
       </div>
       {(shortlist.scope === 'account' || shortlist.scope === 'guest') && (
         <p className={styles.savedScope}>{campusEventShortlistScopeCopy(shortlist.scope)}</p>

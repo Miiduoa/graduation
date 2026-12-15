@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTronClassPublicSubmissionService, type TronClassPublicSubmissionDependencies } from './tronClassPublicSubmissionService';
 import { createTronClassSubmissionService, type TronClassSubmissionFirestore } from './tronClassSubmission';
 import { createTronClassSubmissionSource, type TronClassSubmissionBinding } from './tronClassSubmissionSource';
+import { LMS_FIXTURE_COURSE } from './fixtures/tronclass-lms-readonly';
 import type { LmsReadonlySource, LmsReadOptions } from './tronClassLmsSource';
 import type { TronClassCandidateAuthorization } from './tronClassSubmissionCandidate';
 import { TRONCLASS_PREPARATION_TIMEOUT_MS, withTronClassPreparationRead } from './tronClassPreparationRead';
@@ -118,7 +119,7 @@ it('rejects stale Agent and workspace selections before any school call, includi
     if (revision !== binding.revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
   });
   f.reads.fetchCourses.mockImplementation(async (_cookies, options) =>
-    options.status === 'ongoing' ? [{ id: scope.courseId, name: '外交' }] : []);
+    options.status === 'ongoing' ? [{ ...LMS_FIXTURE_COURSE, id: scope.courseId, name: '外交' }] : []);
   f.reads.fetchCourseAnnouncements.mockResolvedValue({ ok: true, value: [] });
   const read = createTronClassIntegrationReader({ bindings: f.bindings, source: f.reads });
   const auth = { authenticate: async () => ({ ownerKey: OWNER, provider: 'firebase' as const }), rateLimit: () => {} };
