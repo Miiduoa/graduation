@@ -10,7 +10,7 @@ import { StudyDeadlineExport } from './StudyDeadlineExport';
 import { StudyWorkloadPlanner } from './StudyWorkloadPlanner';
 import type { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { NuniError, nuniErrorMessage, type NuniWorkspace } from '@campus/shared/src/nuni';
 import {
@@ -21,6 +21,7 @@ import {
   type NuniStudyTask,
 } from '@campus/shared/src/nuniStudyAgenda';
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
+import { Button } from '@/components/ui/Button';
 import { CampusIcon } from '@/components/CampusIcon';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
@@ -41,6 +42,21 @@ const filterLabels: [StudyAgendaFilter, string][] = [
   ['closed', '已停止收件'],
   ['all', '全部'],
 ];
+
+function SchedulePreparation({ title }: { title: string }) {
+  const router = useRouter();
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      className={styles.schedulePreparation}
+      aria-label={`安排準備時間，${title}`}
+      onClick={() => router.push(`/ai-assistant?q=${encodeURIComponent(`幫我安排時間準備「${title}」`)}`)}
+    >
+      安排準備時間
+    </Button>
+  );
+}
 
 function TaskRow({ task, now, context }: { task: NuniStudyTask; now: number; context: string }) {
   const status = studyTaskStatus(task);
@@ -119,6 +135,7 @@ function TaskRow({ task, now, context }: { task: NuniStudyTask; now: number; con
           <CampusIcon name="arrow" size={16} />
         </span>
       </Link>
+      {pending && task.kind === 'assignment' && <SchedulePreparation title={task.title} />}
     </li>
   );
 }
@@ -151,6 +168,7 @@ function SchoolTaskRow({ task, now, revision }: { task: TronClassHomeworkItem; n
         </div>
         <span className={styles.taskAction} aria-hidden="true">查看作業<CampusIcon name="arrow" size={16} /></span>
       </Link>
+      {status !== 'submitted' && <SchedulePreparation title={task.title} />}
     </li>
   );
 }
