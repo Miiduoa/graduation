@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AppHeader } from '@/components/AppHeader';
 import { AppFrame } from '@/components/AppFrame';
@@ -22,6 +22,7 @@ import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
+import { takeSignedInLanding, workbenchLanding } from '@/lib/signedInLanding';
 import { todayAgentTaskKey, tronClassTodayAgentTasks } from '@/lib/todayAgentTasks';
 import styles from './home.module.css';
 
@@ -73,6 +74,14 @@ export default function HomePage() {
     refreshSession,
     logoutSession,
   } = session;
+
+  // A sign-in with no task to return to opens an administrator's workbench once.
+  useEffect(() => {
+    if (sessionLoading || !takeSignedInLanding()) return;
+    if (blocked || pendingLogout || sessionError) return;
+    const workbench = workbenchLanding({ isPlatformOperator, schoolRoles });
+    if (workbench) window.location.replace(workbench);
+  }, [sessionLoading, blocked, pendingLogout, sessionError, isPlatformOperator, schoolRoles]);
 
   const assistantIdentity = JSON.stringify([owner, blocked]);
   const [assistantBoundary, setAssistantBoundary] = useState({

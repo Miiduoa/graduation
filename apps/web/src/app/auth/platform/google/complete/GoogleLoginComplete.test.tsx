@@ -55,6 +55,17 @@ it('uses one shared browser flow, sends only opaque state, and keeps the lock th
   expect(localStorage.getItem(ACCOUNT_LOGIN_FLOW_KEY)).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(locks.held).toBe(false);
 });
+it.each([
+  { returnUrl: '/?campus=pu', remembered: true },
+  { returnUrl: destination, remembered: false },
+])('marks only a sign-in back to the home page for the workbench landing ($returnUrl)', async ({ returnUrl, remembered }) => {
+  sessionStorage.clear();
+  mocks.fetch.mockResolvedValueOnce(response({ returnUrl }));
+  render(<GoogleLoginComplete state={state} returnUrl={returnUrl} />);
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(returnUrl));
+  expect(sessionStorage.getItem('campus:signed-in-landing') !== null).toBe(remembered);
+  sessionStorage.clear();
+});
 it('makes exactly one attempt under Strict Mode', async () => {
   mocks.fetch.mockResolvedValueOnce(response({ returnUrl: destination }));
   render(<StrictMode>{entry()}</StrictMode>);

@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
     context: string;
     platformAccountId: string;
     isPlatformOperator?: boolean;
+    schoolRoles?: Array<{ tenantId: string; schoolName: string; role: 'school_admin' | 'school_staff' }>;
     courseworkRevision?: string;
   },
   sessionLoading: false,
@@ -549,6 +550,39 @@ it('uses a confirmed platform operator context and drops its prepared task when 
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '今天想完成的事' }).value).toBe(
     '',
   );
+});
+
+it.each([
+  { label: 'an operator', operator: true, roles: undefined, landing: '/admin' },
+  {
+    label: 'a school administrator',
+    operator: false,
+    roles: [{ tenantId: 'pu', schoolName: '靜宜大學', role: 'school_admin' }],
+    landing: '/school/admin?tenantId=pu',
+  },
+  { label: 'a student', operator: false, roles: [], landing: null },
+])('opens the workbench once after $label signs in with no task to return to', async ({ operator, roles, landing }) => {
+  const replace = vi.fn();
+  vi.stubGlobal('location', { ...window.location, replace });
+  state.uid = null;
+  state.session = {
+    context: 'session-landing',
+    platformAccountId: 'landing-a',
+    isPlatformOperator: operator,
+    ...(roles ? { schoolRoles: roles as Array<{ tenantId: string; schoolName: string; role: 'school_admin' }> } : {}),
+  };
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  window.sessionStorage.setItem('campus:signed-in-landing', String(Date.now()));
+  const view = render(<HomePage />);
+  await waitFor(() => expect(window.sessionStorage.getItem('campus:signed-in-landing')).toBeNull());
+  if (landing) expect(replace).toHaveBeenCalledWith(landing);
+  else expect(replace).not.toHaveBeenCalled();
+  replace.mockClear();
+  view.unmount();
+  // Opening the home page again later stays on the home page.
+  render(<HomePage />);
+  await act(async () => {});
+  expect(replace).not.toHaveBeenCalled();
 });
 
 it.each(['staff', 'department', 'school'])(

@@ -5,6 +5,7 @@ import { useNuniSession } from '@/features/nuni/Session';
 import { Button } from '@/components/ui/Button';
 import { ACCOUNT_LOGIN_LOCK, BrowserCoordinationFailure, readAccountLoginBrowserFlow } from '@/lib/accountLoginCoordination';
 import { platformDestination } from '@/lib/accountDestination';
+import { rememberSignedInLanding } from '@/lib/signedInLanding';
 import { GOOGLE_LOGIN_DELIVERY_PATH, GOOGLE_LOGIN_DELIVERY_STATE, googleLoginRecoveryHref } from '@/lib/googleLoginDeliveryContract';
 import type { LoginIssue } from '@/lib/loginIssue';
 import styles from '@/app/servicePages.module.css';
@@ -82,6 +83,7 @@ export function GoogleLoginComplete({ state, returnUrl }: { state: string; retur
           if (!current()) return;
           // Keep the origin-wide lock until the actual body settles and navigation starts.
           setOutcome({ key: state, status: 'success' });
+          rememberSignedInLanding(next);
           window.location.replace(next);
         });
       } catch (error) {
