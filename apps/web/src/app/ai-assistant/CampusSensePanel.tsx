@@ -84,7 +84,7 @@ export function CampusSensePanel({ userId, schoolId, revision, onAsk }: Props) {
           <div className={styles.senseItem}>
             <div className={styles.senseItemTop}>
               <span>待處理作業</span>
-              <AssistantReplyLink href="/today-v2">前往待辦</AssistantReplyLink>
+              <AssistantReplyLink href="/">前往待辦</AssistantReplyLink>
             </div>
             {loading && !snapshot ? (
               <p className={styles.senseMuted}>正在確認…</p>

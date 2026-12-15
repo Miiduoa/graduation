@@ -70,6 +70,30 @@ test('失物捷徑與平台 Google 入口一致，並支援從其他 tab 開啟'
   expect(ROUTE_TO_TAB.LostFound).toBe('校園');
 });
 
+test('same-intent mobile entries land on the canonical screens used by web', () => {
+  expect(getMobileActionsForDestinations(['/messages'])[0]).toMatchObject({
+    destination: '/messages',
+    route: 'Notifications',
+  });
+  expect(getMobileActionsForDestinations(['/profile'])[0]).toMatchObject({
+    destination: '/profile',
+    route: 'MeHome',
+  });
+  expect(ROUTE_TO_TAB.Inbox).toBe('訊息');
+  expect(ROUTE_TO_TAB.Notifications).toBe('訊息');
+  expect(ROUTE_TO_TAB.ProfileEdit).toBe('我的');
+  expect(ROUTE_TO_TAB.MeHome).toBe('我的');
+});
+
+test('成績回饋捷徑把 tab=feedback 帶進 Grades', () => {
+  const [action] = getMobileActionsForDestinations(['/grades?tab=feedback']);
+  expect(action).toMatchObject({
+    destination: '/grades?tab=feedback',
+    route: 'Grades',
+    params: { tab: 'feedback' },
+  });
+});
+
 test('校園管理入口標明校方管理或編輯權限', () => {
   const [action] = getMobileActionsForDestinations(['/admin']);
   expect(action).toMatchObject({

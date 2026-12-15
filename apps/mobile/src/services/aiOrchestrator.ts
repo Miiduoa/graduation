@@ -15,13 +15,13 @@ import {
   predictCurrent,
   simulateWhatIf,
   planStudy,
-  planNotifications,
   homeworkToPlannerTask,
   examToPlannerTask,
   type PlannerTask,
   type PredictorItem,
   type NotificationItem,
 } from '@campus/shared';
+import { planMobileNotifications } from '../utils/plannerDeepLink';
 
 import {
   DEMO_COURSES,
@@ -427,7 +427,7 @@ export function aiRecomputeStudentPlanAfterEvent(): { tasks: PlannerTask[]; noti
       title: e.title, startAt: e.startAt, submitted: e.submitted,
     })),
   );
-  const notifications = planNotifications({
+  const notifications = planMobileNotifications({
     now: new Date().toISOString(),
     homeworks: hwForNotif,
     exams: examForNotif,

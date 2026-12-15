@@ -561,8 +561,14 @@
   }
 
   .menuPanel {
+    --service-panel-top: min(
+      calc(var(--navigation-header-bottom, calc(68px + env(safe-area-inset-top, 0px))) + 8px),
+      calc(100dvh - 44px - var(--mobile-nav-offset, 72px) - 8px)
+    );
     position: fixed;
-    top: calc(var(--navigation-header-bottom, calc(68px + env(safe-area-inset-top, 0px))) + 8px);
+    /* Keep at least the 44px close control in the remaining window when the
+       header inset is stale or the window is shorter than the toolbar. */
+    top: var(--service-panel-top);
     bottom: calc(var(--mobile-nav-offset, 72px) + 8px);
     left: max(12px, env(safe-area-inset-left, 0px));
     right: max(12px, env(safe-area-inset-right, 0px));
@@ -666,6 +672,8 @@
   }
 }
 
+/* Portrait phones can promote the trigger to a labelled row. Short windows
+   keep the compact 44px control so the close action stays on screen. */
 @media (max-width: 480px) and (min-height: 481px) {
   .menu > summary {
     justify-content: flex-start;

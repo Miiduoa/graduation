@@ -2,14 +2,22 @@ import {
   resolveDeprecatedNavigation,
   resolveDeprecatedRouteRedirect,
 } from '../app/deprecatedRouteRedirect';
+import { COURSE_V2_ROUTES } from '../screens/lmsV2/courseV2Routes';
+import { ROUTE_TO_TAB } from '../utils/routeRegistry';
 
-test.each(['Clubs', 'Career'])(
-  'retired campus route %s remaps to today',
+test.each(['Clubs', 'Career'] as const)(
+  'live campus route %s is registered on 校園, not redirected to today',
   (route) => {
-    expect(resolveDeprecatedRouteRedirect(route)).toEqual({
-      tab: 'Today',
-      screen: 'TodayHome',
-    });
+    expect(resolveDeprecatedRouteRedirect(route)).toBeUndefined();
+    expect(ROUTE_TO_TAB[route]).toBe('校園');
+  },
+);
+
+test.each(Object.values(COURSE_V2_ROUTES))(
+  'live LearnStack course v2 route %s is registered, not redirected to today',
+  (route) => {
+    expect(resolveDeprecatedRouteRedirect(route)).toBeUndefined();
+    expect(ROUTE_TO_TAB[route]).toBe('學習');
   },
 );
 

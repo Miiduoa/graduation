@@ -26,7 +26,7 @@ const Scope = createContext({ uid: 'alice', schoolId: 'pu' });
 function Source({ navigation }: ServiceScreenProps) {
   const scope = useContext(Scope);
   return <QuickCampusEntry {...scope} navigation={navigation} presentation="workspace"
-    onOpen={(action) => safeNavigate(navigation, action.route)} />;
+    onOpen={(action) => safeNavigate(navigation, action.route, action.params)} />;
 }
 function Destination({ route }: { route: { name: string } }) { return <Text>{route.name}</Text>; }
 

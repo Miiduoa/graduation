@@ -27,6 +27,9 @@ export type CampusStackParamList = {
   MapV2: Record<string, unknown> | undefined;
   PoiDetail: Record<string, unknown> | undefined;
   AccessibleRoute: Record<string, unknown> | undefined;
+  TripPlanner: Record<string, unknown> | undefined;
+  TransportHub: Record<string, unknown> | undefined;
+  StudentOrders: Record<string, unknown> | undefined;
   BusSchedule: Record<string, unknown> | undefined;
   餐廳總覽: Record<string, unknown> | undefined;
   MenuDetail: Record<string, unknown> | undefined;

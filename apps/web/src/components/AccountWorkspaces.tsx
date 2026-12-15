@@ -37,7 +37,7 @@ type Props = {
   onRetry: () => void;
 };
 
-const SCHOOL_WORK_HREF = { appeals: '/teacher', announcements: ADMIN_ANNOUNCEMENTS_HREF } as const;
+const SCHOOL_WORK_HREF = { appeals: '/teacher/appeals', announcements: ADMIN_ANNOUNCEMENTS_HREF } as const;
 
 /** Work destinations come from confirmed memberships, never a self-selected role. */
 export function AccountWorkspaces({
@@ -184,7 +184,7 @@ export function AccountWorkspaces({
               {school.map((link) => (
                 <li key={link.id}>
                   <Link href={switcher
-                    ? campusServiceHref(link.id === 'appeals' ? '/teacher/appeals' : SCHOOL_WORK_HREF[link.id], switcher.search)
+                    ? campusServiceHref(SCHOOL_WORK_HREF[link.id], switcher.search)
                     : SCHOOL_WORK_HREF[link.id]}>
                     <span>{link.label}</span>
                     <span className={styles.meta}>{link.detail}</span>

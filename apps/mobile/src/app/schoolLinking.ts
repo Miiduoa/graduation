@@ -52,7 +52,22 @@ const campusLinking: PathConfig<CampusStackParamList> = {
     CampusHome: 'campus',
     MapV2: 'map',
     PoiDetail: 'poi/:id',
-    AccessibleRoute: 'accessible-route/:destination',
+    AccessibleRoute: {
+      path: 'accessible-route/:destination?',
+      parse: {
+        destination: (value: string | undefined) => (value && value.length ? value : undefined),
+      },
+    },
+    TripPlanner: 'trip-planner',
+    TransportHub: 'transport',
+    StudentOrders: {
+      path: 'orders',
+      parse: {
+        source: (value: string | undefined) => (value && value.length ? value : undefined),
+        orderId: (value: string | undefined) => (value && value.length ? value : undefined),
+        schoolId: (value: string | undefined) => (value && value.length ? value : undefined),
+      },
+    },
     BusSchedule: 'bus',
     餐廳總覽: 'cafeteria',
     MenuDetail: 'menu/:id',
@@ -140,7 +155,12 @@ export const schoolLinking: LinkingOptions<RootTabParamList> = {
           AcademicInsights: 'academic-insights',
           LearningAnalytics: 'learning-analytics',
           CourseGradebook: 'course-gradebook',
-          Grades: 'grades',
+          Grades: {
+            path: 'grades',
+            parse: {
+              tab: (value: string | undefined) => (value && value.length ? value : undefined),
+            },
+          },
           Calendar: 'learn/calendar',
           PersonalCalendar: {
             path: 'personal-calendar/:eventId?',

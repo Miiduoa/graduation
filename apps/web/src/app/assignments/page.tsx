@@ -1,12 +1,10 @@
-'use client';
+import { redirect } from 'next/navigation';
+import { redirectQuery } from '@/lib/legacyPageRedirect';
 
-import { Suspense } from 'react';
-import { AssignmentsPage } from '@/features/assignments/AssignmentsPage';
-
-export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <AssignmentsPage />
-    </Suspense>
-  );
+export default async function AssignmentsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  redirect(`/classroom${redirectQuery(await searchParams, { workspace: 'tasks', task: 'all' })}`);
 }

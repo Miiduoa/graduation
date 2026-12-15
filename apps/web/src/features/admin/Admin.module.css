@@ -1693,19 +1693,35 @@
   color: var(--danger);
 }
 
-/* Only an actual platform rail replaces this sidebar. Shells without that
-   rail keep their management destinations available at every width.
-   Match the shared rail's breakpoint to avoid a gap at tablet widths. */
+/* Only an actual platform rail replaces this sidebar. AdminHeader has no rail,
+   and a header change that omits data-workspace=platform must not hide every
+   management destination. Match the shared rail's 1140px breakpoint. */
 @media screen and (min-width: 1140px) {
-  :global([data-workspace-shell='true']:has(> [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform'])) .workbench {
+  :global(
+      [data-workspace-shell='true']:has(
+        > [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform']
+      )
+    )
+    .workbench {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  :global([data-workspace-shell='true']:has(> [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform'])) .workbench > .sidebar {
+  :global(
+      [data-workspace-shell='true']:has(
+        > [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform']
+      )
+    )
+    .workbench
+    > .sidebar {
     display: none;
   }
 
-  .sectionTabs {
+  :global(
+      [data-workspace-shell='true']:has(
+        > [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform']
+      )
+    )
+    .sectionTabs {
     display: inline-flex;
   }
 }

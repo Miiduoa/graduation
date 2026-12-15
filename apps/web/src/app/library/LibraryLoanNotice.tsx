@@ -51,7 +51,7 @@ export function LibraryLoanNotice(props: {
           <Link className="btn primary" href={schoolLoginHref('/library?' + query.toString())}>
             登入原帳號查看借閱
           </Link>
-          <Link className="btn" href="/me">
+          <Link className="btn" href="/profile">
             返回我的
           </Link>
           <span id="library-loan-login-hint" className={kit.srOnly}>

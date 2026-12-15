@@ -12,7 +12,7 @@ beforeEach(() => {
 test.each([
   ['/cafeteria/stall', { route: 'Storefront', params: { cafeteriaId: 'stall' } }],
   ['/cafeteria', { route: 'Cafeteria' }],
-  ['/lost-found', { route: 'LostFound' }],
+  ['/lost-found', { route: 'PlatformLostFound' }],
   ['/lost-found/item-1', { route: 'LostFoundDetail', params: { id: 'item-1' } }],
   ['/lost-found/post', { route: 'LostFoundPost' }],
 ])('maps in-app return path %s', (path, destination) => {

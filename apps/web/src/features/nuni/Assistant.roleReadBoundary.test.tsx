@@ -32,7 +32,7 @@ vi.mock('@/lib/assistantPersonalReads', async original => {
 const profiles = ['teacher', 'merchant', 'club', 'school', 'platform'] as const;
 const expectedHref = {
   teacher: '/classroom?schoolId=pu',
-  merchant: '/merchant/workspace?view=locations&schoolId=pu',
+  merchant: '/merchant?schoolId=pu',
   club: '/clubs?schoolId=pu',
   school: '/classroom/account?schoolId=pu',
   platform: '/admin?schoolId=pu',

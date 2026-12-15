@@ -278,8 +278,7 @@ export function MeStack({ navigation }: {
         component={GuardedAchievementsAiFirst}
         options={{ title: '成就與積分', headerShown: false }}
       />
-      {/* 以下畫面已於 2026-12 第二階段下導覽，程式碼保留一個版本後再刪：
-          CampusGarden / Companion / CompanionCollection / Constellation。 */}
+      {/* CampusGarden / Companion / CompanionCollection / Constellation 已刪除；舊路徑改開 Achievements。 */}
       {__DEV__ ? (
         <Stack.Screen
           name="DataFlowDebug"

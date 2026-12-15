@@ -710,17 +710,18 @@
   }
 
   .campus > details > div {
+    --campus-panel-top: min(
+      var(--navigation-header-bottom, 64px),
+      calc(100dvh - 44px - var(--mobile-nav-offset, 72px))
+    );
     position: fixed;
     transform-origin: top center;
-    top: var(--navigation-header-bottom, 64px);
+    top: var(--campus-panel-top);
     left: max(12px, env(safe-area-inset-left, 0px));
     right: max(12px, env(safe-area-inset-right, 0px));
     width: auto;
     margin-top: 0;
-    max-height: max(
-      44px,
-      calc(100dvh - var(--mobile-nav-offset, 72px) - var(--navigation-header-bottom, 64px))
-    );
+    max-height: max(44px, calc(100dvh - var(--mobile-nav-offset, 72px) - var(--campus-panel-top)));
   }
 
   .nav {
@@ -828,13 +829,14 @@
   }
 
   .accountPanel {
-    position: fixed;
-    top: calc(var(--navigation-header-bottom, 64px) + 8px);
-    right: max(12px, env(safe-area-inset-right, 0px));
-    max-height: max(
-      0px,
-      calc(100dvh - var(--mobile-nav-offset, 72px) - var(--navigation-header-bottom, 64px) - 16px)
+    --account-panel-top: min(
+      calc(var(--navigation-header-bottom, 64px) + 8px),
+      calc(100dvh - 44px - var(--mobile-nav-offset, 72px))
     );
+    position: fixed;
+    top: var(--account-panel-top);
+    right: max(12px, env(safe-area-inset-right, 0px));
+    max-height: max(44px, calc(100dvh - var(--mobile-nav-offset, 72px) - var(--account-panel-top)));
   }
 
   .voicePanel {

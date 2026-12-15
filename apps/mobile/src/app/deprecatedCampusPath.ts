@@ -36,6 +36,18 @@ export function rewriteDeprecatedCampusPath(path: string): string {
     return appendQuery(mapped, query);
   }
 
+  if (rest === 'map/accessibility') {
+    const search = new URLSearchParams(query);
+    const destination = search.get('destination') ?? search.get('q') ?? '';
+    search.delete('destination');
+    search.delete('q');
+    const leftover = search.toString();
+    if (destination) {
+      return withQuery(prefix, `accessible-route/${encodeURIComponent(destination)}`, leftover);
+    }
+    return withQuery(prefix, 'accessible-route', leftover);
+  }
+
   if (rest === 'home/campus-game') {
     return withQuery(prefix, 'home', query);
   }

@@ -163,13 +163,17 @@ describe('assistant task evidence contract', () => {
   });
 
   test('keeps merchant operational results separate from the public opening handoff', () => {
+    const merchantHref = '/merchant?schoolId=pu';
     const workspaceHref = '/merchant/workspace?view=locations&schoolId=pu';
     const startHref = '/merchant/start?schoolId=pu';
-    assert.equal(assistantServiceHref('merchant', 'pu'), workspaceHref);
+    assert.equal(assistantServiceHref('merchant', 'pu'), merchantHref);
+    assert.equal(assistantServiceHref('merchant-workspace', 'pu'), workspaceHref);
     assert.equal(assistantServiceHref('merchant-start', 'pu'), startHref);
-    assert.ok(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant', href: workspaceHref }))));
+    assert.ok(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant', href: merchantHref }))));
+    assert.ok(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant-workspace', href: workspaceHref }))));
     assert.ok(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant-start', status: 'handoff', href: startHref }))));
     assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant', href: startHref }))), null);
+    assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant', href: workspaceHref }))), null);
     assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant-start', status: 'handoff', href: workspaceHref }))), null);
   });
 
