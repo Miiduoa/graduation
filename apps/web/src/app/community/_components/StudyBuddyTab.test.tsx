@@ -667,6 +667,14 @@ it('preserves the group draft after a failed write and ignores a completion afte
   expect(saved).not.toHaveBeenCalled();
 });
 
+it('shows a study-group empty state without emoji or a standing blurb', async () => {
+  render(<StudyBuddyTab schoolId="pu" />);
+  fireEvent.click(screen.getByRole('tab', { name: '讀書會' }));
+  await screen.findByText('暫無讀書會');
+  expect(screen.queryByText('👥')).toBeNull();
+  expect(screen.queryByText('建立第一場讀書會，等同學報名')).toBeNull();
+});
+
 it('discards a queued group draft and leaves a new form open after late failure', async () => {
   let reject!: (error: Error) => void;
   mocks.addDoc.mockImplementationOnce(

@@ -13,6 +13,7 @@
 
 import { isReadAccessDeniedError } from '@campus/shared/src/signedInSocialReads';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { CampusIcon } from '@/components/CampusIcon';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -835,9 +836,10 @@ export function StudyGroupSection(props: {
         </div>
       ) : !loaded && error ? null : groups.length === 0 ? (
         <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>👥</div>
+          <div style={{ marginBottom: 8 }}>
+            <CampusIcon name="people" size={32} />
+          </div>
           <div style={{ fontWeight: 700, color: 'var(--text)' }}>暫無讀書會</div>
-          <div style={{ fontSize: 12, marginTop: 6 }}>建立第一場讀書會，等同學報名</div>
         </div>
       ) : (
         <div

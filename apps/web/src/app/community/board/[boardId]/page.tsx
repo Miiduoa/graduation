@@ -11,6 +11,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { CommunityAccess } from '../../_components/CommunityAccess';
 import { SiteShell } from '@/components/SiteShell';
+import { CampusIcon } from '@/components/CampusIcon';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
@@ -155,7 +156,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
                 style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }}
               />
             ) : (
-              '🗂'
+              <CampusIcon name="community" size={28} />
             )}
           </div>
           <div style={{ flex: 1 }}>
@@ -173,7 +174,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
               alignItems: 'center',
               gap: 5,
               padding: '6px 12px',
-              borderRadius: 999,
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--brand)',
               background: subscribed ? 'var(--brand)' : 'transparent',
               color: subscribed ? 'var(--on-brand)' : 'var(--brand)',

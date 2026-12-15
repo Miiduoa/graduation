@@ -2574,15 +2574,23 @@ async def main():
                         animations='disabled',
                     )
 
-            for path in ['/academics', '/staff', '/learning']:
-                response = await page.goto(BASE + path, wait_until='load')
+            for path, expected in [
+                ('/academics', '/classroom'),
+                ('/learning', '/classroom'),
+                ('/staff', '/school/admin'),
+            ]:
+                response = await page.goto(BASE + path + '?campus=pu', wait_until='load')
                 body = await page.content()
                 for copy in OLD_ACCOUNT_COPY:
                     assert copy not in body, f'{path} still contains old copy'
                 assert '校園都在這' not in await page.title()
-                assert response is not None and response.status == 404, path
-                assert urlparse(page.url).path == path
-            results.append('replaced shells redirect or 404; remaining admin screens stay off login')
+                landed = urlparse(page.url)
+                assert landed.path == expected, path
+                assert parse_qs(landed.query).get('campus') == ['pu'], path
+                if expected == '/school/admin':
+                    await expect(page.get_by_role('heading', name='請先登入')).to_be_visible()
+                assert response is not None and response.status < 400, path
+            results.append('replaced shells redirect to current pages; remaining admin screens stay off login')
 
             signed = await browser.new_context(
                 viewport={'width': 390, 'height': 844},
