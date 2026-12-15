@@ -551,6 +551,16 @@
   cursor: wait;
 }
 
+/* These buttons carry no class, so the bare-button press scale in globals.css
+   would shrink full-width rows and snap back. Rows answer with a background
+   change only. */
+.accountPanel > button:not(:disabled):active,
+.accountHeading > button:not(:disabled):active,
+.voicePanelHeading > button:not(:disabled):active {
+  transform: none;
+  background: var(--panel);
+}
+
 .voicePanel {
   --voice-header-bottom: calc(110px + env(safe-area-inset-top, 0px));
   position: fixed;

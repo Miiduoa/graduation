@@ -178,7 +178,7 @@ export function Sheet({
     if (!current || !dialog || current.pointerId !== event.pointerId) return;
     drag.current = null;
     delete dialog.dataset.dragging;
-    const velocity = cancelled ? 0 : releaseVelocity(current.samples);
+    const velocity = cancelled ? 0 : releaseVelocity(current.samples, event.timeStamp);
     if (!cancelled && shouldDismissSheet(current.offset, velocity, dialog.offsetHeight)) {
       dismiss(dialog);
     } else {

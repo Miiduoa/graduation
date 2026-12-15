@@ -12,13 +12,18 @@ export function sheetOffset(delta: number): number {
   return -(SHEET_RUBBER_LIMIT * pull) / (pull + SHEET_RUBBER_LIMIT);
 }
 
-/** Pixels per millisecond over the last 100ms of the gesture; positive is downward. */
-export function releaseVelocity(samples: readonly SheetSample[]): number {
+/**
+ * Pixels per millisecond over the last 100ms before release; positive is downward.
+ * Pass the release time so a pause before letting go counts as standing still.
+ */
+export function releaseVelocity(samples: readonly SheetSample[], releaseTime?: number): number {
   const last = samples[samples.length - 1];
   if (!last) return 0;
-  const first = samples.find((sample) => last.t - sample.t <= 100);
+  const end = releaseTime ?? last.t;
+  if (end - last.t > 100) return 0;
+  const first = samples.find((sample) => end - sample.t <= 100);
   if (!first) return 0;
-  const elapsed = last.t - first.t;
+  const elapsed = end - first.t;
   return elapsed > 0 ? (last.y - first.y) / elapsed : 0;
 }
 

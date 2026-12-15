@@ -32,6 +32,18 @@ describe('releaseVelocity', () => {
     expect(releaseVelocity([{ t: 0, y: 0 }])).toBe(0);
     expect(releaseVelocity([])).toBe(0);
   });
+
+  it('is zero when the finger paused before release', () => {
+    const samples = [{ t: 0, y: 0 }, { t: 50, y: 50 }];
+    expect(releaseVelocity(samples, 50)).toBeCloseTo(1);
+    expect(releaseVelocity(samples, 300)).toBe(0);
+    expect(releaseVelocity(samples, 150)).toBe(0);
+  });
+
+  it('spreads a short pause over the window instead of ignoring it', () => {
+    const samples = [{ t: 0, y: 0 }, { t: 50, y: 50 }];
+    expect(releaseVelocity(samples, 100)).toBeCloseTo(0.5);
+  });
 });
 
 describe('shouldDismissSheet', () => {

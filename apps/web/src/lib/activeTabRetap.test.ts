@@ -13,6 +13,21 @@ describe('isActiveTabRetap', () => {
       isActiveTabRetap({ pathname: '/', search: '?campus=pu' }, { pathname: '/', search: '' }),
     ).toBe(false);
   });
+
+  it('lets a link with a hash navigate', () => {
+    expect(
+      isActiveTabRetap(
+        { pathname: '/study', search: '', hash: '#plan' },
+        { pathname: '/study', search: '' },
+      ),
+    ).toBe(false);
+    expect(
+      isActiveTabRetap(
+        { pathname: '/study', search: '', hash: '' },
+        { pathname: '/study', search: '', hash: '#plan' },
+      ),
+    ).toBe(true);
+  });
 });
 
 describe('scrollPageToTop', () => {
