@@ -96,9 +96,26 @@
 - 23 個變更的 Web source/test 檔案 ESLint：0 errors、4 個既有 hooks warnings；新增 helper 亦通過 lint。
 - UI design gate：相對基底 `3ecb0438b02ad4d68743b54af204c9d53c5ea607` 的完整 staged diff 檢查通過，包含新增檔案。
 - `git diff --check` 通過。
+- 兩支既有 browser 檢查腳本已同步新入口名稱，並實際選擇菜單步驟後檢查草稿及禁止重送；URL、跨帳號隔離與零寫入斷言完整保留。Python 語法檢查，以及 `scripts/qa/merchant-workspace/build.mjs`／`scripts/qa/role-workflows/build.mjs` 對真實元件的驗收 bundle 均通過；實際 browser 執行仍交由 CI，不能把 bundle 成功寫成畫面驗收通過。
 
 全站 Web TypeScript 檢查在本機分別遇到 heap OOM 與 SIGKILL，沒有取得全站通過結果；完整 Web build 未在本機完成。這些不能以變更範圍型別檢查替代，仍須保留遠端 CI／build gate。PR 的精確 head 與 CI 結果以 GitHub PR 記錄呈現。
 
-正式站瀏覽器在本次初查發生 HTTP/2 連線錯誤，未取得真實商家帳號端到端驗收。元件測試中的場域、帳號、門市與菜單都是合成資料。
+初查先前提供的 `ninu.tw` 時發生 HTTP/2 連線錯誤；專案發布設定使用 `nuni.tw`。本輪尚未完成正式站真實商家帳號端到端驗收。元件測試中的場域、帳號、門市與菜單都是合成資料。
+
+## 主線整合後的核對
+
+[PR #1315](https://github.com/Miiduoa/graduation/pull/1315) 的主流程已合入 `main`。本輪以 `d24fd325610293406e3155f5a38068310a3b1fa1` 為基底重新執行 7 個核心商家套件，388／388 全數通過；這些案例包含於上述 959 個案例，不重複計入總數。
+
+首次遠端檢查抓到跨模組同步項目：助理服務目錄與語音捷徑仍沿用舊入口、頁籤標題重複包含品牌，以及既有 browser 腳本仍定位舊的準備中門市名稱。補正保留完整目錄覆蓋、34 個 legacy 語音目的地、帳號隔離、版本、零寫入與禁止代送出斷言，不將失敗的驗收規則略過。
+
+公開開店入口與既有店家營運服務分開處理，避免查訂單或營收時被送回申請介紹：
+
+| 指令用途 | 目的地 | 行為 |
+| --- | --- | --- |
+| 開店、開店流程、在 nuni 開店、店家合作 | `/merchant/start` | 新的 `merchant-start` 服務，只導向公開頁，不讀私人資料或代送申請 |
+| 店家工作區、店家後台、門市訂單與營收 | `/merchant/workspace?view=locations` | 保留 `merchant` 的既有讀取能力與門市權限；手機保留原生營運分頁 |
+| 門市工作區、門市後台、舊語音目的地 `/merchant` | `/merchant/workspace?view=locations` | 保留語意目的地及帳號條件，導向真實授權門市清單 |
+
+整合補正的本機結果：Shared 7 檔 152 項、Web 助理相關 5 檔 152 項、Mobile 2 檔 84 項、語音捷徑／服務目錄／QuickCampusEntry 3 檔 406 項、頁籤標題 4 項全部通過。這些分批結果包含既有案例重跑，不與首輪數字相加宣稱全為新增測試。Shared 完整型別檢查、本輪 10 個 Web production 入口與其遞迴匯入的型別檢查，以及所改來源的 ESLint 亦通過；更新 shared runtime 後，兩份 browser 驗收 bundle 再次建置成功。
 
 合併、後端發布、Web 發布及正式商家驗收各自判定，不能以本機測試代表已上線。

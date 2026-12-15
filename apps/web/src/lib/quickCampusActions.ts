@@ -1,6 +1,7 @@
 import { suggestCampusDestinations, type CampusQuickDestination } from '@campus/shared/src/campusIntent';
 import { assistantServiceHref, resolveAssistantServiceIntent, type AssistantServiceAudience, type AssistantServiceId } from '@campus/shared/src/assistantServices';
 import { CAMPUS_SERVICES, campusLmsServicePath, type CampusLmsMode, type CampusService, presentCampusService, visibleCampusServices } from './campusServices';
+import { merchantLocationsHref } from './merchantWorkspaceNavigation';
 
 type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'> & {
   destination: string;
@@ -22,8 +23,13 @@ export function resolveCampusActions(
   const services = visibleCampusServices(lmsMode, tronClassConnectEnabled);
   const actions: QuickCampusAction[] = [];
   for (const destination of destinations) {
+    const currentRoute = destination === '/grades'
+      ? '/grades?tab=semester'
+      : destination === '/merchant'
+        ? merchantLocationsHref
+        : destination;
     const href = campusInboxHref(
-      destination === '/grades' ? '/grades?tab=semester' : campusLmsServicePath(destination, lmsMode),
+      campusLmsServicePath(currentRoute, lmsMode),
       audience,
     );
     const service = services.find((item) => item.href === href);

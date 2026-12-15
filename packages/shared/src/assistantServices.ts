@@ -233,7 +233,7 @@ const services = [
     summary: '查詢可用的課務資料與校園服務，排課可從課表的「幫我安排」進行。',
   },
   {
-    id: 'merchant', label: '店家工作區', href: '/merchant', category: 'account', access: 'merchant',
+    id: 'merchant', label: '店家工作區', href: '/merchant/workspace?view=locations', category: 'account', access: 'merchant',
     summary: '使用平台帳號查看進駐申請與審核進度；門市管理需取得該店授權。',
   },
   {
@@ -261,12 +261,16 @@ const services = [
     summary: '查看 nuni 帳號的未讀對話通知。',
   },
   {
+    id: 'merchant-start', label: '在 nuni 開店', href: '/merchant/start', category: 'account', access: 'public',
+    summary: '查看進駐流程與申請資料；使用平台帳號追蹤審核進度，依門市授權完成開店設定。',
+  },
+  {
     id: 'merchant-apply', label: '店家申請', href: '/merchant/apply', category: 'account', access: 'merchant',
     summary: '填寫進駐資料與追蹤申請進度；審核結果在原頁確認。',
   },
   {
-    id: 'merchant-workspace', label: '門市工作區', href: '/merchant/workspace', category: 'account', access: 'merchant',
-    summary: '依授權門市管理菜單、營業時間與接單；操作前仍須核對該店授權。',
+    id: 'merchant-workspace', label: '門市工作區', href: '/merchant/workspace?view=locations', category: 'account', access: 'merchant',
+    summary: '依授權門市完成開店設定與處理訂單；操作前仍須核對該店授權。',
   },
   {
     id: 'school-admin', label: '校方管理', href: '/school/admin', category: 'account', access: 'school',
@@ -400,13 +404,14 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'library-due-watch': ['借閱到期提醒設定', '借書提醒設定', '還書提醒設定'],
   'assistant-permissions': ['助理權限', 'AI 助理權限', '助理權限設定', 'assistant permissions'],
   assistant: ['nuni', '校園助理', 'AI 助理', '人工智慧助理', 'assistant', 'AI assistant'],
-  merchant: ['店家工作區', '店家後台', '商家工作區', '店家合作', 'merchant'],
+  merchant: ['店家工作區', '店家後台', '商家工作區', 'merchant'],
   admin: ['平台管理', '平台管理後台', '平台管理員工作區', '管理員入口', 'admin'],
   support: ['使用說明', '支援', '服務支援', '使用說明與支援', 'support'],
   'school-notifications': ['校內通知', '學校通知', '學校服務通知', 'school notifications'],
   'school-messages': ['校內私訊', '學校私訊', '學校訊息', 'school messages', 'school dms'],
   'platform-messages': ['平台私訊', 'nuni 私訊', '平台訊息', 'platform messages', 'platform dms'],
   'platform-notifications': ['平台新訊息通知', '平台通知', 'nuni 通知', 'platform notifications'],
+  'merchant-start': ['開店', '開店流程', '在 nuni 開店', '店家合作', 'merchant start', 'merchant onboarding'],
   'merchant-apply': ['店家申請', '進駐申請', '商家申請', 'merchant apply'],
   'merchant-workspace': ['門市工作區', '門市後台', '授權門市', 'merchant workspace'],
   'school-admin': ['校方管理', '學校管理', '校務管理', 'school admin'],

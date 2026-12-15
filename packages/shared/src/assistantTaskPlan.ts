@@ -190,6 +190,7 @@ const capabilityDescriptions = {
   'school-messages': handoff('可開啟校內私訊；本助理尚未讀取或傳送 TronClass 帳號對話。'),
   'platform-messages': handoff('可開啟平台私訊；本助理尚未讀取或傳送 nuni 帳號對話。'),
   'platform-notifications': handoff('可開啟平台新訊息通知；本助理尚未讀取未讀對話。'),
+  'merchant-start': handoff('可開啟開店流程與申請資料；申請送出、審核與門市啟用仍由原頁確認。'),
   'merchant-apply': handoff('可開啟店家進駐申請；送出與審核仍在原頁完成。'),
   'merchant-workspace': handoff('可開啟授權門市工作區；接單與菜單變更仍由原頁確認。'),
   'school-admin': handoff('可開啟校方管理；資格核對與管理操作仍由原頁確認。'),
