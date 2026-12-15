@@ -863,9 +863,9 @@
   }
 }
 
-/* Give school context and search their own row on phones. The previous
-   seven-target toolbar left the school name only 44px at 320px. */
-@media (max-width: 480px) {
+/* Give school context and search their own row on portrait phones. Short
+   windows retain the compact toolbar so large-text menus stay reachable. */
+@media (max-width: 480px) and (min-height: 481px) {
   .header {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:

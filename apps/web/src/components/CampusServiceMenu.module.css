@@ -666,7 +666,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 480px) and (min-height: 481px) {
   .menu > summary {
     justify-content: flex-start;
     width: 100%;

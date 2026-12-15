@@ -1635,15 +1635,15 @@
   color: var(--danger);
 }
 
-/* From 1140px the site shell's rail lists the same five platform areas, so the
-   in-page sidebar only serves narrower windows. Keep this in step with the
-   rail's breakpoint in AppHeader.module.css, or 1024–1139px has no navigation. */
+/* Only an actual platform rail replaces this sidebar. AdminHeader has no
+   rail, so its workbench keeps the management destinations at every width.
+   Match the shared rail's breakpoint to avoid a gap at tablet widths. */
 @media screen and (min-width: 1140px) {
-  .workbench {
+  :global([data-workspace-shell='true']:has(> [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform'])) .workbench {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .workbench > .sidebar {
+  :global([data-workspace-shell='true']:has(> [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform'])) .workbench > .sidebar {
     display: none;
   }
 }

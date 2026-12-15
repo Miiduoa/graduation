@@ -546,18 +546,21 @@ class Fixture:
         await route.fulfill(status=status, json=result)
 
 
-# Five areas in navigation; the sections inside an area are tabs under the page heading.
+# The current sidebar lists section destinations directly. These fixtures leave
+# the food counter off and do not advertise account/operator capabilities.
+# A mounted site rail still lists the five areas instead.
 NAV_GROUPS = {
     "營運總覽": ["營運總覽"],
     "資格審核": ["學校申請", "店家申請", "課班掛靠"],
-    "學校與成員": ["學校", "店家目錄"],
-    "內容與檢舉": ["社群檢舉", "公開看板"],
+    "學校與成員": ["學校", "店家目錄", "學校資料來源", "校園公告", "課程認證"],
+    "內容與檢舉": ["社群檢舉", "公開看板", "失物", "社團", "活動"],
     "稽核紀錄": ["稽核紀錄"],
 }
+SIDEBAR_SECTIONS = [section for sections in NAV_GROUPS.values() for section in sections]
 
 
 async def navigation_items(page):
-    """Below 1140px the page's own sidebar (behind 管理選單 on phones); from 1140px the site rail."""
+    """Use the rendered navigation: section buttons or a site's area links."""
     sidebar = page.get_by_role("navigation", name="平台管理項目", include_hidden=True)
     rail = page.get_by_role("navigation", name="平台管理導覽")
     sidebar_visible, rail_visible = await sidebar.is_visible(), await rail.is_visible()
@@ -574,8 +577,10 @@ async def check_layout(page, report, label):
     if navigation is None:
         await expect(page.get_by_role("button", name=re.compile(r"^管理選單"))).to_be_visible()
         navigation, role = page.get_by_role("navigation", name="平台管理項目", include_hidden=True), "button"
-    else:
-        await expect(navigation.get_by_role(role)).to_have_count(len(NAV_GROUPS))
+    expected_items = SIDEBAR_SECTIONS if role == "button" else list(NAV_GROUPS)
+    items = navigation.get_by_role(role, include_hidden=True)
+    await expect(items).to_have_count(len(expected_items))
+    await expect(items).to_have_text(expected_items)
     overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
     assert not overflow, f"{label}: horizontal overflow"
     undersized = await navigation.locator("button, a").evaluate_all("""nodes => nodes.filter(node => {
@@ -584,7 +589,9 @@ async def check_layout(page, report, label):
     }).map(node => ({text: node.textContent, height: node.getBoundingClientRect().height}))""")
     assert not undersized, f"{label}: undersized navigation controls: {undersized}"
     assert await page.locator("h1").count() == 1, f"{label}: duplicate primary page headings"
-    report["checks"].append(f"{label}: no overflow, 44px navigation, one primary heading")
+    report["checks"].append(
+        f"{label}: {len(expected_items)} named navigation destinations, no overflow, 44px navigation, one primary heading"
+    )
 
 
 async def nav(page, title):
@@ -594,11 +601,13 @@ async def nav(page, title):
         await page.get_by_role("button", name=re.compile(r"^管理選單")).click()
         navigation, role = await navigation_items(page)
         assert navigation is not None, "管理選單 did not open the navigation"
-    item = navigation.get_by_role(role, name=group, exact=True, include_hidden=True)
+    item = navigation.get_by_role(role, name=title if role == "button" else group, exact=True, include_hidden=True)
     assert await item.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Navigation control below 44px"
     await item.click()
     await expect(item).to_have_attribute("aria-current", "page")
-    if NAV_GROUPS[group][0] != title:
+    if role == "button":
+        await expect(item).to_have_attribute("aria-pressed", "true")
+    elif NAV_GROUPS[group][0] != title:
         tab = page.get_by_role("group", name=group, exact=True).get_by_role("button", name=title, exact=True)
         assert await tab.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Section tab below 44px"
         await tab.click()
@@ -997,13 +1006,15 @@ async def scenarios(browser, report):
         await dialog.dismiss()
 
     page.on("dialog", decline)
-    await page.get_by_role("navigation", name="平台管理導覽").get_by_role("link", name="資格審核", exact=True).click()
+    navigation, role = await navigation_items(page)
+    assert navigation is not None, "Management navigation is unavailable for draft protection"
+    await navigation.get_by_role(role, name="學校申請" if role == "button" else "資格審核", exact=True).click()
     await expect(page.get_by_label("學校名稱", exact=True)).to_have_value("尚未儲存的學校名稱")
     assert dialogs and "尚未儲存" in dialogs[-1]
     assert not fixture.writes
     report["checks"].append("Navigation cancellation preserves the selected school and unsaved form without writing")
     await page.get_by_label("學校名稱", exact=True).fill("海風大學")
-    audit = page.get_by_role("navigation", name="平台管理導覽").get_by_role("link", name="稽核紀錄", exact=True)
+    audit = navigation.get_by_role(role, name="稽核紀錄", exact=True)
     await audit.focus()
     await page.keyboard.press("Enter")
     await expect(audit).to_have_attribute("aria-current", "page")

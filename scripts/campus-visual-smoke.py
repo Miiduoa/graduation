@@ -1834,7 +1834,9 @@ async def check_home_font_preference(page):
             welcome = page.get_by_role('region', name=guest_welcome_title('pu'), exact=True)
             elements = {
                 'welcome title': welcome.get_by_role('heading', name=guest_welcome_title('pu'), exact=True),
-                'welcome body': welcome.locator('p').first,
+                'service label': welcome.get_by_role(
+                    'link', name='查公車，路線與到站時間', exact=True,
+                ).get_by_text('查公車', exact=True),
                 'welcome action': welcome.get_by_role("link", name=link_name('查看所有校園服務')),
                 'timetable action': welcome.get_by_role("link", name=link_name('匯入我的課表')),
                 'page title': today.get_by_role('heading', name='今天', exact=True),
@@ -1943,6 +1945,136 @@ async def check_task_text_scaling(page):
             else document.documentElement.setAttribute('data-theme', previous.theme);
         }''', previous)
         await page.set_viewport_size(viewport)
+
+
+async def check_account_settings_reflow(page, results):
+    """Keep real settings rows usable with the existing synthetic account."""
+    viewport, previous_url = page.viewport_size, page.url
+    previous = await page.evaluate('''() => ({
+        preferences: localStorage.getItem('campus-web-preferences'),
+        fontSize: document.documentElement.style.fontSize,
+        dark: matchMedia('(prefers-color-scheme: dark)').matches
+    })''')
+
+    async def readable_text(node, minimum_ems=0):
+        await expect(node).to_be_visible()
+        assert await node.evaluate('''(node, minimumEms) => {
+            const box = node.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const fragments = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+            return box.width >= minimumEms * parseFloat(getComputedStyle(node).fontSize)
+                && fragments.length > 0 && fragments.every(rect =>
+                    rect.left >= box.left - 1 && rect.right <= box.right + 1
+                    && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1);
+        }''', minimum_ems), f'Text is squeezed or clipped: {await node.inner_text()}'
+
+    async def visible_keyboard_focus(node):
+        await expect(node).to_be_focused()
+        await expect(node).to_be_in_viewport(ratio=1)
+        assert await node.evaluate('''node => {
+            const box = node.getBoundingClientRect();
+            const style = getComputedStyle(node);
+            return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2
+                && [box.top + 3, box.bottom - 3].every(y => {
+                    const hit = document.elementFromPoint(box.left + box.width / 2, y);
+                    return hit === node || node.contains(hit);
+                });
+        }'''), 'Keyboard action must be visible and clear of fixed navigation'
+
+    try:
+        await page.set_viewport_size({'width': 320, 'height': 740})
+        await page.emulate_media(color_scheme='dark')
+        await page.evaluate('''() => {
+            const stored = JSON.parse(localStorage.getItem('campus-web-preferences') || '{}');
+            localStorage.setItem('campus-web-preferences', JSON.stringify({
+                ...stored,
+                general: {...stored.general, language: 'en-US'},
+                appearance: {...stored.appearance, theme: 'dark', fontSize: 'medium', animations: false}
+            }));
+        }''')
+        await goto_path(page, '/settings?campus=all&section=general')
+        await expect(page.get_by_role('heading', name='General settings', exact=True)).to_be_visible()
+        await page.evaluate("document.documentElement.style.fontSize = '200%'")
+        await expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+        await expect(page.locator('html')).to_have_attribute('data-font-size', 'medium')
+        assert await page.locator('html').evaluate('node => getComputedStyle(node).fontSize') == '32px'
+        customize = page.get_by_role('button', name='Customize appearance', exact=True)
+        await readable_text(page.get_by_role('heading', name='Browser appearance', exact=True), 4)
+        await readable_text(customize)
+        await page.get_by_role('combobox', name='介面語言 / Language', exact=True).focus()
+        await page.keyboard.press('Tab')
+        await visible_keyboard_focus(customize)
+        await no_overflow(page)
+        await check_oled(page)
+        await page.screenshot(path=str(OUT / 'settings-general-en-320-dark-200.png'), full_page=True, animations='disabled')
+
+        await customize.press('Enter')
+        await expect(page.get_by_role('heading', name='Appearance settings', exact=True)).to_be_visible()
+        await page.get_by_role('button', name='Restore defaults', exact=True).focus()
+        for group_name, title, labels in [
+            ('色彩模式', 'Color mode', ['System', 'Light', 'Dark']),
+            ('字體大小', 'Text size', ['Small', 'Medium', 'Large', 'Extra large']),
+        ]:
+            await readable_text(page.get_by_role('heading', name=title, exact=True), 4)
+            group = page.get_by_role('group', name=group_name, exact=True)
+            for label in labels:
+                option = group.get_by_role('button', name=label, exact=True)
+                await page.keyboard.press('Tab')
+                await visible_keyboard_focus(option)
+                await readable_text(option)
+        await no_overflow(page)
+        await check_oled(page)
+        await page.screenshot(path=str(OUT / 'settings-appearance-en-320-dark-200.png'), full_page=True, animations='disabled')
+
+        # Change language through the real control before checking the long Chinese action.
+        await page.get_by_role('link', name=link_name('Back to settings')).click()
+        await page.get_by_role('list', name='Settings', exact=True).get_by_role(
+            'link', name=re.compile('^Language'),
+        ).click()
+        await page.get_by_role('combobox', name='介面語言 / Language', exact=True).select_option('zh-TW')
+        await page.get_by_role('link', name=link_name('返回設定')).click()
+        await page.get_by_role('list', name='設定', exact=True).get_by_role(
+            'link', name=re.compile('^資料與隱私'),
+        ).click()
+        await expect(page.get_by_role('heading', name='隱私與個人資料', exact=True)).to_be_visible()
+        request = page.get_by_role('link', name='申請管理或刪除資料', exact=True)
+        await readable_text(page.get_by_role('heading', name='查詢、匯出與刪除資料', exact=True), 4)
+        await readable_text(request)
+        await expect(request).to_have_attribute('href', '/privacy/requests')
+        await page.get_by_role('link', name='管理 Cookie', exact=True).focus()
+        await page.keyboard.press('Tab')
+        await visible_keyboard_focus(request)
+        await no_overflow(page)
+        await check_oled(page)
+        await page.screenshot(path=str(OUT / 'settings-privacy-320-dark-200.png'), full_page=True, animations='disabled')
+
+        await page.get_by_role('link', name=link_name('返回設定')).click()
+        await page.locator('#settings-section').focus()
+        await page.keyboard.press('Tab')
+        back = page.get_by_role('link', name=link_name('返回個人資料'))
+        await visible_keyboard_focus(back)
+        await back.press('Enter')
+        await page.wait_for_url(lambda value: urlparse(value).path == '/profile')
+        await expect(page.get_by_role('heading', name='我的', exact=True, level=1)).to_be_visible()
+        assert parse_qs(urlparse(page.url).query) == {'campus': ['all']}
+        assert await page.locator('html').evaluate('node => getComputedStyle(node).fontSize') == '32px'
+        await no_overflow(page)
+        await check_oled(page)
+        await page.screenshot(path=str(OUT / 'profile-return-all-320-dark-200.png'), full_page=True, animations='disabled')
+        results.append('320px dark settings at 200% text keep English and Chinese action rows readable, segmented controls keyboard reachable, and the overview return opens profile without overflow')
+    except Exception:
+        await page.screenshot(path=str(OUT / 'account-settings-reflow-failure.png'), full_page=True, animations='disabled')
+        raise
+    finally:
+        await page.evaluate('''previous => {
+            if (previous === null) localStorage.removeItem('campus-web-preferences');
+            else localStorage.setItem('campus-web-preferences', previous);
+        }''', previous['preferences'])
+        await page.emulate_media(color_scheme='dark' if previous['dark'] else 'light')
+        await page.set_viewport_size(viewport)
+        await page.goto(previous_url, wait_until='load')
+        await page.evaluate('(size) => document.documentElement.style.fontSize = size', previous['fontSize'])
 
 
 async def check_assistant_return_journey(page):
@@ -2721,6 +2853,7 @@ async def main():
             await signed_page.screenshot(
                 path=str(OUT / 'profile-return-all-mobile.png'), full_page=True, animations='disabled',
             )
+            await check_account_settings_reflow(signed_page, results)
 
             async def capture_platform(name, operator):
                 nonlocal active_page

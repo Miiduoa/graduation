@@ -401,7 +401,9 @@ async def check_tronclass(page, report, capture):
     await page.clock.set_fixed_time(datetime.fromisoformat('2028-01-01T12:01:00+08:00'))
     await page.evaluate('window.__calendarQA.setTronClassPartial(true)')
     await refresh.click()
-    await expect(source).to_contain_text('部分學校課務尚未取得')
+    # The production status preserves the source's specific error and recovery action.
+    await expect(source).to_contain_text('合成部分讀取。請更新課務。')
+    await expect(refresh).to_be_enabled()
     await expect(row).to_have_count(0)
     await expect(empty).to_have_count(0)
     report['checks'].append('A newer partial response retains an explicit incompleteness warning and never becomes a no-deadlines claim')
