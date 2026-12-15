@@ -294,8 +294,37 @@ export function tenantStateLabel(state: OversightTenantState): string {
   return tenantStateLabels[state];
 }
 
-export function merchantModeOrderableCopy(mode: OversightMerchantMode): string {
-  if (mode === 'full') return '完整服務，接單依開通與營業狀態';
+export function merchantModeOrderableCopy(
+  mode: OversightMerchantMode,
+  platformOrderingOn = false,
+): string {
+  if (mode === 'full') {
+    return platformOrderingOn
+      ? '完整服務，接單依開通與營業狀態'
+      : '完整服務；學生目前只能看菜單';
+  }
   if (mode === 'showcase_link') return '外連點餐，不在此下單';
   return '僅資訊展示，不可點餐';
+}
+
+export function merchantModeStudentOutcome(
+  mode: OversightMerchantMode,
+  platformOrderingOn: boolean,
+): string {
+  if (mode === 'showcase_link') return '帶到店家自己的訂餐頁';
+  if (mode === 'info_only') return '只能看菜單與店家資訊';
+  return platformOrderingOn ? '可線上點餐，依營業狀態' : '只能看菜單，不能線上點餐';
+}
+
+export function merchantModeSelectOptions(
+  platformOrderingOn: boolean,
+): Array<{ value: OversightMerchantMode; label: string }> {
+  return [
+    {
+      value: 'full',
+      label: platformOrderingOn ? '完整服務（可線上點餐）' : '完整服務（學生目前只能看菜單）',
+    },
+    { value: 'showcase_link', label: '外連點餐（連到店家自己的頁面）' },
+    { value: 'info_only', label: '僅顯示資訊（不可點餐）' },
+  ];
 }

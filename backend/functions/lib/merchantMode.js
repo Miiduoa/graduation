@@ -10,7 +10,8 @@ const SHOWCASE_ORDER_BUTTON_TEXT = '到店家網站訂餐';
 const SHOWCASE_ORDER_CAPTION =
   '會開啟店家自己的網站，訂單和付款由店家處理，nuni 查不到這筆訂單';
 const SHOWCASE_LEAVE_NOTICE = SHOWCASE_ORDER_CAPTION;
-const NATIVE_ORDERING_CLOSED_TEXT = '這間店目前不能在 App 點餐';
+const NATIVE_ORDERING_CLOSED_TEXT = '這間店目前不能線上點餐';
+const PLATFORM_ORDERING_UNAVAILABLE_TEXT = '目前還不能線上點餐';
 const MENU_STALE_AFTER_HOURS = 24;
 
 function normalizeMerchantMode(value) {
@@ -161,7 +162,13 @@ function studentCafeteriaAction(input = {}) {
     if (input.onlineOrderingEnabled === true && input.orderingEnabled === true) {
       return { kind: 'native', label: '點餐' };
     }
-    return { kind: 'native_closed', label: NATIVE_ORDERING_CLOSED_TEXT };
+    return {
+      kind: 'native_closed',
+      label:
+        input.onlineOrderingEnabled === true
+          ? NATIVE_ORDERING_CLOSED_TEXT
+          : PLATFORM_ORDERING_UNAVAILABLE_TEXT,
+    };
   }
   return { kind: 'info', label: '查看店面' };
 }
@@ -175,6 +182,7 @@ module.exports = {
   SHOWCASE_ORDER_CAPTION,
   SHOWCASE_LEAVE_NOTICE,
   NATIVE_ORDERING_CLOSED_TEXT,
+  PLATFORM_ORDERING_UNAVAILABLE_TEXT,
   MENU_STALE_AFTER_HOURS,
   normalizeMerchantMode,
   resolveStoredMerchantMode,

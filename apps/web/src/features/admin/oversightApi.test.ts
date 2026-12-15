@@ -3,6 +3,9 @@ import { NuniError } from '@campus/shared/src/nuni';
 import {
   applicationStateLabel,
   createPeopleParser,
+  merchantModeOrderableCopy,
+  merchantModeSelectOptions,
+  merchantModeStudentOutcome,
   parseOversightMerchants,
   parseOversightPeople,
 } from './oversightApi';
@@ -113,6 +116,15 @@ it('accepts merchant oversight payloads and localizes known application states',
   expect(parsed.interest[0].state).toBe('submitted');
   expect(applicationStateLabel('submitted')).toEqual({ label: '待審核', unknown: false });
   expect(applicationStateLabel('brand-new-state')).toEqual({ label: '待確認', unknown: true });
+});
+
+it('describes what students see for each merchant mode while platform ordering is off', () => {
+  expect(merchantModeOrderableCopy('full')).toBe('完整服務；學生目前只能看菜單');
+  expect(merchantModeOrderableCopy('full', true)).toBe('完整服務，接單依開通與營業狀態');
+  expect(merchantModeStudentOutcome('full', false)).toBe('只能看菜單，不能線上點餐');
+  expect(merchantModeStudentOutcome('full', true)).toBe('可線上點餐，依營業狀態');
+  expect(merchantModeSelectOptions(false)[0].label).toBe('完整服務（學生目前只能看菜單）');
+  expect(merchantModeSelectOptions(true)[0].label).toBe('完整服務（可線上點餐）');
 });
 
 it('rejects malformed merchant catalog rows', () => {

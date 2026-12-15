@@ -9,6 +9,7 @@ const {
   parseMenuCsv,
   studentCafeteriaAction,
   NATIVE_ORDERING_CLOSED_TEXT,
+  PLATFORM_ORDERING_UNAVAILABLE_TEXT,
   PRICE_DISCLAIMER,
   EXTERNAL_ORDER_HONEST_TEXT,
   SHOWCASE_ORDER_BUTTON_TEXT,
@@ -85,7 +86,7 @@ test('missing merchantMode stays native when the shop already takes orders', () 
       orderingEnabled: true,
       onlineOrderingEnabled: false,
     }),
-  ).toEqual({ kind: 'native_closed', label: NATIVE_ORDERING_CLOSED_TEXT });
+  ).toEqual({ kind: 'native_closed', label: PLATFORM_ORDERING_UNAVAILABLE_TEXT });
 });
 
 test('native_order stays closed when the global switch is off and is not rewritten to an outbound link', () => {
@@ -96,10 +97,27 @@ test('native_order stays closed when the global switch is off and is not rewritt
       onlineOrderingEnabled: false,
       orderingUrl: 'https://shop.example/order',
     }),
-  ).toEqual({ kind: 'native_closed', label: NATIVE_ORDERING_CLOSED_TEXT });
+  ).toEqual({ kind: 'native_closed', label: PLATFORM_ORDERING_UNAVAILABLE_TEXT });
   expect(isOnlineOrderingEnabled({ ONLINE_ORDERING_ENABLED: 'false', JEST_WORKER_ID: '1' })).toBe(
     false,
   );
+});
+
+test('native_order names the store as closed when the platform switch is on but the shop is not taking orders', () => {
+  expect(
+    studentCafeteriaAction({
+      merchantMode: 'native_order',
+      orderingEnabled: false,
+      onlineOrderingEnabled: true,
+    }),
+  ).toEqual({ kind: 'native_closed', label: NATIVE_ORDERING_CLOSED_TEXT });
+  expect(
+    studentCafeteriaAction({
+      merchantMode: 'native_order',
+      orderingEnabled: true,
+      onlineOrderingEnabled: true,
+    }),
+  ).toEqual({ kind: 'native', label: '點餐' });
 });
 
 test('showcase stores use outbound-order copy and stay info-only without an https URL', () => {
