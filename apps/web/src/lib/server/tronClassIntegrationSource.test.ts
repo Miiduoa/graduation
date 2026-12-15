@@ -178,9 +178,90 @@ describe('independent TronClass source', () => {
     expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]).sort((a, b) => a - b))
       .toEqual(rows.map(row => row.id));
     expect(snapshot.homework).toHaveLength(41);
-    expect(snapshot.materials.map(item => item.courseId).sort((a, b) => a - b)).toEqual(rows.map(row => row.id));
+    expect(snapshot.materials.map(item => item.courseId).filter((id): id is number => id != null).sort((a, b) => a - b))
+      .toEqual(rows.map(row => row.id));
     expect(snapshot.partial).toBe(false);
     expect(snapshot.errors).toEqual([]);
+  });
+
+  it('returns already-read coursework as a named partial when the remaining budget is exhausted', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    const rows = Array.from({ length: 80 }, (_, index) => ({
+      ...course, id: 101 + index, name: `課程${index + 1}`,
+    }));
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing' ? rows : []);
+    let inFlight = 0;
+    let peak = 0;
+    vi.mocked(source.fetchHomeworkPage).mockImplementation((_cookies, courseId, _page, _size, options) => {
+      if (courseId <= 103) {
+        return Promise.resolve({
+          ok: true as const,
+          value: {
+            homework_activities: [{ ...assignment, id: 1000 + courseId, course_id: courseId, title: `作業${courseId}` }],
+            total: 1,
+          },
+        });
+      }
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      return new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => {
+          inFlight -= 1;
+          reject(new Error('private transport cancellation'));
+        }, { once: true });
+      });
+    });
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })(
+      'platform:owner',
+      { revision: binding.revision, overviewContents: true },
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(peak).toBe(3);
+    await vi.advanceTimersByTimeAsync(100);
+    const snapshot = await pending;
+    expect(snapshot.partial).toBe(true);
+    expect(snapshot.homework.map(item => item.courseId).sort((a, b) => a - b)).toEqual([101, 102, 103]);
+    expect(snapshot.errors.some(error => error.courseId === 180 && error.area === 'homework')).toBe(true);
+    expect(snapshot.errors.some(error => error.area === 'announcements')).toBe(true);
+    expect(snapshot.errors.some(error => error.area === 'materials')).toBe(true);
+    expect(peak).toBe(3);
+  });
+
+  it('does not release a budget-limited snapshot after the bound identity is replaced', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchHomeworkPage).mockImplementation((_cookies, _course, _page, _size, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(new Error('private transport cancellation')), { once: true });
+      }));
+    bindings.assertCurrent.mockImplementation(async () => {
+      if (Date.now() >= 100) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })(
+      'platform:pa_fixture',
+      { revision: binding.revision },
+    );
+    const result = expect(pending).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    await vi.advanceTimersByTimeAsync(100);
+    await result;
+  });
+
+  it('bounds a stalled identity check after the course directory is ready', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    let directoryReady = false;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => {
+      directoryReady = true;
+      return options.status === 'ongoing' ? [course] : [];
+    });
+    bindings.assertCurrent.mockImplementation(async () => {
+      if (directoryReady) return new Promise(() => {});
+    });
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })('platform:pa_fixture');
+    const result = expect(pending).rejects.toMatchObject({ code: 'TRONCLASS_READ_TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(101);
+    await result;
   });
 
   it('preserves the other verified coursework when only the school-wide announcement feed fails', async () => {
@@ -1089,10 +1170,19 @@ describe('independent TronClass source', () => {
       if (phase === 'activities') vi.mocked(source.fetchActivities).mockImplementation((_cookies, _course, _query, options) => stall(options));
       if (phase === 'announcements') vi.mocked(source.fetchCourseAnnouncements).mockImplementation((_cookies, _course, options) => stall(options));
       const read = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 });
-      const result = expect(read('platform:pa_fixture', { courseId: 101 }))
-        .rejects.toMatchObject({ code: 'TRONCLASS_READ_TIMEOUT', status: 503 });
-      await vi.advanceTimersByTimeAsync(100);
-      await result;
+      const pending = read('platform:pa_fixture', { courseId: 101 });
+      if (phase === 'courses') {
+        const result = expect(pending).rejects.toMatchObject({ code: 'TRONCLASS_READ_TIMEOUT', status: 503 });
+        await vi.advanceTimersByTimeAsync(100);
+        await result;
+      } else {
+        await vi.advanceTimersByTimeAsync(100);
+        const snapshot = await pending;
+        expect(snapshot.partial).toBe(true);
+        expect(snapshot.errors.some(error => error.area === (
+          phase === 'homework' ? 'homework' : phase === 'announcements' ? 'announcements' : 'materials'
+        ))).toBe(true);
+      }
       expect(activeSignals.length).toBe(phase === 'activities' ? 2 : 1);
       expect(activeSignals.every(signal => signal.aborted)).toBe(true);
       expect(new Set(activeSignals).size).toBe(1);

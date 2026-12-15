@@ -1687,15 +1687,16 @@ async function tcFetchAnnouncementsStrict(cookies, readOptions) {
     : {};
   const seen = new Set();
   const items = [];
-  let page = 1;
-  while (page <= SITE_ANNOUNCEMENT_MAX_PAGES) {
-    const path = page === 1
+  let requestPage = 1;
+  let lastReported = 0;
+  for (let iteration = 1; iteration <= SITE_ANNOUNCEMENT_MAX_PAGES; iteration += 1) {
+    const path = requestPage === 1
       ? '/api/announcement'
-      : `/api/announcement?page=${page}&page_size=${SITE_ANNOUNCEMENT_PAGE_SIZE}`;
+      : `/api/announcement?page=${requestPage}&page_size=${SITE_ANNOUNCEMENT_PAGE_SIZE}`;
     const data = await tcFetchJson(`${tcBase()}${path}`, cookies, limits);
     const pageItems = data?.announcements;
     if (!Array.isArray(pageItems) || (strict && tronClassJsonEnvelopeFailed(data))) throw httpError(502);
-    if (strict && page > 1 && pageItems.length > SITE_ANNOUNCEMENT_PAGE_SIZE) throw httpError(502);
+    if (strict && requestPage > 1 && pageItems.length > SITE_ANNOUNCEMENT_PAGE_SIZE) throw httpError(502);
     let added = 0;
     for (const row of pageItems) {
       const id = row && typeof row === 'object' && Number.isSafeInteger(row.id) ? row.id : null;
@@ -1708,10 +1709,14 @@ async function tcFetchAnnouncementsStrict(cookies, readOptions) {
     }
     if (!strict) return items;
     if (items.length > SITE_ANNOUNCEMENT_MAX_ITEMS) throw httpError(502);
-    if (!tronClassAnnouncementNeedsAnotherPage(data, items.length)) return items;
-    if (added === 0 && page > 1) throw httpError(502);
     const reportedPage = homeworkPaginationNumber(data.page, false);
-    page = (reportedPage ?? page) + 1;
+    if (reportedPage !== null) {
+      if (reportedPage <= lastReported) throw httpError(502);
+      lastReported = reportedPage;
+    }
+    if (!tronClassAnnouncementNeedsAnotherPage(data, items.length)) return items;
+    if (added === 0 && iteration > 1) throw httpError(502);
+    requestPage = (reportedPage ?? requestPage) + 1;
   }
   throw httpError(502);
 }
