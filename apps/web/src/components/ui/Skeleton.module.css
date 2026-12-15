@@ -10,6 +10,8 @@
   max-inline-size: 100%;
   background: var(--fill-3, var(--panel));
   border-radius: var(--radius-xs);
+  /* Hidden for the first 150ms, so a quick load never flashes a placeholder. */
+  animation: appear var(--duration-fast) linear;
 }
 
 .skeleton::after {
@@ -72,6 +74,13 @@
   border-bottom: 0;
   border-radius: var(--radius-xs);
   background: var(--panel2);
+}
+
+@keyframes appear {
+  from,
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes sweep {

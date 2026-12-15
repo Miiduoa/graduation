@@ -1,0 +1,169 @@
+.dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto 0 0 0;
+  width: min(var(--sheet-width, 640px), 100%);
+  max-width: 100%;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px));
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  color: var(--text);
+  background: var(--surface, var(--bg));
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--shadow-lg);
+  /* Only transform and opacity animate. The drag writes the inline transform. */
+  transition: transform var(--duration-sheet-in) var(--ease-sheet);
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 48%);
+  /* Set from the drag, so the backdrop fades in proportion to the sheet. */
+  opacity: var(--sheet-progress, 1);
+  transition: opacity var(--duration-sheet-in) var(--ease-sheet);
+}
+.dialog[data-dragging='true']::backdrop {
+  transition: none;
+}
+@starting-style {
+  .dialog[open] {
+    transform: translateY(100%);
+  }
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+.dragZone {
+  flex: none;
+  /* The handle and header own vertical touches; the body keeps native scrolling. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.grabber {
+  display: block;
+  width: 36px;
+  height: 5px;
+  margin: 8px auto 0;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 20px 8px;
+}
+.title {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-h2-size, 1.25rem);
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.close {
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: auto;
+  padding: 0;
+  color: var(--text);
+  background: var(--panel, var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.close:focus-visible {
+  outline: 3px solid var(--focus-ring, var(--brand));
+  outline-offset: 2px;
+}
+.close:active {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+}
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    background: var(--accent-soft);
+    border-color: var(--border-strong);
+  }
+}
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 20px 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  overflow-wrap: anywhere;
+}
+.body:last-child {
+  padding-bottom: max(20px, env(safe-area-inset-bottom, 0px));
+}
+.footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 20px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+}
+.footer > * {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 420px) {
+  .footer > * {
+    flex: 1 1 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog::backdrop,
+  .close {
+    transition: none;
+  }
+}
+:global(:root[data-reduced-motion='true']) .dialog,
+:global(:root[data-reduced-motion='true']) .dialog::backdrop,
+:global(:root[data-reduced-motion='true']) .close {
+  transition: none;
+}
+@media (forced-colors: active) {
+  .dialog {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .grabber {
+    background: CanvasText;
+  }
+  .footer {
+    border-color: CanvasText;
+  }
+  .close,
+  .close:hover,
+  .close:active {
+    color: ButtonText;
+    background: ButtonFace;
+    border-color: ButtonText;
+  }
+}

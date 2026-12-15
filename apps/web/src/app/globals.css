@@ -606,6 +606,22 @@ button {
   opacity: 0.6;
 }
 
+/* Bare buttons answer a press at once and settle back on a spring. Zero
+   specificity: any styled button keeps its own states. Controls that have their
+   own pressed state also drop the grey tap highlight. */
+:where(button:not([class])) {
+  transition: transform var(--duration-press-out) var(--spring-lift);
+}
+
+:where(button:not([class]):not(:disabled):active) {
+  transform: scale(var(--motion-press-scale));
+  transition-duration: var(--duration-press-in);
+}
+
+:where(.btn, button:not([class])) {
+  -webkit-tap-highlight-color: transparent;
+}
+
 ::selection {
   background: var(--selection);
   color: var(--text);
@@ -661,7 +677,7 @@ button {
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-instant) var(--ease-standard);
+    transform var(--duration-press-out) var(--spring-lift);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -686,7 +702,9 @@ button {
 
 .btn:active:not(:disabled) {
   background: var(--panel2);
-  transform: scale(0.97);
+  transform: scale(var(--motion-press-scale));
+  /* Background, border, transform: down fast, release on the spring above. */
+  transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-press-in);
 }
 
 .btn:disabled {
@@ -877,6 +895,17 @@ button,
 }
 [data-scroll-row]::-webkit-scrollbar {
   display: none;
+}
+
+/* Sideways rows keep their scroll to themselves; dialogs do not scroll the page behind. */
+[data-scroll-row] {
+  overscroll-behavior-x: contain;
+}
+
+dialog,
+[role='dialog'],
+[aria-modal='true'] {
+  overscroll-behavior: contain;
 }
 
 :where(button, input, textarea, select, summary, a):focus-visible {
@@ -1094,11 +1123,12 @@ summary {
    answer a press with a small settle. */
 :where(input[type='checkbox'], input[type='radio']) {
   accent-color: var(--brand);
-  transition: transform var(--duration-instant) var(--ease-standard);
+  transition: transform var(--duration-press-out) var(--spring-lift);
 }
 
 :where(input[type='checkbox'], input[type='radio']):active:not(:disabled) {
-  transform: scale(0.9);
+  transform: scale(calc(1 - (1 - var(--motion-press-scale)) * 3));
+  transition-duration: var(--duration-press-in);
 }
 
 /* ============================
@@ -1160,4 +1190,13 @@ summary {
 :root[data-reduced-motion='true'] details::details-content {
   transition-duration: 0s !important;
   transition-delay: 0s !important;
+}
+
+/* Back / forward and swipe-back already animate in the browser: set by
+   HistoryNavigationGuard for a moment after popstate. */
+:root[data-history-navigation='true']::view-transition-group(*),
+:root[data-history-navigation='true']::view-transition-old(*),
+:root[data-history-navigation='true']::view-transition-new(*) {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
 }
