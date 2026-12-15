@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ActionDefinition } from '../../registry';
 import type { ActionHandler } from '../types';
 import { createHandlerRegistry, DOMAIN_HANDLER_FACTORIES } from './index';
+import { lostFoundHandlerFactory } from './lostFound';
 
 const base = {
   roles: ['student'],
@@ -67,8 +68,8 @@ function handler(actionId: string, extra: Partial<ActionHandler> = {}): ActionHa
 }
 
 describe('createHandlerRegistry', () => {
-  it('starts empty with the default factories', () => {
-    expect(DOMAIN_HANDLER_FACTORIES).toEqual([]);
+  it('registers one factory per domain and stays empty while every flag is off', () => {
+    expect(DOMAIN_HANDLER_FACTORIES).toEqual([lostFoundHandlerFactory]);
     expect(createHandlerRegistry({}).size).toBe(0);
   });
 
