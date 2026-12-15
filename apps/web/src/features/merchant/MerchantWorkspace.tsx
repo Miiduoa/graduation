@@ -1236,7 +1236,6 @@ function AccountWorkspace({
     ) : (
       <AccountDemoDiningPanel
         view="merchant"
-        entryOnly={view === 'overview'}
         fallback={nativeList}
       />
     ),
