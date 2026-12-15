@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HISTORY_NAVIGATION_ATTRIBUTE,
@@ -111,6 +111,88 @@ describe('HistoryNavigationGuard', () => {
     render(<HistoryNavigationGuard />);
     popTo('/#section');
     expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(false);
+  });
+
+  it('ignores a hash-only popstate when the router path is decoded and the URL is encoded', () => {
+    route.pathname = '/café/menu';
+    route.search = 'tag=a%20b&q=x+y';
+    render(<HistoryNavigationGuard />);
+    // Percent-encoded path, trailing slash, '+' vs %20 and a different parameter order.
+    popTo('/caf%C3%A9/menu/?q=x%20y&tag=a+b#top');
+    expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(false);
+  });
+
+  it('ignores a hash-only popstate when the router path is encoded and the URL is decoded', () => {
+    route.pathname = '/caf%C3%A9/menu';
+    render(<HistoryNavigationGuard />);
+    popTo('/café/menu#top');
+    expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(false);
+  });
+
+  it('ignores a hash-only popstate on a path with a trailing slash', () => {
+    route.pathname = '/study';
+    render(<HistoryNavigationGuard />);
+    popTo('/study/#section');
+    expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(false);
+  });
+
+  it('keeps a malformed escape comparable instead of throwing', () => {
+    route.pathname = '/100%';
+    render(<HistoryNavigationGuard />);
+    popTo('/100%#section');
+    expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(false);
+  });
+
+  it('still marks a real change between differently encoded URLs', () => {
+    route.pathname = '/café/menu';
+    route.search = 'q=x+y';
+    render(<HistoryNavigationGuard />);
+    popTo('/caf%C3%A9/other');
+    expect(document.documentElement.getAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe('true');
+
+    // A literal '+' (%2B) is not a space.
+    popTo('/caf%C3%A9/menu?q=x%2By');
+    expect(document.documentElement.getAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe('true');
+  });
+
+  it('clears the mark on the next link click', () => {
+    render(<HistoryNavigationGuard />);
+    popTo('/study');
+    expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(true);
+
+    const anchor = document.createElement('a');
+    anchor.href = '/life';
+    anchor.addEventListener('click', (event) => event.preventDefault());
+    document.body.appendChild(anchor);
+    act(() => {
+      anchor.click();
+    });
+    anchor.remove();
+    expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(false);
+  });
+
+  it('keeps the mark for non-link clicks and modified link clicks', () => {
+    render(<HistoryNavigationGuard />);
+    popTo('/study');
+
+    const button = document.createElement('button');
+    const anchor = document.createElement('a');
+    anchor.href = '/life';
+    anchor.addEventListener('click', (event) => event.preventDefault());
+    document.body.append(button, anchor);
+
+    act(() => {
+      button.click();
+    });
+    expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(true);
+
+    act(() => {
+      fireEvent.click(anchor, { ctrlKey: true });
+    });
+    expect(document.documentElement.hasAttribute(HISTORY_NAVIGATION_ATTRIBUTE)).toBe(true);
+
+    button.remove();
+    anchor.remove();
   });
 
   it('removes the listener and the attribute on unmount', () => {

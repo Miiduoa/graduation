@@ -606,16 +606,18 @@ button {
   opacity: 0.6;
 }
 
-/* Bare buttons answer a press at once and settle back on a spring. Zero
-   specificity: any styled button keeps its own states. Controls that have their
-   own pressed state also drop the grey tap highlight. */
+/* Bare buttons answer a press with a background change only. Many classless
+   buttons are tabs, filters, list rows or cards styled through descendant
+   selectors, so they are never scaled (a transform would also make them the
+   containing block of fixed descendants). Zero specificity: any styled button
+   keeps its own states. Controls that have their own pressed state also drop
+   the grey tap highlight. Reduced motion zeroes the transition below. */
 :where(button:not([class])) {
-  transition: transform var(--duration-press-out) var(--spring-lift);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 :where(button:not([class]):not(:disabled):not([aria-disabled='true']):active) {
-  transform: scale(var(--motion-press-scale));
-  transition-duration: var(--duration-press-in);
+  background: var(--panel2);
 }
 
 :where(.btn, button:not([class])) {
@@ -1164,11 +1166,6 @@ summary {
     transform: none;
   }
 
-  /* No motion, so a bare button shows its press as a background change. */
-  :where(button:not([class]):not(:disabled):not([aria-disabled='true']):active) {
-    background: var(--panel2);
-  }
-
   :where(input[type='checkbox'], input[type='radio']):active:not(:disabled) {
     transform: none;
   }
@@ -1190,14 +1187,6 @@ summary {
 
 :root[data-reduced-motion='true'] .btn:active:not(:disabled) {
   transform: none;
-}
-
-/* No motion, so a bare button shows its press as a background change. */
-:where(
-    :root[data-reduced-motion='true']
-      button:not([class]):not(:disabled):not([aria-disabled='true']):active
-  ) {
-  background: var(--panel2);
 }
 
 :root[data-reduced-motion='true']::view-transition-group(*),
