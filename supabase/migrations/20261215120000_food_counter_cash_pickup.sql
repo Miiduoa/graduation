@@ -1,5 +1,11 @@
 -- 到店付款（現金）限額、未取餐與暫停點餐。
 -- 不新增金流、QR 或線上付款欄位。
+--
+-- 每帳號每店最多一張進行中訂單，以部分唯一索引保證；若既有資料已有重複，
+-- 建立索引前會 RAISE 並整份 migration 回滾，不會刪除任何訂單。請先把多餘的
+-- placed／accepted／ready 結案或取消後再套用。
+-- 全平台最多兩張進行中、以及 30 天內兩次未取餐暫停，都在計數前對帳號
+-- 取 pg_advisory_xact_lock(hashtext('food_counter_account:' || 帳號))。
 begin;
 
 alter table public.food_counter_stores
@@ -12,6 +18,23 @@ alter table public.food_counter_orders drop constraint if exists food_counter_or
 alter table public.food_counter_orders
   add constraint food_counter_orders_state_check
   check (state in ('placed', 'accepted', 'ready', 'picked_up', 'rejected', 'cancelled', 'no_show'));
+
+do $$
+begin
+  if exists (
+    select 1
+      from public.food_counter_orders
+     where state in ('placed', 'accepted', 'ready')
+     group by platform_account_id, tenant_id, location_id
+    having count(*) > 1
+  ) then
+    raise exception 'FOOD_COUNTER_ACTIVE_DUPLICATES: an account already has more than one active order at a store. Inspect food_counter_orders where state in (placed, accepted, ready), finish or cancel extras, then re-run this migration. Do not delete orders.';
+  end if;
+end $$;
+
+create unique index if not exists food_counter_orders_one_active_per_store
+  on public.food_counter_orders (platform_account_id, tenant_id, location_id)
+  where state in ('placed', 'accepted', 'ready');
 
 create table if not exists public.food_counter_account_limits (
   platform_account_id text primary key check (platform_account_id ~ '^pa_[0-9a-f-]{36}$'),
@@ -80,8 +103,10 @@ $$;
 create or replace function public.food_counter_lock_account(p_account text)
 returns void language plpgsql set search_path = pg_catalog as $$
 begin
-  if p_account is null or p_account = '' then return; end if;
-  perform pg_advisory_xact_lock(881001, hashtext(p_account));
+  if p_account is null or p_account !~ '^pa_[0-9a-f-]{36}$' then
+    raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('food_counter_account:' || p_account));
 end $$;
 
 create or replace function public.food_counter_place_order(
@@ -98,6 +123,7 @@ declare
   v_number integer;
   v_store_open integer;
   v_account_open integer;
+  v_constraint text;
 begin
   select * into v_order from public.food_counter_orders
    where platform_account_id = p_account and idempotency_key = p_key;
@@ -158,10 +184,19 @@ begin
   v_number := case when v_store.pickup_day = v_day then v_store.last_pickup_number + 1 else 1 end;
   update public.food_counter_stores set pickup_day = v_day, last_pickup_number = v_number
    where tenant_id = p_tenant and location_id = p_location;
-  insert into public.food_counter_orders
-    (tenant_id, location_id, platform_account_id, idempotency_key, items, total, note, state, pickup_number, pickup_day)
-  values (p_tenant, p_location, p_account, p_key, v_items, v_total, btrim(coalesce(p_note, '')), 'placed', v_number, v_day)
-  returning * into v_order;
+  begin
+    insert into public.food_counter_orders
+      (tenant_id, location_id, platform_account_id, idempotency_key, items, total, note, state, pickup_number, pickup_day)
+    values (p_tenant, p_location, p_account, p_key, v_items, v_total, btrim(coalesce(p_note, '')), 'placed', v_number, v_day)
+    returning * into v_order;
+  exception
+    when unique_violation then
+      get stacked diagnostics v_constraint = constraint_name;
+      if v_constraint = 'food_counter_orders_one_active_per_store' then
+        perform public.food_counter_fail('TOO_MANY_OPEN_ORDERS');
+      end if;
+      raise;
+  end;
   return v_order;
 end $$;
 
@@ -172,7 +207,7 @@ declare
   v_from text[];
   v_to text;
   v_recent integer;
-  v_restored timestamptz;
+  v_since timestamptz;
 begin
   select * into v_order from public.food_counter_orders where id = p_order for update;
   if not found or not public.food_counter_is_staff(v_order.tenant_id, v_order.location_id, p_account) then
@@ -204,12 +239,23 @@ begin
     perform public.food_counter_write_audit(
       p_account, 'no_show', v_order.tenant_id, v_order.location_id, v_order.platform_account_id, v_order.id, '{}'::jsonb
     );
-    select restored_at into v_restored from public.food_counter_account_limits
+    select greatest(
+             now() - interval '30 days',
+             coalesce(restored_at, '-infinity'::timestamptz),
+             case
+               when paused_until is not null and paused_until <= now() then paused_until
+               else '-infinity'::timestamptz
+             end
+           )
+      into v_since
+      from public.food_counter_account_limits
      where platform_account_id = v_order.platform_account_id;
+    if v_since is null then
+      v_since := now() - interval '30 days';
+    end if;
     select count(*) into v_recent from public.food_counter_no_shows
      where platform_account_id = v_order.platform_account_id
-       and marked_at > now() - interval '30 days'
-       and (v_restored is null or marked_at > v_restored);
+       and marked_at > v_since;
     if v_recent >= 2 then
       insert into public.food_counter_account_limits (
         platform_account_id, paused_until, paused_at, paused_by, restored_at, restored_by
@@ -282,6 +328,7 @@ declare
 begin
   select * into v_order from public.food_counter_orders where id = p_order;
   if not found then perform public.food_counter_fail('ORDER_NOT_FOUND'); end if;
+  if v_order.state <> 'no_show' then perform public.food_counter_fail('ORDER_STATE_CHANGED'); end if;
   return public.food_counter_restore_ordering(
     v_order.platform_account_id, p_by, v_order.tenant_id, v_order.location_id
   );

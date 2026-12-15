@@ -94,6 +94,23 @@ it('places an order for the signed-in account only, with server-side validation'
   });
 });
 
+it('tells signed-in callers whether the campus identity is verified', async () => {
+  const ok = await call('food-counter/eligibility?schoolId=pu');
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toEqual({ verified: true });
+  expect(signedIn).toHaveBeenCalled();
+  expect((await call('food-counter/eligibility?schoolId=pu&x=1')).status).toBe(400);
+  handler = createFoodCounterHandler({
+    store: () => store as unknown as FoodCounterRepository,
+    account: signedIn as never,
+    schoolVerified: async () => false,
+    now: () => Date.parse('2026-12-12T03:00:00Z'),
+  });
+  const denied = await call('food-counter/eligibility?schoolId=pu');
+  expect(denied.status).toBe(200);
+  expect(await denied.json()).toEqual({ verified: false });
+});
+
 it('rejects orders from accounts without a verified campus identity for that school', async () => {
   handler = createFoodCounterHandler({
     store: () => store as unknown as FoodCounterRepository,

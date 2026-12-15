@@ -4,6 +4,7 @@ import { CounterOrderPanel } from './CounterOrderPanel';
 
 const state = vi.hoisted(() => ({
   auth: null as null | { session: { context: string } | null; pendingLogout: boolean },
+  verified: true,
   request: vi.fn(),
 }));
 vi.mock('@/features/nuni/Session', () => ({
@@ -32,6 +33,7 @@ function serve(accepting: boolean) {
         },
         items: menu,
       };
+    if (path === 'food-counter/eligibility') return { verified: state.verified };
     if (path === 'food-counter/orders' && input) return { order };
     if (path === 'food-counter/orders') return { orders: [] };
     throw new Error(`unexpected ${path}`);
@@ -40,6 +42,7 @@ function serve(accepting: boolean) {
 
 beforeEach(() => {
   state.auth = { session: { context: 'c'.repeat(43) }, pendingLogout: false };
+  state.verified = true;
   state.request.mockReset();
 });
 afterEach(cleanup);
@@ -60,6 +63,16 @@ it('asks guests to sign in while the store is accepting', async () => {
   const link = await screen.findByRole('link', { name: '登入後點餐' });
   expect(link.getAttribute('href')).toContain('/login');
   expect(screen.queryByRole('button', { name: '增加 雞腿飯' })).toBeNull();
+});
+
+it('tells signed-in users without a verified campus identity instead of offering submit', async () => {
+  serve(true);
+  state.verified = false;
+  render(<CounterOrderPanel tenantId="pu" locationId="pu-yami" returnPath="/cafeteria/pu-yami" />);
+  expect(await screen.findByText('請先確認這所學校的校園身分再點餐。')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '增加 雞腿飯' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '送出訂單・取餐時現金付款' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入後點餐' })).toBeNull();
 });
 
 it('places a pay-at-counter order with only item IDs and quantities, then shows the pickup number', async () => {

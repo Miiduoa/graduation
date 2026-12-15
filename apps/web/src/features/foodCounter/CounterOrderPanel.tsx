@@ -10,6 +10,7 @@ import { loginHref } from '@/lib/navigation';
 import {
   FOOD_COUNTER_ACTIVE_STATES,
   FOOD_COUNTER_CASH_PAYMENT_LABEL,
+  FOOD_COUNTER_ERROR_TEXT,
   formatTwd,
   type FoodCounterMenuItem,
   type FoodCounterOrder,
@@ -20,6 +21,7 @@ import {
   foodCounterMessage,
   listMyCounterOrders,
   placeCounterOrder,
+  readCounterEligibility,
   readCounterStore,
 } from './client';
 import { CounterOrderCard } from './CounterOrderCard';
@@ -61,6 +63,7 @@ export function CounterOrderPanel({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [orders, setOrders] = useState<FoodCounterOrder[]>([]);
+  const [verified, setVerified] = useState<boolean | null>(null);
   const pendingKey = useRef<string | null>(null);
   const onLoadedRef = useRef(onLoaded);
   useLayoutEffect(() => {
@@ -102,6 +105,24 @@ export function CounterOrderPanel({
     void loadOrders();
   }, [loadOrders]);
 
+  useEffect(() => {
+    if (!context) {
+      setVerified(null);
+      return;
+    }
+    let cancelled = false;
+    void readCounterEligibility(context, tenantId)
+      .then((value) => {
+        if (!cancelled) setVerified(value);
+      })
+      .catch(() => {
+        if (!cancelled) setVerified(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [context, tenantId]);
+
   const active = orders.filter((order) => FOOD_COUNTER_ACTIVE_STATES.includes(order.state));
   const hasActive = active.length > 0;
   useEffect(() => {
@@ -132,7 +153,7 @@ export function CounterOrderPanel({
   if (store === undefined) return <p role="status">正在讀取菜單…</p>;
   if (!store) return loadError ? <p role="alert">{loadError}</p> : null;
 
-  const canOrder = store.accepting && !!context;
+  const canOrder = store.accepting && !!context && verified === true;
   const change = (id: string, delta: number) => {
     setSubmitError('');
     pendingKey.current = null;
@@ -263,6 +284,12 @@ export function CounterOrderPanel({
         <Link className="btn" href={loginHref(returnPath)}>
           登入後點餐
         </Link>
+      ) : null}
+
+      {store.accepting && context && verified === false ? (
+        <p role="alert" className={styles.error}>
+          {FOOD_COUNTER_ERROR_TEXT.SCHOOL_NOT_VERIFIED}
+        </p>
       ) : null}
 
       {canOrder && count > 0 ? (

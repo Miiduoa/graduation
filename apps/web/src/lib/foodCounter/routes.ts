@@ -148,6 +148,14 @@ export function createFoodCounterHandler(overrides: Partial<Deps> = {}) {
         throw new NuniError(404, 'NOT_FOUND');
       }
 
+      if (area === 'eligibility' && method === 'GET' && rest.length === 0) {
+        const keys = [...request.nextUrl.searchParams.keys()];
+        if (keys.length !== 1 || keys[0] !== 'schoolId') throw new NuniError(400, 'INVALID_INPUT');
+        const tenantId = tenant(request.nextUrl.searchParams.get('schoolId'));
+        await deps.account(request);
+        return noStore(jsonResponse({ verified: await deps.schoolVerified(request, tenantId) }));
+      }
+
       noQuery(request);
       const accountId = await deps.account(request);
       const store = deps.store();

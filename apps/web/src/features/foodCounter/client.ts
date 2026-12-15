@@ -30,6 +30,13 @@ export async function readCounterStore(
   };
 }
 
+export async function readCounterEligibility(context: string, schoolId: string): Promise<boolean> {
+  const value = (await browserRequest(path('eligibility'), context, undefined, 'GET', {
+    schoolId,
+  })) as Record<string, unknown>;
+  return value?.verified === true;
+}
+
 export async function listMyCounterOrders(context: string): Promise<FoodCounterOrder[]> {
   return parseFoodCounterList(await browserRequest(path('orders'), context), 'orders', 30, parseFoodCounterOrder);
 }
