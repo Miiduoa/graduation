@@ -312,6 +312,33 @@ function replayResult<T>(snap: DocSnap): T | null {
   return snap.data().result as T;
 }
 
+const SCRAPE_ORIGIN = 'public_scrape';
+const ADMIN_EDITABLE_SOURCE_FIELDS = { title: 160, body: 4000, source: 160 } as const;
+
+function normalizedAnnouncementField(value: unknown, maxLength: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+/** Same rules as campusAnnouncements/adminOverrides.adminEditedSourceFields. */
+function adminEditedSourceFields(existing: DocData, payload: DocData): Array<
+  keyof typeof ADMIN_EDITABLE_SOURCE_FIELDS
+> {
+  if (existing.origin !== SCRAPE_ORIGIN) return [];
+  return (Object.keys(ADMIN_EDITABLE_SOURCE_FIELDS) as Array<keyof typeof ADMIN_EDITABLE_SOURCE_FIELDS>).filter(
+    (field) =>
+      Object.prototype.hasOwnProperty.call(payload, field) &&
+      normalizedAnnouncementField(payload[field], ADMIN_EDITABLE_SOURCE_FIELDS[field]) !==
+        normalizedAnnouncementField(existing[field], ADMIN_EDITABLE_SOURCE_FIELDS[field]),
+  );
+}
+
+function unionAdminOverrides(existing: unknown, added: string[]): string[] {
+  const current = Array.isArray(existing)
+    ? existing.filter((field): field is string => typeof field === 'string')
+    : [];
+  return [...new Set([...current, ...added])];
+}
+
 function announcementRow(id: string, schoolId: string, data: DocData): AnnouncementRow | null {
   const title = text(data.title);
   if (!title) return null;
@@ -826,7 +853,15 @@ export function createPlatformOversight(options: { db: OversightDb; now?: () => 
           updatedBy: stamp,
         };
         if (existing?.exists) {
-          tx.set(target, payload, { merge: true });
+          const current = existing.data();
+          const edited = adminEditedSourceFields(current, payload);
+          tx.set(
+            target,
+            edited.length
+              ? { ...payload, adminOverrides: unionAdminOverrides(current.adminOverrides, edited) }
+              : payload,
+            { merge: true },
+          );
         } else {
           tx.create(target, {
             ...payload,
