@@ -45,7 +45,8 @@ Modes:
                create pre-287289-prod-<Taipei time>), timeout-preflight,
                migrate, readonly290 again. The gate refuses unless 288 and 290
                are registered with ee03d488… / 0f920ad8…, pending is exactly
-               287 then 289 (no 286 or other), unexpected is empty after
+               287 then 289, 286 is absent from the image and from
+               schema_migrations (not only from pending), unexpected is empty after
                dropping the API's known 001_initial baseline, that baseline
                matches dist/schema.sql, checksumDrift is empty, and the image's
                287 / 289 files hash to b3b2b66d… / dfdbf4c6…. After apply, both
@@ -56,11 +57,12 @@ Modes:
                a MEMBER of nuni_migrator and must not GRANT. migrate287289 with
                --confirm=run-287289-oneoff GRANTs nuni_migrator TO neondb_owner
                only when that membership is missing (no password or other role
-               change), then in one transaction verifies 286 is absent and the
-               pinned checksums, SET LOCAL ROLE nuni_migrator before 287/289
-               DDL, RESET ROLE before inserting schema_migrations. Needs a
-               probe-root record. --mode=migrate and --mode=migrate290 both
-               refuse this pending set.
+               change). GRANT runs inside the same transaction as 287/289 DDL,
+               after BEGIN and after 286-absence and checksum checks pass.
+               SET LOCAL ROLE nuni_migrator before 287/289 DDL, RESET ROLE
+               before inserting schema_migrations. Failure rolls GRANT back.
+               Needs a probe-root record. --mode=migrate and --mode=migrate290
+               both refuse this pending set.
 
 Must run on a new Fly one-off machine (same pattern as 285 / composed RUNBOOK).
 Never prints secrets or connection strings. Never targets serving or do-not-touch
@@ -1280,6 +1282,7 @@ def parse_readonly290_logs(text, machine_id=None):
                 'pending': pending,
                 'unexpected': unexpected,
                 'checksumDrift': drift,
+                'includes286': event.get('includes286') is True,
                 'imageCount': event.get('imageCount'),
                 'registeredCount': event.get('registeredCount'),
                 'objectOwners': _object_owner_rows(event.get('objectOwners')),
@@ -1436,6 +1439,17 @@ def pinned_registered_checksum(entry, expected):
     )
 
 
+def includes_286(report):
+    """True when 286 is pending, already registered, or present in the image."""
+    if report.get('includes286') is True:
+        return True
+    for key in ('pending', 'unexpected', 'checksumDrift'):
+        values = report.get(key) or []
+        if any(isinstance(item, str) and item.startswith('286_') for item in values):
+            return True
+    return False
+
+
 def migrate287289_refusals(report):
     """Every reason 287/289 must not run now. Empty list means the gate is open."""
     reasons = []
@@ -1472,7 +1486,7 @@ def migrate287289_refusals(report):
     )
     if reason289:
         reasons.append(reason289)
-    if any(item.startswith('286_') for item in pending):
+    if includes_286(report):
         reasons.append('includes-286')
     if pending != list(PENDING_287_289):
         reasons.append('pending-not-287-289')

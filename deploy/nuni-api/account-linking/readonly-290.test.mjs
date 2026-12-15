@@ -174,8 +174,38 @@ test('ready shape: 288 registered, only 290 pending, matching 001_initial baseli
   assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
   assert.deepEqual(report.unexpected, []);
   assert.deepEqual(report.checksumDrift, []);
+  assert.equal(report.includes286, false);
   assert.equal(report.imageCount, 3);
   assert.equal(report.registeredCount, 3);
+});
+
+test('includes286 when 286 is registered or present in the image, not only pending', () => {
+  const pending = compare(
+    candidateImage({ '286_forbidden': 'd'.repeat(64) }),
+    [baselineRow(), { id: OLD_ID, checksum: OLD_CHECKSUM }, { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }],
+  );
+  assert.equal(pending.includes286, true);
+  assert.equal(pending.pending.includes('286_forbidden'), true);
+  const registered = compare(candidateImage(), [
+    baselineRow(),
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: '286_applied', checksum: 'e'.repeat(64) },
+  ]);
+  assert.equal(registered.includes286, true);
+  assert.equal(registered.pending.includes('286_applied'), false);
+  const both = compare(
+    candidateImage({ '286_shipped': 'f'.repeat(64) }),
+    [
+      baselineRow(),
+      { id: OLD_ID, checksum: OLD_CHECKSUM },
+      { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+      { id: '286_shipped', checksum: 'f'.repeat(64) },
+    ],
+  );
+  assert.equal(both.includes286, true);
+  assert.equal(both.pending.includes('286_shipped'), false);
+  assert.equal(both.unexpected.includes('286_shipped'), false);
 });
 
 test('reports 289 as another pending migration and 288 as unregistered', () => {

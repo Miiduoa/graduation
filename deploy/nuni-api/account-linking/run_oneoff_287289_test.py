@@ -132,6 +132,20 @@ class Oneoff287289Tests(unittest.TestCase):
         self.assertIn('other-pending-migrations', oneoff.migrate290_refusals(report))
         self.assertEqual(oneoff.migrate287289_refusals(report), [])
 
+    def test_gate_refuses_286_registered_or_in_image_not_only_pending(self):
+        pending = oneoff.parse_readonly290_logs(pending_287_289_logs(
+            pending=['286_forbidden', ID_287, ID_289]))
+        self.assertIn('includes-286', oneoff.migrate287289_refusals(pending))
+        registered = oneoff.parse_readonly290_logs(pending_287_289_logs(
+            unexpected=['286_applied']))
+        self.assertIn('includes-286', oneoff.migrate287289_refusals(registered))
+        in_image = oneoff.parse_readonly290_logs(pending_287_289_logs(
+            includes_286=True))
+        self.assertEqual(in_image['pending'], [ID_287, ID_289])
+        self.assertIn('includes-286', oneoff.migrate287289_refusals(in_image))
+        clean = oneoff.parse_readonly290_logs(pending_287_289_logs())
+        self.assertNotIn('includes-286', oneoff.migrate287289_refusals(clean))
+
     def test_gate_allows_the_api_schema_sql_baseline_and_refuses_any_other_unexpected(self):
         baseline = oneoff.parse_readonly290_logs(
             pending_287_289_logs(unexpected=['001_initial']))

@@ -70,7 +70,8 @@ def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290
                      object_owners=None, object_owner_settable=True,
                      object_owner_member=None,
                      manifest_insert_held=True, object_owner_gate=None,
-                     object_owner_role=None, manifest_owner=None):
+                     object_owner_role=None, manifest_owner=None,
+                     includes_286=None):
     if pending is None:
         pending = [] if registered290 else [ID_290]
     owners = default_object_owners() if object_owners is None else object_owners
@@ -134,6 +135,13 @@ def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290
         'pending': pending,
         'unexpected': unexpected or [],
         'checksumDrift': drift or [],
+        'includes286': (
+            any(
+                str(item).startswith('286_')
+                for group in (pending, unexpected or [], drift or [])
+                for item in group
+            ) if includes_286 is None else bool(includes_286)
+        ),
         'imageCount': 290,
         'registeredCount': 289,
         'objectOwners': owners,

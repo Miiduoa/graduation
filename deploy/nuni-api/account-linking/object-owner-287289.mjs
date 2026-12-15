@@ -11,16 +11,18 @@
  *
  * Login stays neondb_owner. migrate287289 --confirm may GRANT nuni_migrator
  * TO neondb_owner when pg_has_role(neondb_owner, nuni_migrator, 'MEMBER') is
- * false. No password, attribute, or other-role change. SET LOCAL ROLE runs
- * immediately before 287/289 ALTER TABLE, after the runner's isolation,
- * search-path, advisory-lock, control-table and checksum queries. RESET ROLE
- * runs before the schema_migrations insert.
+ * false. No password, attribute, or other-role change. GRANT runs inside the
+ * same transaction as 287/289 DDL, after BEGIN and after 286-absence and
+ * checksum checks pass. SET LOCAL ROLE runs immediately before the first
+ * ALTER TABLE, after the runner's isolation, search-path, advisory-lock,
+ * control-table and checksum queries. RESET ROLE runs before the
+ * schema_migrations insert. Any failure rolls back GRANT, DDL and INSERT.
  *
  * --import as a preload intercepts BEGIN / DDL / INSERT inside dist/migrate.js.
  * readonly-290.mjs imports inspectObjectOwners only (no GRANT, no SET ROLE).
  */
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
@@ -285,13 +287,30 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
+function migrationFileNames(migrationsDir, readdir) {
+  try {
+    return [...readdir(migrationsDir)].map((name) => String(name));
+  } catch {
+    return [];
+  }
+}
+
+function includes286Id(value) {
+  return typeof value === 'string' && value.startsWith('286_');
+}
+
 export async function verifyPinned287289(query, {
   readFile = readFileSync,
+  readdir = readdirSync,
   migrationsDir = IMAGE_MIGRATIONS_DIR,
 } = {}) {
   const recorded = await query(PINNED_MIGRATIONS_SQL);
   const rows = Array.isArray(recorded?.rows) ? recorded.rows : [];
-  if (rows.some((row) => typeof row?.id === 'string' && row.id.startsWith('286_'))) {
+  if (rows.some((row) => includes286Id(row?.id))) {
+    throw new Error('includes-286');
+  }
+  const names = migrationFileNames(migrationsDir, readdir);
+  if (names.some((name) => /^286_[A-Za-z0-9_]+\.sql$/u.test(name))) {
     throw new Error('includes-286');
   }
   for (const pin of PINNED_MIGRATIONS) {
@@ -336,6 +355,7 @@ export function interceptClientQuery(originalQuery, options = {}) {
   const applyGrant = options.applyGrant !== false;
   const verifyPins = options.verifyPins !== false;
   const readFile = options.readFile ?? readFileSync;
+  const readdir = options.readdir ?? readdirSync;
   const migrationsDir = options.migrationsDir ?? IMAGE_MIGRATIONS_DIR;
   let grantEnsured = false;
   let inTransaction = false;
@@ -347,10 +367,6 @@ export function interceptClientQuery(originalQuery, options = {}) {
 
     if (isBegin(sql)) {
       return Promise.resolve().then(async () => {
-        if (applyGrant && !grantEnsured) {
-          await ensureNuniMigratorGrant(bound, { apply: true });
-          grantEnsured = true;
-        }
         const result = originalQuery.apply(this, args);
         if (!result || typeof result.then !== 'function') {
           throw new Error('object-owner-unreported');
@@ -359,7 +375,7 @@ export function interceptClientQuery(originalQuery, options = {}) {
         inTransaction = true;
         roleSet = false;
         if (verifyPins) {
-          await verifyPinned287289(bound, { readFile, migrationsDir });
+          await verifyPinned287289(bound, { readFile, readdir, migrationsDir });
         }
         return value;
       });
@@ -383,6 +399,10 @@ export function interceptClientQuery(originalQuery, options = {}) {
 
     if (inTransaction && looksLikeDdl(sql)) {
       return Promise.resolve().then(async () => {
+        if (applyGrant && !grantEnsured) {
+          await ensureNuniMigratorGrant(bound, { apply: true });
+          grantEnsured = true;
+        }
         if (!roleSet) {
           await applySetLocalObjectOwner(bound);
           roleSet = true;

@@ -70,6 +70,9 @@ function pinnedFiles(overrides = {}) {
       }
       return files[name];
     },
+    readdir() {
+      return Object.keys(files);
+    },
   };
 }
 
@@ -385,6 +388,7 @@ test('checksum mismatch aborts before SET LOCAL ROLE or INSERT', async () => {
       applyGrant: false,
       verifyPins: true,
       readFile: files.readFile,
+      readdir: files.readdir,
       migrationsDir: '/tmp/nuni-287289-pins',
     }),
   };
@@ -398,16 +402,80 @@ test('a registered 286 row aborts the migrate transaction', async () => {
   const inner = fakeQuery({
     registered: [{ id: '286_forbidden', checksum: '0'.repeat(64) }],
   });
+  const files = matchingFiles();
   const client = {
     query: interceptClientQuery(inner.query, {
       applyGrant: false,
       verifyPins: true,
-      readFile: matchingFiles().readFile,
+      readFile: files.readFile,
+      readdir: files.readdir,
       migrationsDir: '/tmp/nuni-287289-pins',
     }),
   };
   await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /includes-286/));
   assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
+});
+
+test('applyGrant true: checksum mismatch issues no GRANT', async () => {
+  const inner = fakeQuery({ grantMember: false, member: false, settable: true, authMember: true });
+  const files = pinnedFiles();
+  const client = {
+    query: interceptClientQuery(inner.query, {
+      applyGrant: true,
+      verifyPins: true,
+      readFile: files.readFile,
+      readdir: files.readdir,
+      migrationsDir: '/tmp/nuni-287289-pins',
+    }),
+  };
+  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /image-287-checksum-mismatch/));
+  assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
+  assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
+  assert.equal(inner.calls.some((call) => call.text === 'COMMIT'), false);
+});
+
+test('applyGrant true: registered 286 issues no GRANT', async () => {
+  const inner = fakeQuery({
+    grantMember: false,
+    member: false,
+    settable: true,
+    authMember: true,
+    registered: [{ id: '286_forbidden', checksum: '0'.repeat(64) }],
+  });
+  const files = matchingFiles();
+  const client = {
+    query: interceptClientQuery(inner.query, {
+      applyGrant: true,
+      verifyPins: true,
+      readFile: files.readFile,
+      readdir: files.readdir,
+      migrationsDir: '/tmp/nuni-287289-pins',
+    }),
+  };
+  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /includes-286/));
+  assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
+  assert.equal(inner.calls.some((call) => call.text === 'COMMIT'), false);
+});
+
+test('applyGrant true: 286 file in the image issues no GRANT', async () => {
+  const inner = fakeQuery({ grantMember: false, member: false, settable: true, authMember: true });
+  const files = matchingFiles();
+  const with286 = pinnedFiles({
+    ...files.files,
+    '286_forbidden.sql': Buffer.from('-- 286 must not ship'),
+  });
+  const client = {
+    query: interceptClientQuery(inner.query, {
+      applyGrant: true,
+      verifyPins: true,
+      readFile: with286.readFile,
+      readdir: with286.readdir,
+      migrationsDir: '/tmp/nuni-287289-pins',
+    }),
+  };
+  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /includes-286/));
+  assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
+  assert.equal(inner.calls.some((call) => call.text === 'COMMIT'), false);
 });
 
 test('verifyPinned287289 accepts the pinned 287 and 289 files', async () => {
@@ -430,20 +498,37 @@ test('migrate intercept GRANTs once then SET ROLE / RESET ROLE around DDL and in
       applyGrant: true,
       verifyPins: true,
       readFile: files.readFile,
+      readdir: files.readdir,
       migrationsDir: '/tmp/nuni-287289-pins',
     }),
   };
   const { lines } = await captureLogs(async () => {
     await client.query('BEGIN');
-    await client.query('ALTER TABLE public.platform_assistant_permissions ADD COLUMN x boolean');
-    await client.query('INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)');
+    for (const sql of FIRST_BEGIN_VERIFIER_SQL) await client.query(sql);
+    for (const sql of RUNNER_SETUP_SQL) await client.query(sql);
+    await client.query(ALTER_287);
+    await client.query(INSERT_287, [ASSIGNMENT_MIGRATION_ID, ASSIGNMENT_MIGRATION_CHECKSUM]);
+    await client.query('COMMIT');
   });
   const texts = inner.calls.map((call) => call.text);
+  const beginAt = texts.indexOf('BEGIN');
+  const pinAt = texts.findIndex((text) => text.includes('nuni-287289-pinned-migrations'));
+  const grantAt = texts.indexOf(GRANT_MIGRATOR_SQL);
+  const setAt = texts.indexOf(SET_LOCAL_ROLE_SQL);
+  const alterAt = texts.indexOf(ALTER_287);
+  const resetAt = texts.indexOf(RESET_ROLE_SQL);
+  const insertAt = texts.indexOf(INSERT_287);
+  const lockAt = texts.findIndex((text) => /pg_advisory_xact_lock/i.test(text));
+  const controlAt = texts.findIndex((text) => /CREATE TABLE IF NOT EXISTS/i.test(text));
+  const checksumAt = texts.findIndex((text) => /SELECT checksum/i.test(text));
   assert.equal(texts.includes(GRANT_MIGRATOR_SQL), true);
-  assert.equal(texts.indexOf(GRANT_MIGRATOR_SQL) < texts.indexOf('BEGIN'), true);
-  assert.equal(texts.includes(SET_LOCAL_ROLE_SQL), true);
-  assert.equal(texts.indexOf(SET_LOCAL_ROLE_SQL) < texts.findIndex((text) => /\bALTER\s+TABLE\b/i.test(text)), true);
-  assert.equal(texts.indexOf(RESET_ROLE_SQL) < texts.findIndex((text) => /\bINSERT\s+INTO\b/i.test(text)), true);
+  assert.equal(beginAt >= 0 && pinAt >= 0 && grantAt >= 0, true);
+  assert.equal(beginAt < pinAt, true);
+  assert.equal(pinAt < grantAt, true);
+  assert.equal(lockAt < grantAt && controlAt < grantAt && checksumAt < grantAt, true);
+  assert.equal(grantAt < setAt, true);
+  assert.equal(setAt < alterAt, true);
+  assert.equal(resetAt < insertAt, true);
   assert.equal(texts.filter((text) => text === GRANT_MIGRATOR_SQL).length, 1);
   assert.equal(lines.join('\n').includes('postgresql://'), false);
   assert.match(PINNED_MIGRATIONS_SQL, /schema_migrations/);
