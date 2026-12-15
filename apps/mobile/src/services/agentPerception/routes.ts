@@ -112,6 +112,23 @@ function pageFor(href: string | null | undefined, ctx: AgentRouteContext): Agent
     // The detail screen refuses an announcement of another campus when schoolId is given.
     params = { id, schoolId: ctx.schoolId };
   }
+  if (head === 'orders') {
+    const query = href.includes('?') ? href.slice(href.indexOf('?') + 1).split('#')[0] : '';
+    const source = new URLSearchParams(query).get('source');
+    if (source) params = { ...(params ?? {}), source };
+  }
+  if (head === 'grades') {
+    const query = href.includes('?') ? href.slice(href.indexOf('?') + 1).split('#')[0] : '';
+    const tab = new URLSearchParams(query).get('tab');
+    if (tab) params = { ...(params ?? {}), tab };
+  }
+  if (head === 'map' && segments[1] === 'accessibility') {
+    screen = 'AccessibleRoute';
+    const query = href.includes('?') ? href.slice(href.indexOf('?') + 1).split('#')[0] : '';
+    const destination =
+      decoded(segments[2] ?? '') || new URLSearchParams(query).get('destination') || undefined;
+    params = destination ? { ...(params ?? {}), destination } : params;
+  }
   if (ctx?.nav === 'public') {
     if (!publicScreen) return null;
     return params ? { nav: 'public', screen: publicScreen, params } : { nav: 'public', screen: publicScreen };

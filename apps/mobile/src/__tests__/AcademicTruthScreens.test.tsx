@@ -8,7 +8,14 @@ import { loadStudentHome } from '../data/studentHome';
 import { safeNavigate } from '../utils/safeNavigate';
 import type { CourseSpace, Grade, InboxTask, UserAchievement } from '../data/types';
 
-const mockNavigation = { goBack: jest.fn(), navigate: jest.fn() };
+let mockGradeParams: Record<string, unknown> = {};
+const mockNavigation = {
+  goBack: jest.fn(),
+  navigate: jest.fn(),
+  setParams: jest.fn((params: Record<string, unknown>) => {
+    mockGradeParams = { ...mockGradeParams, ...params };
+  }),
+};
 let mockAuth = {
   user: { uid: 'user-a' },
   profile: { uid: 'user-a', schoolId: 'school-a', role: 'student' },
@@ -29,6 +36,7 @@ jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () =>
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
+  useRoute: () => ({ params: mockGradeParams }),
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
 }));
 
@@ -82,6 +90,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockGradeParams = {};
   mockAuth = {
     user: { uid: 'user-a' },
     profile: { uid: 'user-a', schoolId: 'school-a', role: 'student' },
@@ -145,6 +154,17 @@ test('grades show source scores and exclude other accounts, schools and unpublis
   });
   fireEvent.press(view.getByText('提出課務申訴'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'CourseAppeals');
+});
+
+test('grades?tab=feedback opens GradeFeedback instead of dropping the tab', async () => {
+  mockGradeParams = { tab: 'feedback' };
+  const view = render(<GradesAiFirstScreen />);
+  expect(mockNavigation.setParams).toHaveBeenCalledWith({ tab: undefined });
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'GradeFeedback');
+  expect(firebaseSource.listGrades).not.toHaveBeenCalled();
+  jest.mocked(safeNavigate).mockClear();
+  view.rerender(<GradesAiFirstScreen />);
+  expect(safeNavigate).not.toHaveBeenCalledWith(mockNavigation, 'GradeFeedback');
 });
 
 test('grades ignore an old account response after switching to a new identity', async () => {

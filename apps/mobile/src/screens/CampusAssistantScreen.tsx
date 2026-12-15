@@ -114,6 +114,7 @@ import {
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 import { safeNavigate } from '../utils/safeNavigate';
 import { getMobileQuickActions } from '../services/quickCampusActions';
+import { resolveVerifiedServiceRoute } from '../services/verifiedServiceRoutes';
 import type {
   CampusAgentWriteProposal,
   CampusAgentWriteTool,
@@ -184,20 +185,6 @@ const SERVICE_AFTER_WRITE: Record<CampusAgentWriteTool, string> = {
   returnBook: 'Library',
   reserveWashingMachine: 'Dormitory',
   cancelWashingReservation: 'Dormitory',
-};
-
-const VERIFIED_SERVICE_ROUTES: Record<string, { route: string; label: string }> = {
-  '/map': { route: 'MapV2', label: '校園地圖' },
-  '/timetable': { route: 'PersonalTimetable', label: '我的課表' },
-  '/announcements': { route: '公告總覽', label: '校園公告' },
-  '/events': { route: '活動總覽', label: '校園活動' },
-  '/classroom': { route: 'CoursesHome', label: '課程與作業' },
-  '/grades': { route: 'Grades', label: '成績' },
-  '/bus': { route: 'BusV2', label: '公車' },
-  '/cafeteria': { route: '餐廳總覽', label: '校園餐廳' },
-  '/dormitory': { route: 'Dormitory', label: '宿舍服務' },
-  '/library': { route: 'Library', label: '圖書館' },
-  '/dms': { route: 'Dms', label: '私訊' },
 };
 
 function isTransientCampusSyncError(error: unknown): boolean {
@@ -1951,7 +1938,8 @@ function AssistantConversation({
       else if (route === '/classroom') openServiceRoute('NuniWorkspace', { tab: 'courses' });
       return;
     }
-    openServiceRoute(VERIFIED_SERVICE_ROUTES[route].route);
+    const destination = resolveVerifiedServiceRoute(route);
+    if (destination) openServiceRoute(destination.route, destination.params);
   };
   const savedPlanTools = canSavePlans ? (
     <SavedCampusPlansPanel
@@ -2978,8 +2966,8 @@ function AssistantConversation({
                   disabled={busy || syncBusy}
                   onOpenRoute={(route) => {
                     if (!current()) return;
-                    const destination = VERIFIED_SERVICE_ROUTES[route];
-                    if (current() && destination) openServiceRoute(destination.route);
+                    const destination = resolveVerifiedServiceRoute(route);
+                    if (current() && destination) openServiceRoute(destination.route, destination.params);
                   }}
                 />
               ) : (
@@ -3333,7 +3321,7 @@ function AssistantConversation({
                 !message.localReads?.length &&
                 message.route &&
                 (!platformTimetable || message.route === '/timetable') &&
-                VERIFIED_SERVICE_ROUTES[message.route] ? (
+                resolveVerifiedServiceRoute(message.route) ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
                   {message.savedClassRead?.currentAt && index === messages.length - 1 && (
                     <AIButton
@@ -3343,12 +3331,12 @@ function AssistantConversation({
                     />
                   )}
                   <AIButton
-                    label={'開啟' + VERIFIED_SERVICE_ROUTES[message.route].label}
+                    label={'開啟' + (resolveVerifiedServiceRoute(message.route)?.label ?? '')}
                     variant="ghost"
                     disabled={busy || syncBusy}
                     onPress={() => {
-                      const destination = message.route && VERIFIED_SERVICE_ROUTES[message.route];
-                      if (current() && destination) openServiceRoute(destination.route);
+                      const destination = resolveVerifiedServiceRoute(message.route);
+                      if (current() && destination) openServiceRoute(destination.route, destination.params);
                     }}
                   />
                 </View>
@@ -3369,7 +3357,7 @@ function AssistantConversation({
                         label={'查看' + action.label}
                         variant="ghost"
                         disabled={busy || syncBusy}
-                        onPress={() => openServiceRoute(action.route)}
+                        onPress={() => openServiceRoute(action.route, action.params)}
                       />
                     ))}
                 </View>
@@ -3452,7 +3440,7 @@ function AssistantConversation({
               disabled={busy || syncBusy}
               onPress={() => {
                 if (!current()) return;
-                openServiceRoute(action.route);
+                openServiceRoute(action.route, action.params);
               }}
             />
           ))}

@@ -16,6 +16,8 @@ const navigation = {
       'MapV2',
       'BusSchedule',
       'PersonalImport',
+      'StudentOrders',
+      'Grades',
     ],
   }),
 };
@@ -55,6 +57,27 @@ test('campus and personal import links keep the exact local service and preserve
   expect(
     campusRecommendationDestination('/groups?campus=pu&schoolId=pu', 'platform', navigation),
   ).toEqual({ kind: 'web', url: 'https://nuni.tw/groups?campus=pu&schoolId=pu' });
+  expect(
+    campusRecommendationDestination('/orders?source=campus&campus=pu', 'platform', navigation),
+  ).toEqual({
+    kind: 'native',
+    route: 'NuniWorkspace',
+    params: { tab: 'food', source: 'campus' },
+  });
+  expect(
+    campusRecommendationDestination('/orders?source=campus', 'campus', navigation),
+  ).toEqual({
+    kind: 'native',
+    route: 'StudentOrders',
+    params: { source: 'campus' },
+  });
+  expect(
+    campusRecommendationDestination('/grades?tab=feedback&campus=pu', 'campus', navigation),
+  ).toEqual({
+    kind: 'native',
+    route: 'Grades',
+    params: { tab: 'feedback' },
+  });
 });
 
 test('platform identity never borrows school-only tabs for private recommendations', () => {

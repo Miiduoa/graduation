@@ -83,7 +83,7 @@ it('asks to sign in with the original account when signed out', () => {
   state.uid = '';
   render(<LibraryLoanNotice {...props} />);
   expect(screen.getByText('登入原帳號查看借閱')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '返回我的' }).getAttribute('href')).toBe('/me');
+  expect(screen.getByRole('link', { name: '返回我的' }).getAttribute('href')).toBe('/profile');
   expect(state.read).not.toHaveBeenCalled();
 });
 

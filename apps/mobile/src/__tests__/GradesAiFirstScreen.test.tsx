@@ -19,6 +19,7 @@ jest.mock('@react-navigation/native', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
     useNavigation: () => mockNavigation,
+    useRoute: () => ({ params: {} }),
     useFocusEffect: (effect: () => void | (() => void)) => ReactActual.useEffect(effect, [effect]),
   };
 });

@@ -768,6 +768,15 @@ function useLoad<T>(
     },
     [refresh],
   );
+  const discard = useCallback(() => {
+    if (!mounted.current) return;
+    generation.current += 1;
+    reading.current = false;
+    confirmedDuringRead.current = false;
+    setData(null);
+    setError('');
+    setLoading(false);
+  }, []);
   const reloadAfterMutation = useCallback(() => {
     if (!mounted.current) return;
     if (reading.current) confirmedDuringRead.current = true;
@@ -776,6 +785,7 @@ function useLoad<T>(
   return {
     data,
     commit,
+    discard,
     error,
     loading,
     refresh,
@@ -1580,7 +1590,7 @@ function CourseDetail({
         setTargetSeekActive(false);
         setTargetSeekBudget(0);
         pageProgress.current = emptyMaterialPageProgress();
-        result.commit(() => null, result.version);
+        result.discard();
       } else if (
         failure instanceof NuniError &&
         failure.code === 'CLASS_WORKSPACE_MATERIAL_CURSOR_INVALID'
@@ -1697,7 +1707,7 @@ function CourseDetail({
       {result.error ? <Copy>完整進度未知，未取得的內容不當成已完成。</Copy> : null}
       {materialsDenied ? <Copy alert>{materialsError}</Copy> : null}
       {classroomDenied ? <Copy alert>目前無法存取這門課程，請更新內容後確認權限。</Copy> : null}
-      {data && !classroomDenied ? (
+      {data && !classroomDenied && !materialsDenied ? (
         <View style={{ gap: 16, display: result.loading || result.error ? 'none' : 'flex' }}>
           <Copy title>{data.course.title}</Copy>
           {notesScope && <Button label="課程筆記" onPress={() => setOpenedNotes(notesKey)} />}

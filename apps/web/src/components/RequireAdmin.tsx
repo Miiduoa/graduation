@@ -18,7 +18,7 @@ function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
   const params = useSearchParams();
   const campus = useCampusNavigationSearch(params);
   const classroomHref = campusServiceHref('/classroom', campus);
-  const appealsHref = campusServiceHref('/teacher', campus);
+  const appealsHref = campusServiceHref('/teacher/appeals', campus);
   const appealsRow = (
     <EntryRow
       name={signedIn ? '前往課務申訴審核' : '登入 TronClass 後查看課務申訴'}

@@ -46,6 +46,11 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   // 把它導向學習 tab，safeNavigate 會自動 fallback 到 LearnHome / CoursesHome 而不噴 alert。
   AcademicStack: '學習',
   CourseHub: '學習',
+  CourseMaterialsV2: '學習',
+  CourseAssignmentsV2: '學習',
+  CourseAssignmentDetailV2: '學習',
+  CourseQuizzesV2: '學習',
+  CourseAnnouncementsV2: '學習',
   CourseAnnouncements: '學習',
   CourseAppeals: '學習',
   Assignments: '學習',

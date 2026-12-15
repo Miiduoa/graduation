@@ -3,7 +3,8 @@ import * as Notifications from 'expo-notifications';
 
 import type { Announcement, Course } from '../data/types';
 import type { PendingGroupAssignment } from '../features/groups';
-import { planNotifications, type NotificationContext, type NotificationItem } from '@campus/shared';
+import type { NotificationContext, NotificationItem } from '@campus/shared';
+import { planMobileNotifications } from '../utils/plannerDeepLink';
 import { getScopedStorageKey } from './scopedStorage';
 import {
   cancelNotification,
@@ -808,7 +809,7 @@ function buildScheduledNotificationPlans(
   });
 
   const plannerCtx = buildNotificationContextForPlanner(input, at);
-  const planned = planNotifications(plannerCtx, { cooldownHours: 12 });
+  const planned = planMobileNotifications(plannerCtx, { cooldownHours: 12 });
   const usedPlannerScheduleKeys = new Set<string>();
 
   for (const item of planned) {

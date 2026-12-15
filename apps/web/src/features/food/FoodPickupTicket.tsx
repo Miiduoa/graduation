@@ -73,7 +73,7 @@ function Ticket({
       <Link href={orderHref} className={buttonClassName({ variant: 'primary', size: 'action' })}>
         返回訂單
       </Link>
-      <Link href="/today" className={buttonClassName({ variant: 'secondary', size: 'action' })}>
+      <Link href="/" className={buttonClassName({ variant: 'secondary', size: 'action' })}>
         回到今天
       </Link>
     </div>

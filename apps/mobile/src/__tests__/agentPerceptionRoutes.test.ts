@@ -82,6 +82,27 @@ describe('agentRouteForHref', () => {
     expect(agentRouteForHref(href, publicNav)).toEqual({ nav: 'public', screen: publicTarget });
   });
 
+  it('keeps orders source and grades tab, and maps map/accessibility to AccessibleRoute', () => {
+    expect(agentRouteForHref('/orders?source=campus', school)).toEqual({
+      nav: 'school',
+      tab: '校園',
+      screen: 'StudentOrders',
+      params: { source: 'campus' },
+    });
+    expect(agentRouteForHref('/grades?tab=feedback', school)).toEqual({
+      nav: 'school',
+      tab: '學習',
+      screen: 'Grades',
+      params: { tab: 'feedback' },
+    });
+    expect(agentRouteForHref('/map/accessibility?destination=圖書館', school)).toEqual({
+      nav: 'school',
+      tab: '校園',
+      screen: 'AccessibleRoute',
+      params: { destination: '圖書館' },
+    });
+  });
+
   it('opens one announcement with its id and the campus, in both navigations', () => {
     expect(agentRouteForHref('/announcements/a%20b', school)).toEqual({
       nav: 'school',

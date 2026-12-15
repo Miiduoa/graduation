@@ -17,7 +17,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
-  planNotifications,
   planStudy,
   predictCurrent,
   homeworkToPlannerTask,
@@ -27,6 +26,7 @@ import {
   type PredictorItem,
   type MistakeEntry,
 } from '@campus/shared';
+import { planMobileNotifications } from '../utils/plannerDeepLink';
 import {
   DEMO_COURSES,
   getDemoHomeworksByCourse,
@@ -196,7 +196,7 @@ async function scanForStudent(input: ProactiveScanInput): Promise<ProactiveSugge
       title: e.title, startAt: e.startAt, submitted: e.submitted,
     })),
   );
-  const notifs = planNotifications({ now, homeworks: allHomeworks, exams: allExams });
+  const notifs = planMobileNotifications({ now, homeworks: allHomeworks, exams: allExams });
 
   for (const n of notifs.filter((x) => x.severity === 'critical' || x.severity === 'high').slice(0, 3)) {
     out.push({

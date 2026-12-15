@@ -103,14 +103,6 @@ jest.mock('../screens/AIModelManagerScreen', () => {
     default: () => React.createElement(Text, null, 'AIModelManagerScreen'),
   };
 });
-jest.mock('../screens/ARNavigationScreen', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    ARNavigationScreen: () => React.createElement(Text, null, 'ARNavigationScreen'),
-  };
-});
 jest.mock('../screens/AcademicOverviewAiFirstScreen', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -253,22 +245,6 @@ jest.mock('../screens/CafeteriaAiFirstScreen', () => {
     default: () => React.createElement(Text, null, 'CafeteriaAiFirstScreen'),
   };
 });
-jest.mock('../screens/CampusGameScreen', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    CampusGameScreen: () => React.createElement(Text, null, 'CampusGameScreen'),
-  };
-});
-jest.mock('../screens/CampusGardenScreen', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    CampusGardenScreen: () => React.createElement(Text, null, 'CampusGardenScreen'),
-  };
-});
 jest.mock('../screens/CampusHubScreen', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -296,27 +272,6 @@ jest.mock('../screens/CommunityScreen', () => {
   return {
     __esModule: true,
     CommunityScreen: () => React.createElement(Text, null, 'CommunityScreen'),
-  };
-});
-jest.mock('../screens/CompanionCollectionScreen', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    default: () => React.createElement(Text, null, 'CompanionCollectionScreen'),
-  };
-});
-jest.mock('../screens/CompanionScreen', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
-  return { __esModule: true, default: () => React.createElement(Text, null, 'CompanionScreen') };
-});
-jest.mock('../screens/ConstellationScreen', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    default: () => React.createElement(Text, null, 'ConstellationScreen'),
   };
 });
 jest.mock('../screens/CourseCatalogScreen', () => {
@@ -862,14 +817,6 @@ jest.mock('../screens/WidgetPreviewScreen', () => {
     WidgetPreviewScreen: () => React.createElement(Text, null, 'WidgetPreviewScreen'),
   };
 });
-jest.mock('../screens/lmsV2/CourseAIAssistantV2Screen', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    default: () => React.createElement(Text, null, 'CourseAIAssistantV2Screen'),
-  };
-});
 jest.mock('../screens/lmsV2/CourseAnnouncementsV2Screen', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -934,14 +881,6 @@ jest.mock('../screens/lmsV2/CourseMaterialsV2Screen', () => {
   return {
     __esModule: true,
     default: () => React.createElement(Text, null, 'CourseMaterialsV2Screen'),
-  };
-});
-jest.mock('../screens/lmsV2/CourseQuestionBankV2Screen', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    default: () => React.createElement(Text, null, 'CourseQuestionBankV2Screen'),
   };
 });
 jest.mock('../screens/lmsV2/CourseQuizTakingV2Screen', () => {

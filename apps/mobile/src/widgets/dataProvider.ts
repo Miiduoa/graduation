@@ -308,11 +308,11 @@ export async function getQuickActionsData(): Promise<QuickActionsWidgetData> {
     data: {
       actions: [
         { id: 'qr', icon: 'qr-code', label: 'QR 碼', deepLink: 'campus://qrcode' },
-        { id: 'schedule', icon: 'calendar', label: '課表', deepLink: 'campus://schedule' },
+        { id: 'schedule', icon: 'calendar', label: '課表', deepLink: 'campus://personal-timetable' },
         { id: 'payment', icon: 'wallet', label: '支付', deepLink: 'campus://payment' },
         { id: 'bus', icon: 'bus', label: '公車', deepLink: 'campus://bus' },
         { id: 'library', icon: 'book', label: '圖書館', deepLink: 'campus://library' },
-        { id: 'ai', icon: 'chatbubble', label: 'AI 助理', deepLink: 'campus://ai' },
+        { id: 'ai', icon: 'chatbubble', label: '問 nuni', deepLink: 'campus://assistant' },
       ],
     },
   };
