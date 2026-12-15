@@ -9,6 +9,7 @@ import { resetUidRateLimitForTests } from './uidRateLimit';
 import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
 import { createPuOfficialCreditAuditHandler, type PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
 import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
+import { estimatePuSchoolDocumentBytes, PU_SCHOOL_DOCUMENT_BUDGET_BYTES, PU_SCHOOL_DOCUMENT_MAX_BYTES } from './puSchoolDocumentBudget';
 
 const UID = 'pu-410000001';
 const STUDENT = '410000001';
@@ -295,6 +296,30 @@ describe('PU timetable only connection', () => {
     expect(f.docs.get(REF)?.cookies).toEqual({ portal: 'fresh-secret' });
     for (const key of ['officialCreditAudit', 'officialCreditAuditRevision', 'mypuCookies'])
       expect(f.docs.get(REF)).not.toHaveProperty(key);
+  });
+
+  it('preserves the previous connection and audit when replacement cookies cannot fit in a document', async () => {
+    const f = fixture({ connected: true });
+    Object.assign(f.docs.get(REF)!, savedAudit());
+    const previous = structuredClone(f.docs.get(REF));
+    f.connect.mockResolvedValueOnce({ cookies: { portal: 'x'.repeat(PU_SCHOOL_DOCUMENT_MAX_BYTES) }, timetable: timetable() });
+    await expect(f.call({ action: 'connect', password: 'replacement' }))
+      .rejects.toMatchObject({ details: { code: 'PU_TIMETABLE_UNAVAILABLE' } });
+    expect(f.docs.get(REF)).toEqual(previous);
+    expect(f.connect).toHaveBeenCalledTimes(1);
+    expect(f.read).not.toHaveBeenCalled();
+  });
+
+  it('leaves a large older session intact when its reconnect marker cannot fit within the document budget', async () => {
+    const f = fixture({ connected: true });
+    Object.assign(f.docs.get(REF)!, savedAudit(), { cookies: { portal: 'x'.repeat(PU_SCHOOL_DOCUMENT_BUDGET_BYTES) } });
+    const previous = structuredClone(f.docs.get(REF));
+    expect(estimatePuSchoolDocumentBytes(REF, previous)).toBeLessThan(PU_SCHOOL_DOCUMENT_MAX_BYTES);
+    await expect(f.call({ action: 'connect', password: 'replacement' }))
+      .rejects.toMatchObject({ details: { code: 'PU_TIMETABLE_UNAVAILABLE' } });
+    expect(f.docs.get(REF)).toEqual(previous);
+    expect(f.connect).not.toHaveBeenCalled();
+    expect(f.read).not.toHaveBeenCalled();
   });
 
   it('cannot revive an older pending login after a newer attempt fails', async () => {

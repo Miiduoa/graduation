@@ -55,7 +55,22 @@ TronClass 登入時，在既有 E 校園課表讀取的 15 秒總期限內嘗試
 
 同一輪 Security Gates 也抓到來源指紋說明過期：`tronClassCampusSignIn.ts` 新增兩行私有交接後，blob 從 `dae036adfc8d49bfdf9b6ee3bc6af624da85185e` 變為 `29e893fe2e3eb0541430e49298695624ddacc86b`。文件與兩份測試改用實際已核對的來源 blob，保留原本精確雜湊及環境、TLS、角色、回復流程檢查；沒有更換正式映像或放寬檢查。
 
-## 本機驗證
+## 審查後修正：完整文件容量
+
+#1308 的後續審查發現，750,000 bytes 只限制選用試算，不能保證與課表、cookie、身分及期限欄位合併後仍能保存。各自合法的 500 門長中文課名課表與 60 列試算表，合計仍可能超過 Firestore 的 1 MiB 文件上限。
+
+新增完整文件估算器，依 [Firestore 儲存計算](https://firebase.google.com/docs/firestore/storage-size) 與 [限制](https://firebase.google.com/docs/firestore/quotas) 計入文件路徑、欄位名稱、UTF-8 字串、map、array 與 Date／實際 SDK Timestamp；不以 JSON 字元數替代。保留 16 KiB 餘裕，登入 writer 另預留 `claimedUid` 最長值與欄位的 396 bytes，避免初次存入後才因 claim 增加欄位而失敗。未支援的資料型別、循環、存取器與直接巢狀陣列拒絕保存。
+
+- 登入交接先檢查完整文件；過大時只移除選用試算與 MYPU cookie，保留全部課程、學分及 E 校園連線。課表本身仍放不下時，保存既有的 `result: null` 失敗交接，讓前端保留原課表，不截短課程、不重複向學校讀取。
+- claim 再檢查 canonical session 與加上帳號標記的 receipt，兼容先前版本留下的交接；舊文件仍過大時保留原有連線，不回報一份無法持續保存的成功結果。
+- 手動更新試算把原 session 的 cookie 與其他欄位一起計算，超限回報暫時無法更新，原報告與版本完全保留。
+- 課表重新連線也檢查 pending marker 及新 cookie 文件，失敗沿用原有還原流程。
+
+以上容量驗證使用合成資料與交易測試替身，不是正式資料庫寫入或學校登入的端到端驗收；執行結果與最終版本另於本次修正 PR 記錄。
+
+本次補修的本機回歸為 11 suites、391 tests 全通過，兩種 relay 另 2 suites、77 tests 全通過，合計 468 tests；修改範圍 ESLint 與 diff 檢查通過，獨立程式審查未發現 P1／P2。完整 Web TypeScript 在此執行環境遇到 heap／程序記憶體上限，未把中止視為通過；完整型別檢查、正式建置、遠端 CI 與實際發布須依最後 PR head 另行確認。
+
+## 前一版 storage 修正的本機驗證
 
 環境為 Node 22.23.5、pnpm 10.28.2，依 lockfile 安裝。
 

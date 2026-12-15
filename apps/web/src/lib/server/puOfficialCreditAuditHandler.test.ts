@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
+import { Timestamp } from 'firebase-admin/firestore';
 import { describe, expect, it, vi } from 'vitest';
 import { decodePuOfficialCreditAudit, type PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
 import { createPuOfficialCreditAuditHandler, type PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
@@ -7,6 +8,7 @@ import type { PuTimetableFirestore } from './puTimetableHandler';
 import { decodePuOfficialCreditAuditState } from '../puOfficialCreditAudit';
 import { dispatchFnRequest } from './fnDispatch';
 import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
+import { estimatePuSchoolDocumentBytes, fitsPuSchoolDocument, PU_SCHOOL_DOCUMENT_MAX_BYTES } from './puSchoolDocumentBudget';
 
 const UID = 'pu-410000111';
 const STUDENT = '410000111';
@@ -31,6 +33,15 @@ function report(): PuOfficialCreditAudit {
     }] },
     minorDoubleMajor: section('輔系、雙主修'), programs: section('學程') };
 }
+
+function copyStoredRecord(data: Record<string, unknown>): Record<string, unknown> {
+  const copy = structuredClone(data);
+  // Firestore returns Timestamp instances, while structuredClone drops their
+  // prototype. Keep these immutable values intact in the persistence double.
+  for (const [key, value] of Object.entries(data)) if (value instanceof Timestamp) copy[key] = value;
+  return copy;
+}
+
 function fixture(connected = true, signal?: AbortSignal) {
   const docs = new Map<string, Record<string, unknown>>([
     [`users/${UID}`, { schoolId: 'pu', studentId: STUDENT, role: 'student' }],
@@ -41,7 +52,7 @@ function fixture(connected = true, signal?: AbortSignal) {
   const ref = (path: string) => ({ path, get: async () => snapshot(path) });
   function snapshot(path: string) {
     const data = docs.get(path);
-    return { exists: !!data, data: () => data ? structuredClone(data) : undefined, ref: ref(path) };
+    return { exists: !!data, data: () => data ? copyStoredRecord(data) : undefined, ref: ref(path) };
   }
   const db: PuTimetableFirestore = {
     doc: ref,
@@ -52,7 +63,7 @@ function fixture(connected = true, signal?: AbortSignal) {
     async runTransaction(work) {
       const writes: Array<() => void> = [];
       const result = await work({ get: async document => snapshot(document.path),
-        set: (document, data) => { writes.push(() => { docs.set(document.path, structuredClone(data)); }); },
+        set: (document, data) => { writes.push(() => { docs.set(document.path, copyStoredRecord(data)); }); },
         delete: document => { writes.push(() => { docs.delete(document.path); }); } });
       writes.forEach(write => write());
       return result;
@@ -132,6 +143,46 @@ describe('official school credit audit ownership and saved reads', () => {
     await expect(f.refresh()).rejects.toMatchObject({ details: { code: 'PU_CREDIT_AUDIT_UNAVAILABLE' } });
     expect(f.docs.get(REF)).toEqual(stored);
     expect(await f.call({ action: 'saved' })).toEqual(previous);
+  });
+
+  it('refreshes a complete session read back with real Firestore Timestamp metadata', async () => {
+    const f = fixture();
+    const createdAt = Timestamp.fromMillis(NOW - 60_000);
+    const expiresAt = Timestamp.fromMillis(NOW + 60_000);
+    Object.assign(f.docs.get(REF)!, { createdAt, expiresAt });
+    const updated = await f.refresh();
+    expect(updated.snapshot).toEqual(report());
+    expect(f.docs.get(REF)).toMatchObject({ createdAt, expiresAt });
+    expect(f.docs.get(REF)?.createdAt).toBeInstanceOf(Timestamp);
+    expect(f.docs.get(REF)?.expiresAt).toBeInstanceOf(Timestamp);
+    expect(fitsPuSchoolDocument(REF, f.docs.get(REF))).toBe(true);
+    expect(await f.call({ action: 'saved' })).toEqual(updated);
+    expect(f.read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['cookie jar', 'retained metadata'])('preserves the complete session when its %s and a valid audit together exceed the document limit', async part => {
+    const f = fixture();
+    const previous = await f.refresh();
+    Object.assign(f.docs.get(REF)!, {
+      createdAt: Timestamp.fromMillis(NOW - 60_000), expiresAt: Timestamp.fromMillis(NOW + 60_000),
+      ...(part === 'cookie jar' ? { cookies: { ALCAT: 'x'.repeat(420_000) } }
+        : { sourceMetadata: { cachedSummary: '學'.repeat(140_000) } }),
+    });
+    const stored = copyStoredRecord(f.docs.get(REF)!);
+    expect(fitsPuSchoolDocument(REF, stored)).toBe(true);
+    const large = report();
+    large.generalEducation[0].tables[0].rows = Array.from({ length: 60 }, () => ['學'.repeat(3_500)]);
+    const encoded = encodePuOfficialCreditAuditStorage(large);
+    expect(decodePuOfficialCreditAuditStorage(encoded)).toEqual(large);
+    expect(fitsPuSchoolDocument(REF, { officialCreditAudit: encoded })).toBe(true);
+    const mypuCookies = { MYPU: 'large-report-private-mypu' };
+    expect(estimatePuSchoolDocumentBytes(REF, { ...stored, officialCreditAudit: encoded, mypuCookies }))
+      .toBeGreaterThan(PU_SCHOOL_DOCUMENT_MAX_BYTES);
+    f.read.mockResolvedValueOnce({ report: large, mypuCookies });
+    await expect(f.refresh()).rejects.toMatchObject({ code: 'unavailable', details: { code: 'PU_CREDIT_AUDIT_UNAVAILABLE' } });
+    expect(f.docs.get(REF)).toEqual(stored);
+    expect(await f.call({ action: 'saved' })).toEqual(previous);
+    expect(f.read).toHaveBeenCalledTimes(2);
   });
 
   it('rejects a different student report and preserves the existing snapshot', async () => {
