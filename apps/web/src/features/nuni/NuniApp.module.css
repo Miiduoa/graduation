@@ -316,6 +316,29 @@
 .notice button {
   margin-left: 14px;
 }
+.statusNotice {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--text);
+  padding: 14px 18px;
+  margin-bottom: 24px;
+  line-height: 1.7;
+}
+.statusNotice button {
+  margin-left: 14px;
+}
+.statusNotice details {
+  margin-top: 8px;
+}
+.statusNotice summary {
+  cursor: pointer;
+}
+.statusNotice ul {
+  margin: 8px 0 0;
+  padding-left: 1.2em;
+}
 .note {
   background: var(--bg-soft);
   border: 1px solid var(--border);

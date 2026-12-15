@@ -62,7 +62,11 @@ import {
 import { loadHomeData } from '@/lib/homeOverview';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
-import { schoolCourseworkGapCopy } from '@/lib/schoolCourseworkSources';
+import {
+  schoolCourseworkGapCopy,
+  schoolCourseworkHomeworkDetails,
+  schoolCourseworkNoticeErrors,
+} from '@/lib/schoolCourseworkSources';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
@@ -366,6 +370,8 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const snapshot = currentTronClassCourseworkSnapshot(view);
   const readTime = snapshot ? Date.parse(snapshot.fetchedAt) : NaN;
+  const homeworkDetails = snapshot
+    ? schoolCourseworkHomeworkDetails(snapshot.errors) : { labels: [] as string[], extra: 0 };
   if (view.phase === 'disabled') return null;
   const message = view.message === '顯示上次讀取的課務，可重新讀取以更新。' ? '' : view.message;
   if (!busy && !message && coverage.complete) return null;
@@ -379,9 +385,14 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
       {snapshot && <>
         {message && Number.isFinite(readTime) && <p>上次更新：{' '}
           <time dateTime={snapshot.fetchedAt}>{schoolReadTime.format(readTime)}</time></p>}
-        {coverage.incomplete && (
+        {schoolCourseworkNoticeErrors(snapshot.errors).length > 0 && <>
           <p role="status">{schoolCourseworkGapCopy(snapshot.errors)}請更新課務。</p>
-        )}
+          {homeworkDetails.labels.length > 1 && <details>
+            <summary>查看哪幾門</summary>
+            <ul>{homeworkDetails.labels.map((label) => <li key={label}>{label}</li>)}</ul>
+            {homeworkDetails.extra > 0 && <p>另有 {homeworkDetails.extra} 門。</p>}
+          </details>}
+        </>}
         {coverage.unconfirmedCourses > 0 && <p role="status">{coverage.unconfirmedCourses} 門課的修課或授課身分尚未確認。</p>}
         {coverage.undated > 0 && <p role="status">另有 {coverage.undated} 份作業的截止日期尚未確認，可到課堂查看。</p>}
       </>}
