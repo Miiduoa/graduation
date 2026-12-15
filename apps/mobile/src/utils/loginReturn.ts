@@ -25,7 +25,7 @@ export function parseLoginReturnTo(value?: string | null): LoginReturnDestinatio
       return null;
     }
   }
-  if (pathname === '/lost-found') return { route: 'LostFound' };
+  if (pathname === '/lost-found') return { route: 'PlatformLostFound' };
   if (pathname === '/lost-found/post') return { route: 'LostFoundPost' };
   const lostFound = pathname.match(/^\/lost-found\/([^/]+)$/);
   if (lostFound?.[1]) {

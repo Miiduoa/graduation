@@ -18,7 +18,7 @@ import {
 import { sharePersonalImportBackup } from '../services/personalImportBackupSharing';
 import * as ImagePicker from 'expo-image-picker';
 import PersonalImportScreen from '../screens/PersonalImportScreen';
-import { NcnuCourseCatalogScreen } from '../screens/NcnuCourseCatalogScreen';
+import { PublicCourseCatalogScreen } from '../screens/PublicCourseCatalogScreen';
 import { loadPersonalImports, personalImportStorageKey } from '../services/personalImports';
 import {
   runMobilePersonalImportAi,
@@ -62,6 +62,7 @@ jest.mock('../state/nuniSession', () => ({ useNuniSession: () => mockPlatform })
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
 }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('../components/TimetableOcrHost', () => ({
@@ -2244,7 +2245,8 @@ test.each(['先前空白頁', '回訪已有空草稿', '回訪已有空 AI 草�
   });
   try {
     const nav = { navigate: jest.fn(), getState: () => ({ routeNames: ['PersonalImport'] }) };
-    const catalog = render(<NcnuCourseCatalogScreen navigation={nav} />);
+    const catalog = render(<PublicCourseCatalogScreen schoolId="ncnu" navigation={nav} />);
+    fireEvent.changeText(await catalog.findByLabelText('搜尋暨大課程'), '130032');
     fireEvent.press(catalog.getByText('查詢課程'));
     fireEvent.press(await catalog.findByText('帶入課表核對'));
     await waitFor(() => expect(nav.navigate).toHaveBeenCalledWith('PersonalImport', { kind: 'timetable' }));
@@ -2275,7 +2277,8 @@ test.each(['先前空白頁', '回訪已有空草稿', '回訪已有空 AI 草�
         courses: [{ code: '130033', section: '0', title: '下一門課', department: '資管系', teacher: '王老師', time: '3efg', room: '管268', semester: '1151', credits: '3.0' }],
       }),
     });
-    const next = render(<NcnuCourseCatalogScreen navigation={nav} />);
+    const next = render(<PublicCourseCatalogScreen schoolId="ncnu" navigation={nav} />);
+    fireEvent.changeText(await next.findByLabelText('搜尋暨大課程'), '130033');
     fireEvent.press(next.getByText('查詢課程'));
     fireEvent.press(await next.findByText('帶入課表核對'));
     await waitFor(() => expect(nav.navigate).toHaveBeenCalledWith('PersonalImport', { kind: 'timetable' }));

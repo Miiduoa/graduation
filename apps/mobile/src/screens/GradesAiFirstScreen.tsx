@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useAuth } from '../state/auth';
 import { usePermissions } from '../hooks/usePermissions';
 import { theme } from '../ui/theme';
@@ -46,6 +46,11 @@ function currentSemesterOf(rows: readonly Grade[]): string | null {
 export default function GradesAiFirstScreen() {
   useThemeVersion();
   const navigation = useNavigation();
+  const route = useRoute();
+  const requestedTab =
+    route.params && typeof route.params === 'object' && 'tab' in route.params
+      ? String((route.params as { tab?: unknown }).tab ?? '')
+      : '';
   const bottomPadding = useTabBarContentBottomPadding();
   const auth = useAuth();
   const { isStudent } = usePermissions();
@@ -88,12 +93,16 @@ export default function GradesAiFirstScreen() {
   }, [uid, schoolId, scope]);
   useFocusEffect(
     useCallback(() => {
+      if (requestedTab === 'feedback') {
+        safeNavigate(navigation, 'GradeFeedback');
+        return undefined;
+      }
       if (nonStudent) return undefined;
       void load();
       return () => {
         generation.current += 1;
       };
-    }, [load, nonStudent]),
+    }, [load, navigation, nonStudent, requestedTab]),
   );
 
   const semester = useMemo(() => currentSemesterOf(visible?.rows ?? []), [visible]);

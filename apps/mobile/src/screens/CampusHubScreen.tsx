@@ -494,7 +494,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                   accessibilityHint={action.accessNote || undefined}
                   onPress={() => {
                     Keyboard.dismiss();
-                    safeNavigate(navigation, action.route, undefined, {
+                    safeNavigate(navigation, action.route, action.params, {
                       fallbackMessage: '目前無法開啟對應服務，請稍後重試。',
                     });
                   }}

@@ -27,8 +27,10 @@ jest.mock('../data/firebaseSource', () => ({
 jest.mock('../utils/safeNavigate', () => ({ safeNavigate: jest.fn() }));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+let mockGradeParams: Record<string, unknown> = {};
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
+  useRoute: () => ({ params: mockGradeParams }),
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
 }));
 
@@ -82,6 +84,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockGradeParams = {};
   mockAuth = {
     user: { uid: 'user-a' },
     profile: { uid: 'user-a', schoolId: 'school-a', role: 'student' },
@@ -145,6 +148,13 @@ test('grades show source scores and exclude other accounts, schools and unpublis
   });
   fireEvent.press(view.getByText('提出課務申訴'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'CourseAppeals');
+});
+
+test('grades?tab=feedback opens GradeFeedback instead of dropping the tab', async () => {
+  mockGradeParams = { tab: 'feedback' };
+  render(<GradesAiFirstScreen />);
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'GradeFeedback');
+  expect(firebaseSource.listGrades).not.toHaveBeenCalled();
 });
 
 test('grades ignore an old account response after switching to a new identity', async () => {
