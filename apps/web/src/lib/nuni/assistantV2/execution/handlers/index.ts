@@ -3,12 +3,13 @@ if (typeof window !== 'undefined') throw new Error('Server only');
 import { ACTION_CATALOG } from '../../registry';
 import type { ActionDefinition } from '../../registry';
 import type { ActionHandler } from '../types';
+import { personalHandlerFactory } from './personal';
 
 export type HandlerEnv = Readonly<Record<string, string | undefined>>;
 export type HandlerFactory = (env: HandlerEnv) => ActionHandler[];
 
-/** Domain PRs append exactly one factory each. Empty until a domain is wired. */
-export const DOMAIN_HANDLER_FACTORIES: HandlerFactory[] = [];
+/** Domain PRs append exactly one factory each. */
+export const DOMAIN_HANDLER_FACTORIES: HandlerFactory[] = [personalHandlerFactory];
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

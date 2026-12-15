@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ActionDefinition } from '../../registry';
 import type { ActionHandler } from '../types';
 import { createHandlerRegistry, DOMAIN_HANDLER_FACTORIES } from './index';
+import { PERSONAL_WRITES_FLAG, personalHandlerFactory } from './personal';
 
 const base = {
   roles: ['student'],
@@ -67,9 +68,19 @@ function handler(actionId: string, extra: Partial<ActionHandler> = {}): ActionHa
 }
 
 describe('createHandlerRegistry', () => {
-  it('starts empty with the default factories', () => {
-    expect(DOMAIN_HANDLER_FACTORIES).toEqual([]);
+  it('registers only the personal factory by default, and it is inert while its flag is off', () => {
+    expect(DOMAIN_HANDLER_FACTORIES).toEqual([personalHandlerFactory]);
     expect(createHandlerRegistry({}).size).toBe(0);
+    expect(createHandlerRegistry({ [PERSONAL_WRITES_FLAG]: 'TRUE' }).size).toBe(0);
+  });
+
+  it('registers the personal handlers against the real catalog when its flag is true', () => {
+    const registry = createHandlerRegistry({ [PERSONAL_WRITES_FLAG]: 'true' });
+    expect([...registry.keys()].sort()).toEqual([
+      'add_personal_event',
+      'plan_study_blocks',
+      'remove_personal_event',
+    ]);
   });
 
   it('registers handlers and passes env to each factory', () => {
