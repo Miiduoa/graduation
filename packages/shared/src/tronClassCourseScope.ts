@@ -88,3 +88,75 @@ export function classifyTronClassCourse(
 ): TronClassCourseScope {
   return tronClassCourseScopeSignals(course, now).scope;
 }
+
+function nestedCode(value: unknown): string | number | null {
+  if (typeof value === 'string' || typeof value === 'number') return value;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const code = (value as Record<string, unknown>).code;
+  return typeof code === 'string' || typeof code === 'number' ? code : null;
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function academicYearField(value: unknown): string | number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return value;
+  return nestedCode(value);
+}
+
+function courseTypeField(value: unknown): number | string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return value;
+  return undefined;
+}
+
+function creditField(value: unknown): number | string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return value;
+  return undefined;
+}
+
+/** Map a school object or flattened snapshot row onto `TronClassCourseScopeInput`. */
+export function tronClassCourseScopeInputFromUnknown(row: unknown): TronClassCourseScopeInput {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return { name: '' };
+  const record = row as Record<string, unknown>;
+  const input: TronClassCourseScopeInput = {
+    name: typeof record.name === 'string' ? record.name : '',
+  };
+  const code = stringField(record.code);
+  if (code !== undefined) input.code = code;
+  const semester = record.semester;
+  if (semester === null) {
+    input.semester = null;
+  } else if (typeof semester === 'string') {
+    input.semester = semester;
+  } else if (semester && typeof semester === 'object' && !Array.isArray(semester)) {
+    const nested = semester as Record<string, unknown>;
+    if (typeof nested.name === 'string') input.semester = nested.name;
+    else if (typeof nested.code === 'string') input.semester = nested.code;
+    else input.semester = null;
+    if (typeof nested.code === 'string') input.semesterCode = nested.code;
+  }
+  const semesterCode = stringField(record.semesterCode);
+  if (semesterCode !== undefined) input.semesterCode = semesterCode;
+  const academicYear = academicYearField(record.academicYear ?? record.academic_year);
+  if (academicYear !== undefined) input.academicYear = academicYear;
+  const startDate = stringField(record.startDate) ?? stringField(record.start_date);
+  if (startDate !== undefined) input.startDate = startDate;
+  const endDate = stringField(record.endDate) ?? stringField(record.end_date);
+  if (endDate !== undefined) input.endDate = endDate;
+  const courseType = courseTypeField(record.courseType ?? record.course_type);
+  if (courseType !== undefined) input.courseType = courseType;
+  if (typeof record.status === 'string') input.status = record.status;
+  const credit = creditField(record.credit ?? record.credits);
+  if (credit !== undefined) input.credit = credit;
+  return input;
+}

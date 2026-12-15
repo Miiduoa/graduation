@@ -17,7 +17,7 @@ import {
   currentAcademicTerm,
   parseTronClassSemester,
 } from '@campus/shared/src/imports/tronClassTimetable';
-import { isTronClassNonCourseSpace } from '@campus/shared/src/tronClassCourseClassification';
+import { classifyTronClassCourse } from '@campus/shared/src/tronClassCourseScope';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { parseTimetableText } from '@campus/shared/src/timetable/textImport';
 import { realCoursesToCalendarRecords } from '@campus/shared/src/timetable/realWeekTimetable';
@@ -285,7 +285,7 @@ function TronClassReview({
   const profile = review.profile;
   const drafts = useMemo(() => {
     const selected = courses.filter(course => {
-      if (isTronClassNonCourseSpace(course)) return false;
+      if (classifyTronClassCourse(course) === 'non_course') return false;
       const parsed = parseTronClassSemester(course.semester);
       return !parsed || termKey(parsed) === termKey(term);
     });
