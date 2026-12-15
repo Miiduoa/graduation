@@ -85,7 +85,35 @@ function server(initial: PersonalImportSnapshot) {
     prune: () => accepted.clear(),
   };
 }
+const unscheduled = (): PersonalImportRecord => ({
+  id: 'tronclass-4-unscheduled',
+  kind: 'timetable',
+  title: '統計學(一)',
+  schoolId: 'pu',
+  academicYear: '115',
+  semester: '1',
+  credits: 3,
+  batchId: 'batch-local',
+  importedAt: now,
+  source: { type: 'file', name: 'TronClass', line: 1, rawText: '' },
+});
 describe('cross-device personal imports', () => {
+  it('does not upload TronClass courses that have no meeting times', async () => {
+    const api = server(snapshot([], 0));
+    const result = await performPersonalImportSync(
+      'pu',
+      state([record(), unscheduled()]),
+      api.transport,
+      () => true,
+    );
+    const write = api.transport.mock.calls.find((call) => String(call[0]).endsWith('/write'));
+    expect(write?.[1].records).toEqual([expect.objectContaining({ title: '資料庫' })]);
+    expect(write?.[1].records).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ title: '統計學(一)' })]),
+    );
+    expect(result.state.records.map((row) => row.title)).toEqual(['資料庫', '統計學(一)']);
+    expect(api.current().records.map((row) => row.title)).toEqual(['資料庫']);
+  });
   it('uploads once, downloads on another device, and merges independent changes', async () => {
     const api = server(snapshot([], 0));
     const first = await performPersonalImportSync(

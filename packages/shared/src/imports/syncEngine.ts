@@ -12,6 +12,7 @@ import {
   type PersonalImportSyncConflict,
   type PersonalImportSyncState,
 } from './sync';
+import { isUnscheduledTimetableImport, personalImportRecordsForAccountSync } from './validation';
 
 export type PersonalImportLocalState = {
   records: PersonalImportRecord[];
@@ -121,7 +122,16 @@ export async function performPersonalImportSync(
   };
   requireActive();
   if (!current.sync?.enabled) return { state: current, conflicts: [], detachedCourseLinks: [] };
-  let local = validatePersonalImportSyncRecords(current.records, schoolId);
+  const localCredit = current.records.filter((row) => isUnscheduledTimetableImport(row));
+  const withLocalCredit = (records: PersonalImportRecord[]) => {
+    if (!localCredit.length) return records;
+    const ids = new Set(records.map((row) => row.id));
+    return [...records, ...localCredit.filter((row) => !ids.has(row.id))];
+  };
+  let local = validatePersonalImportSyncRecords(
+    personalImportRecordsForAccountSync(current.records),
+    schoolId,
+  );
   let sync = parsePersonalImportSyncState(current.sync, schoolId);
   let working = current;
   let base = sync.base;
@@ -146,7 +156,7 @@ export async function performPersonalImportSync(
         updatedAt: remote.updatedAt,
       };
       sync = { enabled: true, base, ...uncoveredAcknowledgements(sync, base) };
-      working = { records: local, sync };
+      working = { records: withLocalCredit(local), sync };
       await persist(working);
       if (resolution?.pendingMutationId)
         throw new Error('核對期間資料又有變更，請重新同步後選擇要保留的內容。');
@@ -195,7 +205,7 @@ export async function performPersonalImportSync(
       local = resolution.choices[key] === 'remote' ? remote.records : local;
       base = remote;
       sync = { enabled: true, base };
-      working = { records: local, sync };
+      working = { records: withLocalCredit(local), sync };
       // Persist retirement of the old pending request only after explicit review.
       await persist(working);
       resolution = undefined;
@@ -234,7 +244,10 @@ export async function performPersonalImportSync(
         ...(sync.acknowledged ? { acknowledged: sync.acknowledged } : {}),
       },
     };
-  const records = validatePersonalImportSyncRecords(merged.records, schoolId);
+  const records = validatePersonalImportSyncRecords(
+    personalImportRecordsForAccountSync(merged.records),
+    schoolId,
+  );
   requireActive();
   let snapshot = remote;
   if (!personalImportRecordsEqual(records, remote.records)) {
@@ -245,7 +258,10 @@ export async function performPersonalImportSync(
     };
     // Install the merged local view as well: otherwise remote-only rows included in
     // this request would look like local deletions when recovering after a crash.
-    await persist({ records, sync: { ...sync, enabled: true, base, pending: mutation } });
+    await persist({
+      records: withLocalCredit(records),
+      sync: { ...sync, enabled: true, base, pending: mutation },
+    });
     snapshot = parsePersonalImportSnapshot(
       await write(mutation),
       schoolId,
@@ -255,7 +271,10 @@ export async function performPersonalImportSync(
       throw new Error('同步回應未確認上次寫入，原有資料仍保留。');
   }
   return {
-    state: { records: snapshot.records, sync: { enabled: true, base: snapshot } },
+    state: {
+      records: withLocalCredit(snapshot.records),
+      sync: { enabled: true, base: snapshot },
+    },
     conflicts: [],
     detachedCourseLinks: snapshot.detachedCourseLinks || [],
   };

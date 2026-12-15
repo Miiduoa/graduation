@@ -76,6 +76,13 @@ export function isUnscheduledTimetableImport(row: PersonalImportRow): boolean {
   return row.source?.name === 'TronClass' || /(?:^|-)unscheduled$/.test(row.id);
 }
 
+/** Production nuni-api still rejects timetable rows without dayOfWeek. */
+export function personalImportRecordsForAccountSync<T extends PersonalImportRow>(
+  records: readonly T[],
+): T[] {
+  return records.filter((row) => !isUnscheduledTimetableImport(row));
+}
+
 export function validatePersonalImportRow(
   row: PersonalImportRow,
   options: Pick<PersonalImportOptions, 'periodProfile'> = {},
