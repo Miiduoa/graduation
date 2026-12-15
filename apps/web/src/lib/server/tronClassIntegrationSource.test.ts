@@ -1218,6 +1218,80 @@ describe('independent TronClass source', () => {
     expect(signals.every(signal => signal.aborted)).toBe(true);
   });
 
+  it('ends a school feed that ignores cancellation instead of reporting a complete snapshot', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(() => new Promise(() => {}));
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })(
+      'platform:pa_fixture',
+      { revision: binding.revision, overviewContents: true },
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    const snapshot = await pending;
+    expect(snapshot.partial).toBe(true);
+    expect(snapshot.homework).toEqual([]);
+    expect(snapshot.errors.some(error => error.area === 'homework')).toBe(true);
+  });
+
+  it('rejects when the client disconnects after the school budget is exhausted', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    const client = new AbortController();
+    let schoolAborted = false;
+    vi.mocked(source.fetchHomeworkPage).mockImplementation((_cookies, _course, _page, _size, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => {
+          schoolAborted = true;
+          reject(new Error('private school abort'));
+        }, { once: true });
+      }));
+    bindings.assertCurrent.mockImplementation(() => {
+      if (!schoolAborted) return Promise.resolve();
+      return new Promise(() => {});
+    });
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })(
+      'platform:pa_fixture',
+      { revision: binding.revision },
+      client.signal,
+    );
+    const result = expect(pending).rejects.toMatchObject({ code: 'TRONCLASS_READ_TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(100);
+    await Promise.resolve();
+    client.abort(new Error('private client cancellation'));
+    await result;
+  });
+
+  it.each([
+    ['binding', new NuniError(409, 'TRONCLASS_BINDING_CHANGED'), 'TRONCLASS_BINDING_CHANGED'],
+    ['grant', new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'), 'TRONCLASS_AGENT_PERMISSION_REQUIRED'],
+  ] as const)('does not release a budget-limited snapshot when the %s is revoked', async (kind, failure, code) => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    let schoolAborted = false;
+    vi.mocked(source.fetchHomeworkPage).mockImplementation((_cookies, _course, _page, _size, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => {
+          schoolAborted = true;
+          reject(new Error('private school abort'));
+        }, { once: true });
+      }));
+    bindings.assertCurrent.mockImplementation(async () => {
+      if (schoolAborted && kind === 'binding') throw failure;
+    });
+    const assertGrant = vi.fn(async () => {
+      if (schoolAborted && kind === 'grant') throw failure;
+    });
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })(
+      'platform:pa_fixture',
+      { revision: binding.revision },
+      undefined,
+      kind === 'grant' ? { binding, assertGrant } : undefined,
+    );
+    const result = expect(pending).rejects.toMatchObject({ code });
+    await vi.advanceTimersByTimeAsync(100);
+    await result;
+  });
+
   it.each([401, 403])('keeps sibling course reads after one feed returns %s', async status => {
     const { reader, source } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => query.status === 'ongoing'
