@@ -66,6 +66,7 @@ type QueryRef = {
   where: (field: string, op: string, value: unknown) => QueryRef;
   orderBy: (field: string, direction?: string) => QueryRef;
   limit: (count: number) => QueryRef;
+  startAfter: (cursor: DocSnap) => QueryRef;
   get: () => Promise<QuerySnap>;
 };
 type Tx = {
@@ -86,6 +87,8 @@ export type OversightDb = {
 const TENANT = /^[a-z0-9][a-z0-9-]{0,78}[a-z0-9]$/;
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,120}$/;
 const LIST_CAP = 200;
+const SCAN_PAGE = 200;
+const SCAN_CAP = 2000;
 const TEXT_MAX = 500;
 const COURSE_STATUSES: CourseVerificationStatus[] = [
   'unverified',
@@ -172,8 +175,42 @@ function matchesState(state: OversightState, filter: OversightState | 'all'): bo
   return filter === 'all' || state === filter;
 }
 
+async function collectPages(
+  base: QueryRef,
+  visit: (snap: DocSnap) => Promise<boolean | void> | boolean | void,
+): Promise<void> {
+  let after: DocSnap | undefined;
+  let scanned = 0;
+  while (scanned < SCAN_CAP) {
+    const page = (
+      await (after ? base.startAfter(after).limit(SCAN_PAGE) : base.limit(SCAN_PAGE)).get()
+    ).docs;
+    if (page.length === 0) break;
+    scanned += page.length;
+    for (const snap of page) {
+      if ((await visit(snap)) === false) return;
+    }
+    after = page[page.length - 1];
+    if (page.length < SCAN_PAGE) break;
+  }
+}
+
 function mutationId(actor: string, key: string): string {
   return createHash('sha256').update(`${actor}\0${key}`).digest('hex').slice(0, 40);
+}
+
+async function firebaseUidsForOperator(db: OversightDb, platformAccountId: string): Promise<string[]> {
+  const snap = await db
+    .collection('_tronClassSchoolGrants')
+    .where('ownerKey', '==', `platform:${platformAccountId}`)
+    .limit(20)
+    .get();
+  const uids = new Set<string>();
+  for (const doc of snap.docs) {
+    const uid = text(doc.data().uid);
+    if (uid) uids.add(uid);
+  }
+  return [...uids];
 }
 
 export function catalogSchoolDataSources(schoolId: string): DataSourceRow[] {
@@ -411,48 +448,44 @@ export function createPlatformOversight(options: { db: OversightDb; now?: () => 
     state: OversightState | 'all';
   }): Promise<OversightItem[]> {
     const rows: OversightItem[] = [];
-    const schoolRows = filter.tenantId
-      ? (await db.collection('schools').doc(filter.tenantId).collection('lostFound').limit(LIST_CAP).get())
-          .docs
-      : (await db.collectionGroup('lostFound').limit(LIST_CAP).get()).docs;
-    const legacy = filter.tenantId
-      ? (
-          await db
-            .collection('lostFoundItems')
-            .where('schoolId', '==', filter.tenantId)
-            .limit(LIST_CAP)
-            .get()
-        ).docs
-      : (await db.collection('lostFoundItems').limit(LIST_CAP).get()).docs;
     const seen = new Set<string>();
-    for (const [docs, source] of [
-      [schoolRows, 'lostFound'],
-      [legacy, 'lostFoundItems'],
-    ] as const) {
-      for (const snap of docs) {
-        const data = snap.data();
-        const schoolId =
-          filter.tenantId ||
-          text(data.schoolId) ||
-          (snap.ref.path.startsWith('schools/') ? snap.ref.path.split('/')[1] : '');
-        if (!schoolId || !TENANT.test(schoolId)) continue;
-        const key = `${schoolId}:${snap.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const state = recordState(data, 'lost-found');
-        if (!matchesState(state, filter.state)) continue;
-        rows.push({
-          id: snap.id,
-          kind: 'lost-found',
-          schoolId,
-          schoolName: await schoolName(schoolId),
-          title: text(data.title) || '未命名物品',
-          state,
-          version: versionOf(data),
-          updatedAt: iso(data.updatedAt) ?? iso(data.createdAt),
-          source,
-        });
-      }
+    const add = async (snap: DocSnap, source: 'lostFound' | 'lostFoundItems') => {
+      if (rows.length >= LIST_CAP) return false;
+      const data = snap.data();
+      const schoolId =
+        filter.tenantId ||
+        text(data.schoolId) ||
+        (snap.ref.path.startsWith('schools/') ? snap.ref.path.split('/')[1] : '');
+      if (!schoolId || !TENANT.test(schoolId)) return;
+      const key = `${schoolId}:${snap.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const state = recordState(data, 'lost-found');
+      if (!matchesState(state, filter.state)) return;
+      rows.push({
+        id: snap.id,
+        kind: 'lost-found',
+        schoolId,
+        schoolName: await schoolName(schoolId),
+        title: text(data.title) || '未命名物品',
+        state,
+        version: versionOf(data),
+        updatedAt: iso(data.updatedAt) ?? iso(data.createdAt),
+        source,
+      });
+      return rows.length < LIST_CAP;
+    };
+    if (filter.tenantId) {
+      await collectPages(db.collection('schools').doc(filter.tenantId).collection('lostFound'), (snap) =>
+        add(snap, 'lostFound'),
+      );
+      await collectPages(
+        db.collection('lostFoundItems').where('schoolId', '==', filter.tenantId),
+        (snap) => add(snap, 'lostFoundItems'),
+      );
+    } else {
+      await collectPages(db.collectionGroup('lostFound'), (snap) => add(snap, 'lostFound'));
+      await collectPages(db.collectionGroup('lostFoundItems'), (snap) => add(snap, 'lostFoundItems'));
     }
     return rows.slice(0, LIST_CAP);
   }
@@ -463,17 +496,17 @@ export function createPlatformOversight(options: { db: OversightDb; now?: () => 
   }): Promise<OversightItem[]> {
     let query = db.collection('groups').where('type', '==', 'club');
     if (filter.tenantId) query = query.where('schoolId', '==', filter.tenantId);
-    const groups = (await query.limit(LIST_CAP).get()).docs;
     const rows: OversightItem[] = [];
-    for (const group of groups) {
+    await collectPages(query, async (group) => {
+      if (rows.length >= LIST_CAP) return false;
       const data = group.data();
-      if (data.type !== 'club') continue;
+      if (data.type !== 'club') return;
       const schoolId = text(data.schoolId);
-      if (!schoolId || !TENANT.test(schoolId)) continue;
+      if (!schoolId || !TENANT.test(schoolId)) return;
       const official = await db.doc(`schools/${schoolId}/clubs/${group.id}`).get();
       const officialData = official.exists ? official.data() : {};
       const state = recordState(officialData, 'clubs');
-      if (!matchesState(state, filter.state)) continue;
+      if (!matchesState(state, filter.state)) return;
       rows.push({
         id: group.id,
         kind: 'clubs',
@@ -484,7 +517,8 @@ export function createPlatformOversight(options: { db: OversightDb; now?: () => 
         version: versionOf(officialData),
         updatedAt: iso(officialData.confirmedAt) ?? iso(data.updatedAt),
       });
-    }
+      return rows.length < LIST_CAP;
+    });
     return rows;
   }
 
@@ -498,38 +532,22 @@ export function createPlatformOversight(options: { db: OversightDb; now?: () => 
     tenantId?: string;
     state: OversightState | 'all';
   }): Promise<OversightItem[]> {
-    const docs: DocSnap[] = [];
-    if (filter.tenantId) {
-      docs.push(
-        ...(await db.collection('schools').doc(filter.tenantId).collection('clubEvents').limit(LIST_CAP).get())
-          .docs,
-        ...(await db.collection('schools').doc(filter.tenantId).collection('events').limit(LIST_CAP).get())
-          .docs,
-        ...(
-          await db.collection('events').where('schoolId', '==', filter.tenantId).limit(LIST_CAP).get()
-        ).docs,
-      );
-    } else {
-      docs.push(
-        ...(await db.collectionGroup('clubEvents').limit(LIST_CAP).get()).docs,
-        ...(await db.collectionGroup('events').limit(LIST_CAP).get()).docs,
-      );
-    }
     const rows: OversightItem[] = [];
     const seen = new Set<string>();
-    for (const snap of docs) {
+    const add = async (snap: DocSnap) => {
+      if (rows.length >= LIST_CAP) return false;
       const data = snap.data();
       const schoolId =
         filter.tenantId ||
         text(data.schoolId) ||
         (snap.ref.path.startsWith('schools/') ? snap.ref.path.split('/')[1] : '');
-      if (!schoolId || !TENANT.test(schoolId)) continue;
+      if (!schoolId || !TENANT.test(schoolId)) return;
       const source = eventSourceOf(snap.ref.path);
       const key = `${schoolId}:${source}:${snap.id}`;
-      if (seen.has(key)) continue;
+      if (seen.has(key)) return;
       seen.add(key);
       const state = recordState(data, 'events');
-      if (!matchesState(state, filter.state)) continue;
+      if (!matchesState(state, filter.state)) return;
       rows.push({
         id: snap.id,
         kind: 'events',
@@ -541,6 +559,18 @@ export function createPlatformOversight(options: { db: OversightDb; now?: () => 
         updatedAt: iso(data.updatedAt) ?? iso(data.startsAt),
         source,
       });
+      return rows.length < LIST_CAP;
+    };
+    if (filter.tenantId) {
+      await collectPages(
+        db.collection('schools').doc(filter.tenantId).collection('clubEvents'),
+        add,
+      );
+      await collectPages(db.collection('schools').doc(filter.tenantId).collection('events'), add);
+      await collectPages(db.collection('events').where('schoolId', '==', filter.tenantId), add);
+    } else {
+      await collectPages(db.collectionGroup('clubEvents'), add);
+      await collectPages(db.collectionGroup('events'), add);
     }
     return rows.slice(0, LIST_CAP);
   }
@@ -915,6 +945,7 @@ export function createPlatformOversight(options: { db: OversightDb; now?: () => 
       const target = input.decision === 'approve' ? 'verified_teacher' : 'rejected';
       const allowedFrom =
         input.decision === 'approve' ? ['unverified', 'rejected'] : ['unverified'];
+      const linkedUids = await firebaseUidsForOperator(db, input.actor.platformAccountId);
       const mutationRef = db.doc(`platformOperatorMutations/${mutationId(stamp, idempotencyKey)}`);
       const groupRef = db.doc(`groups/${groupId}`);
       return db.runTransaction(async (tx) => {
@@ -953,6 +984,9 @@ export function createPlatformOversight(options: { db: OversightDb; now?: () => 
         if (current !== expectedStatus) fail(409, 'COURSE_STATE_CHANGED');
         if (!allowedFrom.includes(current)) fail(409, 'COURSE_ALREADY_VERIFIED');
         const creatorUid = text(group.createdBy);
+        if (creatorUid && linkedUids.includes(creatorUid)) {
+          fail(403, 'COURSE_SELF_REVIEW_FORBIDDEN');
+        }
         if (input.decision === 'approve') {
           if (!creatorUid) fail(409, 'COURSE_OWNER_CHANGED');
           const [ownerDoc, creatorSchoolDoc, creatorAccountDoc] = await tx.getAll(

@@ -4740,6 +4740,47 @@ describe('firestore security rules', () => {
     await assertSucceeds(alice.doc('schools/pu/lostFound/new').update({ title: 'Updated notebook' }));
     await assertSucceeds(alice.doc('lostFoundItems/new').update({ title: 'Updated notebook' }));
 
+    // Owner edits still work on older items that never received moderation fields.
+    await seedFirestore(async (db) => {
+      await db.doc('schools/pu/lostFound/legacy-plain').set({
+        schoolId: 'pu', userId: 'alice', reporterId: 'alice', title: '舊物',
+      });
+      await db.doc('lostFoundItems/legacy-plain').set({
+        schoolId: 'pu', userId: 'alice', reporterId: 'alice', title: '舊物',
+      });
+    });
+    await assertSucceeds(alice.doc('schools/pu/lostFound/legacy-plain').get());
+    await assertSucceeds(alice.doc('schools/pu/lostFound/legacy-plain').update({ title: '舊物更新' }));
+    await assertSucceeds(alice.doc('lostFoundItems/legacy-plain').update({ title: '舊物更新' }));
+    await assertFails(alice.doc('schools/pu/lostFound/legacy-plain').update({ visible: false }));
+    await assertFails(alice.doc('lostFoundItems/legacy-plain').update({ moderationDecision: 'approve' }));
+    await assertFails(alice.doc('schools/pu/lostFound/new').set({
+      ...report, visible: false,
+    }));
+    await assertFails(alice.doc('lostFoundItems/new').set({
+      ...report, moderationDecision: 'approve',
+    }));
+    await seedFirestore(async (db) => {
+      await db.doc('schools/pu/lostFound/hidden-by-ops').set({
+        schoolId: 'pu', userId: 'alice', reporterId: 'alice', title: '已隱藏',
+        visible: false, moderationDecision: 'hide',
+      });
+      await db.doc('lostFoundItems/hidden-by-ops').set({
+        schoolId: 'pu', userId: 'alice', reporterId: 'alice', title: '已隱藏',
+        visible: false, moderationDecision: 'reject',
+      });
+    });
+    await assertFails(alice.doc('schools/pu/lostFound/hidden-by-ops').update({ visible: true }));
+    await assertFails(alice.doc('schools/pu/lostFound/hidden-by-ops').update({
+      moderationDecision: 'approve',
+    }));
+    await assertFails(alice.doc('lostFoundItems/hidden-by-ops').update({ visible: true }));
+    await assertFails(alice.doc('lostFoundItems/hidden-by-ops').update({
+      moderationActor: 'alice',
+    }));
+    await assertSucceeds(alice.doc('schools/pu/lostFound/hidden-by-ops').update({ title: '仍可改標題' }));
+    await assertSucceeds(alice.doc('lostFoundItems/hidden-by-ops').update({ title: '仍可改標題' }));
+
     // Same SDK token must stop working immediately when enrolment is revoked.
     await seedFirestore(async (db) => {
       await db.doc('schools/pu/members/alice').update({ status: 'revoked' });

@@ -162,3 +162,54 @@ it('lets a platform operator certify a course that still has only its owner', as
   });
   expect(decided).toMatchObject({ success: true, alreadyDecided: false, status: 'verified_teacher' });
 });
+
+it('refuses a course approval when the operator is linked to the course creator', async () => {
+  const { ops } = service([
+    [
+      'groups/course-1',
+      {
+        type: 'course',
+        schoolId: 'pu',
+        name: '資料結構',
+        createdBy: 'teacher-1',
+        memberCount: 1,
+        verification: { status: 'unverified' },
+      },
+    ],
+    ['groups/course-1/members/teacher-1', { status: 'active', role: 'owner' }],
+    ['schools/pu/members/teacher-1', { status: 'active', schoolId: 'pu', role: 'teacher' }],
+    ['users/teacher-1', { status: 'active' }],
+    [
+      `_tronClassSchoolGrants/grant-1`,
+      { ownerKey: `platform:${actor.platformAccountId}`, uid: 'teacher-1', state: 'active' },
+    ],
+  ]);
+  await expect(
+    ops.decideCourseVerification({
+      schoolId: 'pu',
+      groupId: 'course-1',
+      decision: 'approve',
+      expectedStatus: 'unverified',
+      note: '不能自審',
+      idempotencyKey: 'self-review-1',
+      actor,
+    }),
+  ).rejects.toMatchObject({ status: 403, code: 'COURSE_SELF_REVIEW_FORBIDDEN' });
+});
+
+it('lists a pending lost-and-found item that sits after 200 already-hidden documents', async () => {
+  const hidden = Array.from({ length: 200 }, (_, index) => {
+    const id = `a${String(index).padStart(3, '0')}`;
+    return [
+      `schools/pu/lostFound/${id}`,
+      { title: `已隱藏 ${id}`, schoolId: 'pu', visible: false, moderationDecision: 'hide' },
+    ] as [string, Record<string, unknown>];
+  });
+  const { ops } = service([
+    ...hidden,
+    ['schools/pu/lostFound/z-pending', { title: '待審雨傘', schoolId: 'pu' }],
+  ]);
+  expect((await ops.list('lost-found', { state: 'pending' })).items).toEqual([
+    expect.objectContaining({ id: 'z-pending', title: '待審雨傘', state: 'pending' }),
+  ]);
+});

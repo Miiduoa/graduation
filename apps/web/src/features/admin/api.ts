@@ -359,6 +359,7 @@ const failureCopy: Record<string, string> = {
   COURSE_OWNER_CHANGED: '建立者已不是這門課的擁有者，不能認證。',
   COURSE_OWNER_INACTIVE: '建立者已不是本校的有效成員，或帳號已停用，不能認證。',
   COURSE_MEMBERS_JOINED: '這門課已有其他成員加入，不能直接認證。',
+  COURSE_SELF_REVIEW_FORBIDDEN: '不能認證自己建立的課程，請由另一位本校管理員處理。',
 };
 
 export function adminError(error: unknown): string {

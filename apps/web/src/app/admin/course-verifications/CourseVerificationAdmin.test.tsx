@@ -286,3 +286,17 @@ it('lets a platform operator list course verifications without a school-admin ro
   expect(env.call).not.toHaveBeenCalled();
   expect(screen.queryByRole('heading', { name: '沒有課程認證權限' })).toBeNull();
 });
+
+it('blocks a platform operator from certifying a course they created under the same uid', async () => {
+  env.operator = true;
+  env.uid = 'owner-A';
+  env.role = 'student';
+  vi.mocked(listOperatorCourseVerifications).mockResolvedValue({
+    courses: [course('A')],
+    truncated: false,
+  });
+  render(<CourseVerificationAdmin />);
+  fireEvent.click(await screen.findByRole('button', { name: /課程 A/ }));
+  expect(await screen.findByText('無法認證自己建立的課程')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '認證為老師課程' })).toBeNull();
+});

@@ -1712,8 +1712,14 @@ it('lists each section in the sidebar, keeps old hashes, and hides store-staff w
     '課班掛靠',
     '學校',
     '店家目錄',
+    '學校資料來源',
+    '校園公告',
+    '課程認證',
     '社群檢舉',
     '公開看板',
+    '失物',
+    '社團',
+    '活動',
     '稽核紀錄',
   ]);
   expect(navOff.getByText('資格審核')).toBeTruthy();
@@ -1724,7 +1730,8 @@ it('lists each section in the sidebar, keeps old hashes, and hides store-staff w
   expect(navOff.queryByRole('button', { name: '內容與檢舉' })).toBeNull();
   expect(screen.queryByText(/平台管理 \//)).toBeNull();
   expect(screen.queryByRole('button', { name: '回工作總覽' })).toBeNull();
-  expect(navOff.queryByRole('button', { name: /人員|公告/ })).toBeNull();
+  expect(navOff.queryByRole('button', { name: '人員' })).toBeNull();
+  expect(navOff.queryByRole('button', { name: '公告' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '查看學校申請' }));
   expect(window.location.pathname + window.location.hash).toBe('/admin#school-review');
   fireEvent.click(navOff.getByRole('button', { name: '店家申請' }));

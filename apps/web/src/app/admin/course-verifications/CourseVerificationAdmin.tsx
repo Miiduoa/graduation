@@ -410,7 +410,7 @@ function VerificationWorkspace({
         </>
       );
     const status = focus.verification.status;
-    const block = approvalBlock(focus, operatorContext ? '' : uid);
+    const block = approvalBlock(focus, uid);
     if (mode === 'reject')
       return (
         <>
@@ -570,7 +570,7 @@ function VerificationWorkspace({
       </div>
       <section className={styles.items} aria-label="課程清單">
         {visible.map((course) => {
-          const block = approvalBlock(course, operatorContext ? '' : uid);
+          const block = approvalBlock(course, uid);
           const action = mode === 'batch' && !block && course.memberCount !== null;
           const label =
             course.verification.status === 'unverified' && block
