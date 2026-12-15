@@ -68,7 +68,7 @@ it('shows the unsigned entry without the old preview card or long copy', async (
   expect(screen.getByRole('link', { name: '第一次申請店家進駐' }).closest('details')).toBe(roles);
   fireEvent.click(roles.querySelector('summary')!);
   expect(screen.getByRole('link', { name: '第一次申請店家進駐' }).getAttribute('href')).toBe('/merchant/apply');
-  expect(screen.getByRole('link', { name: '查看申請或進入門市' }).getAttribute('href')).toBe('/merchant/workspace');
+  expect(screen.getByRole('link', { name: '查看申請或進入門市' }).getAttribute('href')).toBe('/merchant/workspace?view=locations');
   expect(screen.getByRole('link', { name: '平台管理員登入' }).getAttribute('href')).toBe('/admin/login');
   expect(await screen.findByRole('button', { name: '用 Google 繼續' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '尋找學校' })).toBeTruthy();
@@ -240,6 +240,8 @@ it.each([
   '/school-info?campus=ncku#contact',
   '/merchant/apply',
   '/merchant/workspace',
+  '/merchant/workspace?view=locations',
+  '/merchant/workspace?view=applications#merchant-applications-title',
   '/admin/ops#people',
   '/admin/school-review#pending',
 ])('sends a signed-in visitor back to %s without losing task context', async (returnPath) => {
