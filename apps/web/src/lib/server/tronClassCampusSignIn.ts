@@ -424,6 +424,8 @@ export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInD
         try {
           const capture = times?.studentId === profileUserNo ? {
             cookies: times.cookies, timetable: times.timetable, fetchedAt: times.fetchedAt,
+            ...(times.officialCreditAudit ? { officialCreditAudit: times.officialCreditAudit,
+              mypuCookies: times.mypuCookies } : {}),
           } : null;
           const receipt = decodePuTimetableLoginReceipt(await wait(async () =>
             (dependencies.writeTimetableLogin ??

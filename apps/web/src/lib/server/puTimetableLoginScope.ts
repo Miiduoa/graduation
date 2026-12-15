@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
 
 /** Pure protocol helpers; importing the callable must not initialize the writer. */
 export const PU_TIMETABLE_LOGIN_TTL_MS = 10 * 60_000;
@@ -8,6 +9,8 @@ export type PuTimetableLoginCapture = {
   cookies: Record<string, string>;
   timetable: unknown;
   fetchedAt: number;
+  officialCreditAudit?: PuOfficialCreditAudit;
+  mypuCookies?: Record<string, string>;
 };
 export type PuTimetableLoginHandoffRecord = {
   version: 1;

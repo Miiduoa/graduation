@@ -3,6 +3,10 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createPuTimetableHandler, type PuTimetableFirestore, type PuTimetableSource } from './puTimetableHandler';
 import { puTimetableLoginHandoffPath, type PuTimetableLoginCapture, type PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
+import { createPuTimetableLoginHandoff } from './puTimetableLoginHandoff';
+import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
+
+vi.mock('server-only', () => ({}));
 
 type Data = Record<string, unknown>;
 const UID = 'pu-410000001';
@@ -122,7 +126,7 @@ function fixture(options: { result?: PuTimetableLoginCapture | null; connected?:
   const handle = createPuTimetableHandler({ db, source, now: () => clock, signal: options.signal });
   const auth = { uid: UID, token: identity() };
   return {
-    docs, failures, source, handle, auth,
+    docs, db, failures, source, handle, auth,
     beforeTransaction: (action: () => void) => { beforeTransaction = action; },
     beforeCommit: (action: () => void) => { beforeCommit = action; },
     attempts: () => attempts,
@@ -182,6 +186,53 @@ describe('PU login timetable handoff', () => {
     for (const [path, value] of protectedDocuments) expect(f.docs.get(path)).toEqual(value);
     expect(JSON.stringify(result)).not.toMatch(/private-cookie|cookies|studentId|bindingRevision|ownerKey/);
     expect(JSON.stringify(f.docs.get(SESSION))).not.toMatch(/資料庫|password/);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it('redeems the real opaque handoff and saves its official audit under the session and binding scope', async () => {
+    const f = fixture({ connected: true });
+    f.docs.delete(PENDING);
+    const officialCreditAudit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(FETCHED_AT + 2_000).toISOString() });
+    const mypuCookies = { MYPU: 'login-private-mypu' };
+    const receipt = await createPuTimetableLoginHandoff({
+      ownerKey: OWNER, bindingRevision: BINDING_REVISION, studentId: STUDENT,
+      result: { ...capture(), officialCreditAudit, mypuCookies },
+    }, { db: f.db, now: () => NOW });
+    const path = puTimetableLoginHandoffPath(receipt.token)!;
+    const pending = f.docs.get(path)!;
+    expect(pending.result).toMatchObject({ officialCreditAudit, mypuCookies });
+    const result = await f.call({ action: 'claim-login', token: receipt.token });
+    expect(result).toMatchObject({
+      kind: 'pu-timetable-login-result', connection: { connected: true, revision: pending.timetableRevision },
+      snapshot: { fetchedAt: new Date(FETCHED_AT).toISOString(), semester: '1151', courses: [{ code: '1234' }] },
+    });
+    expect(f.docs.get(SESSION)).toMatchObject({
+      ownerUid: UID, studentId: STUDENT, timetableRevision: pending.timetableRevision,
+      cookies: { portal: 'login-private-cookie' }, officialCreditAudit, mypuCookies,
+      officialCreditAuditRevision: hash(JSON.stringify([pending.timetableRevision, BINDING_REVISION])).slice(0, 32),
+    });
+    expect(f.docs.get(path)).toMatchObject({ claimedUid: UID });
+    expect(JSON.stringify([receipt, result])).not.toMatch(/cookie|private-mypu|officialCreditAudit|earnedCreditsSubtotal|studentId/i);
+    expect(JSON.stringify(receipt)).not.toContain(STUDENT);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it('ignores a foreign audit in the stored capture without discarding the login timetable', async () => {
+    const f = fixture({ result: {
+      ...capture(), officialCreditAudit: officialAuditFixture({
+        studentId: '499999999', fetchedAt: new Date(FETCHED_AT + 2_000).toISOString(),
+      }), mypuCookies: { MYPU: 'foreign-private-mypu' },
+    } });
+    const result = await f.claim();
+    expect(result).toMatchObject({ connection: { connected: true, revision: TIMETABLE_REVISION },
+      snapshot: { semester: '1151', courses: [{ code: '1234' }] } });
+    expect(f.docs.get(SESSION)).toMatchObject({ studentId: STUDENT, cookies: { portal: 'login-private-cookie' } });
+    for (const key of ['officialCreditAudit', 'officialCreditAuditRevision', 'mypuCookies'])
+      expect(f.docs.get(SESSION)).not.toHaveProperty(key);
+    expect(JSON.stringify([result, f.docs.get(SESSION)])).not.toMatch(/499999999|foreign-private-mypu/);
+    expect(JSON.stringify(result)).not.toMatch(/cookie|officialCreditAudit/i);
     expect(f.source.read).not.toHaveBeenCalled();
     expect(f.source.connect).not.toHaveBeenCalled();
   });

@@ -23,6 +23,7 @@ export const HOSTED_WEB_CALLABLES = [
   'signInPuStudentId',
   'getMyAcademicRecords',
   'puTimetable',
+  'puOfficialCreditAudit',
   'getMyTronClassCourses',
   'getMyTronClassLms',
   'clearPuCampusSessions',
