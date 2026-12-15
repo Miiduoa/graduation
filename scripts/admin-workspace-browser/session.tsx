@@ -6,8 +6,12 @@ const operatorSession = {
   isPlatformOperator: true,
 };
 
+type FixtureSession = typeof operatorSession & {
+  schoolRoles?: Array<{ tenantId: string; schoolName: string; role: 'school_admin' | 'school_staff' }>;
+};
+
 let snapshot = {
-  session: operatorSession as typeof operatorSession | null,
+  session: operatorSession as FixtureSession | null,
   loading: false,
   pendingLogout: false,
   error: '',
@@ -26,7 +30,20 @@ function subscribe(listener: () => void) {
 
 export function initializeFixtureSession(role: string) {
   snapshot = {
-    session: role === 'guest' ? null : { ...operatorSession, isPlatformOperator: role === 'operator' },
+    session:
+      role === 'guest'
+        ? null
+        : {
+            ...operatorSession,
+            isPlatformOperator: role === 'operator',
+            ...(role === 'school-admin'
+              ? {
+                  schoolRoles: [
+                    { tenantId: 'school-b', schoolName: '海風大學', role: 'school_admin' as const },
+                  ],
+                }
+              : {}),
+          },
     loading: false,
     pendingLogout: false,
     error: '',

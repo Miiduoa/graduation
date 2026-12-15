@@ -136,6 +136,49 @@ it('still verifies the timetable signature and prevents replay', async () => {
   expect(upstream).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ['GET', 'https://alcat.pu.edu.tw/index_chkLogin.php?link=index_ToNewPlt.php?sysID=score_query'],
+  ['GET', 'https://alcat.pu.edu.tw/index_ToNewPlt.php?sysID=score_query'],
+  ['POST', 'https://mypu.pu.edu.tw/index_redirect_mypu.php'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/1?stno=410000111&year=113'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/4?stno=410000111&year=113'],
+])('forwards the narrow official audit capability: %s %s', async (method, target) => {
+  const upstream = vi.fn(async (_url: string, _init?: RequestInit) => {
+    void _url; void _init;
+    return new Response('school report', { status: 200 });
+  });
+  vi.stubGlobal('fetch', upstream);
+  const request = await signedRelayRequest(target, { method, headers: {
+    Cookie: 'MYPU=synthetic', 'X-Requested-With': 'XMLHttpRequest', 'X-Grade-Identity': 'synthetic-identity',
+    ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+  }, ...(method === 'POST' ? { body: 'synthetic=sso' } : {}) });
+  const response = await handleRelayRequest(request, { RELAY_SECRET: SECRET }, Date.now(), createMemoryNonceStore());
+  expect(response.status).toBe(200);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  const [, init] = upstream.mock.calls[0]!;
+  expect(init?.redirect).toBe('manual');
+  expect(new Headers(init?.headers).get('x-grade-identity')).toBe('synthetic-identity');
+});
+
+it.each([
+  ['POST', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/review'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/students'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/get-token'],
+  ['POST', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/1?stno=410000111&year=113'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/1?stno=410000111&year=113&role=staff'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/1?stno=410000111&stno=499999999'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/7?stno=410000111&year=113'],
+  ['GET', 'https://alcat.pu.edu.tw/index_ToNewPlt.php?sysID=unrelated'],
+])('keeps grade writes and unrelated school reads blocked: %s %s', async (method, target) => {
+  const upstream = vi.fn(async () => new Response('must not forward'));
+  vi.stubGlobal('fetch', upstream);
+  const response = await handleRelayRequest(await signedRelayRequest(target, { method }),
+    { RELAY_SECRET: SECRET }, Date.now(), createMemoryNonceStore());
+  expect(response.status).toBe(404);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
 it('returns 404 without a valid signature', async () => {
   const upstream = vi.fn(async () => new Response('should-not-run'));
   vi.stubGlobal('fetch', upstream);

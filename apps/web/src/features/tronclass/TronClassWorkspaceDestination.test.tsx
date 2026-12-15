@@ -474,8 +474,8 @@ it('opens other school activities within the verified course and rechecks once o
   fireEvent.focus(window);
   fireEvent.focus(window);
   await waitFor(() => expect(calls.filter(row => row.action === 'sync')).toEqual([
-    { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
-    { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
+    { action: 'sync', courseId: 12, revision, courseContextVersion: 1, creditContextVersion: 1 },
+    { action: 'sync', courseId: 12, revision, courseContextVersion: 1, creditContextVersion: 1 },
   ]));
   expect(screen.getByText('已返回課程。')).toBeTruthy();
   await waitFor(() => expect(calls.filter(row => row.action === 'course-grades')).toEqual([
@@ -509,7 +509,7 @@ it.each(['legacy', 'partial activity source'] as const)('does not treat %s witho
   expect(within(region).queryByRole('list', { name: '其他活動清單' })).toBeNull();
   expect((within(region).getByRole('button', { name: '重新讀取活動清單' }) as HTMLButtonElement).disabled).toBe(false);
   expect(calls.filter(row => row.action === 'sync')).toEqual([
-    { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
+    { action: 'sync', courseId: 12, revision, courseContextVersion: 1, creditContextVersion: 1 },
   ]);
 });
 

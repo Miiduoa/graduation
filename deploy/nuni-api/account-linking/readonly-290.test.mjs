@@ -174,8 +174,38 @@ test('ready shape: 288 registered, only 290 pending, matching 001_initial baseli
   assert.deepEqual(report.pending, [SCHOOLS_MIGRATION_ID]);
   assert.deepEqual(report.unexpected, []);
   assert.deepEqual(report.checksumDrift, []);
+  assert.equal(report.includes286, false);
   assert.equal(report.imageCount, 3);
   assert.equal(report.registeredCount, 3);
+});
+
+test('includes286 when 286 is registered or present in the image, not only pending', () => {
+  const pending = compare(
+    candidateImage({ '286_forbidden': 'd'.repeat(64) }),
+    [baselineRow(), { id: OLD_ID, checksum: OLD_CHECKSUM }, { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }],
+  );
+  assert.equal(pending.includes286, true);
+  assert.equal(pending.pending.includes('286_forbidden'), true);
+  const registered = compare(candidateImage(), [
+    baselineRow(),
+    { id: OLD_ID, checksum: OLD_CHECKSUM },
+    { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+    { id: '286_applied', checksum: 'e'.repeat(64) },
+  ]);
+  assert.equal(registered.includes286, true);
+  assert.equal(registered.pending.includes('286_applied'), false);
+  const both = compare(
+    candidateImage({ '286_shipped': 'f'.repeat(64) }),
+    [
+      baselineRow(),
+      { id: OLD_ID, checksum: OLD_CHECKSUM },
+      { id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM },
+      { id: '286_shipped', checksum: 'f'.repeat(64) },
+    ],
+  );
+  assert.equal(both.includes286, true);
+  assert.equal(both.pending.includes('286_shipped'), false);
+  assert.equal(both.unexpected.includes('286_shipped'), false);
 });
 
 test('reports 289 as another pending migration and 288 as unregistered', () => {
@@ -394,6 +424,7 @@ test('reportMigrations runs inside BEGIN READ ONLY and only reads', async () => 
   assert.equal(client.transactionState, 'committed');
   assert.equal(client.statements[0], 'BEGIN READ ONLY');
   assert.equal(value.objectOwnerSettable, true);
+  assert.equal(value.objectOwnerMember, true);
   assert.equal(value.objectOwnerRole, 'nuni_migrator');
   assert.deepEqual(value.objectOwners.map(row => row.name).sort(), [
     'platform_assistant_permissions',
@@ -408,6 +439,7 @@ test('reportMigrations runs inside BEGIN READ ONLY and only reads', async () => 
   const completed = lines.map(line => JSON.parse(line))
     .find(event => event.event === 'migration.290.readonly_completed');
   assert.equal(completed.objectOwnerSettable, true);
+  assert.equal(completed.objectOwnerMember, true);
   assert.equal(completed.objectOwnerGate, null);
 });
 
@@ -421,6 +453,7 @@ test('reportMigrations records when the object owner is not settable or is the w
     baselineChecksum: BASELINE_CHECKSUM,
   }));
   assert.equal(closedReport.value.objectOwnerSettable, false);
+  assert.equal(closedReport.value.objectOwnerMember, false);
   assert.equal(closedReport.value.objectOwnerGate, 'owner-role-not-settable');
 
   const other = fakeClient([{ id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }], {

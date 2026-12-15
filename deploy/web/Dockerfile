@@ -27,7 +27,7 @@ RUN ln -s ../../apps/web/node_modules backend/functions/node_modules
 COPY backend/functions/campusStoryAccessBinding.js ./backend/functions/
 COPY backend/functions/courseVerification.js backend/functions/teacherAppeals.js backend/functions/accountLifecycle.js ./backend/functions/
 COPY backend/functions/campusAnnouncements/catalog.js ./backend/functions/campusAnnouncements/
-COPY backend/functions/lib/notificationService.js backend/functions/lib/puGradeDocument.js backend/functions/lib/puTimetableDocument.js backend/functions/lib/puCreditSummary.js backend/functions/lib/puCourseTime.js backend/functions/lib/taipeiDay.js backend/functions/lib/puSessionStore.js backend/functions/lib/puCampusTransport.js ./backend/functions/lib/
+COPY backend/functions/lib/notificationService.js backend/functions/lib/puGradeDocument.js backend/functions/lib/puTimetableDocument.js backend/functions/lib/puCreditSummary.js backend/functions/lib/puOfficialCreditAudit.js backend/functions/lib/puCourseTime.js backend/functions/lib/taipeiDay.js backend/functions/lib/puSessionStore.js backend/functions/lib/puCampusTransport.js ./backend/functions/lib/
 
 # These are public browser settings. Never pass server credentials as build args.
 ARG NEXT_PUBLIC_FIREBASE_API_KEY

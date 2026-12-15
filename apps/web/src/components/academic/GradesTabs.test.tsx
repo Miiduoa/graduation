@@ -8,16 +8,22 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/credit-planner',
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
-vi.mock('@/components/academic/AcademicPage', () => ({
-  AcademicPage: ({ title, lead }: { title: string; lead?: ReactNode }) => (
+vi.mock('@/components/SiteShell', () => ({
+  SiteShell: ({ title, children }: { title: string; children?: ReactNode }) => (
     <>
       <h1>{title}</h1>
-      {lead}
+      {children}
     </>
   ),
 }));
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: null, loading: false, error: null }) }));
+vi.mock('@/lib/useCampusBrowseContext', () => ({
+  useCampusBrowseContext: () => ({ status: 'ready', schoolId: 'pu', schoolName: '靜宜大學', schoolSearch: '' }),
+}));
 vi.mock('@/components/academic/CreditPlannerWorkspace', () => ({ CreditPlannerWorkspace: () => null }));
 vi.mock('@/components/academic/SchoolEnrollmentCredits', () => ({ SchoolEnrollmentCredits: () => null }));
+vi.mock('@/components/academic/SchoolOfficialCreditAudit', () => ({ SchoolOfficialCreditAudit: () => null }));
+vi.mock('@/components/imports/PersonalImportSummary', () => ({ PersonalImportSummary: () => null }));
 
 beforeEach(() => {
   navigation.search = '';

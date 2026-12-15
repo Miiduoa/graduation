@@ -1,4 +1,5 @@
 import { collapseInternalPathHash } from '@/lib/navigation';
+import { announceLocationHashChange } from '@/lib/locationHashEvents';
 
 export type AdminSection =
   | 'overview'
@@ -275,4 +276,5 @@ export function writeAdminLocation(location: AdminLocation, mode: 'push' | 'repl
   } else {
     window.history.pushState(null, '', url);
   }
+  announceLocationHashChange();
 }

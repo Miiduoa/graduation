@@ -433,6 +433,8 @@ type CourseReadContext = {
   read: ReadStep;
   source: Source;
   now: () => number;
+  deadline: number;
+  keepPartialOnBudget: () => void;
 };
 
 /** Shared identity, course-list and cancellation boundary for both read shapes. */
@@ -447,49 +449,81 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     const coursePeriod = extra === 'ended' ? 'ended' as const : undefined;
     const deadline = now() + (dependencies.budgetMs ?? READ_BUDGET_MS);
     const controller = new AbortController();
-    let failure: NuniError | undefined;
+    let terminal: NuniError | undefined;
+    let keepPartialOnBudget = false;
     let rejectCancelled!: (error: NuniError) => void;
     const cancelled = new Promise<never>((_, reject) => { rejectCancelled = reject; });
     const stop = (error: NuniError): NuniError => {
-      if (!controller.signal.aborted) {
-        failure = error;
-        controller.abort();
+      if (!terminal) {
+        terminal = error;
+        if (!controller.signal.aborted) controller.abort();
         rejectCancelled(error);
       }
-      return failure ?? error;
+      return terminal;
     };
     const timeout = () => new NuniError(503, 'TRONCLASS_READ_TIMEOUT');
-    const abort = () => { stop(timeout()); };
+    const abortClient = () => { stop(timeout()); };
+    const expireBudget = () => {
+      if (keepPartialOnBudget && !terminal) {
+        if (!controller.signal.aborted) controller.abort();
+        return;
+      }
+      stop(timeout());
+    };
     const active = () => {
-      if (controller.signal.aborted) throw failure ?? timeout();
-      if (now() >= deadline) throw stop(timeout());
+      if (terminal) throw terminal;
+      if (controller.signal.aborted || now() >= deadline) {
+        if (keepPartialOnBudget) throw timeout();
+        throw stop(timeout());
+      }
+    };
+    const raceUntilDeadline = async <T>(work: Promise<T>): Promise<T> => {
+      if (terminal) throw terminal;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const remaining = Math.max(1, deadline - now());
+      const expired = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(timeout()), remaining);
+      });
+      try {
+        return await Promise.race([work, expired, cancelled]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
     };
     // Recheck the captured LMS user on every school call. A legacy snapshot
     // without userId keeps boundUserId unset so assertCurrent skips that
     // comparison and an already-connected owner is not kicked off.
     let boundUserId: number | undefined;
     let boundRevision: string;
-    const checkBinding = async (revision: string) => {
-      active();
+    const verifyBinding = async (revision: string) => {
       try {
-        await bindings.assertCurrent(ownerKey, revision, boundUserId);
+        await raceUntilDeadline(bindings.assertCurrent(ownerKey, revision, boundUserId));
       } catch (error) {
+        if (error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT') throw error;
         // A failed binding check is never an ordinary partial school-feed error.
         // Abort siblings even when the session expires or its store is unavailable.
         // Revoke sibling reads before any stale identity can publish a partial result.
         throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'));
       }
-      active();
     };
-    const checkGrant = async (grant: TronClassSnapshotAuthorization) => {
-      active();
+    const verifyGrant = async (grant: TronClassSnapshotAuthorization) => {
       try {
-        await grant.assertGrant();
+        await raceUntilDeadline(grant.assertGrant());
       } catch (error) {
+        if (error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT') throw error;
         // A revoked or unverifiable Agent grant is not a partial school-feed
         // failure. Cancel siblings before another request can use that grant.
         throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_AGENT_UNAVAILABLE'));
       }
+    };
+    const checkBinding = async (revision: string) => {
+      active();
+      await verifyBinding(revision);
+      active();
+    };
+    const checkGrant = async (grant: TronClassSnapshotAuthorization) => {
+      active();
+      await verifyGrant(grant);
       active();
     };
     const read: ReadStep = async request => {
@@ -499,7 +533,9 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       // boundary as Agent reads: recheck the exact bound student every time.
       await checkBinding(boundRevision);
       try {
-        const result = await request({ signal: controller.signal, timeoutMs: Math.max(1, Math.ceil(deadline - now())) });
+        const result = await raceUntilDeadline(
+          request({ signal: controller.signal, timeoutMs: Math.max(1, Math.ceil(deadline - now())) }),
+        );
         active();
         return result;
       } catch (error) {
@@ -560,11 +596,17 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         }
         // Do not classify membership from a directory belonging to a replaced binding.
         await check();
-        const result = await readResult({ binding, origin, courses, deniedStudentRoles, statuses, errors, check, read, source, now });
+        const result = await readResult({
+          binding, origin, courses, deniedStudentRoles, statuses, errors, check, read, source, now,
+          deadline, keepPartialOnBudget: () => { keepPartialOnBudget = true; },
+        });
         // Consent can change while the last school response is in flight.
-        // Do not release the assembled snapshot without rechecking the grant.
-        if (authorization) await checkGrant(authorization);
-        await check();
+        // Recheck identity even after the school-read budget is exhausted;
+        // a timeout here is a hung store, not a partial school feed.
+        if (authorization) await verifyGrant(authorization);
+        await verifyBinding(boundRevision);
+        if (terminal) throw terminal;
+        if (signal?.aborted) throw stop(timeout());
         return result;
       } catch (error) {
         let reason = error;
@@ -575,14 +617,16 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     };
     // One deadline covers identity checks and all reads for the selected operation.
     // Racing the cancellation also bounds providers that ignore AbortSignal.
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) abort();
-    const timer = setTimeout(abort, Math.max(1, deadline - now()));
+    signal?.addEventListener('abort', abortClient, { once: true });
+    if (signal?.aborted) abortClient();
+    const timer = setTimeout(expireBudget, Math.max(1, deadline - now()));
+    const run = operation();
+    void run.catch(() => {});
     try {
-      return await Promise.race([operation(), cancelled]);
+      return await Promise.race([run, cancelled]);
     } finally {
       clearTimeout(timer);
-      signal?.removeEventListener('abort', abort);
+      signal?.removeEventListener('abort', abortClient);
       controller.abort();
     }
   };
@@ -940,7 +984,8 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
     // Coursework still verifies current membership and refreshes its feeds.
     // Timetable enrichment belongs to the explicit course-index sync.
     return operation(ownerKey, async context => {
-      const { binding, courses, errors: courseErrors, check, read, source, now } = context;
+      const { binding, courses, errors: courseErrors, check, read, source, now, deadline } = context;
+      context.keepPartialOnBudget();
       // Recheck automatic selection against the index used by this operation.
       const index = { courses, errors: courseErrors, partial: courseErrors.length > 0 };
       if ((options.requireCompleteCourses && courseErrors.some((error) => error.area === 'courses')) ||
@@ -967,42 +1012,90 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       if (include.homework) {
         let cursor = 0;
         let stopped = false;
+        let unreadFrom: number | null = null;
+        const unreadAreas = overview
+          ? ['homework', 'announcements', 'materials'] as const
+          : ['homework'] as const;
+        const markUnreadFrom = (index: number) => {
+          unreadFrom = unreadFrom === null ? index : Math.min(unreadFrom, index);
+        };
+        const noteUnread = (course: TronClassCourseSummary, areas: readonly TronClassSyncError['area'][]) => {
+          for (const area of areas) {
+            if (!errors.some(error => error.courseId === course.id && error.area === area))
+              errors.push(courseError(course, area));
+          }
+        };
         const worker = async () => {
           try {
             while (!stopped && cursor < selected.length) {
-              const course = selected[cursor++];
-              const result = await readHomework(source, binding.cookies, course, check, read);
-              homework.push(...result.homework);
-              errors.push(...result.errors);
-              if (overview) {
-                const feed = await readContents(source, binding.cookies, course, check, read,
-                  { announcements: true, materials: true, otherActivities: true });
-                if (contents.otherActivities) {
-                  if (!feed.otherActivities) {
-                    delete contents.otherActivities;
-                  } else {
-                    const remaining = MAX_FEED_ITEMS - contents.otherActivities.length;
-                    if (feed.otherActivities.length > remaining)
-                      errors.push({ courseId: course.id, area: 'materials', message: '此課程的部分活動請進入課程查看。' });
-                    contents.otherActivities.push(...feed.otherActivities.slice(0, remaining));
+              if (now() >= deadline) {
+                stopped = true;
+                markUnreadFrom(cursor);
+                return;
+              }
+              const index = cursor++;
+              const course = selected[index];
+              try {
+                const result = await readHomework(source, binding.cookies, course, check, read);
+                homework.push(...result.homework);
+                errors.push(...result.errors);
+                if (overview) {
+                  if (now() >= deadline) {
+                    noteUnread(course, ['announcements', 'materials']);
+                    stopped = true;
+                    markUnreadFrom(index + 1);
+                    return;
                   }
+                  const feed = await readContents(source, binding.cookies, course, check, read,
+                    { announcements: true, materials: true, otherActivities: true });
+                  if (contents.otherActivities) {
+                    if (!feed.otherActivities) {
+                      delete contents.otherActivities;
+                    } else {
+                      const remaining = MAX_FEED_ITEMS - contents.otherActivities.length;
+                      if (feed.otherActivities.length > remaining)
+                        errors.push({ courseId: course.id, area: 'materials', message: '此課程的部分活動請進入課程查看。' });
+                      contents.otherActivities.push(...feed.otherActivities.slice(0, remaining));
+                    }
+                  }
+                  for (const area of ['announcements', 'materials'] as const) {
+                    const remaining = MAX_FEED_ITEMS - contents[area].length;
+                    if (feed[area].length > remaining)
+                      errors.push({ courseId: course.id, area, message: '此課程的部分項目請進入課程查看。' });
+                    if (area === 'announcements') contents.announcements.push(...feed.announcements.slice(0, remaining));
+                    else contents.materials.push(...feed.materials.slice(0, remaining));
+                  }
+                  errors.push(...feed.errors);
                 }
-                for (const area of ['announcements', 'materials'] as const) {
-                  const remaining = MAX_FEED_ITEMS - contents[area].length;
-                  if (feed[area].length > remaining)
-                    errors.push({ courseId: course.id, area, message: '此課程的部分項目請進入課程查看。' });
-                  if (area === 'announcements') contents.announcements.push(...feed.announcements.slice(0, remaining));
-                  else contents.materials.push(...feed.materials.slice(0, remaining));
-                }
-                errors.push(...feed.errors);
+              } catch (error) {
+                if (!(error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT')) throw error;
+                const homeworkDone = homework.some(item => item.courseId === course.id)
+                  || errors.some(item => item.courseId === course.id && item.area === 'homework');
+                noteUnread(course, unreadAreas.filter(area => area !== 'homework' || !homeworkDone));
+                stopped = true;
+                markUnreadFrom(index + 1);
+                return;
               }
             }
           } catch (error) { stopped = true; throw error; }
         };
+        const siteRead = overview
+          ? readSiteAnnouncements(context).catch((error: unknown) => {
+            if (error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT') {
+              return { announcements: [] as TronClassSnapshot['announcements'],
+                errors: [{ courseId: null, area: 'announcements' as const, message: '全校公告暫時無法讀取。' }] };
+            }
+            throw error;
+          })
+          : Promise.resolve(null);
         const [, site] = await Promise.all([
           Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker)),
-          overview ? readSiteAnnouncements(context) : null,
+          siteRead,
         ]);
+        if (unreadFrom !== null) {
+          for (const course of selected.slice(unreadFrom)) noteUnread(course, unreadAreas);
+          delete contents.otherActivities;
+        }
         if (site) {
           const remaining = MAX_FEED_ITEMS - contents.announcements.length;
           contents.announcements.push(...site.announcements.slice(0, remaining));
@@ -1017,6 +1110,17 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
           // Explicit include belongs to permission-scoped/Agent reads. Do not
           // give those callers an extra category they did not authorize.
           otherActivities: options.include === undefined && authorization === undefined,
+        }).catch((error: unknown): CourseContents => {
+          if (!(error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT')) throw error;
+          const areas = [
+            ...(include.announcements ? ['announcements'] as const : []),
+            ...(include.materials ? ['materials'] as const : []),
+          ];
+          return {
+            announcements: [],
+            materials: [],
+            errors: areas.map(area => courseError(selected[0], area)),
+          };
         })
         : contents;
       errors.push(...courseContents.errors);

@@ -1,0 +1,150 @@
+// @vitest-environment node
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import type { PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
+import { createPuOfficialCreditAuditHandler, type PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
+import type { PuTimetableFirestore } from './puTimetableHandler';
+import { decodePuOfficialCreditAuditState } from '../puOfficialCreditAudit';
+import { dispatchFnRequest } from './fnDispatch';
+
+const UID = 'pu-410000111';
+const STUDENT = '410000111';
+const NOW = Date.parse('2026-12-15T02:00:00.000Z');
+const REVISION = 'a'.repeat(32);
+const REF = `_puSessions/timetable-${createHash('sha256').update(UID).digest('hex')}`;
+const auth = { uid: UID, token: { schoolId: 'pu', role: 'student' } };
+const empty = (title: string) => ({ availability: 'empty' as const, title, text: '尚無紀錄', tables: [] });
+function report(): PuOfficialCreditAudit {
+  return { kind: 'pu-official-credit-audit', version: 1, source: 'pu_mypu_grade_review', officialAudit: true,
+    studentId: STUDENT, cohortYear: '113', fetchedAt: new Date(NOW).toISOString(), partial: true,
+    summaryAvailability: 'available', earnedCreditsSubtotal: 92, requiredGraduationCredits: 130,
+    categories: [{ key: 'required', label: '必修', credits: 52 }],
+    requiredCourses: { availability: 'available', title: '必修', rows: [{ grade: '4', semester: '1',
+      name: '合成專題課程', termAttribute: '上', credits: 2, status: 'in_progress', statusText: '修習中' }] },
+    generalEducation: [], graduationConditions: { availability: 'empty', title: '畢業條件', rows: [] },
+    minorDoubleMajor: empty('輔系、雙主修'), programs: empty('學程') };
+}
+function fixture(connected = true, signal?: AbortSignal) {
+  const docs = new Map<string, Record<string, unknown>>([
+    [`users/${UID}`, { schoolId: 'pu', studentId: STUDENT, role: 'student' }],
+    [`schools/pu/members/${UID}`, { status: 'active', studentId: STUDENT }],
+  ]);
+  if (connected) docs.set(REF, { ownerUid: UID, studentId: STUDENT, purpose: 'timetable',
+    timetableRevision: REVISION, cookies: { ALCAT: 'private-session' }, expiresAt: new Date(NOW + 60_000) });
+  const ref = (path: string) => ({ path, get: async () => snapshot(path) });
+  function snapshot(path: string) {
+    const data = docs.get(path);
+    return { exists: !!data, data: () => data ? structuredClone(data) : undefined, ref: ref(path) };
+  }
+  const db: PuTimetableFirestore = {
+    doc: ref,
+    collection: path => ({ where: (field, _op, value) => ({ orderBy: () => ({ limit: count => ({
+      get: async () => ({ docs: [...docs].filter(([key, data]) => key.startsWith(path + '/') && data[field] === value)
+        .slice(0, count).map(([key]) => snapshot(key)) }),
+    }) }) }) }),
+    async runTransaction(work) {
+      const writes: Array<() => void> = [];
+      const result = await work({ get: async document => snapshot(document.path),
+        set: (document, data) => { writes.push(() => { docs.set(document.path, structuredClone(data)); }); },
+        delete: document => { writes.push(() => { docs.delete(document.path); }); } });
+      writes.forEach(write => write());
+      return result;
+    },
+  };
+  const read = vi.fn<PuOfficialCreditAuditSource['read']>().mockResolvedValue({ report: report(), mypuCookies: { MYPU: 'private-mypu' } });
+  const source = { read };
+  const handler = createPuOfficialCreditAuditHandler({ db, source, now: () => NOW, signal });
+  const call = (data: unknown) => handler({ auth, data });
+  const refresh = async () => call({ action: 'refresh', expectedRevision: (await call({ action: 'saved' })).revision });
+  return { docs, db, source, read, handler, call, refresh };
+}
+
+describe('official school credit audit ownership and saved reads', () => {
+  it('opens saved state without contacting school, then persists an explicit refresh under the existing private session', async () => {
+    const f = fixture();
+    const first = await f.call({ action: 'saved' });
+    expect(first).toMatchObject({ connected: true, snapshot: null, ownerUid: UID });
+    expect(f.read).not.toHaveBeenCalled();
+    const updated = await f.refresh();
+    expect(decodePuOfficialCreditAuditState(updated)).toEqual(updated);
+    expect(updated.snapshot).toEqual(report());
+    expect(f.read).toHaveBeenCalledExactlyOnceWith({ ALCAT: 'private-session' }, STUDENT,
+      { signal: undefined, mypuCookies: null });
+    expect(await f.call({ action: 'saved' })).toEqual(updated);
+    expect(f.read).toHaveBeenCalledTimes(1);
+    expect(f.docs.get(REF)).toMatchObject({ officialCreditAudit: report(), mypuCookies: { MYPU: 'private-mypu' } });
+    expect(JSON.stringify(updated)).not.toMatch(/private-session|private-mypu|cookies|password|identity/i);
+  });
+
+  it('does not invent a connection or read another owner when none exists', async () => {
+    const f = fixture(false);
+    f.docs.set('_puSessions/other', { ownerUid: 'different', studentId: '499999999', cookies: { x: 'other' }, expiresAt: new Date(NOW + 60_000) });
+    expect(await f.call({ action: 'saved' })).toMatchObject({ connected: false, revision: null, snapshot: null });
+    await expect(f.call({ action: 'refresh', expectedRevision: REVISION })).rejects.toMatchObject({ details: { code: 'PU_CREDIT_AUDIT_CONNECT_REQUIRED' } });
+    expect(f.read).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { action: 'saved', studentId: '499999999' }, { action: 'saved', refresh: true },
+    { action: 'refresh', expectedRevision: REVISION, url: 'https://example.com' },
+    { action: 'refresh', expectedRevision: REVISION, year: '114' }, { action: 'refresh' },
+  ])('rejects client-selected scope or implicit refresh: %j', async data => {
+    const f = fixture();
+    await expect(f.call(data)).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(f.read).not.toHaveBeenCalled();
+  });
+
+  it('retains the previous snapshot on temporary upstream failure without reporting refresh success', async () => {
+    const f = fixture();
+    const previous = await f.refresh();
+    f.read.mockRejectedValueOnce(new Error('untrusted school response containing secrets'));
+    await expect(f.refresh()).rejects.toMatchObject({ details: { code: 'PU_CREDIT_AUDIT_UNAVAILABLE' } });
+    expect(await f.call({ action: 'saved' })).toEqual(previous);
+  });
+
+  it('rejects a different student report and preserves the existing snapshot', async () => {
+    const f = fixture();
+    const previous = await f.refresh();
+    f.read.mockResolvedValueOnce({ report: { ...report(), studentId: '499999999' }, mypuCookies: { MYPU: 'wrong' } });
+    await expect(f.refresh()).rejects.toMatchObject({ details: { code: 'PU_CREDIT_AUDIT_IDENTITY_MISMATCH' } });
+    expect(await f.call({ action: 'saved' })).toEqual(previous);
+  });
+
+  it.each(['delete', 'replace', 'revoke', 'pending'])('does not publish a late school reply after %s', async change => {
+    const f = fixture();
+    const previous = await f.refresh();
+    f.read.mockImplementationOnce(async () => {
+      if (change === 'delete') f.docs.delete(REF);
+      if (change === 'replace') f.docs.set(REF, { ...f.docs.get(REF), timetableRevision: 'b'.repeat(32) });
+      if (change === 'pending') f.docs.set(REF, { ...f.docs.get(REF), pendingTimetableRevision: 'b'.repeat(32) });
+      if (change === 'revoke') f.docs.get(`schools/pu/members/${UID}`)!.status = 'inactive';
+      return { report: { ...report(), earnedCreditsSubtotal: 100 }, mypuCookies: { MYPU: 'late' } };
+    });
+    await expect(f.call({ action: 'refresh', expectedRevision: previous.revision })).rejects.toThrow();
+    expect(JSON.stringify(f.docs.get(REF)) ?? '').not.toContain('late');
+    expect(f.docs.get(REF)?.officialCreditAudit).not.toEqual(expect.objectContaining({ earnedCreditsSubtotal: 100 }));
+  });
+
+  it('clears a saved report when the connection revision changes and rejects the stale refresh', async () => {
+    const f = fixture();
+    const previous = await f.refresh();
+    f.docs.get(REF)!.timetableRevision = 'b'.repeat(32);
+    const changed = await f.call({ action: 'saved' });
+    expect(changed.revision).not.toBe(previous.revision);
+    expect(changed.snapshot).toBeNull();
+    await expect(f.call({ action: 'refresh', expectedRevision: previous.revision })).rejects.toMatchObject({ details: { code: 'PU_CREDIT_AUDIT_REVISION_MISMATCH' } });
+    expect(f.read).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires authentication at the same-origin callable and never reads school for saved state', async () => {
+    const f = fixture();
+    const request = new Request('https://nuni.tw/api/fn/puOfficialCreditAudit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { action: 'saved' } }),
+    });
+    const response = await dispatchFnRequest('puOfficialCreditAudit', request, {
+      db: f.db as never, verifyIdToken: vi.fn(), puOfficialCreditAuditSource: f.source,
+    });
+    expect(response.status).toBe(401);
+    expect(f.read).not.toHaveBeenCalled();
+  });
+});

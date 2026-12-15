@@ -94,6 +94,7 @@ const schoolReaderSources = [
   'backend/functions/lib/puGradeDocument.js',
   'backend/functions/lib/puTimetableDocument.js',
   'backend/functions/lib/puCreditSummary.js',
+  'backend/functions/lib/puOfficialCreditAudit.js',
   'backend/functions/lib/puCourseTime.js',
   'backend/functions/lib/taipeiDay.js',
   'backend/functions/lib/puSessionStore.js',

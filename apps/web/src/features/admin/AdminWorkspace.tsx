@@ -74,7 +74,7 @@ export function AdminWorkspace() {
               <Link className={styles.link} href={adminLoginHref(currentPageReturnPath('/admin'))}>
                 前往管理員登入
               </Link>
-              {auth.session && (
+              {!!auth.session?.schoolRoles?.length && (
                 <Link className={styles.link} href={SCHOOL_ADMIN_PATH}>
                   前往學校管理頁
                 </Link>

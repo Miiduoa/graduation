@@ -10,7 +10,6 @@ import { Button, buttonClassName } from '@/components/ui/Button';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { PageTitle, SectionHeading } from '@/components/ui/Headings';
 import { Select } from '@/components/ui/Input';
-import { SegmentedTabs, tabId, tabPanelId } from '@/components/ui/SegmentedTabs';
 import { StatusView } from '@/components/ui/StatusView';
 import { SummaryList, type SummaryItem } from '@/components/ui/Summary';
 import {
@@ -401,7 +400,6 @@ function SchoolWorkbench({
     { key: 'review', label: '服務審核', icon: 'services', href: href('review') },
     { key: 'members', label: '成員與權限', icon: 'people', href: href('members') },
     { key: 'dorm', label: '住宿服務', icon: 'repair', href: '/staff/dorm' },
-    { key: 'teaching', label: '教學管理', icon: 'course', href: '/lms-admin' },
     { key: 'records', label: '紀錄與匯出', icon: 'import', href: href('records') },
   ];
 
@@ -640,12 +638,6 @@ function SchoolWorkbench({
                     srHint="需要本校公告管理權限"
                   />
                   <EntryRow
-                    name="教學資料"
-                    icon={<CampusIcon name="course" />}
-                    href="/lms-admin"
-                    srHint="需要教學管理權限"
-                  />
-                  <EntryRow
                     name="紀錄與匯出"
                     icon={<CampusIcon name="import" />}
                     href={href('records')}
@@ -687,25 +679,6 @@ function SchoolWorkbench({
                   onDraftChange={setPeopleDirty}
                 />
               </section>
-            }
-            side={
-              <WorkbenchCard labelledBy="school-admin-scope">
-                <SectionHeading id="school-admin-scope" title="操作範圍" />
-                <EntryGroup label="操作範圍">
-                  <EntryRow
-                    name="課程角色權限"
-                    icon={<CampusIcon name="course" />}
-                    href="/lms-admin/role-matrix"
-                    srHint="需要教學管理權限"
-                  />
-                  <EntryRow
-                    name="課程成員"
-                    icon={<CampusIcon name="people" />}
-                    href="/lms-admin/members"
-                    srHint="需要教學管理權限"
-                  />
-                </EntryGroup>
-              </WorkbenchCard>
             }
           />
         ) : (
@@ -813,72 +786,23 @@ function SchoolWorkbench({
   );
 }
 
-type RecordsTab = 'audit' | 'exports' | 'notifications';
-
-/** D15: school records. Only the teaching tools' own records exist on the web today. */
+/** D15: school records. No school-side record source exists yet, so say so plainly. */
 function SchoolRecords({ schoolName, homeHref }: { schoolName: string; homeHref: string }) {
-  const [tab, setTab] = useState<RecordsTab>('audit');
-  const prefix = 'school-records';
   return (
     <>
       <PageTitle title={PAGE_TITLE.records} />
-      <SegmentedTabs<RecordsTab>
-        label="紀錄類型"
-        idPrefix={prefix}
-        tabs={[
-          { id: 'audit', label: '操作紀錄' },
-          { id: 'exports', label: '匯出工作' },
-          { id: 'notifications', label: '通知紀錄' },
-        ]}
-        selected={tab}
-        onSelect={setTab}
-      />
-      <div id={tabPanelId(prefix, tab)} role="tabpanel" aria-labelledby={tabId(prefix, tab)}>
-        {tab === 'audit' ? (
-          <WorkbenchCard>
-            <StatusView
-              kind="unavailable"
-              size="compact"
-              title="校方操作紀錄尚未開通"
-              details={[
-                { label: '學校', value: schoolName },
-                { label: '服務狀態', value: '尚未開通' },
-              ]}
-              action={{ label: '返回工作台', href: homeHref }}
-            />
-          </WorkbenchCard>
-        ) : tab === 'exports' ? (
-          <WorkbenchCard labelledBy="school-records-exports">
-            <SectionHeading id="school-records-exports" title="匯出工作" />
-            <EntryGroup label="匯出工作">
-              <EntryRow
-                name="教學匯出工作"
-                icon={<CampusIcon name="import" />}
-                href="/lms-admin/export-jobs"
-                srHint="需要教學管理權限"
-              />
-              <EntryRow
-                name="匯入核對"
-                icon={<CampusIcon name="import" />}
-                href="/lms-admin/bulk-import"
-                srHint="需要教學管理權限"
-              />
-            </EntryGroup>
-          </WorkbenchCard>
-        ) : (
-          <WorkbenchCard labelledBy="school-records-push">
-            <SectionHeading id="school-records-push" title="通知紀錄" />
-            <EntryGroup label="通知紀錄">
-              <EntryRow
-                name="教學通知紀錄"
-                icon={<CampusIcon name="bell" />}
-                href="/lms-admin/push-logs"
-                srHint="需要教學管理權限"
-              />
-            </EntryGroup>
-          </WorkbenchCard>
-        )}
-      </div>
+      <WorkbenchCard>
+        <StatusView
+          kind="unavailable"
+          size="compact"
+          title="校方操作紀錄尚未開通"
+          details={[
+            { label: '學校', value: schoolName },
+            { label: '服務狀態', value: '尚未開通' },
+          ]}
+          action={{ label: '返回工作台', href: homeHref }}
+        />
+      </WorkbenchCard>
     </>
   );
 }

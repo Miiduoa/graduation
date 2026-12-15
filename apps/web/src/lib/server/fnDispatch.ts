@@ -26,6 +26,7 @@ import type { AcademicFetchers, AcademicFirestore } from './academicRecordsHandl
 import type { LmsCoursesFetcher } from './tronClassCoursesHandler';
 import type { LmsReadonlySource } from './tronClassLmsSource';
 import type { PuTimetableFirestore, PuTimetableSource } from './puTimetableHandler';
+import type { PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
 import { LoginRateLimitError, LoginRateStoreError, type LoginRateGate } from './loginRateLimit';
 import { clientIpFromRequest, PuLoginHttpError } from './signInPuStudentId';
 
@@ -66,6 +67,7 @@ export type FnRuntime = {
   lmsCoursesFetcher?: LmsCoursesFetcher;
   lmsReadonlySource?: LmsReadonlySource;
   puTimetableSource?: PuTimetableSource;
+  puOfficialCreditAuditSource?: PuOfficialCreditAuditSource;
   serviceAccount?: ServiceAccountSigner | null;
   rateLimitGate?: LoginRateGate;
   rateLimitSalt?: string;
@@ -236,6 +238,12 @@ async function invokeHostedCallable(
     const source = runtime.puTimetableSource ?? (await import('./puTimetableSource')).puTimetableSource;
     return createPuTimetableHandler({ db: db as unknown as PuTimetableFirestore, source, signal })(request);
   }
+  if (name === 'puOfficialCreditAudit') {
+    const { createPuOfficialCreditAuditHandler } = await import('./puOfficialCreditAuditHandler');
+    const source = runtime.puOfficialCreditAuditSource ??
+      (await import('./puOfficialCreditAuditSource')).puOfficialCreditAuditSource;
+    return createPuOfficialCreditAuditHandler({ db: db as unknown as PuTimetableFirestore, source, signal })(request);
+  }
   if (name === 'clearPuCampusSessions') {
     const { createClearPuCampusSessions } = await import('./academicRecordsHandlers');
     return createClearPuCampusSessions({ db: db as unknown as AcademicFirestore })(request);
@@ -364,12 +372,13 @@ export async function dispatchFnRequest(
         name === 'correctAttendanceRecord' ||
         name === 'getMyAcademicRecords' ||
         name === 'puTimetable' ||
+        name === 'puOfficialCreditAudit' ||
         name === 'getMyTronClassCourses' ||
         name === 'getMyTronClassLms' ||
         name === 'clearPuCampusSessions' ||
         name === 'dormWorkflow' ||
         isEntry(name),
-      name === 'puTimetable',
+      name === 'puTimetable' || name === 'puOfficialCreditAudit',
     );
     uid = auth?.uid;
     if (uid) {

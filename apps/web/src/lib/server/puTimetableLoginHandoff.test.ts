@@ -6,6 +6,7 @@ import { createPuTimetableLoginHandoff, puTimetableLoginHandoffPath,
 import { decodePuTimetableLoginReceipt } from '../puTimetable';
 import type { PuTimetableFirestore } from './puTimetableHandler';
 import { CAMPUS_LOGIN_HANDOFF_COLLECTION } from './campusLoginHandoff';
+import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
 
 vi.mock('server-only', () => ({}));
 
@@ -70,6 +71,34 @@ it('retains the one complete parser result server-side and returns only a scoped
   });
   expect(JSON.stringify(f.docs.get(path))).not.toMatch(/password|rawHtml|must-not-persist|must not persist/);
   expect([...f.docs]).toHaveLength(2);
+});
+
+it('carries the verified official audit privately with the login timetable', async () => {
+  const f = fixture();
+  const officialCreditAudit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString() });
+  const mypuCookies = { MYPU: 'synthetic-private-mypu' };
+  Object.assign(f.input.result, { officialCreditAudit, mypuCookies });
+  const receipt = await f.write();
+  expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
+  expect(f.docs.get(puTimetableLoginHandoffPath(receipt.token)!)?.result).toMatchObject({
+    officialCreditAudit, mypuCookies,
+    timetable: { success: true, semester: '1151', courses: [expect.objectContaining({ code: 'DB1' }), expect.objectContaining({ code: 'CAP1' })] },
+  });
+  expect(JSON.stringify(receipt)).not.toMatch(/cookie|synthetic-private|officialCreditAudit|earnedCreditsSubtotal|studentId|410000001/i);
+});
+
+it('omits another student audit and its MYPU cookie while retaining the verified timetable', async () => {
+  const f = fixture();
+  Object.assign(f.input.result, {
+    officialCreditAudit: officialAuditFixture({ studentId: '499999999', fetchedAt: new Date(NOW - 10_000).toISOString() }),
+    mypuCookies: { MYPU: 'other-private-mypu' },
+  });
+  const receipt = await f.write();
+  const stored = f.docs.get(puTimetableLoginHandoffPath(receipt.token)!)?.result;
+  expect(stored).toMatchObject({ cookies: { portal: 'synthetic-school-cookie' }, timetable: { success: true, semester: '1151' } });
+  expect(stored).not.toHaveProperty('officialCreditAudit');
+  expect(stored).not.toHaveProperty('mypuCookies');
+  expect(JSON.stringify([receipt, stored])).not.toMatch(/499999999|other-private-mypu/);
 });
 
 it.each([

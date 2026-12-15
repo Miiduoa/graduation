@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
       platformAccountId: string;
       context: string;
       isPlatformOperator: boolean;
+      schoolRoles?: Array<{
+        tenantId: string;
+        schoolName: string;
+        role: 'school_admin' | 'school_staff';
+      }>;
     },
     loading: false,
     error: '',
@@ -156,7 +161,15 @@ it('does not request management data for guests or non-operators', () => {
   view.rerender(<AdminWorkspace />);
   expect(screen.getByRole('heading', { name: '目前帳號沒有管理權限' })).toBeTruthy();
   expect(screen.queryByText(/這個帳號不是平台管理員/)).toBeNull();
+  // A student has no school page to go to, so none is offered.
+  expect(screen.queryByRole('link', { name: '前往學校管理頁' })).toBeNull();
   // A school's own administrator lands here by mistake: point to their page.
+  mocks.auth.session = {
+    ...principal,
+    isPlatformOperator: false,
+    schoolRoles: [{ tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' }],
+  };
+  view.rerender(<AdminWorkspace />);
   expect(screen.getByRole('link', { name: '前往學校管理頁' }).getAttribute('href')).toBe(
     '/school/admin',
   );
@@ -1877,12 +1890,9 @@ it('keeps unsaved school changes when leaving for audit search is cancelled', as
 
 it('focuses the review queue and opens the requested management section from the overview', async () => {
   render(<AdminWorkspace />);
-  expect(
-    within(screen.getByRole('list', { name: '營運管理' }))
-      .getByRole('link', { name: '切換管理員帳號' })
-      .getAttribute('href'),
-  ).toContain('/admin/login');
+  expect(screen.queryByRole('link', { name: '切換管理員帳號' })).toBeNull();
   expect(screen.queryByRole('link', { name: '管理者權限' })).toBeNull();
+  expect(document.querySelector('a[href^="/admin/login"]')).toBeNull();
   // 營運管理 (the overview's side list) opens its section directly.
   fireEvent.click(
     within(screen.getByRole('list', { name: '營運管理' })).getByRole('button', {

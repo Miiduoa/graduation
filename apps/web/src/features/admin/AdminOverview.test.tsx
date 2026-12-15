@@ -183,6 +183,13 @@ it('offers to add a school straight from the overview', async () => {
   expect(onNavigate).toHaveBeenLastCalledWith('schools', { schoolId: null, schoolsCreate: true });
 });
 
+it('has no management entry that only sends an operator back to sign in', async () => {
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  await screen.findByRole('button', { name: '新增學校' });
+  expect(screen.queryByRole('link', { name: '管理者權限' })).toBeNull();
+  expect(document.querySelector('a[href^="/admin/login"]')).toBeNull();
+});
+
 it('shows an empty school service list with no setup buttons', async () => {
   fetcher.mockImplementation(async (url: string) =>
     ok(url.endsWith('/schools') ? { schools: [] } : payload(url.replace('/api/platform-admin/', ''))),
