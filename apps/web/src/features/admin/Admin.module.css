@@ -141,6 +141,15 @@
   text-transform: uppercase;
 }
 
+.navGroupHeading {
+  margin: 8px 0 2px;
+  padding: 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .navItem {
   display: flex;
   align-items: center;
@@ -1180,7 +1189,8 @@
     gap: 4px;
   }
 
-  .navGroupLabel {
+  .navGroupLabel,
+  .navGroupHeading {
     grid-column: 1 / -1;
     margin: 0 0 4px;
     padding-inline: 8px;

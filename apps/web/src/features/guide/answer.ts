@@ -14,6 +14,7 @@ import { buildCampusClassroomMapHref } from '@campus/shared/src/campusClassroomL
 import { getOfficialCampusMapUrl } from '@campus/shared/src/campusMapLookup';
 import type { PublicCourseAssistantAnswer } from '@campus/shared/src/publicCourseAssistant';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
+import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import { resolvePublicCampusQuestion } from '@/lib/publicCampusAnswer';
 import { getQuickCampusActions } from '@/lib/quickCampusActions';
 import {
@@ -287,7 +288,12 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
         ),
         ...(pool.length > samples.length ? [`還有 ${pool.length - samples.length} 項`] : []),
       ],
-      tags: [...tags, ...(row.shop.merchantMode === 'native_order' ? ['可線上點餐'] : [])],
+      tags: [
+        ...tags,
+        ...(row.shop.merchantMode === 'native_order' && isWebOnlineOrderingEnabled()
+          ? ['可線上點餐']
+          : []),
+      ],
       link: {
         label: row.menu.length ? '看菜單' : '看店家資訊',
         href: campusServiceHref(cafeteriaHref(schoolId, row.shop.id), ctx.search),

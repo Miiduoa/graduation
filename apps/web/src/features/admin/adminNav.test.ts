@@ -9,6 +9,7 @@ import {
   navGroups,
   sectionMeta,
   sectionGroupLabel,
+  visibleNavGroups,
 } from './adminNav';
 
 it('round-trips section, selection and loaded-scope filters in the hash', () => {
@@ -155,6 +156,21 @@ it('lists every section exactly once in the sidebar groups', () => {
   ]);
   // Sections carry no description paragraphs.
   for (const meta of Object.values(sectionMeta)) expect('description' in meta).toBe(false);
+});
+
+it('hides store-staff from the sidebar while the food counter is off', () => {
+  expect(visibleNavGroups(true).flatMap((group) => group.sections)).toContain('store-staff');
+  expect(visibleNavGroups(false).flatMap((group) => group.sections)).not.toContain('store-staff');
+  expect(visibleNavGroups(false).flatMap((group) => group.sections)).toEqual(
+    expect.arrayContaining([
+      'lost-found',
+      'clubs',
+      'events',
+      'data-sources',
+      'campus-announcements',
+      'course-verifications',
+    ]),
+  );
 });
 
 it('round-trips the audit school scope separately from free-text search', () => {

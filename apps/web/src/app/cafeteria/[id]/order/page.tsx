@@ -17,6 +17,7 @@ import {
   studentCafeteriaAction,
 } from '@campus/shared/src/merchantMode';
 import type { Cafeteria } from '@/lib/firebase';
+import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { CounterOrderPanel } from '@/features/foodCounter/CounterOrderPanel';
 import type { FoodCounterStore } from '@/lib/foodCounter/types';
@@ -73,7 +74,7 @@ function OrderContent({
   const action = studentCafeteriaAction({
     merchantMode: shop?.merchantMode,
     orderingEnabled: shop?.orderingEnabled,
-    onlineOrderingEnabled: false,
+    onlineOrderingEnabled: isWebOnlineOrderingEnabled(),
     orderingUrl: shop?.orderingUrl,
   });
   const tagged =
@@ -120,6 +121,12 @@ function OrderContent({
             >
               再試一次
             </button>
+          </section>
+        ) : action.kind === 'native_closed' ? (
+          <section className={styles.empty}>
+            <h2>{action.label}</h2>
+            {/* ui-gate: allow-helper-copy 平台未開放線上點餐時說明可看菜單 */}
+            <p>可以回店面查看菜單與營業資訊。</p>
           </section>
         ) : !shop || action.kind !== 'showcase' ? (
           <section className={styles.empty}>

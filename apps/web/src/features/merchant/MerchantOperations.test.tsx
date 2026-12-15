@@ -528,8 +528,10 @@ it('completes settings, one-time menu, confirmed activation and pause/resume wit
   );
   expect(button('確認啟用門市').disabled).toBe(true);
   fireEvent.click(screen.getByLabelText(/我已確認門市、營運方式及菜單/));
+  expect(screen.getByText(/目前還不能線上點餐。啟用後學生可以看菜單/)).toBeTruthy();
   fireEvent.click(button('確認啟用門市'));
   await screen.findByText('門市已開放接單');
+  expect(screen.getByText(/目前還不能線上點餐。門市已啟用，學生目前只能看菜單/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: '儲存營運設定' })).toBeNull();
   const daily = screen.getByRole('region', { name: '門市工作台' });
   const availability = screen.getByRole('region', { name: '接單狀態' });

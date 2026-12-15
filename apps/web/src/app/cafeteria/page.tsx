@@ -425,7 +425,7 @@ function RestaurantCard({
   const action = studentCafeteriaAction({
     merchantMode: cafeteria.merchantMode,
     orderingEnabled: cafeteria.orderingEnabled,
-    onlineOrderingEnabled: false,
+    onlineOrderingEnabled: isWebOnlineOrderingEnabled(),
     orderingUrl: cafeteria.orderingUrl,
   });
   const menuId = `menu-${encodeURIComponent(cafeteria.id)}`;
@@ -573,6 +573,11 @@ function RestaurantCard({
             {SHOWCASE_ORDER_BUTTON_TEXT}
             <span aria-hidden="true">↗</span>
           </Link>
+        ) : action.kind === 'native_closed' ? (
+          // ui-gate: allow-helper-copy 店家已開接單但平台尚未開放線上點餐
+          <p className={styles.orderClosed} role="status">
+            {action.label}
+          </p>
         ) : null}
       </footer>
     </section>

@@ -105,6 +105,29 @@ it('does not put an outbound button on javascript, userinfo, overlong, padded, h
   }
 });
 
+it('explains native ordering is closed instead of claiming a missing shop link', async () => {
+  state.shop = {
+    id: 'stall',
+    name: '校內咖啡店',
+    merchantMode: 'native_order',
+    orderingUrl: '',
+  };
+  await act(async () => {
+    render(
+      <Suspense fallback={<p>載入訂餐</p>}>
+        <HonestOrderPage
+          params={Promise.resolve({ id: 'stall' })}
+          searchParams={Promise.resolve({ schoolId: 'pu' })}
+        />
+      </Suspense>,
+    );
+  });
+  expect(await screen.findByRole('heading', { name: '目前還不能線上點餐' })).toBeTruthy();
+  expect(screen.getByText('可以回店面查看菜單與營業資訊。')).toBeTruthy();
+  expect(screen.queryByText('這間店還沒有可打開的訂餐連結')).toBeNull();
+  expect(screen.queryByRole('link', { name: /點餐|下單|訂餐/ })).toBeNull();
+});
+
 it('keeps an outbound button for uppercase HTTPS', async () => {
   state.shop = {
     id: 'stall',

@@ -92,6 +92,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -193,7 +194,11 @@ it('changes how a store serves students', async () => {
     within(mode)
       .getAllByRole('option')
       .map((option) => option.textContent),
-  ).toEqual(['完整服務（可線上點餐）', '外連點餐（連到店家自己的頁面）', '僅顯示資訊（不可點餐）']);
+  ).toEqual([
+    '完整服務（學生目前只能看菜單）',
+    '外連點餐（連到店家自己的頁面）',
+    '僅顯示資訊（不可點餐）',
+  ]);
   fireEvent.change(mode, { target: { value: 'full' } });
   fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
   fireEvent.click(screen.getByLabelText('我已核對內容'));
@@ -202,7 +207,31 @@ it('changes how a store serves students', async () => {
   expect(posts()[0][0]).toBe('/api/platform-admin/merchants/locations/school-one/loc-1/mode');
   expect(JSON.parse(posts()[0][1].body)).toEqual({ merchantMode: 'full' });
   expect(await screen.findByTestId('merchant-catalog-done')).toBeTruthy();
-  expect(screen.getByText('完整服務，接單依開通與營業狀態')).toBeTruthy();
+  expect(screen.getByText('完整服務；學生目前只能看菜單')).toBeTruthy();
+  expect(screen.getByText('只能看菜單，不能線上點餐')).toBeTruthy();
+});
+
+it('names full service as orderable only while platform ordering is on', async () => {
+  vi.stubEnv('NEXT_PUBLIC_ONLINE_ORDERING', 'true');
+  fetcher.mockImplementation(async (url: string, options?: RequestInit) =>
+    options?.method === 'POST'
+      ? ok({ ...store, merchantMode: 'full', merchantModeLabel: '完整服務' })
+      : ok(merchantsPayload()),
+  );
+  render(<AdminMerchants context={context} suspended={false} />);
+  fireEvent.click(await screen.findByRole('button', { name: '調整資訊展示店的服務方式' }));
+  const mode = screen.getByLabelText('資訊展示店的服務方式') as HTMLSelectElement;
+  expect(
+    within(mode)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['完整服務（可線上點餐）', '外連點餐（連到店家自己的頁面）', '僅顯示資訊（不可點餐）']);
+  fireEvent.change(mode, { target: { value: 'full' } });
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  expect(screen.getByText('可線上點餐，依營業狀態')).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認調整' }));
+  await screen.findByText('完整服務，接單依開通與營業狀態');
 });
 
 it('leads to the school page when an open school needs a proxy session first', async () => {

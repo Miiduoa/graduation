@@ -8,16 +8,18 @@ import { Button } from '@/components/ui/Button';
 import { useNuniSession } from '@/features/nuni/Session';
 import { adminLoginHref, currentPageReturnPath } from '@/features/platform/constants';
 import {
-  navGroups,
   sectionGroup,
+  visibleNavGroups,
   readAdminLocation,
   sectionMeta,
   tryParseAdminHash,
   writeAdminLocation,
   schoolScopedSections,
   type AdminLocation,
+  type AdminSection,
   type SchoolLifecycleFilter,
 } from './adminNav';
+import { AdminHeader } from './AdminHeader';
 import { AdminContentModeration } from './AdminContentModeration';
 import { AdminDataSources } from './AdminDataSources';
 import { AdminCampusAnnouncements } from './AdminCampusAnnouncements';
@@ -56,6 +58,7 @@ export function AdminWorkspace() {
       }}
     >
       <SiteShell
+        header={<AdminHeader />}
         title={auth.session?.isPlatformOperator ? undefined : '平台管理'}
       >
         {auth.session?.isPlatformOperator ? (
@@ -266,11 +269,21 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
 
   const foodCounter = useFoodCounterEnabled();
   const meta = sectionMeta[location.section];
+  const groups = visibleNavGroups(foodCounter);
   const grouped = sectionGroup(location.section);
   const group = {
     ...grouped,
     sections: grouped.sections.filter((section) => foodCounter || section !== 'store-staff'),
   };
+  const openSection = (section: AdminSection) =>
+    go({
+      section,
+      schoolId: null,
+      schoolsCreate: false,
+      reportId: null,
+      reviewId: null,
+      boardsCreate: false,
+    });
 
   return (
     <OpsCapabilitiesContext.Provider value={capabilities}>
@@ -303,28 +316,42 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
               className={`${styles.sideNav} ${menuOpen ? styles.menuOpen : ''}`}
               aria-label="平台管理項目"
             >
-              {navGroups.map((group) => {
-                const active = group.sections.includes(location.section);
+              {groups.map((navGroup) => {
+                if (navGroup.sections.length === 1) {
+                  const section = navGroup.sections[0];
+                  const active = location.section === section;
+                  return (
+                    <button
+                      type="button"
+                      className={styles.navItem}
+                      key={section}
+                      aria-pressed={active}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => openSection(section)}
+                    >
+                      {sectionMeta[section].label}
+                    </button>
+                  );
+                }
                 return (
-                  <button
-                    type="button"
-                    className={styles.navItem}
-                    key={group.label}
-                    aria-pressed={active}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() =>
-                      go({
-                        section: group.sections[0],
-                        schoolId: null,
-                        schoolsCreate: false,
-                        reportId: null,
-                        reviewId: null,
-                        boardsCreate: false,
-                      })
-                    }
-                  >
-                    {group.label}
-                  </button>
+                  <div className={styles.navGroup} key={navGroup.label}>
+                    <p className={styles.navGroupHeading}>{navGroup.label}</p>
+                    {navGroup.sections.map((section) => {
+                      const active = location.section === section;
+                      return (
+                        <button
+                          type="button"
+                          className={styles.navItem}
+                          key={section}
+                          aria-pressed={active}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => openSection(section)}
+                        >
+                          {sectionMeta[section].label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 );
               })}
             </nav>
@@ -342,34 +369,10 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                     size="action"
                     onClick={() => go({ section: 'school-review', reviewId: null })}
                   >
-                    查看審核佇列
+                    查看學校申請
                   </Button>
                 )}
               </div>
-              {group.sections.length > 1 && (
-                <div className={styles.sectionTabs} role="group" aria-label={group.label}>
-                  {group.sections.map((section) => (
-                    <button
-                      type="button"
-                      key={section}
-                      className={styles.sectionTab}
-                      aria-pressed={location.section === section}
-                      onClick={() =>
-                        go({
-                          section,
-                          schoolId: null,
-                          schoolsCreate: false,
-                          reportId: null,
-                          reviewId: null,
-                          boardsCreate: false,
-                        })
-                      }
-                    >
-                      {sectionMeta[section].label}
-                    </button>
-                  ))}
-                </div>
-              )}
             </header>
 
             {location.section === 'overview' ? (
@@ -460,7 +463,11 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
               ) : (
                 <section className={common.stateCard}>
                   <h2>店員管理尚未開通</h2>
-                  <p>這個功能目前未啟用，請從左側選單選擇其他管理項目。</p>
+                  {/* ui-gate: allow-helper-copy 店員功能未開通時說明目前狀態 */}
+                  <p>這個功能目前未啟用。</p>
+                  <div className={common.actions}>
+                    <Button onClick={() => openSection('merchant-directory')}>前往店家目錄</Button>
+                  </div>
                 </section>
               )
             ) : location.section === 'affiliation' ? (

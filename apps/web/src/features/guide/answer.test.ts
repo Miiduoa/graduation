@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   answerGuideQuestion,
   parseBudget,
@@ -10,6 +10,10 @@ import {
 import { campusBusStops, findCampusPlaces } from './places';
 import { detectGuideTopics } from './topics';
 import type { GuideAnswer, GuideBlock, GuideCard } from './types';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const shops = [
   { id: 'brunch', name: '好好日子早午餐', location: '至善樓 1F', merchantMode: 'native_order', sourceLabel: '校方餐廳資訊' },
@@ -154,6 +158,12 @@ it('lists every campus shop, open ones first, with a link to each menu', async (
   ]);
   expect(cards(answer)[0]).toMatchObject({ meta: '宜園 B1 · 06:00–13:30', tags: ['營業時段內'] });
   expect(cards(answer)[1].link?.href).toBe('/cafeteria/brunch?schoolId=pu&campus=pu');
+  expect(cards(answer)[1].tags ?? []).not.toContain('可線上點餐');
+});
+
+it('tags native-order shops as orderable only while platform ordering is on', async () => {
+  vi.stubEnv('NEXT_PUBLIC_ONLINE_ORDERING', 'true');
+  const answer = await answerGuideQuestion('現在哪裡有東西吃', context());
   expect(cards(answer)[1].tags).toEqual(['可線上點餐']);
 });
 
@@ -298,14 +308,14 @@ it('answers a meal by the hours shops publish, not by a word on the menu', async
     '早安山丘', '好好日子早午餐', '路易莎咖啡', '全家便利商店',
   ]);
   expect(cards(breakfast)[0].tags).toEqual(['營業時段內']);
-  expect(cards(breakfast)[1].tags).toEqual(['未公告營業時間', '可線上點餐']);
+  expect(cards(breakfast)[1].tags).toEqual(['未公告營業時間']);
 
   // A shop that closes at 13:30 is not a dinner suggestion, even while it is open now.
   const dinner = await answerGuideQuestion('晚餐推薦', context());
   expect(texts(dinner)).toContain('沒有店家公告的營業時間涵蓋晚餐時段（早安山丘 06:00–13:30）。這 3 家沒有公告營業時間');
   expect(cards(dinner).map((card) => card.title)).toEqual(['好好日子早午餐', '路易莎咖啡', '全家便利商店']);
   // The lead has said it once; the cards do not repeat it.
-  expect(cards(dinner).flatMap((card) => card.tags ?? [])).toEqual(['可線上點餐']);
+  expect(cards(dinner).flatMap((card) => card.tags ?? [])).toEqual([]);
 
   const onlyMorning = await answerGuideQuestion('宵夜吃什麼', context({}, {
     cafeterias: vi.fn(async () => ({ cafeterias: [shops[1]], menus: [] })),
