@@ -2579,7 +2579,15 @@ async def main():
                 ('/learning', '/classroom'),
                 ('/staff', '/school/admin'),
             ]:
-                response = await page.goto(BASE + path + '?campus=pu', wait_until='load')
+                # next/navigation redirect() can still be in flight after the first load.
+                response = await page.goto(BASE + path + '?campus=pu', wait_until='commit')
+                await page.wait_for_url(
+                    lambda value, expected=expected: (
+                        urlparse(value).path == expected
+                        and parse_qs(urlparse(value).query).get('campus') == ['pu']
+                    ),
+                )
+                await page.wait_for_load_state('load')
                 body = await page.content()
                 for copy in OLD_ACCOUNT_COPY:
                     assert copy not in body, f'{path} still contains old copy'
