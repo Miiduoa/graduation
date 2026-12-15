@@ -8,6 +8,9 @@
   justify-content: center;
   gap: 12px;
   color: var(--muted);
+  /* Held at opacity 0 for 150ms (backwards fill), then fades in, so a load
+     that finishes sooner never shows the card. */
+  animation: reveal var(--duration-fast) var(--ease-enter) 150ms backwards;
 }
 
 .card {
@@ -78,11 +81,25 @@
   }
 }
 
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
+
   .track > span {
     animation: none;
     transform: translateX(75%);
   }
+}
+
+:global(:root[data-reduced-motion='true']) .loading {
+  animation: none;
 }
 
 :global(:root[data-reduced-motion='true']) .track > span {

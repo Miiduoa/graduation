@@ -70,8 +70,17 @@
   }
 }
 
+/* Exit is shorter than entry and leaves toward the edge the stack is attached to. */
 .toast[data-leaving] {
   pointer-events: none;
+  opacity: 0;
+  transform: translateY(calc(var(--motion-distance-sm, 8px) * -1)) scale(0.98);
+  transition-duration: var(--duration-exit);
+  transition-timing-function: var(--ease-exit);
+}
+
+.region[data-position^='bottom'] > .toast[data-leaving] {
+  transform: translateY(var(--motion-distance-sm, 8px)) scale(0.98);
 }
 
 .success {
@@ -176,7 +185,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast {
+  .toast,
+  .toast[data-leaving] {
     transition: none;
   }
 
@@ -185,7 +195,8 @@
   }
 }
 
-:global(:root[data-reduced-motion='true']) .toast {
+:global(:root[data-reduced-motion='true']) .toast,
+:global(:root[data-reduced-motion='true']) .toast[data-leaving] {
   transition: none;
 }
 
