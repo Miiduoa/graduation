@@ -233,6 +233,10 @@ const services = [
     summary: '查詢可用的課務資料與校園服務，排課可從課表的「幫我安排」進行。',
   },
   {
+    id: 'merchant-start', label: '在 nuni 開店', href: '/merchant/start', category: 'account', access: 'public',
+    summary: '查看店家進駐流程、申請資料與門市入口；申請送出、門市設定與開店確認在各頁完成。',
+  },
+  {
     id: 'merchant', label: '店家工作區', href: '/merchant', category: 'account', access: 'merchant',
     summary: '使用平台帳號查看進駐申請與審核進度；門市管理需取得該店授權。',
   },
@@ -265,7 +269,7 @@ const services = [
     summary: '填寫進駐資料與追蹤申請進度；審核結果在原頁確認。',
   },
   {
-    id: 'merchant-workspace', label: '門市工作區', href: '/merchant/workspace', category: 'account', access: 'merchant',
+    id: 'merchant-workspace', label: '門市工作區', href: '/merchant/workspace?view=locations', category: 'account', access: 'merchant',
     summary: '依授權門市管理菜單、營業時間與接單；操作前仍須核對該店授權。',
   },
   {
@@ -400,6 +404,7 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'library-due-watch': ['借閱到期提醒設定', '借書提醒設定', '還書提醒設定'],
   'assistant-permissions': ['助理權限', 'AI 助理權限', '助理權限設定', 'assistant permissions'],
   assistant: ['nuni', '校園助理', 'AI 助理', '人工智慧助理', 'assistant', 'AI assistant'],
+  'merchant-start': ['在 nuni 開店', '開店說明', '店家進駐說明', 'merchant start'],
   merchant: ['店家工作區', '店家後台', '商家工作區', '店家合作', 'merchant'],
   admin: ['平台管理', '平台管理後台', '平台管理員工作區', '管理員入口', 'admin'],
   support: ['使用說明', '支援', '服務支援', '使用說明與支援', 'support'],

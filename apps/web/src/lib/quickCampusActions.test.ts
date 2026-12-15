@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getQuickCampusActions } from './quickCampusActions';
+import { getQuickCampusActions, resolveCampusActions } from './quickCampusActions';
 import { CAMPUS_SERVICES } from './campusServices';
 import { CAMPUS_QUICK_DESTINATIONS } from '@campus/shared/src/campusIntent';
 import { primaryNavigationSection } from './primaryNavigation';
@@ -46,9 +46,11 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     CAMPUS_QUICK_DESTINATIONS.map((href) =>
       href === '/grades'
         ? '/grades?tab=semester'
-        : href === '/dms' || href === '/messages'
-          ? `${href}?inbox=school`
-          : href,
+        : href === '/merchant'
+          ? '/merchant/start'
+          : href === '/dms' || href === '/messages'
+            ? `${href}?inbox=school`
+            : href,
     ),
   );
 
@@ -71,7 +73,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/leave',
     '/leave/review',
     '/merchant/apply',
-    '/merchant/workspace',
+    '/merchant/workspace?view=locations',
     '/messages?inbox=platform',
     '/orders',
     '/privacy/manage',
@@ -95,6 +97,27 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     name: '作業',
   });
 });
+
+it.each(['school', 'platform'] as const)(
+  'keeps merchant discovery and explicit operating-workspace requests available for a %s account',
+  (audience) => {
+    expect(resolveCampusActions(['/merchant'], false, false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/start', destination: '/merchant', access: 'public' }),
+    ]);
+    expect(getQuickCampusActions('我想了解商家進駐', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/start', destination: '/merchant', access: 'public' }),
+    ]);
+    expect(getQuickCampusActions('打開在 nuni 開店', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/start', serviceId: 'merchant-start', access: 'public' }),
+    ]);
+    expect(getQuickCampusActions('打開店家工作區', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant', serviceId: 'merchant', access: 'account' }),
+    ]);
+    expect(getQuickCampusActions('打開門市工作區', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/workspace?view=locations', serviceId: 'merchant-workspace', access: 'platform' }),
+    ]);
+  },
+);
 
 it.each(['school', 'platform'] as const)(
   'opens the career service from an explicit request for a %s account',

@@ -22,8 +22,11 @@ export function resolveCampusActions(
   const services = visibleCampusServices(lmsMode, tronClassConnectEnabled);
   const actions: QuickCampusAction[] = [];
   for (const destination of destinations) {
+    // The legacy merchant suggestion opens the current public entry point.
+    // Explicit operating-workspace requests keep their assistant service route.
+    const directoryDestination = destination === '/merchant' ? '/merchant/start' : destination;
     const href = campusInboxHref(
-      destination === '/grades' ? '/grades?tab=semester' : campusLmsServicePath(destination, lmsMode),
+      directoryDestination === '/grades' ? '/grades?tab=semester' : campusLmsServicePath(directoryDestination, lmsMode),
       audience,
     );
     const service = services.find((item) => item.href === href);

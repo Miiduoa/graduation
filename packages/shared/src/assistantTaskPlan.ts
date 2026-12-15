@@ -179,6 +179,7 @@ const capabilityDescriptions = {
   'library-due-watch': handoff('可開啟 TronClass 帳號的站內借閱提醒設定，由本人決定是否追蹤到期日。'),
   'assistant-permissions': handoff('可開啟助理權限設定；授權變更由本人確認。'),
   assistant: handoff('可開啟校園助理；每項資料查詢與提議仍依原功能權限執行。'),
+  'merchant-start': handoff('可開啟店家進駐流程與申請資料說明；申請送出與開店確認仍由本人在原頁完成。'),
   merchant: {
     modes: ['read'],
     summary: '可讀取本人有權限且已核對校園的門市、訂單狀態及當班摘要；多門市需先選擇，不會授予門市資格、接單、退款或交班。',
