@@ -26,6 +26,11 @@ export type Plan = {
   steps: PlanStep[];
 };
 
+/** Short-lived end-user credentials for APIs that act as the user's own client identity. */
+export type RunCredentials = {
+  firebaseIdToken?: string;
+};
+
 export type RunContext = {
   userId: string;
   schoolId: string;
@@ -34,7 +39,16 @@ export type RunContext = {
   session: string;
   env: Record<string, string | undefined>;
   now: () => number;
+  /**
+   * Passed through to handlers only. Never logged, stored, audited or sealed into a run token.
+   */
+  credentials?: RunCredentials;
+  /** Request-scoped cancellation; used when the executor is not given its own signal. */
+  signal?: AbortSignal;
 };
+
+/** A JSON Schema object describing an action's arguments, used for the planner tool definition. */
+export type JsonSchema = { readonly [key: string]: unknown };
 
 export type ConfirmationPreview = {
   title: string;
@@ -58,6 +72,13 @@ export type ExecuteOutcome = {
 
 export interface ActionHandler {
   readonly actionId: string;
+  /** Required by the handler registry; optional here for backwards compatibility. */
+  readonly inputSchema?: JsonSchema;
+  /**
+   * Validates and normalizes raw arguments. Must be deterministic: the parsed value is hashed
+   * and bound into confirmation tokens. Throws ExecutionError code 'invalid_args' on bad input.
+   */
+  parseArgs?(raw: unknown): JsonObject;
   execute(args: JsonObject, ctx: RunContext, options: ExecuteOptions): Promise<ExecuteOutcome>;
   preview?(args: JsonObject, ctx: RunContext): Promise<ConfirmationPreview>;
   undo?(undoToken: string, ctx: RunContext): Promise<void>;

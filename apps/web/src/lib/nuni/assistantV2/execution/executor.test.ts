@@ -749,3 +749,113 @@ describe('undoAction', () => {
     expect(pick(events, 'step_succeeded').undoToken).toBeUndefined();
   });
 });
+
+describe('argument parsing', () => {
+  function parsingPost(parseArgs: (raw: unknown) => JsonObject) {
+    const execute = vi.fn(async (args: JsonObject) => ({ result: { posted: args.text ?? null } }));
+    const preview = vi.fn(
+      async (args: JsonObject): Promise<ConfirmationPreview> => ({
+        title: '預覽',
+        effect: String(args.text),
+        details: [],
+        tone: 'neutral',
+      }),
+    );
+    const handler: ActionHandler = {
+      actionId: 'club_post_publish',
+      inputSchema: { type: 'object' },
+      parseArgs,
+      execute,
+      preview,
+    };
+    return { handler, execute, preview };
+  }
+
+  const trimText = (raw: unknown): JsonObject => {
+    const text = (raw as { text?: unknown }).text;
+    if (typeof text !== 'string' || !text.trim()) {
+      throw new ExecutionError({ code: 'invalid_args', message: '貼文內容不可空白' });
+    }
+    return { text: text.trim() };
+  };
+
+  it('rejects arguments that fail parseArgs before preview, confirmation or execute', async () => {
+    const post = parsingPost(trimText);
+    const { ctx, deps, audit } = setup({ extraHandlers: [post.handler] });
+    const events = await collect(
+      executePlan({ runId: 'run-1', steps: [postStep('s1', { text: '   ' })] }, ctx, deps),
+    );
+    expect(typesOf(events)).toEqual(['run_started', 'step_started', 'step_failed', 'run_failed']);
+    expect(pick(events, 'step_failed')).toMatchObject({
+      code: 'invalid_args',
+      retryable: false,
+      message: '貼文內容不可空白',
+    });
+    expect(post.preview).not.toHaveBeenCalled();
+    expect(post.execute).not.toHaveBeenCalled();
+    expect(audit.records.at(-1)).toMatchObject({ outcome: 'denied', errorCode: 'invalid_args' });
+  });
+
+  it('maps unexpected parser errors and non-object results to invalid_args without leaking text', async () => {
+    const throwing = parsingPost(() => {
+      throw new Error('internal path /srv/secret');
+    });
+    const first = setup({ extraHandlers: [throwing.handler] });
+    const events = await collect(executePlan({ runId: 'run-1', steps: [postStep()] }, first.ctx, first.deps));
+    expect(pick(events, 'step_failed')).toMatchObject({ code: 'invalid_args', message: '步驟參數不正確' });
+    expect(JSON.stringify(events)).not.toContain('/srv/secret');
+
+    const arrayResult = parsingPost(() => [] as unknown as JsonObject);
+    const second = setup({ extraHandlers: [arrayResult.handler] });
+    const again = await collect(executePlan({ runId: 'run-2', steps: [postStep()] }, second.ctx, second.deps));
+    expect(pick(again, 'step_failed').code).toBe('invalid_args');
+    expect(arrayResult.execute).not.toHaveBeenCalled();
+  });
+
+  it('hashes, previews and executes the parsed value', async () => {
+    const post = parsingPost(trimText);
+    const { ctx, deps } = setup({ extraHandlers: [post.handler] });
+    const issued = await collect(
+      executePlan({ runId: 'run-1', steps: [postStep('s1', { text: '  大家好  ' })] }, ctx, deps),
+    );
+    const card = pick(issued, 'step_needs_confirmation').card;
+    expect(post.preview.mock.calls[0]?.[0]).toEqual({ text: '大家好' });
+    expect(
+      verifyConfirmation(
+        card.token,
+        {
+          userId: USER_ID,
+          runId: 'run-1',
+          stepId: 's1',
+          actionId: 'club_post_publish',
+          argsHash: hashArgs({ text: '大家好' }),
+        },
+        SECRET,
+        START,
+      ),
+    ).toEqual({ ok: true });
+
+    // A raw variant that parses to the same value is bound by the same confirmation.
+    const events = await collect(
+      executePlan({ runId: 'run-1', steps: [postStep('s1', { text: '大家好' })] }, ctx, {
+        ...deps,
+        confirmations: { s1: card.token },
+      }),
+    );
+    expect(typesOf(events).at(-1)).toBe('run_finished');
+    expect(post.execute).toHaveBeenCalledTimes(1);
+    expect(post.execute.mock.calls[0]?.[0]).toEqual({ text: '大家好' });
+  });
+
+  it('honours the run context signal when the executor has none', async () => {
+    const { ctx, deps, event } = setup();
+    const controller = new AbortController();
+    controller.abort();
+    const events = await collect(
+      executePlan({ runId: 'run-1', steps: [eventStep()] }, { ...ctx, signal: controller.signal }, deps),
+    );
+    expect(typesOf(events)).toEqual(['run_started', 'run_failed']);
+    expect(pick(events, 'run_failed').code).toBe('aborted');
+    expect(event.execute).not.toHaveBeenCalled();
+  });
+});

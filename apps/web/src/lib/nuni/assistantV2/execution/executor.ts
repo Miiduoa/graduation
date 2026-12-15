@@ -59,6 +59,7 @@ type StepScope = {
   byId: ReadonlyMap<string, ActionDefinition>;
   timeoutMs: number;
   snapshot: () => RunState;
+  signal: AbortSignal | undefined;
 };
 
 function hasOwn(target: object, key: string): boolean {
@@ -71,6 +72,16 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function cloneArgs(args: JsonObject): JsonObject {
   return JSON.parse(JSON.stringify(args)) as JsonObject;
+}
+
+/** Runs the handler's own validator. The parsed value is what gets hashed, previewed and executed. */
+function parseStepArgs(handler: ActionHandler, raw: JsonObject): JsonObject {
+  if (handler.parseArgs === undefined) return cloneArgs(raw);
+  const parsed: unknown = handler.parseArgs(cloneArgs(raw));
+  if (!isPlainObject(parsed)) {
+    throw new ExecutionError({ code: 'invalid_args', message: '步驟參數不正確' });
+  }
+  return cloneArgs(parsed as JsonObject);
 }
 
 function validatePlan(plan: Plan): string | undefined {
@@ -158,7 +169,7 @@ async function* executeStep(scope: StepScope, step: PlanStep, index: number): St
   const { ctx, deps, state } = scope;
   const runId = state.runId;
   const action = scope.byId.get(step.actionId);
-  const argsHash = hashArgs(step.args);
+  let argsHash = hashArgs(step.args);
   const startedAt = ctx.now();
   let confirmed = false;
 
@@ -219,6 +230,19 @@ async function* executeStep(scope: StepScope, step: PlanStep, index: number): St
     }
   }
 
+  // Parse before any preview, confirmation or execution; only the parsed value is trusted.
+  let args: JsonObject;
+  try {
+    args = parseStepArgs(handler, step.args);
+  } catch (error) {
+    const message =
+      error instanceof ExecutionError && error.code === 'invalid_args' && error.message
+        ? error.message.slice(0, 200)
+        : '步驟參數不正確';
+    return yield* fail('invalid_args', message, false, 'denied');
+  }
+  argsHash = hashArgs(args);
+
   // Non-consuming gate first, so a step waiting for confirmation spends no budget.
   const gate = deps.limiter.check(ctx.userId, action.risk, action.id);
   if (!gate.allowed) {
@@ -236,7 +260,7 @@ async function* executeStep(scope: StepScope, step: PlanStep, index: number): St
       }
       let preview: ConfirmationPreview;
       try {
-        preview = handler.preview ? await handler.preview(cloneArgs(step.args), ctx) : defaultPreview(action);
+        preview = handler.preview ? await handler.preview(cloneArgs(args), ctx) : defaultPreview(action);
       } catch {
         return yield* fail('preview_failed', '無法產生確認預覽', true, 'failed');
       }
@@ -316,8 +340,8 @@ async function* executeStep(scope: StepScope, step: PlanStep, index: number): St
   let outcome: ExecuteOutcome;
   try {
     outcome = await runWithTimeout(
-      (signal) => handler.execute(cloneArgs(step.args), ctx, { idempotencyKey: key, signal }),
-      deps.signal,
+      (signal) => handler.execute(cloneArgs(args), ctx, { idempotencyKey: key, signal }),
+      scope.signal,
       scope.timeoutMs,
       action.risk === 'R0' || key !== undefined,
     );
@@ -428,12 +452,13 @@ export async function* executePlan(
     byId: new Map(catalog.map((action) => [action.id, action] as const)),
     timeoutMs: deps.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS,
     snapshot,
+    signal: deps.signal ?? ctx.signal,
   };
 
   for (const [index, step] of plan.steps.entries()) {
     if (hasOwn(state.completed, step.stepId)) continue;
     state.cursor = index;
-    if (deps.signal?.aborted) {
+    if (scope.signal?.aborted) {
       yield stop('aborted', '已取消執行');
       return;
     }
