@@ -93,7 +93,7 @@ begin
 end $$;
 
 create or replace function public.food_counter_account_is_paused(p_account text)
-returns boolean language sql stable set search_path = pg_catalog, public as $$
+returns boolean language sql volatile set search_path = pg_catalog, public as $$
   select exists (
     select 1 from public.food_counter_account_limits
      where platform_account_id = p_account and paused_until is not null and paused_until > clock_timestamp()

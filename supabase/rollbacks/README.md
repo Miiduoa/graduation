@@ -2,7 +2,7 @@
 
 本目錄不由 migration CLI 自動套用。請先確認目標環境與備份，使用具備物件擁有權及 migration ledger 寫入權限的管理角色，手動執行所選 SQL，並設定遇錯即停止（例如 `psql -X --set ON_ERROR_STOP=1 --file <檔案>`）。每份 SQL 自帶單一交易與 5 秒鎖定逾時；不得包在其他交易內執行。
 
-- `20261215120000_food_counter_cash_pickup.down.sql`：撤回現金取餐 migration。有 `no_show` 列時失敗、不刪訂單；`place_order`／`staff_transition` 回到 `20261212152358` 的內容。
+- `20261215120000_food_counter_cash_pickup.down.sql`：撤回現金取餐 migration。有 `no_show` 列時失敗、不刪訂單；`food_counter_no_shows` 有列時除非在同一交易設 `nuni.drop_food_counter_no_shows = 'on'` 否則失敗，避免未取餐歷史被默默丟掉。同一交易結尾刪除 `supabase_migrations.schema_migrations` 的 `20261215120000`。`place_order`／`staff_transition` 回到 `20261212152358` 的內容。
 - `20261106095010_restore_submission_grading_baseline.down.sql`：只撤回基線，限後續三份 migration 尚未套用時使用。若 ledger 已有 20261021055702，整份跳過。否則只移除帶有本基線建立標記的 trigger／函式，並僅在完整性函式仍為本基線寫入的版本時還原正式快照，保留其他既有物件；不刪 ledger，成功後須由部署流程另行撤銷 20261106095010 紀錄，才能重新套用。
 - `2026-11-submission-integrity-batch.down.sql`：撤回基線與 20261106095011、20261106123311、20261106131129，並刪除這四筆 ledger 紀錄。只適用於未套 20261021055702、且符合本次正式 DDL 快照的環境；若 ledger 已有該版本則報錯，整筆交易不生效。可用於整批或部分套用後回復；不適用於已有其他相依變更的環境。
 
