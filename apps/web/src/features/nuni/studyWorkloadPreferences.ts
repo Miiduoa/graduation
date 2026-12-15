@@ -21,7 +21,7 @@ const MAX_BYTES = 64 * 1024;
 export const defaultStudyWorkloadPreferences = (): StudyWorkloadPreferences => ({
   fromTime: '18:00', toTime: '22:00', dailyBudgetMinutes: 120, sessionMinutes: 30, estimates: {},
 });
-const invalid = (): never => { throw new Error('已保存的安排設定無法讀取，請重新輸入；原有設定仍保留。'); };
+const invalid = (): never => { throw new Error('已儲存的安排設定無法讀取，請重新輸入；原有設定仍保留。'); };
 const integer = (value: unknown, min: number, max: number): value is number =>
   Number.isSafeInteger(value) && Number(value) >= min && Number(value) <= max;
 
@@ -77,7 +77,7 @@ function estimateKey(raw: unknown): string {
 
 function store(): Storage {
   try { return window.localStorage; }
-  catch { throw new Error('目前無法保存安排設定，仍可手動輸入並預覽。'); }
+  catch { throw new Error('目前無法儲存安排設定，仍可手動輸入並預覽。'); }
 }
 function readRaw(storage: Storage, key: string): string | null {
   try { return storage.getItem(key); }
@@ -124,7 +124,7 @@ export async function saveStudyWorkloadPreferences(
   const key = studyWorkloadPreferencesKey(scope);
   requireActive(active);
   if (typeof navigator === 'undefined' || typeof navigator.locks?.request !== 'function')
-    throw new Error('目前瀏覽器無法安全保存安排設定，仍可手動輸入並預覽。');
+    throw new Error('目前瀏覽器無法安全儲存安排設定，仍可手動輸入並預覽。');
   return navigator.locks.request(key, () => {
     requireActive(active);
     const storage = store(), previous = readRaw(storage, key);
@@ -144,7 +144,7 @@ export async function saveStudyWorkloadPreferences(
     if (new TextEncoder().encode(raw).length > MAX_BYTES) return invalid();
     if (raw !== previous) {
       try { storage.setItem(key, raw); }
-      catch { throw new Error('這次安排設定尚未保存，仍可使用目前輸入預覽。'); }
+      catch { throw new Error('這次安排設定尚未儲存，仍可使用目前輸入預覽。'); }
       requireActive(active);
       if (readRaw(storage, key) !== raw) throw new StudyWorkloadPreferencesChanged();
       window.dispatchEvent(new CustomEvent(CHANGED, { detail: { key, writer } }));

@@ -252,7 +252,7 @@ function LostFoundDetailPageContent({
       setStorageMessage(
         reason instanceof LostFoundStorageError
           ? reason.message
-          : '目前無法保存編輯草稿，畫面內容仍保留。',
+          : '目前無法儲存編輯草稿，畫面內容仍保留。',
       );
     }
   }

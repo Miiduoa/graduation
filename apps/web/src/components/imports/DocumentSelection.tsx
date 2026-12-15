@@ -189,7 +189,7 @@ export function DocumentSelection({
                         headers: { ...headers, [section.id]: suggestion.line! } })}>使用建議：第 {suggestion.line} 列</button>
                   ) : <p className={styles.note}>{suggestion.status === 'ambiguous'
                     ? '找到多個可能的標題列，請自行確認，沒有自動略過中間資料。'
-                    : '尚無唯一標題列建議，可手動指定，或改用 AI 整理。'}</p>}
+                    : '尚無唯一標題列建議，可手動指定，或改用自動整理。'}</p>}
                 </div>
                 {skipped > 0 && <details className={styles.skipped}>
                   <summary>標題前有 {skipped} 列不會匯入，展開核對</summary>

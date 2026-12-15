@@ -44,8 +44,8 @@ it('opens the exact student beyond the old 80-option limit without writing until
   expect(screen.getByRole('option', { name: '學生90（S90）' })).toBeTruthy();
   expect(correctCourseAttendance).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('更正原因'), { target: { value: '授課教師現場核對出席' } });
-  await waitFor(() => expect(screen.getByRole('button', { name: '確認並保存更正' }).hasAttribute('disabled')).toBe(false));
-  fireEvent.click(screen.getByRole('button', { name: '確認並保存更正' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '確認並儲存更正' }).hasAttribute('disabled')).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '確認並儲存更正' }));
   await waitFor(() => expect(correctCourseAttendance).toHaveBeenCalledWith(expect.objectContaining({ studentUid: 's90' })));
   await waitFor(() => expect(loadAttendanceRegister).toHaveBeenCalledTimes(2));
 });
@@ -57,6 +57,6 @@ it('does not keep a student selected after their enrollment disappears during th
   fireEvent.click(screen.getByRole('button', { name: '更正 學生0 S0' }));
   const select = await screen.findByLabelText('選擇學生') as HTMLSelectElement;
   expect(select.value).toBe('');
-  expect(screen.getByRole('button', { name: '確認並保存更正' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: '確認並儲存更正' }).hasAttribute('disabled')).toBe(true);
   expect(correctCourseAttendance).not.toHaveBeenCalled();
 });

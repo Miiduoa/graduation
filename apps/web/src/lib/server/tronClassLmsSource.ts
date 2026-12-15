@@ -22,6 +22,8 @@ export type LmsReadOptions = {
 export type LmsHomeworkPage = {
   homework_activities: unknown[];
   total: number | null;
+  page?: number | string | null;
+  page_size?: number | string | null;
 };
 
 export type LmsReadonlySource = {

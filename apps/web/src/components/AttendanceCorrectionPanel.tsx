@@ -179,7 +179,7 @@ function AttendanceCorrectionEditor({ courseId, sessionId, active = false, onUpd
       if (!mounted.current || requestIdentity !== revision.current) return;
       attempt.current = null;
       setPendingRetry(null);
-      setNotice(result.reused ? '這筆更正已保存，已確認先前操作結果。' : '已保存更正，並建立操作稽核紀錄。');
+      setNotice(result.reused ? '這筆更正已儲存，已確認先前操作結果。' : '已儲存更正，並建立操作稽核紀錄。');
       setReason('');
       setReview(null);
       setReviewAttempt((value) => value + 1);
@@ -345,7 +345,7 @@ function AttendanceCorrectionEditor({ courseId, sessionId, active = false, onUpd
               ) : null}
               {!pendingRetry && <div className={styles.actions}>
                 <Button type="submit" variant="primary" disabled={busy || !selectedUid || !reviewed || reason.trim().length < 6 || (isActive && (status === 'absent' || status === 'excused'))}>
-                  {busy ? '正在儲存…' : '確認並保存更正'}
+                  {busy ? '正在儲存…' : '確認並儲存更正'}
                 </Button>
               </div>}
             </form>

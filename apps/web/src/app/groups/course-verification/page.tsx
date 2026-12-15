@@ -26,7 +26,7 @@ export default function CourseVerificationPage(props: {
   }
   const returnUrl = `/groups/course-verification?schoolId=${encodeURIComponent(school.id)}`;
   return (
-    <SiteShell schoolName={school.name} schoolCode={school.code}>
+    <SiteShell title="課程認證" schoolName={school.name} schoolCode={school.code}>
       {loading ? (
         <StatusView kind="loading" title="正在確認帳號" />
       ) : !user ? (

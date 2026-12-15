@@ -97,7 +97,7 @@ it('saves from the browse list, announces it, and reopens it from the saved view
 
   fireEvent.click(screen.getByRole('button', { name: '已收藏' }));
   const section = screen.getByRole('region', { name: '我的收藏活動' });
-  expect(within(section).getByText('共 1 場')).toBeTruthy();
+  expect(within(section).queryByText(/共 \d+ 場/)).toBeNull();
   expect(within(section).getByText(/訪客收藏保存在這個瀏覽器/)).toBeTruthy();
   const href = new URL(within(section).getByRole('link', { name: '校園講座' }).getAttribute('href')!, 'https://campus.example');
   expect(href.pathname).toBe('/events/talk');

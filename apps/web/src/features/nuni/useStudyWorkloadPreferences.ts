@@ -70,7 +70,7 @@ export function useStudyWorkloadPreferences(scope: StudyWorkloadScope) {
       if (!current(run)) return;
       run.writable = false;
       render(previous => ({ ...previous, epoch: previous.epoch + 1,
-        error: failure instanceof Error ? failure.message : '這次安排設定尚未保存。' }));
+        error: failure instanceof Error ? failure.message : '這次安排設定尚未儲存。' }));
     });
   }
   return { ...state, save, reload: initialize };

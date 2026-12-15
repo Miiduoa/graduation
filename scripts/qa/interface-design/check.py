@@ -356,14 +356,28 @@ async def check_short_navigation_panels(page, report, capture):
           const bounds=node.getBoundingClientRect();
           const panel=document.getElementById(node.closest('details').querySelector('summary').getAttribute('aria-controls'));
           const region=panel.getBoundingClientRect();
+          const insetX=Math.min(4,bounds.width/4), insetY=Math.min(4,bounds.height/4);
+          const centerX=bounds.left+bounds.width/2, centerY=bounds.top+bounds.height/2;
+          const points=[
+            [centerX,bounds.top+insetY], [centerX,bounds.bottom-insetY],
+            [bounds.left+insetX,centerY], [bounds.right-insetX,centerY], [centerX,centerY]
+          ];
+          const occluded=points.flatMap(([x,y]) => {
+            const hit=document.elementFromPoint(x,y);
+            return hit && (hit===node || node.contains(hit)) ? [] : [{x,y,
+              coveringTag:hit?.tagName,
+              coveringLabel:hit?.getAttribute('aria-label') || hit?.textContent?.trim().slice(0,80)}];
+          });
           return {top:bounds.top,bottom:bounds.bottom,left:bounds.left,right:bounds.right,
             panelTop:region.top+panel.clientTop,panelBottom:region.top+panel.clientTop+panel.clientHeight,
-            panelLeft:region.left+panel.clientLeft,panelRight:region.left+panel.clientLeft+panel.clientWidth};
+            panelLeft:region.left+panel.clientLeft,panelRight:region.left+panel.clientLeft+panel.clientWidth,
+            occluded};
         }''')
         assert (geometry['top'] >= geometry['panelTop'] - 1
                 and geometry['bottom'] <= geometry['panelBottom'] + 1
                 and geometry['left'] >= geometry['panelLeft'] - 1
                 and geometry['right'] <= geometry['panelRight'] + 1), (name, geometry)
+        assert not geometry['occluded'], ('Focused control is covered', name, geometry)
         await panel_bounds(panel, name)
 
     async def panel_bounds(panel, name):
@@ -433,7 +447,7 @@ async def check_short_navigation_panels(page, report, capture):
                 await page.keyboard.press('Escape')
                 await expect(account).to_be_focused()
             report.setdefault('shortPanelViewports', []).append({'width': width, 'height': height, 'rootText': '200%'})
-        report['checks'].append('School and account disclosures clear the measured header and mobile navigation at 390×320 and 640×360 with 200% text; native Tab reaches search, clear, school choice and the last account action, reverse traversal reaches close, and closing restores the opener')
+        report['checks'].append('School and account disclosures clear the measured header and mobile navigation at 390×320 and 640×360 with 200% text; native Tab reaches unobscured search, clear, school choice and the last account action, reverse traversal reaches an unobscured close control, and closing restores the opener')
     finally:
         await page.locator('html').evaluate('(node,value) => { node.style.fontSize=value; }', original_font)
         await page.set_viewport_size(original)

@@ -459,9 +459,9 @@ function RollupView({
             <CartesianGrid strokeDasharray="4 8" stroke="var(--border)" />
             <XAxis dataKey="idx" tick={{ fontSize: 11 }} />
             <YAxis domain={[0, 100]} unit="%" width={52} />
-            <Tooltip formatter={(value: number) => [`${value?.toFixed(2)}%`, 'weighted']} />
+            <Tooltip formatter={(value: number) => [`${value?.toFixed(2)}%`, '加權']} />
             <Legend />
-            <Bar name="weighted %" dataKey="pct" fill="var(--brand)" radius={[8, 8, 2, 2]} />
+            <Bar name="加權百分比" dataKey="pct" fill="var(--brand)" radius={[8, 8, 2, 2]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -484,8 +484,8 @@ function DetailView({
     return (
       <p style={{ color: 'var(--muted)' }}>
         {itemScores.length === 0
-          ? '此課程尚無可讀取之項目級分數，或所有列缺 score／max_points。'
-          : '無法將分數換算為平均達成率（請確認評分項目有合理 max_points）。'}
+          ? '此課程尚無可讀取的項目分數，或列上缺少得分／滿分。'
+          : '無法將分數換算為平均達成率（請確認評分項目有合理滿分）。'}
       </p>
     );
   }
@@ -493,7 +493,7 @@ function DetailView({
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-          各評分項目以「(score clamp 至 max)／max」之平均達成率表示；可由「入列 CSV／XLSX 匯出」做大量匯出。
+          各評分項目以「分數上限內的得分／滿分」之平均達成率表示；可由「入列 CSV／XLSX 匯出」做大量匯出。
         </p>
         <button
           type="button"
@@ -508,7 +508,7 @@ function DetailView({
             <CartesianGrid strokeDasharray="4 8" stroke="var(--border)" />
             <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-25} height={90} dx={6} dy={16} />
             <YAxis domain={[0, 100]} unit="%" width={52} />
-            <Tooltip formatter={(value: number) => [`${value?.toFixed(2)}%`, 'avg 達成率']} />
+            <Tooltip formatter={(value: number) => [`${value?.toFixed(2)}%`, '平均達成率']} />
             <Legend />
             <Bar name="平均達成率" dataKey="avgPct" fill="var(--success)" radius={[8, 8, 2, 2]} />
           </BarChart>
@@ -552,7 +552,7 @@ function QuizView({
             <YAxis />
             <Tooltip />
             <Legend />
-            <Bar name="avg score" dataKey="avg" fill="var(--brand)" />
+            <Bar name="平均分數" dataKey="avg" fill="var(--brand)" />
             <Bar name="繳交人次" dataKey="students" fill="var(--info)" />
           </BarChart>
         </ResponsiveContainer>
@@ -563,7 +563,7 @@ function QuizView({
             <tr style={{ background: 'var(--bg-soft)' }}>
               <th style={cellStyle}>試卷</th>
               <th style={cellStyle}>人次</th>
-              <th style={cellStyle}>繳交 attempt</th>
+              <th style={cellStyle}>繳交次數</th>
               <th style={cellStyle}>平均</th>
               <th style={cellStyle}>最高</th>
               <th style={cellStyle}>最低</th>
@@ -596,11 +596,11 @@ function LiveView({
   courseId: string;
   csvDownload: (rows: Record<string, unknown>[], filename: string) => void;
 }) {
-  if (rows.length === 0) return <p style={{ color: 'var(--muted)' }}>此課程尚無 live session。</p>;
+  if (rows.length === 0) return <p style={{ color: 'var(--muted)' }}>此課程尚無即時課堂。</p>;
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <p style={{ color: 'var(--muted)', fontSize: 13 }}>每場 live session 的簽到統計。</p>
+        <p style={{ color: 'var(--muted)', fontSize: 13 }}>每場即時課堂的簽到統計。</p>
         <button
           type="button"
           style={smallBtnStyle}
@@ -612,7 +612,7 @@ function LiveView({
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ background: 'var(--bg-soft)' }}>
-              <th style={cellStyle}>session</th>
+              <th style={cellStyle}>課堂</th>
               <th style={cellStyle}>開始</th>
               <th style={cellStyle}>結束</th>
               <th style={cellStyle}>總人次</th>

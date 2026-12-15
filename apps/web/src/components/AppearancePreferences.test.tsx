@@ -1,8 +1,9 @@
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppearancePreferences } from './AppearancePreferences';
 import { appearanceBootstrap } from '@/lib/appearanceBootstrap';
 import {
+  applyWebAppearancePreferences,
   defaultWebPreferences,
   resolveAccentPalette,
   webPreferencesStorageKey,
@@ -95,6 +96,70 @@ it('matches the browser chrome to the chosen theme and follows later system chan
     expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
   } finally {
     metas.forEach((meta) => meta.remove());
+  }
+});
+it('keeps explicit dark chrome when route navigation replaces metadata on a light system', async () => {
+  const previous = document.createElement('meta');
+  previous.name = 'theme-color';
+  previous.content = '#ffffff';
+  document.head.append(previous);
+  setPreferences({ theme: 'dark' });
+  const { unmount } = render(<AppearancePreferences />);
+  const replacements = ['light', 'dark'].map((mode) => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.setAttribute('media', `(prefers-color-scheme: ${mode})`);
+    meta.content = mode === 'dark' ? '#111214' : '#ffffff';
+    return meta;
+  });
+  try {
+    expect(previous.content).toBe('#111214');
+    act(() => previous.replaceWith(...replacements));
+    await waitFor(() => {
+      for (const meta of replacements) {
+        expect(meta.content).toBe('#111214');
+        expect(meta.hasAttribute('media')).toBe(false);
+      }
+    });
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    unmount();
+    await act(async () => {
+      replacements[0].content = '#ffffff';
+      await Promise.resolve();
+    });
+    expect(replacements[0].content).toBe('#ffffff');
+  } finally {
+    unmount();
+    previous.remove();
+    replacements.forEach((meta) => meta.remove());
+  }
+});
+it('preserves the displayed appearance when route metadata resets existing theme tags', async () => {
+  const meta = document.createElement('meta');
+  meta.name = 'theme-color';
+  meta.content = '#ffffff';
+  document.head.append(meta);
+  setPreferences({ theme: 'light' });
+  const { unmount } = render(<AppearancePreferences />);
+  try {
+    act(() => applyWebAppearancePreferences(document, {
+      ...defaultWebPreferences.appearance,
+      theme: 'dark',
+      themeColor: '#FF6B35',
+      fontSize: 'large',
+    }));
+    const displayedStyles = document.documentElement.style.cssText;
+    act(() => {
+      meta.content = '#ffffff';
+      meta.setAttribute('media', '(prefers-color-scheme: light)');
+    });
+    await waitFor(() => expect(meta.content).toBe('#111214'));
+    expect(meta.hasAttribute('media')).toBe(false);
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.style.cssText).toBe(displayedStyles);
+  } finally {
+    unmount();
+    meta.remove();
   }
 });
 it('recalculates a custom accent when the system theme changes and releases listeners', () => {

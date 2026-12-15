@@ -1758,13 +1758,15 @@ function SettingsContent({
           <span id="settings-unsaved-note" hidden>
             有未儲存的變更
           </span>
-          <Link
-            className={styles.profileLink}
-            href={campusServiceHref('/profile', campusSearch)}
-            transitionTypes={['nav-back']}
-          >
-            <span aria-hidden="true">←</span> 返回個人資料
-          </Link>
+          {activeSection !== 'home' && (
+            <Link
+              className={styles.profileLink}
+              href={campusServiceHref('/profile', campusSearch)}
+              transitionTypes={['nav-back']}
+            >
+              <span aria-hidden="true">←</span> 返回個人資料
+            </Link>
+          )}
           <Link
             className={styles.profileLink}
             href={campusServiceHref('/support', campusSearch)}
@@ -1782,16 +1784,19 @@ function SettingsContent({
           aria-labelledby={activeSection === 'home' ? undefined : `settings-nav-${activeSection}`}
           tabIndex={-1}
         >
-          {activeSection !== 'home' && (
-            <Link
-              className={styles.backToSettings}
-              href={sectionHref('home')}
-              onClickCapture={openSettingsLinkInPlace}
-              transitionTypes={['nav-back']}
-            >
-              <span aria-hidden="true">←</span> {t('返回設定', 'Back to settings')}
-            </Link>
-          )}
+          <Link
+            className={styles.backToSettings}
+            href={activeSection === 'home'
+              ? campusServiceHref('/profile', campusSearch)
+              : sectionHref('home')}
+            onClickCapture={activeSection === 'home' ? undefined : openSettingsLinkInPlace}
+            transitionTypes={['nav-back']}
+          >
+            <span aria-hidden="true">←</span>{' '}
+            {activeSection === 'home'
+              ? t('返回個人資料', 'Back to profile')
+              : t('返回設定', 'Back to settings')}
+          </Link>
           {!localPrefsSaved && (
             <p role="alert" className={styles.notice}>
               此瀏覽器無法儲存外觀設定，這次調整只會保留到關閉頁面。

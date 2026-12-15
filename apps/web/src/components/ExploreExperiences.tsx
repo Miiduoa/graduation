@@ -23,7 +23,6 @@ import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from './TronClassConnectProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
-  EVERYDAY_SERVICE_HREFS,
   SERVICE_CATEGORIES,
   directoryServiceStatus,
   flattenCampusServices,
@@ -429,9 +428,6 @@ export function ExploreExperiences() {
           ) : (
             <ul className={styles.serviceCategories}>
               {SERVICE_CATEGORIES.map((category) => {
-                const preview = EVERYDAY_SERVICE_HREFS[category.id]
-                  .flatMap((href) => services.filter((service) => service.href === href))
-                  .slice(0, 3);
                 return (
                   <li key={category.id}>
                     <Link
@@ -445,14 +441,6 @@ export function ExploreExperiences() {
                       </span>
                       <span className={styles.tileText}>
                         <strong>{label(category.label)}</strong>
-                        <small>
-                          {preview.map((service, index) => (
-                            <span key={service.href} className={styles.previewName}>
-                              {label(service.name)}
-                              {index < preview.length - 1 && '、'}
-                            </span>
-                          ))}
-                        </small>
                       </span>
                     </Link>
                   </li>

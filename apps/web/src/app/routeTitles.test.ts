@@ -7,11 +7,16 @@ const app = join(process.cwd(), 'src/app');
 
 /** Old addresses that only send the visitor on; they never show a page of their own. */
 const REDIRECT_ONLY = new Set([
+  'academics',
+  'admin/students',
+  'assistant',
   'auth/platform/class-workspace/[workspaceId]',
   'hub',
   'join',
+  'learning',
   'me',
   'shops',
+  'staff',
   'today',
   'today-v2',
 ]);

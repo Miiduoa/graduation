@@ -6,7 +6,11 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { expect, it, vi } from 'vitest';
 
 import { dispatchFnRequest, type FnRuntime } from './fnDispatch';
-import { LMS_FIXTURE_HOMEWORK_DONE, LMS_FIXTURE_HOMEWORK_OPEN } from './fixtures/tronclass-lms-readonly';
+import {
+  LMS_FIXTURE_COURSE,
+  LMS_FIXTURE_HOMEWORK_DONE,
+  LMS_FIXTURE_HOMEWORK_OPEN,
+} from './fixtures/tronclass-lms-readonly';
 import { createLoginRateGate } from './loginRateLimit';
 import type { LmsReadonlySource } from './tronClassLmsSource';
 
@@ -39,7 +43,9 @@ it.skipIf(!hasEmulators)('keeps student homework private and stops cached and fr
       fetchCourses: async (cookies, { userId, status }) => {
         schoolRead();
         expect(userId).toBe(Number(cookies.session));
-        return status === 'ongoing' ? [{ id: courseFor(cookies.session), name: '試點課程' }] : [];
+        return status === 'ongoing'
+          ? [{ ...LMS_FIXTURE_COURSE, id: courseFor(cookies.session), name: '試點課程' }]
+          : [];
       },
       fetchHomeworkPage: async (cookies, courseId) => {
         schoolRead();

@@ -3,7 +3,7 @@
   "inputTree": "c59d0836f3d0980f004a0368891527957b017d4e",
   "inputAppSha256": "ebab4626e20f64204db95528e2cd2819c6270c0d2f0efa6f440aaac9f71a5636",
   "baseManifestSha256": "8e0877e879c00830611cd2bfd7eb86986f02448c384b799dba7c6c1996471004",
-  "composedManifestSha256": "601cc595f84c8d2ce37430a23558c7ca64b0cdf390b53a253957f922f8e89518",
+  "composedManifestSha256": "a17db967cd7d910e5e7079d7a3dde66a7acfe022e32f8f17ff79f804967ad76b",
   "adapterSha256": "b61078916cd57d0161493060376103a2277fcaf79b12d760e2f579ba2fb20ab6",
   "sourceFiles": {
     "apps/api/src/lost-found/contracts.ts": {

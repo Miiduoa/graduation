@@ -6,7 +6,7 @@
   "imageTag": "nuni-legacy-security:20261115",
   "publishedImage": "registry.fly.io/nuni-web@sha256:da056fd9d05cf22522aabb3fb2634f592462ec0cb270019444439918ba9e8959",
   "platform": "linux/amd64",
-  "runtimeNodeImage": "node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5",
+  "runtimeNodeImage": "node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0",
   "targetNextVersion": "16.4.5",
   "expectedRootOverrides": {
     "sharp": "0.35.5",

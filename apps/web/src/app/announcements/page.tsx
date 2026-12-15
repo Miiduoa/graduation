@@ -367,9 +367,9 @@ function AnnouncementReader({
       ) : null}
       <div className={styles.resultBar}>
         <div className={styles.resultInfo}>
-          {showFeed && (
+          {showFeed && hasFilters && (
             <p role="status" aria-live="polite">
-              {hasFilters ? `找到 ${filtered.length} 則公告` : `共 ${filtered.length} 則公告`}
+              {`找到 ${filtered.length} 則公告`}
               {filtered.length > visibleAnnouncements.length
                 ? `，目前顯示 ${visibleAnnouncements.length} 則`
                 : ''}
@@ -571,7 +571,6 @@ export default function AnnouncementsPage(props: {
     <SiteShell
       schoolName={visible ? context.schoolName : undefined}
       title="校園公告"
-      subtitle="免登入即可閱讀各處室公告。"
     >
       {!visible ? (
         <section className={styles.status}>

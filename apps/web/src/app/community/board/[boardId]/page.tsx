@@ -11,6 +11,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { CommunityAccess } from '../../_components/CommunityAccess';
 import { SiteShell } from '@/components/SiteShell';
+import { CampusIcon } from '@/components/CampusIcon';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
@@ -155,7 +156,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
                 style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }}
               />
             ) : (
-              '🗂'
+              <CampusIcon name="community" size={28} />
             )}
           </div>
           <div style={{ flex: 1 }}>
@@ -173,7 +174,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
               alignItems: 'center',
               gap: 5,
               padding: '6px 12px',
-              borderRadius: 999,
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--brand)',
               background: subscribed ? 'var(--brand)' : 'transparent',
               color: subscribed ? 'var(--on-brand)' : 'var(--brand)',
@@ -182,7 +183,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
               fontWeight: 700,
             }}
           >
-            {subscribed ? '🔔 已訂閱' : '訂閱'}
+            {subscribed ? '已訂閱' : '訂閱'}
           </button>
           <Link
             href={`/community/post/new?boardId=${encodeURIComponent(boardId)}&schoolId=${encodeURIComponent(schoolId)}`}
@@ -212,9 +213,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
 
       {posts.length === 0 ? (
         <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>📝</div>
           <div style={{ fontWeight: 700, color: 'var(--text)' }}>此看板尚未有貼文</div>
-          <div style={{ fontSize: 12, marginTop: 6 }}>成為第一篇吧</div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -275,8 +274,8 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
                     fontWeight: 700,
                   }}
                 >
-                  <span>🤍 {likes}</span>
-                  <span>💬 {cc}</span>
+                  <span>讚 {likes}</span>
+                  <span>留言 {cc}</span>
                 </div>
               </Link>
             );

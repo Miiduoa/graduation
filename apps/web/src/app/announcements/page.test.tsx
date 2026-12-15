@@ -338,7 +338,7 @@ it('does not show an empty school state before the first feed returns', async ()
   expectAnnouncementLoading();
   await act(async () => pending.resolve(snapshot(announcementDocument('校園公告實際內容'))));
   await screen.findByText('校園公告實際內容');
-  expect(screen.getByText(/共 \d+ 則公告/)).toBeTruthy();
+  expect(screen.queryByText(/共 \d+ 則公告/)).toBeNull();
   expect(screen.queryByText('本站還沒接上這間學校的公告。')).toBeNull();
 });
 
@@ -881,14 +881,14 @@ it('keeps undated and future rows out of the student wall and 全部公告, and 
   }) as never);
   render(<AnnouncementsPage />);
   await screen.findByText('日常選課');
-  expect(screen.getByText(/共 1 則公告/)).toBeTruthy();
+  expect(screen.queryByText(/共 1 則公告/)).toBeNull();
   expect(screen.getByRole('button', { name: '全部公告' })).toBeTruthy();
   expect(screen.queryByText('無日期稿')).toBeNull();
   expect(screen.queryByText('未來稿')).toBeNull();
   expect(screen.queryByText(/Cisco/)).toBeNull();
   expect(screen.queryByText(/點名計分單/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '全部公告' }));
-  expect(screen.getByText(/共 3 則公告/)).toBeTruthy();
+  expect(screen.queryByText(/共 3 則公告/)).toBeNull();
   expect(screen.getByText(/Cisco/)).toBeTruthy();
   expect(screen.getByText(/點名計分單/)).toBeTruthy();
   expect(screen.queryByText('無日期稿')).toBeNull();
@@ -939,6 +939,7 @@ it('keeps the selected filters in detail links and restores them from the addres
   expect(Object.fromEntries(href.searchParams)).toMatchObject(query);
   expect(screen.queryByText('校園講座')).toBeNull();
   expect((screen.getByLabelText('搜尋公告') as HTMLInputElement).value).toBe('選課');
+  expect(screen.getByText('找到 1 則公告')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
   expect(screen.getByText('校園講座')).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByLabelText('搜尋公告'));

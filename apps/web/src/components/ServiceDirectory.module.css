@@ -185,12 +185,12 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  min-height: 36px;
-  padding: 6px 14px;
+  min-height: 44px;
+  padding: 8px 14px;
   color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--font-label-size);
   line-height: 1.4;
   white-space: nowrap;

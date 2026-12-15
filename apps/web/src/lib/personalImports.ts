@@ -2,7 +2,9 @@
 
 import {
   createPersonalImportId,
+  isUnscheduledTimetableImport,
   periodProfileForSchool,
+  personalImportRecordsForAccountSync,
   planPersonalImport,
   preparePersonalImportBackupRestore,
   undoPersonalImportBatch,
@@ -32,6 +34,11 @@ export const PERSONAL_IMPORT_LIMIT = 2000;
 
 export function personalImportsStorageKey(scope: PersonalImportScope) {
   return `campus.personal-imports.v1:${encodeURIComponent(scope.owner)}:${encodeURIComponent(scope.schoolId)}`;
+}
+
+/** Device-only TronClass courses with no meeting times. Older v1 parsers never read this key. */
+export function personalImportLocalCreditStorageKey(scope: PersonalImportScope) {
+  return `campus.personal-imports.local-credit.v1:${encodeURIComponent(scope.owner)}:${encodeURIComponent(scope.schoolId)}`;
 }
 
 function readPersonalImportLedger(scope: PersonalImportScope) {
@@ -71,7 +78,12 @@ function readPersonalImportLedger(scope: PersonalImportScope) {
       // Expo owns the undo history. Carry it through Web writes from the same
       // ledger snapshot as the records before retiring an adopted checkpoint.
       const batches: unknown = adopted?.ledger.batches ?? (raw ? JSON.parse(raw).batches : undefined);
-      const ledger = { version: 1 as const, ...state, batches: isPersonalImportBatchHistory(batches) ? batches : undefined };
+      const ledger = {
+        version: 1 as const,
+        ...state,
+        records: personalImportRecordsForAccountSync(state.records),
+        batches: isPersonalImportBatchHistory(batches) ? batches : undefined,
+      };
       const published = recovery.detachJournal(shouldMarkCommit
         ? serializePersonalImportBrowserCommit(ledger)
         : JSON.stringify(ledger));
@@ -130,8 +142,82 @@ function parseLedgerSyncState(scope: PersonalImportScope, raw: string | null): P
   return parsePersonalImportSyncState(value, scope.schoolId);
 }
 
+function parseLocalCreditRecords(scope: PersonalImportScope, raw: string | null): PersonalImportRecord[] {
+  if (!raw) return [];
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('version' in data) ||
+      data.version !== 1 ||
+      !('records' in data) ||
+      !Array.isArray(data.records) ||
+      data.records.length > PERSONAL_IMPORT_LIMIT
+    )
+      throw new Error();
+    const ids = new Set<string>();
+    for (const row of data.records as PersonalImportRecord[]) {
+      if (
+        !row ||
+        row.schoolId !== scope.schoolId ||
+        typeof row.id !== 'string' ||
+        ids.has(row.id) ||
+        typeof row.batchId !== 'string' ||
+        typeof row.importedAt !== 'string' ||
+        !row.source ||
+        typeof row.source.rawText !== 'string' ||
+        !isUnscheduledTimetableImport(row) ||
+        validatePersonalImportRow(row, {
+          periodProfile: periodProfileForSchool(scope.schoolId),
+        }).some((issue) => issue.severity === 'error')
+      )
+        throw new Error();
+      ids.add(row.id);
+    }
+    return data.records as PersonalImportRecord[];
+  } catch {
+    throw new Error('這份匯入紀錄暫時讀不到，原始資料仍保留。請勿清除瀏覽器資料，稍後再試。');
+  }
+}
+
+function readLocalCreditRecords(scope: PersonalImportScope): PersonalImportRecord[] {
+  return parseLocalCreditRecords(scope, localStorage.getItem(personalImportLocalCreditStorageKey(scope)));
+}
+
+function writeLocalCreditRecords(scope: PersonalImportScope, records: PersonalImportRecord[]) {
+  const key = personalImportLocalCreditStorageKey(scope);
+  if (!records.length) {
+    localStorage.removeItem(key);
+    return;
+  }
+  localStorage.setItem(key, JSON.stringify({ version: 1, records }));
+}
+
+function mergePersonalImportViews(
+  main: readonly PersonalImportRecord[],
+  localCredit: readonly PersonalImportRecord[],
+): PersonalImportRecord[] {
+  const rows = new Map<string, PersonalImportRecord>();
+  for (const row of personalImportRecordsForAccountSync(main)) rows.set(row.id, row);
+  for (const row of localCredit) if (!rows.has(row.id)) rows.set(row.id, row);
+  for (const row of main) {
+    if (isUnscheduledTimetableImport(row) && !rows.has(row.id)) rows.set(row.id, row);
+  }
+  return [...rows.values()];
+}
+
+function restoreLocalCreditRaw(scope: PersonalImportScope, previous: string | null) {
+  const key = personalImportLocalCreditStorageKey(scope);
+  if (previous === null) localStorage.removeItem(key);
+  else localStorage.setItem(key, previous);
+}
+
 export function readPersonalImports(scope: PersonalImportScope): PersonalImportRecord[] {
-  return readPersonalImportLedger(scope).records();
+  return mergePersonalImportViews(
+    readPersonalImportLedger(scope).records(),
+    readLocalCreditRecords(scope),
+  );
 }
 
 export function readPersonalImportSyncState(scope: PersonalImportScope): PersonalImportSyncState {
@@ -160,8 +246,18 @@ export async function withPersonalImportSyncLock<T>(
     controller?.signal.throwIfAborted();
     if (!active()) throw new Error('帳號或校園已切換，這次同步已停止。');
     const ledger = readPersonalImportLedger(scope);
+    const main = ledger.records();
+    const stuck = main.filter((row) => isUnscheduledTimetableImport(row));
+    if (stuck.length) {
+      writeLocalCreditRecords(
+        scope,
+        mergePersonalImportViews([], [...readLocalCreditRecords(scope), ...stuck]).filter(
+          (row) => isUnscheduledTimetableImport(row),
+        ),
+      );
+    }
     let persisted: PersonalImportLocalState = {
-      records: ledger.records(),
+      records: personalImportRecordsForAccountSync(main),
       sync: ledger.sync(),
     };
     const checkpoint = async (state: PersonalImportLocalState) => {
@@ -208,12 +304,22 @@ async function mutate<T>(
     signal?.throwIfAborted();
     if (!active()) throw new Error('帳號或校園已切換，請重新開啟匯入。');
     const ledger = readPersonalImportLedger(scope);
-    const { rows, result } = action(ledger.records());
+    const existing = mergePersonalImportViews(ledger.records(), readLocalCreditRecords(scope));
+    const { rows, result } = action(existing);
     if (rows.length > PERSONAL_IMPORT_LIMIT)
       throw new Error('這台裝置已存滿 2,000 筆，請先匯出備份並移除不再需要的紀錄。');
+    const nextSyncable = personalImportRecordsForAccountSync(rows);
+    const nextLocal = rows.filter((row) => isUnscheduledTimetableImport(row));
+    const previousLocal = localStorage.getItem(personalImportLocalCreditStorageKey(scope));
     try {
-      ledger.prepareWrite({ records: rows, sync: ledger.sync() })();
+      writeLocalCreditRecords(scope, nextLocal);
     } catch {
+      throw new Error('這次沒有存成，可能是裝置空間不足或瀏覽器禁止儲存。草稿還在，請稍後再試。');
+    }
+    try {
+      ledger.prepareWrite({ records: nextSyncable, sync: ledger.sync() })();
+    } catch {
+      restoreLocalCreditRaw(scope, previousLocal);
       throw new Error('這次沒有存成，可能是裝置空間不足或瀏覽器禁止儲存。草稿還在，請稍後再試。');
     }
     window.dispatchEvent(new Event(PERSONAL_IMPORT_CHANGE));

@@ -7,9 +7,11 @@
   gap: 24px;
   width: 100%;
   min-width: 0;
+  container: today-screen / inline-size;
 }
 
-/* Title and date share a reading edge; the weekly action keeps its own column. */
+/* Title and date share a reading edge; the weekly action has its own column
+   while the available width can accommodate the current text size. */
 .header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -46,6 +48,22 @@
 .planWeek {
   grid-area: action;
   min-inline-size: 0;
+}
+
+@container today-screen (max-width: 16em) {
+  .header {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'title'
+      'date'
+      'action';
+  }
+
+  .planWeek {
+    justify-self: start;
+    max-inline-size: 100%;
+    margin-block-start: 12px;
+  }
 }
 
 .calendarAction,
