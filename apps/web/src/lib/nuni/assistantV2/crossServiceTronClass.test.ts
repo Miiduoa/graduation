@@ -89,6 +89,18 @@ describe('compound coursework preserves its school material source', () => {
     expect(f.writes).toEqual([]);
   });
 
+  it('keeps both binding revisions of one overlapping task so materials grouping sees the conflict', async () => {
+    const f = await fixture();
+    f.school.tasks.push({ ...f.school.tasks[0],
+      courseworkSource: { ...f.school.tasks[0].courseworkSource, revision: 'd'.repeat(32) } });
+    const { result, plan } = await f.ask('查未交作業，找相關教材，查餐廳');
+    expect(plan.steps.find(step => step.label === '找課程教材')?.status).toBe('blocked');
+    expect(f.adapter.tronClassOverview).not.toHaveBeenCalled();
+    expect(f.nativeMaterials).not.toHaveBeenCalled();
+    expect(f.dining).toHaveBeenCalledOnce();
+    expect(result.answer).not.toContain('校方資料結構講義');
+  });
+
   it('deduplicates same-course school work and keeps truncated material coverage partial', async () => {
     const f = await fixture();
     f.school.tasks.push({ ...f.school.tasks[0], id: 'tronclass_12_52',

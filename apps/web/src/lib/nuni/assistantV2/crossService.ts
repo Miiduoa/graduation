@@ -330,7 +330,7 @@ export async function runCrossService(input: {
   const results = new Map<string, unknown>();
   const gradingSources = new Map<string, GradingGuard>();
   const emptyWorkSources = new Map<string, string>();
-  const pendingTasks = (operation: CrossServiceOperation, includeUndated = false) => {
+  const pendingTasks = (operation: CrossServiceOperation, includeUndated = false, keepSourceRevisions = false) => {
     const selected = new Map<string, Obj>();
     for (const dependency of operation.dependsOn) {
       const source = request.operations.find(previous => previous.id === dependency);
@@ -341,7 +341,12 @@ export async function runCrossService(input: {
         if (task.submitted !== false || task.state !== 'open' || typeof task.id !== 'string' ||
             typeof task.courseId !== 'string' || (taskKind && task.kind !== taskKind)) continue;
         if (!includeUndated && (typeof task.dueAt !== 'string' || Date.parse(task.dueAt) <= now)) continue;
-        selected.set(String(task.source || 'native') + ':' + task.courseId + ':' + task.kind + ':' + task.id, task);
+        // Materials grouping must see both binding revisions of one task to
+          // detect a conflict; other consumers keep one row per task.
+          const revision = keepSourceRevisions && task.courseworkSource && typeof task.courseworkSource === 'object'
+            ? String((task.courseworkSource as Obj).revision || '') : '';
+          selected.set(String(task.source || 'native') + ':' + task.courseId + ':' + task.kind + ':' + task.id +
+            (revision ? ':' + revision : ''), task);
       }
     }
     return [...selected.values()].sort((a, b) => (typeof a.dueAt === 'string' ? Date.parse(a.dueAt) : Infinity) -
@@ -572,7 +577,7 @@ export async function runCrossService(input: {
         const coursesBySource = new Map<string, MaterialCourse>();
         const invalidSources = new Set<string>();
         let unverifiedSource = false;
-        for (const task of pendingTasks(operation, true)) {
+        for (const task of pendingTasks(operation, true, true)) {
           const source = materialCourse(task);
           if (!source) { unverifiedSource = true; continue; }
           const key = source.source === 'tronclass' ? 'tronclass:' + source.courseId : 'native:' + source.workspaceId;
