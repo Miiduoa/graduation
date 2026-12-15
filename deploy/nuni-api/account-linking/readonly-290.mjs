@@ -143,6 +143,9 @@ export function compareMigrations(image, rows, options = {}) {
   const unexpected = [...registered.keys()]
     .filter(id => !image.has(id) && id !== INITIAL_SCHEMA_MIGRATION_ID)
     .sort(byId);
+  const includes286 = [...image.keys(), ...registered.keys()].some(
+    (id) => typeof id === 'string' && id.startsWith('286_'),
+  );
   const checksumDrift = [...registered.entries()]
     .filter(([id, checksum]) => {
       if (id === INITIAL_SCHEMA_MIGRATION_ID) return checksum !== baselineChecksum;
@@ -178,6 +181,7 @@ export function compareMigrations(image, rows, options = {}) {
     pending,
     unexpected,
     checksumDrift,
+    includes286,
     imageCount: image.size,
     registeredCount: registered.size,
   };
@@ -197,6 +201,7 @@ export async function reportMigrations({ query, image, baselineChecksum }) {
       objectOwners: owners.objects,
       objectOwnerRole: owners.objectOwnerRole,
       objectOwnerSettable: owners.objectOwnerSettable,
+      objectOwnerMember: owners.objectOwnerMember,
       manifestOwner: owners.manifestOwner,
       manifestInsertHeld: owners.manifestInsertHeld,
       objectOwnerGate: owners.gate,

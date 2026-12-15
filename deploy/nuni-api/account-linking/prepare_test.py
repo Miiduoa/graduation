@@ -185,7 +185,9 @@ class PackagingTests(unittest.TestCase):
              str(HERE / 'fly-migrate-288.test.mjs'),
              str(HERE / 'launch-288-migrate.test.mjs'),
              str(HERE / 'verify-migration-session.test.mjs'),
-             str(HERE / 'timeout-preflight-288.test.mjs')],
+             str(HERE / 'timeout-preflight-288.test.mjs'),
+             str(HERE / 'object-owner-287289.test.mjs'),
+             str(HERE / 'readonly-290.test.mjs')],
             cwd=HERE, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

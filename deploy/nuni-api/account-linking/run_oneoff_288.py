@@ -40,21 +40,29 @@ Modes:
   migrate287289 — apply 287 then 289 when 288 and 290 are already registered
                (out-of-order gap fill). Same inject / launch-288-migrate.mjs →
                fly-migrate-288.mjs → dist/migrate.js path as 290. Sequence is
-               readonly290, gate, Neon restore point pre-287289-prod-<Taipei
-               time>, timeout-preflight, migrate, readonly290 again. The gate
-               refuses unless 288 and 290 are registered with ee03d488… /
-               0f920ad8…, pending is exactly 287 then 289 (no 286 or other),
-               unexpected is empty after dropping the API's known 001_initial
-               baseline, that baseline matches dist/schema.sql,
-               checksumDrift is empty, and the image's 287 / 289 files hash to
-               b3b2b66d… / dfdbf4c6…. After apply, both registered rows and
-               image hashes must still equal those constants (image==registered
-               of a different hash is not enough). platform_assistant_permissions must be
-               owned by nuni_migrator and neondb_owner must already have SET
-               privilege on that role; the migrate transaction then SET LOCAL
-               ROLE nuni_migrator. Needs a probe-root
-               record and --confirm=run-287289-oneoff. --mode=migrate and
-               --mode=migrate290 both refuse this pending set.
+               readonly290, gate, Neon restore point (reuse
+               pre-287289-prod-20261215-0134 when that branch exists; otherwise
+               create pre-287289-prod-<Taipei time>), timeout-preflight,
+               migrate, readonly290 again. The gate refuses unless 288 and 290
+               are registered with ee03d488… / 0f920ad8…, pending is exactly
+               287 then 289, 286 is absent from the image and from
+               schema_migrations (not only from pending), unexpected is empty after
+               dropping the API's known 001_initial baseline, that baseline
+               matches dist/schema.sql, checksumDrift is empty, and the image's
+               287 / 289 files hash to b3b2b66d… / dfdbf4c6…. After apply, both
+               registered rows and image hashes must still equal those
+               constants (image==registered of a different hash is not enough).
+               platform_assistant_permissions must be owned by nuni_migrator.
+               readonly290 / probe-root report whether neondb_owner is already
+               a MEMBER of nuni_migrator and must not GRANT. migrate287289 with
+               --confirm=run-287289-oneoff GRANTs nuni_migrator TO neondb_owner
+               only when that membership is missing (no password or other role
+               change). GRANT runs inside the same transaction as 287/289 DDL,
+               after BEGIN and after 286-absence and checksum checks pass.
+               SET LOCAL ROLE nuni_migrator before 287/289 DDL, RESET ROLE
+               before inserting schema_migrations. Failure rolls GRANT back.
+               Needs a probe-root record. --mode=migrate and --mode=migrate290
+               both refuse this pending set.
 
 Must run on a new Fly one-off machine (same pattern as 285 / composed RUNBOOK).
 Never prints secrets or connection strings. Never targets serving or do-not-touch
@@ -169,6 +177,7 @@ RESTORE_POINT_290_PREFIX = 'pre-290-prod'
 RESTORE_POINT_290_RECORD = 'restore-point-290.json'
 RESTORE_POINT_287289_PREFIX = 'pre-287289-prod'
 RESTORE_POINT_287289_RECORD = 'restore-point-287289.json'
+RESTORE_POINT_287289_EXISTING = 'pre-287289-prod-20261215-0134'
 GRANTS_CONFIRM = 'apply-288-grants'
 MODES = (
     'precheck', 'readonly', 'probe-root', 'timeout-preflight', 'migrate', 'grantsB',
@@ -584,6 +593,14 @@ def neonctl_restore_point_290_argv(name):
     return neonctl_restore_point_argv(name) + ['--no-compute', '--output', 'json']
 
 
+def neonctl_branches_list_argv(project_id=NEON_PROJECT_ID):
+    return [
+        'neonctl', 'branches', 'list',
+        '--project-id', project_id,
+        '--output', 'json',
+    ]
+
+
 def parse_neonctl_branch(text, name):
     text = strip_ansi(redact(text))
     start = text.find('{')
@@ -613,6 +630,65 @@ def parse_neonctl_branch(text, name):
         'parentId': NEON_PRODUCTION_BRANCH,
         'createdAt': created if isinstance(created, str) else None,
     }
+
+
+def parse_neonctl_branches(text):
+    text = strip_ansi(redact(text))
+    start_obj = text.find('{')
+    start_arr = text.find('[')
+    if start_obj == -1 and start_arr == -1:
+        raise ValueError('restore-point-unconfirmed')
+    if start_arr != -1 and (start_obj == -1 or start_arr < start_obj):
+        start = start_arr
+    else:
+        start = start_obj
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError as error:
+        raise ValueError('restore-point-unconfirmed') from error
+    if isinstance(data, list):
+        rows = data
+    elif isinstance(data, dict):
+        if isinstance(data.get('branches'), list):
+            rows = data['branches']
+        elif isinstance(data.get('items'), list):
+            rows = data['items']
+        else:
+            rows = []
+    else:
+        raise ValueError('restore-point-unconfirmed')
+    branches = []
+    for item in rows:
+        if not isinstance(item, dict):
+            continue
+        branch = item.get('branch') if isinstance(item.get('branch'), dict) else item
+        name = branch.get('name')
+        branch_id = branch.get('id')
+        if not isinstance(name, str) or not isinstance(branch_id, str):
+            continue
+        branches.append({
+            'id': branch_id,
+            'name': name,
+            'parent_id': branch.get('parent_id') or branch.get('parentId'),
+            'created_at': branch.get('created_at') or branch.get('createdAt'),
+        })
+    return branches
+
+
+def existing_restore_point_287289(text, name=RESTORE_POINT_287289_EXISTING):
+    for row in parse_neonctl_branches(text):
+        if row.get('name') != name:
+            continue
+        dumped = json.dumps({
+            'branch': {
+                'id': row.get('id'),
+                'name': row.get('name'),
+                'parent_id': row.get('parent_id'),
+                'created_at': row.get('created_at'),
+            },
+        })
+        return parse_neonctl_branch(dumped, name)
+    return None
 
 
 def create_restore_point_290(runner, record_dir, now=None):
@@ -645,8 +721,42 @@ def create_restore_point_290(runner, record_dir, now=None):
     return branch
 
 
+def _write_restore_point_287289(record_dir, branch, reused=False):
+    record_dir = Path(record_dir)
+    record_dir.mkdir(parents=True, exist_ok=True)
+    dumped = json.dumps(branch, ensure_ascii=False) + '\n'
+    if URL_RE.search(dumped):
+        raise ValueError('record-leaked-url')
+    (record_dir / RESTORE_POINT_287289_RECORD).write_text(dumped)
+    log_event('oneoff.287289.restore_point', {**branch, 'reused': reused})
+    return branch
+
+
 def create_restore_point_287289(runner, record_dir, now=None):
-    """Create the pre-287289 Neon branch, or raise before anything is written."""
+    """Reuse pre-287289-prod-20261215-0134 if present; otherwise create a branch."""
+    list_argv = neonctl_branches_list_argv()
+    refuse_forbidden_target(' '.join(list_argv))
+    log_event('oneoff.287289.restore_point_list', {
+        'name': RESTORE_POINT_287289_EXISTING,
+        'argv': list_argv,
+    })
+    try:
+        listed = runner(list_argv)
+    except (OSError, ValueError) as error:
+        log_event('oneoff.287289.restore_point_failed', {'code': redact(type(error).__name__)})
+        raise ValueError('restore-point-failed') from error
+    list_out = redact(getattr(listed, 'stdout', '') or '')
+    list_err = redact(getattr(listed, 'stderr', '') or '')
+    if listed.returncode != 0:
+        log_event('oneoff.287289.restore_point_failed', {
+            'code': listed.returncode,
+            'stderr': list_err.strip()[:300],
+        })
+        raise ValueError('restore-point-failed')
+    existing = existing_restore_point_287289(list_out + '\n' + list_err)
+    if existing:
+        return _write_restore_point_287289(record_dir, existing, reused=True)
+
     name = restore_point_287289_name(now)
     argv = neonctl_restore_point_290_argv(name)
     refuse_forbidden_target(' '.join(argv))
@@ -665,14 +775,7 @@ def create_restore_point_287289(runner, record_dir, now=None):
         })
         raise ValueError('restore-point-failed')
     branch = parse_neonctl_branch(stdout + '\n' + stderr, name)
-    record_dir = Path(record_dir)
-    record_dir.mkdir(parents=True, exist_ok=True)
-    dumped = json.dumps(branch, ensure_ascii=False) + '\n'
-    if URL_RE.search(dumped):
-        raise ValueError('record-leaked-url')
-    (record_dir / RESTORE_POINT_287289_RECORD).write_text(dumped)
-    log_event('oneoff.287289.restore_point', branch)
-    return branch
+    return _write_restore_point_287289(record_dir, branch, reused=False)
 
 
 def require_secret_mode(path, code='owner-url-file-mode'):
@@ -1179,6 +1282,7 @@ def parse_readonly290_logs(text, machine_id=None):
                 'pending': pending,
                 'unexpected': unexpected,
                 'checksumDrift': drift,
+                'includes286': event.get('includes286') is True,
                 'imageCount': event.get('imageCount'),
                 'registeredCount': event.get('registeredCount'),
                 'objectOwners': _object_owner_rows(event.get('objectOwners')),
@@ -1187,6 +1291,7 @@ def parse_readonly290_logs(text, machine_id=None):
                     if isinstance(event.get('objectOwnerRole'), str) else None
                 ),
                 'objectOwnerSettable': event.get('objectOwnerSettable') is True,
+                'objectOwnerMember': event.get('objectOwnerMember') is True,
                 'manifestOwner': (
                     event.get('manifestOwner')
                     if isinstance(event.get('manifestOwner'), str) else None
@@ -1241,7 +1346,11 @@ def object_owner_gate_reason(report):
     manifest = by_name.get(MANIFEST_TABLE)
     if not manifest or not manifest.get('owner'):
         return 'object-missing'
-    if manifest.get('owner') != FORBIDDEN_ROLE and report.get('manifestInsertHeld') is not True:
+    if (
+        manifest.get('owner') != FORBIDDEN_ROLE
+        and manifest.get('owner') != REQUIRED_ROLE
+        and report.get('manifestInsertHeld') is not True
+    ):
         return 'schema-migrations-insert-not-held'
     return None
 
@@ -1330,6 +1439,17 @@ def pinned_registered_checksum(entry, expected):
     )
 
 
+def includes_286(report):
+    """True when 286 is pending, already registered, or present in the image."""
+    if report.get('includes286') is True:
+        return True
+    for key in ('pending', 'unexpected', 'checksumDrift'):
+        values = report.get(key) or []
+        if any(isinstance(item, str) and item.startswith('286_') for item in values):
+            return True
+    return False
+
+
 def migrate287289_refusals(report):
     """Every reason 287/289 must not run now. Empty list means the gate is open."""
     reasons = []
@@ -1366,7 +1486,7 @@ def migrate287289_refusals(report):
     )
     if reason289:
         reasons.append(reason289)
-    if any(item.startswith('286_') for item in pending):
+    if includes_286(report):
         reasons.append('includes-286')
     if pending != list(PENDING_287_289):
         reasons.append('pending-not-287-289')
@@ -1378,7 +1498,13 @@ def migrate287289_refusals(report):
     if baseline_reason:
         reasons.append(baseline_reason)
     owner_reason = object_owner_gate_reason(report)
-    if owner_reason:
+    if owner_reason == 'owner-role-not-settable':
+        # Missing membership is fixed by GRANT nuni_migrator TO neondb_owner
+        # under the same --confirm. Already a member but unable to SET ROLE
+        # still blocks; GRANT would not change that role.
+        if report.get('objectOwnerMember') is True:
+            reasons.append(owner_reason)
+    elif owner_reason:
         reasons.append(owner_reason)
     return reasons
 
@@ -1443,6 +1569,7 @@ def readonly290_summary(report):
         'objectOwners': list(report.get('objectOwners') or []),
         'objectOwnerRole': report.get('objectOwnerRole'),
         'objectOwnerSettable': report.get('objectOwnerSettable'),
+        'objectOwnerMember': report.get('objectOwnerMember'),
         'manifestOwner': report.get('manifestOwner'),
         'manifestInsertHeld': report.get('manifestInsertHeld'),
         'objectOwnerGate': report.get('objectOwnerGate'),
@@ -2497,6 +2624,8 @@ def main(argv=None, runner=default_runner, env=None):
                 dry['restorePointFirst'] = True
                 dry['restorePoint'] = name
                 dry['restorePointArgv'] = neonctl_restore_point_290_argv(name)
+                dry['restorePointListArgv'] = neonctl_branches_list_argv()
+                dry['restorePointReuseIfPresent'] = RESTORE_POINT_287289_EXISTING
                 dry['readonlyAfterMigrate'] = True
                 dry['expectedPending'] = list(PENDING_287_289)
             log_event('oneoff.288.dry_run', dry)
