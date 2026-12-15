@@ -14,7 +14,7 @@ import {
 /** Static opacities with reduced motion: still reads as "…" without moving. */
 const STILL_DOTS = [0.9, 0.6, 0.35] as const;
 const DOT_STEP = 160;
-const DOT_RISE = 300;
+const DOT_RISE = 360;
 const DOT_LOW = 0.3;
 
 /**
@@ -23,7 +23,7 @@ const DOT_LOW = 0.3;
  * screen is not focused. Decorative: the status text next to it is what screen
  * readers hear.
  */
-export function AssistantPendingDots({ color, size = 6 }: { color: string; size?: number }) {
+export function AssistantPendingDots({ color, size = 7 }: { color: string; size?: number }) {
   const reducedMotion = useReducedMotion();
   const focused = useOptionalScreenFocus();
   const first = useAnimatedValue(STILL_DOTS[0]);
@@ -83,6 +83,18 @@ export function AssistantPendingDots({ color, size = 6 }: { color: string; size?
             borderRadius: size / 2,
             backgroundColor: color,
             opacity,
+            // Each dot breathes in size with its brightness; still when motion is off.
+            transform: running
+              ? [
+                  {
+                    scale: opacity.interpolate({
+                      inputRange: [DOT_LOW, 1],
+                      outputRange: [0.75, 1],
+                      extrapolate: 'clamp',
+                    }),
+                  },
+                ]
+              : undefined,
           }}
         />
       ))}
