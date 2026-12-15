@@ -770,7 +770,7 @@ export function WorkspaceList({
                       : '先加入你的第一門課'
                     : '其他課程尚未讀取完成'}
                 </h3>
-                <p>請向授課老師索取邀請碼。</p>
+                <p>{directoryComplete ? '請向授課老師索取邀請碼。' : '學校課程尚未讀取完成，請先重新確認學校連接。'}</p>
                 <button
                   type="button"
                   className={shared.button}
