@@ -2,6 +2,7 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
+import { LMS_FIXTURE_COURSE } from './fixtures/tronclass-lms-readonly';
 import { handleTronClassIntegration, type TronClassRouteDependencies } from './tronClassIntegrationRoute';
 import type { LmsReadonlySource } from './tronClassLmsSource';
 import { TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
@@ -63,7 +64,7 @@ async function setupSourceRead() {
   });
   const source = {
     fetchCourses: vi.fn().mockImplementation(async (_cookies, options) => options.status === 'ongoing'
-      ? [{ id: 101, name: 'private-course-fixture', role: 'student', classroom_schedule: '星期三下午', teachers: [] }] : []),
+      ? [{ ...LMS_FIXTURE_COURSE, id: 101, name: 'private-course-fixture', role: 'student', classroom_schedule: '星期三下午', teachers: [] }] : []),
     fetchHomeworkPage: vi.fn().mockResolvedValue({ ok: true, value: { homework_activities: [
       { id: 201, course_id: 101, title: 'private-homework-fixture', submitted: false, deadline: '2099-01-01T00:00:00Z' },
     ], total: 1 } }),
@@ -104,7 +105,7 @@ it('refreshes coursework membership and feeds without a background timetable rea
   source.fetchCourses.mockImplementation(async (_cookies, options) => {
     if (options.includeSchedule) throw new Error('Timetable is read only during its explicit sync');
     return options.status === 'ongoing'
-      ? [{ id: 101, name: 'private-course-fixture', role: 'student', teachers: [] }] : [];
+      ? [{ ...LMS_FIXTURE_COURSE, id: 101, name: 'private-course-fixture', role: 'student', teachers: [] }] : [];
   });
   const response = await request({ action: 'sync', revision, overviewContents: true,
     courseContextVersion: 1, scheduleContextVersion: 1 });
@@ -126,7 +127,7 @@ it('keeps dated timetable enrichment in the explicit versioned course-index sync
   const datedMeetings = [{ date: '2026-12-14', startTime: '09:25', endTime: '11:15' }];
   const scheduleWindow = { startDate: '2026-12-14', endDate: '2026-12-27' };
   source.fetchCourses.mockImplementation(async (_cookies, options) => options.status === 'ongoing'
-    ? [{ id: 101, name: 'private-course-fixture', role: 'student', teachers: [],
+    ? [{ ...LMS_FIXTURE_COURSE, id: 101, name: 'private-course-fixture', role: 'student', teachers: [],
       ...(options.includeSchedule ? { datedMeetings, scheduleWindow } : {}) }] : []);
   const response = await request({ action: 'courses', revision, includeSchedule: true,
     courseContextVersion: 1, scheduleContextVersion: 1 });
