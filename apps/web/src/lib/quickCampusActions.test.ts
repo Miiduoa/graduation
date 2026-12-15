@@ -47,7 +47,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
       href === '/grades'
         ? '/grades?tab=semester'
         : href === '/merchant'
-          ? '/merchant/workspace?view=locations'
+          ? '/merchant/start'
           : href === '/dms' || href === '/messages'
             ? `${href}?inbox=school`
             : href,
@@ -73,7 +73,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/leave',
     '/leave/review',
     '/merchant/apply',
-    '/merchant/start',
+    '/merchant/workspace?view=locations',
     '/messages?inbox=platform',
     '/orders',
     '/privacy/manage',
@@ -99,26 +99,48 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
 });
 
 it.each(['school', 'platform'] as const)(
-  'keeps the legacy merchant destination on the real location list for the %s audience',
+  'keeps merchant discovery and explicit operating-workspace requests available for a %s account',
+  (audience) => {
+    expect(resolveCampusActions(['/merchant'], false, false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/start', destination: '/merchant', access: 'public' }),
+    ]);
+    expect(getQuickCampusActions('我想了解商家進駐', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/start', destination: '/merchant', access: 'public' }),
+    ]);
+    expect(getQuickCampusActions('打開在 nuni 開店', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/start', serviceId: 'merchant-start', access: 'public' }),
+    ]);
+    expect(getQuickCampusActions('打開店家工作區', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/workspace?view=locations', serviceId: 'merchant', access: 'platform' }),
+    ]);
+    expect(getQuickCampusActions('打開門市工作區', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/workspace?view=locations', serviceId: 'merchant-workspace', access: 'platform' }),
+    ]);
+  },
+);
+
+it.each(['school', 'platform'] as const)(
+  'keeps legacy merchant discovery public and deduplicated for the %s audience',
   (audience) => {
     expect(resolveCampusActions(['/merchant', '/merchant'], false, false, audience)).toEqual([
       expect.objectContaining({
-        href: '/merchant/workspace?view=locations',
+        href: '/merchant/start',
         destination: '/merchant',
-        name: '門市工作區',
-        access: 'platform',
+        name: '在 nuni 開店',
+        access: 'public',
       }),
     ]);
   },
 );
 
-it.each(['門市管理', '商家後台'])(
+it.each(['門市管理', '門市管理？', '商家後台', '店家後台'])(
   'keeps a legacy spoken merchant operations request out of the opening guide: %s',
   (utterance) => {
     expect(getQuickCampusActions(utterance, false, 'platform')).toEqual([
       expect.objectContaining({
         href: '/merchant/workspace?view=locations',
-        destination: '/merchant',
+        destination: '/merchant/workspace?view=locations',
+        serviceId: 'merchant',
         access: 'platform',
       }),
     ]);
@@ -127,6 +149,8 @@ it.each(['門市管理', '商家後台'])(
 
 it.each([
   ['打開店家後台', 'merchant'],
+  ['打開商家後台', 'merchant'],
+  ['開啟門市管理', 'merchant'],
   ['開啟門市工作區', 'merchant-workspace'],
 ])('opens merchant operations for the explicit request %s', (utterance, serviceId) => {
   expect(getQuickCampusActions(utterance, false, 'platform')).toEqual([

@@ -112,10 +112,12 @@
 
 | 指令用途 | 目的地 | 行為 |
 | --- | --- | --- |
-| 開店、開店流程、在 nuni 開店、店家合作 | `/merchant/start` | 新的 `merchant-start` 服務，只導向公開頁，不讀私人資料或代送申請 |
+| 開店、開店流程、在 nuni 開店、店家合作、了解進駐及舊語意探索 `/merchant` | `/merchant/start` | `merchant-start` 只導向公開頁，不讀私人資料或代送申請；保留原探索入口的公開性 |
 | 店家工作區、店家後台、門市訂單與營收 | `/merchant/workspace?view=locations` | 保留 `merchant` 的既有讀取能力與門市權限；手機保留原生營運分頁 |
-| 門市工作區、門市後台、舊語音目的地 `/merchant` | `/merchant/workspace?view=locations` | 保留語意目的地及帳號條件，導向真實授權門市清單 |
+| 門市工作區、門市後台、門市管理、商家後台 | `/merchant/workspace?view=locations` | 明確的營運短語經既有服務導航與帳號條件，導向真實授權門市清單 |
 
-整合補正的本機結果：Shared 7 檔 152 項、Web 助理相關 5 檔 152 項、Mobile 2 檔 84 項、語音捷徑／服務目錄／QuickCampusEntry 3 檔 406 項、頁籤標題 4 項全部通過。這些分批結果包含既有案例重跑，不與首輪數字相加宣稱全為新增測試。Shared 完整型別檢查、本輪 10 個 Web production 入口與其遞迴匯入的型別檢查，以及所改來源的 ESLint 亦通過；更新 shared runtime 後，兩份 browser 驗收 bundle 再次建置成功。
+與並行的 [PR #1320](https://github.com/Miiduoa/graduation/pull/1320) 合併時，保留主線的公開探索、開店說明別名、頁籤「開店」與防假成功測試，再補上營運入口及完整的 browser 步驟。只保留一份 `merchant-start` 服務與 capability，沒有重複定義或移除主線保護。
+
+整合補正的本機結果：Shared 7 檔 154 項、Web 助理相關 5 檔 152 項、Mobile 2 檔 84 項、語音捷徑／服務目錄／QuickCampusEntry 3 檔 412 項、頁籤標題 4 項全部通過。這些分批結果包含既有案例重跑，不與首輪數字相加宣稱全為新增測試。Shared 完整型別檢查、本輪 10 個 Web production 入口與其遞迴匯入的型別檢查，以及所改來源的 ESLint 亦通過；更新 shared runtime 後，兩份 browser 驗收 bundle 再次建置成功。
 
 合併、後端發布、Web 發布及正式商家驗收各自判定，不能以本機測試代表已上線。

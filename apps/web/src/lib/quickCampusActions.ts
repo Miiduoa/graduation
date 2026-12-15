@@ -1,7 +1,6 @@
 import { suggestCampusDestinations, type CampusQuickDestination } from '@campus/shared/src/campusIntent';
 import { assistantServiceHref, resolveAssistantServiceIntent, type AssistantServiceAudience, type AssistantServiceId } from '@campus/shared/src/assistantServices';
 import { CAMPUS_SERVICES, campusLmsServicePath, type CampusLmsMode, type CampusService, presentCampusService, visibleCampusServices } from './campusServices';
-import { merchantLocationsHref } from './merchantWorkspaceNavigation';
 
 type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'> & {
   destination: string;
@@ -23,13 +22,11 @@ export function resolveCampusActions(
   const services = visibleCampusServices(lmsMode, tronClassConnectEnabled);
   const actions: QuickCampusAction[] = [];
   for (const destination of destinations) {
-    const currentRoute = destination === '/grades'
-      ? '/grades?tab=semester'
-      : destination === '/merchant'
-        ? merchantLocationsHref
-        : destination;
+    // The legacy merchant suggestion opens the current public entry point.
+    // Explicit operating-workspace requests keep their assistant service route.
+    const directoryDestination = destination === '/merchant' ? '/merchant/start' : destination;
     const href = campusInboxHref(
-      campusLmsServicePath(currentRoute, lmsMode),
+      directoryDestination === '/grades' ? '/grades?tab=semester' : campusLmsServicePath(directoryDestination, lmsMode),
       audience,
     );
     const service = services.find((item) => item.href === href);
@@ -47,7 +44,13 @@ export function getQuickCampusActions(
   audience: AssistantServiceAudience = 'school',
   tronClassConnectEnabled = false,
 ): QuickCampusAction[] {
-  const intent = resolveAssistantServiceIntent(input);
+  // Keep named operations shortcuts on the authorized workspace while merchant
+  // discovery stays public. Resolve aliases through the same strict navigator.
+  const operationsRequest = input.normalize('NFKC').replace(/門市管理|商家後台/gu, '店家工作區');
+  const bareOperationsRequest = /^(?:店家工作區|店家後台)[?!.。]*$/u.test(operationsRequest.trim());
+  const intent = resolveAssistantServiceIntent(input) ?? resolveAssistantServiceIntent(
+    bareOperationsRequest ? `打開${operationsRequest}` : operationsRequest,
+  );
   if (intent?.kind === 'open') {
     const requested = assistantServiceHref(intent.service.id, undefined, audience);
     if (!requested) return [];
