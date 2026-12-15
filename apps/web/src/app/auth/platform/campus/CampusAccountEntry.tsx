@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useNuniSession } from '@/features/nuni/Session';
 import { campusLoginDestination, platformDestination } from '@/lib/accountDestination';
+import { rememberSignedInLanding } from '@/lib/signedInLanding';
 import { publicCampusLoginCode } from '@/lib/nuni/campusLoginCodes';
 import { POLICY_VERSION } from '@/lib/legal';
 import { loginHref } from '@/lib/navigation';
@@ -430,7 +431,10 @@ function CampusAccountForm({
           stashPuTimetableLogin(start.timetableLogin);
           // Keep the origin-wide lock through response-body consumption and the navigation call.
           flushSync(() => setOutcome(success));
-          if (current()) window.location.replace(success.returnUrl);
+          if (current()) {
+            rememberSignedInLanding(success.returnUrl);
+            window.location.replace(success.returnUrl);
+          }
         },
       );
     } catch (error) {
