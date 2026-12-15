@@ -115,6 +115,81 @@ it('stores school data-source overrides with an audit entry', async () => {
   );
 });
 
+it('writes adminOverrides when an operator edits title or body of a crawler-synced announcement', async () => {
+  const { store, ops } = service([
+    [
+      'schools/pu/announcements/pub_1',
+      {
+        title: '選課公告',
+        body: '選課公告內文',
+        source: '教務處',
+        origin: 'public_scrape',
+        schoolId: 'pu',
+        pinned: false,
+      },
+    ],
+  ]);
+  await ops.upsertAnnouncement({
+    schoolId: 'pu',
+    announcementId: 'pub_1',
+    title: '【重要】選課公告',
+    body: '選課公告內文',
+    source: '教務處',
+    pinned: true,
+    idempotencyKey: 'edit-synced-title-1',
+    actor,
+  });
+  expect(store.docs.get('schools/pu/announcements/pub_1')).toMatchObject({
+    title: '【重要】選課公告',
+    body: '選課公告內文',
+    source: '教務處',
+    pinned: true,
+    adminOverrides: ['title'],
+  });
+  await ops.upsertAnnouncement({
+    schoolId: 'pu',
+    announcementId: 'pub_1',
+    title: '【重要】選課公告',
+    body: '作業帳號補充的說明',
+    source: '教務處',
+    pinned: true,
+    idempotencyKey: 'edit-synced-body-1',
+    actor,
+  });
+  expect(store.docs.get('schools/pu/announcements/pub_1')?.adminOverrides).toEqual(['title', 'body']);
+});
+
+it('does not freeze source fields when an operator only pins a crawler-synced announcement', async () => {
+  const { store, ops } = service([
+    [
+      'schools/pu/announcements/pub_2',
+      {
+        title: '獎學金公告',
+        body: '獎學金公告內文',
+        source: '教務處',
+        origin: 'public_scrape',
+        schoolId: 'pu',
+        pinned: false,
+      },
+    ],
+  ]);
+  await ops.upsertAnnouncement({
+    schoolId: 'pu',
+    announcementId: 'pub_2',
+    title: '獎學金公告',
+    body: '獎學金公告內文',
+    source: '教務處',
+    pinned: true,
+    idempotencyKey: 'pin-synced-1',
+    actor,
+  });
+  expect(store.docs.get('schools/pu/announcements/pub_2')).toMatchObject({
+    title: '獎學金公告',
+    pinned: true,
+  });
+  expect(store.docs.get('schools/pu/announcements/pub_2')).not.toHaveProperty('adminOverrides');
+});
+
 it('lets a platform operator list and hide campus announcements', async () => {
   const { store, ops } = service([
     [

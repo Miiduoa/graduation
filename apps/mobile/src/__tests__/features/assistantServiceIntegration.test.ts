@@ -94,6 +94,8 @@ test('platform account can discover every catalog destination and select a publi
 test.each([
   ['打開App餐廳訂單', 'app-orders'],
   ['打開教材收藏', 'material-bookmarks'],
+  ['打開開店頁', 'merchant-start'],
+  ['打開店家工作區', 'merchant'],
   ['開啟職涯', 'career'],
   ['打開實習資訊', 'career'],
   ['前往校內工讀', 'career'],

@@ -11,7 +11,7 @@ const workspace = { tenantId: 'school-one', tenantName: '靜宜大學', merchant
 const read = (): MerchantRead => ({ version: 1, source: 'platform-merchant', sourcePath: 'merchant-workspaces',
   schoolId: 'pu', checkedAt: '2026-11-17T08:00:00.000Z', query: {}, status: 'ready', workspaces: [workspace],
   workspaceCount: 1, scopeUnresolved: false, selected: workspace, orders: emptyMerchantOrders('ready'),
-  shift: { status: 'open', openedAt: '2026-11-17T00:00:00.000Z' }, partial: false, href: '/merchant?schoolId=pu' });
+  shift: { status: 'open', openedAt: '2026-11-17T00:00:00.000Z' }, partial: false, href: '/merchant/workspace?view=locations&schoolId=pu' });
 
 describe('merchant exact intent and source projection', () => {
   it.each(['查我的門市營運', '幫我查看店家訂單', '查我的店家待處理訂單', '目前門市班次', '核對店家交班摘要',
@@ -74,7 +74,8 @@ describe('merchant exact intent and source projection', () => {
 
   it.each([
     { source: 'public-food' }, { sourcePath: 'realms/school-one/food/orders' }, { schoolId: 'nthu' },
-    { href: 'https://other.test' }, { query: { tenantId: 'another-school', locationId: 'another-location' } },
+    { href: 'https://other.test' }, { href: '/merchant/start?schoolId=pu' },
+    { query: { tenantId: 'another-school', locationId: 'another-location' } },
     { checkedAt: '2026-02-30T08:00:00.000Z' }, { workspaceCount: 2 }, { partial: true },
     { selected: { ...workspace, locationId: 'someone-else' } }, { selected: null },
     { customer: 'private-id' }, { orders: { ...emptyMerchantOrders('ready'), total: 9 } },

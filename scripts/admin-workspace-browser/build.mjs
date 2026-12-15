@@ -25,6 +25,9 @@ const bundle = await build({
   jsx: 'automatic',
   target: 'es2022',
   define: { 'process.env.NODE_ENV': '"production"' },
+  banner: {
+    js: 'globalThis.process = globalThis.process || { env: { NODE_ENV: "production" } };',
+  },
   alias: {
     '@/components/SiteShell': path.join(fixture, 'shell.tsx'),
     '@/features/nuni/Session': path.join(fixture, 'session.tsx'),
