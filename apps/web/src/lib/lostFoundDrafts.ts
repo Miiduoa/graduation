@@ -14,7 +14,7 @@ const PENDING_PREFIX = 'campus-one:lost-found-pending:v1:';
 const CREATE_IDS_PREFIX = 'campus-one:lost-found-create-ids:v1:';
 
 export class LostFoundStorageError extends Error {
-  constructor(message = '目前無法安全保存這份草稿，已保留畫面內容；請稍後再試。') {
+  constructor(message = '目前無法安全儲存這份草稿，已保留畫面內容；請稍後再試。') {
     super(message);
     this.name = 'LostFoundStorageError';
   }

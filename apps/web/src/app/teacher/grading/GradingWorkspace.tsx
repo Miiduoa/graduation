@@ -221,7 +221,7 @@ export function GradingWorkspace({
           disabled={!dirty || busy}
           onClick={() => saveRef.current()}
         >
-          保存評分草稿
+          儲存評分草稿
         </Button>
       ) : null,
     );
@@ -540,12 +540,12 @@ export function GradingWorkspace({
               />
               {outcome?.kind === 'draftSaved' && outcome.uid === current.uid ? (
                 <p className={local.stateLine} role="status">
-                  草稿已保存
+                  草稿已儲存
                 </p>
               ) : null}
               {outcome?.kind === 'draftFailed' && outcome.uid === current.uid ? (
                 <p className={local.fieldError} role="alert">
-                  無法在這台裝置保存草稿，已保留畫面內容。
+                  無法在這台裝置儲存草稿，已保留畫面內容。
                 </p>
               ) : null}
               <div className={local.actionStack}>
@@ -557,7 +557,7 @@ export function GradingWorkspace({
                   disabled={!dirty || busy}
                   onClick={saveDraft}
                 >
-                  保存草稿
+                  儲存草稿
                 </Button>
                 <Button
                   type="submit"

@@ -498,7 +498,7 @@ function ReviewCard({
           fontWeight: 700,
         }}
       >
-        👍 有幫助 · {review.helpful ?? 0}
+        有幫助 · {review.helpful ?? 0}
       </button>
     </div>
   );

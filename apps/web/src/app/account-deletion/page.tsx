@@ -13,7 +13,7 @@ export const metadata: Metadata = publicPageMetadata({
 
 export default function AccountDeletionPage() {
   return (
-    <SiteShell title="刪除帳號" subtitle="刪的是你在 nuni 的資料，不是 Google 帳號，也不是學校學籍。">
+    <SiteShell title="刪除帳號">
       <article className={styles.document}>
         <section>
           <h2>在網站提出申請</h2>

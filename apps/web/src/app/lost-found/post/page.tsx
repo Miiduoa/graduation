@@ -257,7 +257,7 @@ function LostFoundPostContent({
       setStorageMessage(
         reason instanceof LostFoundStorageError
           ? reason.message
-          : '目前無法安全保存草稿，畫面內容仍保留。',
+          : '目前無法安全儲存草稿，畫面內容仍保留。',
       );
     }
   }

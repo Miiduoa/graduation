@@ -357,7 +357,7 @@ export default function ProfilePage() {
           <EntryGroup label="帳號與工作" className={styles.entries}>
             {signedIn ? (
               <EntryRow
-                href={href('/me/workspaces')}
+                href={href('/profile/work')}
                 name="切換工作"
                 icon={<CampusIcon name="services" />}
               />

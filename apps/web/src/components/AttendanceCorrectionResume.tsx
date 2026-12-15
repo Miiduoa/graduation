@@ -97,13 +97,13 @@ function ResumeEntry({ scope, currentActor, children }: Props) {
         </button>
       </>}
       {result?.kind === 'saved' && <div className={styles.result} role="status">
-        <strong>原操作已保存：{LABELS[result.status]}</strong>
+        <strong>原操作已儲存：{LABELS[result.status]}</strong>
         <span>核定時間 {new Date(result.savedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</span>
         {result.current ? <>
           <span>{result.current.row.displayName} · {result.current.row.studentId || '未提供學號'}</span>
           <strong>目前課堂狀態：{LABELS[result.current.row.status]}</strong>
           {result.changedSinceSave && <p>之後已有其他更正，以目前課堂狀態為準；本次查核沒有覆寫任何紀錄。</p>}
-        </> : <p>原操作已保存，但目前出席狀態無法核實。請回到名冊重新確認。</p>}
+        </> : <p>原操作已儲存，但目前出席狀態無法核實。請回到名冊重新確認。</p>}
       </div>}
       {result?.kind === 'not-found' && <p role="status" className={styles.warning}>
         目前尚未找到這筆收據，不代表操作失敗。原請求可能仍在處理，請再查核或確認名冊與更正歷程。

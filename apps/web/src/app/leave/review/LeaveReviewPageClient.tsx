@@ -140,7 +140,7 @@ function ReviewWorkspace({ uid, schoolId, schoolName, leaveApiEnabled }: {
   }
 
   return (
-    <SiteShell title="請假核閱" schoolName={schoolName} subtitle="依授課權限逐門處理，不會代替學校正式請假審核。">
+    <SiteShell title="請假核閱" schoolName={schoolName}>
       <div className={styles.workspace}>
         <section className={styles.intro}>
           <div>

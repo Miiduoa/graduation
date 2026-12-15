@@ -513,14 +513,14 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
                   onClick={() => setEditOpen(true)}
                   style={btnGhost}
                 >
-                  ✏️ 編輯
+                  編輯
                 </button>
                 <button
                   type="button"
                   onClick={onDeletePost}
                   style={{ ...btnGhost, color: 'var(--danger, var(--danger))' }}
                 >
-                  🗑 刪除
+                  刪除貼文
                 </button>
               </>
             ) : (
@@ -600,10 +600,14 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
         )}
 
         <PostActionsRow>
-          <button type="button" onClick={onToggleLike} disabled={likeBusy} style={statChip}>
-            <span style={{ color: liked ? 'var(--danger, var(--danger))' : 'var(--muted)' }}>
-              {liked ? '❤️' : '🤍'}
-            </span>
+          <button
+            type="button"
+            onClick={onToggleLike}
+            disabled={likeBusy}
+            style={statChip}
+            aria-label={liked ? '取消按讚' : '按讚'}
+            aria-pressed={liked}
+          >
             <span
               style={{
                 fontWeight: 700,
@@ -613,8 +617,7 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
               {likes}
             </span>
           </button>
-          <div style={statChip}>
-            <span>💬</span>
+          <div style={statChip} aria-label={`留言 ${cc}`}>
             <span style={{ fontWeight: 700, color: 'var(--muted)' }}>{cc}</span>
           </div>
           <PostBookmarkShareActions

@@ -549,7 +549,7 @@ function StudyWorkloadPlannerForm({
                     disabled={busy || execution.hasUnresolved}
                     onClick={preferences.reload}
                   >
-                    載入已保存設定
+                    載入已儲存設定
                   </Button>
                 </div>
               )}
@@ -745,7 +745,7 @@ function StudyWorkloadPlannerForm({
                     disabled={busy || execution.hasUnresolved}
                     onClick={preferences.reload}
                   >
-                    載入已保存設定
+                    載入已儲存設定
                   </Button>
                 )}
                 {savedSome && allSettled && (

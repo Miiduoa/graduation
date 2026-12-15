@@ -146,6 +146,11 @@ it('unknown school, unselected campus and invalid URLs never show a default univ
   state.isolated = true;
   view.rerender(<HealthPage />);
   expect(screen.queryByText('諮商申請')).toBeNull();
+  expect(
+    screen.queryByRole('status', { name: '正在讀取學校目錄…' }) ||
+      screen.queryByRole('alert') ||
+      screen.getByRole('link', { name: '選擇學校' }),
+  ).toBeTruthy();
   await act(async () => {
     view.rerender(withTopic('https://untrusted.invalid', 'pu'));
   });

@@ -51,6 +51,15 @@ export default function HealthPage({ searchParams }: { searchParams?: Promise<Qu
           </section>
         ) : selection ? (
           <SchoolQuickPicker label="選擇學校" />
+        ) : campus.status === 'loading' ? (
+          <p role="status">正在讀取學校目錄…</p>
+        ) : campus.status === 'error' ? (
+          <section className={styles.panel} role="alert">
+            <h2>無法取得校園目錄</h2>
+            <Link className="btn" href="/school-info?campus=all">
+              選擇學校
+            </Link>
+          </section>
         ) : (
           <Link className="btn" href="/school-info?campus=all">
             選擇學校

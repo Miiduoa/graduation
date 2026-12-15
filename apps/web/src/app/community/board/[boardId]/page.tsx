@@ -182,7 +182,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
               fontWeight: 700,
             }}
           >
-            {subscribed ? '🔔 已訂閱' : '訂閱'}
+            {subscribed ? '已訂閱' : '訂閱'}
           </button>
           <Link
             href={`/community/post/new?boardId=${encodeURIComponent(boardId)}&schoolId=${encodeURIComponent(schoolId)}`}
@@ -212,9 +212,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
 
       {posts.length === 0 ? (
         <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>📝</div>
           <div style={{ fontWeight: 700, color: 'var(--text)' }}>此看板尚未有貼文</div>
-          <div style={{ fontSize: 12, marginTop: 6 }}>成為第一篇吧</div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -275,8 +273,8 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
                     fontWeight: 700,
                   }}
                 >
-                  <span>🤍 {likes}</span>
-                  <span>💬 {cc}</span>
+                  <span>讚 {likes}</span>
+                  <span>留言 {cc}</span>
                 </div>
               </Link>
             );

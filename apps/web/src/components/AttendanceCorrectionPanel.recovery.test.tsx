@@ -44,14 +44,14 @@ async function prepare() {
   fireEvent.change(screen.getByLabelText('選擇學生'), { target: { value: 'student-a' } });
   fireEvent.change(screen.getByLabelText('核定狀態'), { target: { value: 'late' } });
   fireEvent.change(screen.getByLabelText('更正原因'), { target: { value: '老師已核對現場出席時間' } });
-  await waitFor(() => expect(screen.getByRole('button', { name: '確認並保存更正' }).hasAttribute('disabled')).toBe(false));
+  await waitFor(() => expect(screen.getByRole('button', { name: '確認並儲存更正' }).hasAttribute('disabled')).toBe(false));
 }
 it('freezes the exact command and focuses recovery after an ambiguous result', async () => {
   vi.mocked(correctCourseAttendance).mockRejectedValueOnce(fault('attendance/result-unknown'))
     .mockResolvedValueOnce({ ...success, reused: true });
   render(<AttendanceCorrectionPanel {...props} />);
   await prepare();
-  fireEvent.click(screen.getByRole('button', { name: '確認並保存更正' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認並儲存更正' }));
   const retry = await screen.findByRole('button', { name: '確認原更正結果' });
   await waitFor(() => expect(document.activeElement).toBe(retry));
   for (const label of ['搜尋學生', '選擇學生', '核定狀態', '更正原因'])
@@ -66,7 +66,7 @@ it('freezes the exact command and focuses recovery after an ambiguous result', a
   expect(first[0]).toEqual(second[0]);
   expect(second[0]).toMatchObject({ studentUid: 'student-a', status: 'late', expectedRevision: 4,
     actorUid: 'teacher-a', reason: '老師已核對現場出席時間' });
-  expect(await screen.findByText('這筆更正已保存，已確認先前操作結果。')).toBeTruthy();
+  expect(await screen.findByText('這筆更正已儲存，已確認先前操作結果。')).toBeTruthy();
 });
 it('blocks double submits and double recovery clicks', async () => {
   const pending = deferred<typeof success>();
@@ -74,7 +74,7 @@ it('blocks double submits and double recovery clicks', async () => {
     .mockReturnValueOnce(pending.promise);
   render(<AttendanceCorrectionPanel {...props} />);
   await prepare();
-  const submit = screen.getByRole('button', { name: '確認並保存更正' });
+  const submit = screen.getByRole('button', { name: '確認並儲存更正' });
   fireEvent.click(submit); fireEvent.click(submit);
   const retry = await screen.findByRole('button', { name: '確認原更正結果' });
   fireEvent.click(retry); fireEvent.click(retry);
@@ -85,7 +85,7 @@ it('requires another explicit confirmation after a version conflict', async () =
   vi.mocked(correctCourseAttendance).mockRejectedValueOnce(fault('functions/aborted'));
   render(<AttendanceCorrectionPanel {...props} />);
   await prepare();
-  fireEvent.click(screen.getByRole('button', { name: '確認並保存更正' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認並儲存更正' }));
   expect(await screen.findByRole('alert')).toBeTruthy();
   await waitFor(() => expect(loadCorrectionReview).toHaveBeenCalledTimes(2));
   expect(correctCourseAttendance).toHaveBeenCalledTimes(1);
@@ -97,7 +97,7 @@ it('does not clear the uncertain attempt after a later permission rejection', as
     .mockRejectedValueOnce(fault('functions/permission-denied'));
   render(<AttendanceCorrectionPanel {...props} />);
   await prepare();
-  fireEvent.click(screen.getByRole('button', { name: '確認並保存更正' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認並儲存更正' }));
   fireEvent.click(await screen.findByRole('button', { name: '確認原更正結果' }));
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('permission-denied'));
   expect(screen.getByLabelText('更正原因').hasAttribute('disabled')).toBe(true);
@@ -107,7 +107,7 @@ it('does not turn a refresh failure into a second correction', async () => {
   props.onUpdated.mockRejectedValueOnce(new Error('refresh offline'));
   render(<AttendanceCorrectionPanel {...props} />);
   await prepare();
-  fireEvent.click(screen.getByRole('button', { name: '確認並保存更正' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認並儲存更正' }));
   expect(await screen.findByText('更正已由伺服器確認，但重新整理紀錄失敗，請再試一次更新。')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '確認原更正結果' })).toBeNull();
   expect(correctCourseAttendance).toHaveBeenCalledTimes(1);
@@ -117,7 +117,7 @@ it.each(['course', 'session', 'actor'])('drops old callbacks and drafts when %s 
   vi.mocked(correctCourseAttendance).mockReturnValueOnce(pending.promise);
   const view = render(<AttendanceCorrectionPanel {...props} />);
   await prepare();
-  fireEvent.click(screen.getByRole('button', { name: '確認並保存更正' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認並儲存更正' }));
   if (scope === 'actor') vi.mocked(attendanceActorUid).mockReturnValue('teacher-b');
   view.rerender(<AttendanceCorrectionPanel {...props}
     courseId={scope === 'course' ? 'class-b' : props.courseId}
@@ -126,5 +126,5 @@ it.each(['course', 'session', 'actor'])('drops old callbacks and drafts when %s 
   expect(screen.getByRole('button', { name: '管理出席更正' })).toBeTruthy();
   await act(async () => pending.resolve(success));
   expect(props.onUpdated).not.toHaveBeenCalled();
-  expect(screen.queryByText('已保存更正，並建立操作稽核紀錄。')).toBeNull();
+  expect(screen.queryByText('已儲存更正，並建立操作稽核紀錄。')).toBeNull();
 });

@@ -100,8 +100,8 @@ it('saves a device draft, restores it, and publishes only through the server wri
   const view = render(<TeacherGradingPage />);
   const score = await screen.findByLabelText(/分數 \*/);
   fireEvent.change(score, { target: { value: '87' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
-  expect(await screen.findByText('草稿已保存')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '儲存草稿' }));
+  expect(await screen.findByText('草稿已儲存')).toBeTruthy();
   expect(assignments.publishSubmissionGrade).not.toHaveBeenCalled();
 
   view.unmount();

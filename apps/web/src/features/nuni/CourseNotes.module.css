@@ -19,6 +19,10 @@
 .workspace h2:focus {
   outline: none;
 }
+.workspace h2:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+}
 .workspace form {
   display: grid;
   gap: 24px;
@@ -34,7 +38,7 @@
 .list button {
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   background: var(--panel);
   min-width: 0;
 }
