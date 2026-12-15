@@ -44,7 +44,13 @@ export function getQuickCampusActions(
   audience: AssistantServiceAudience = 'school',
   tronClassConnectEnabled = false,
 ): QuickCampusAction[] {
-  const intent = resolveAssistantServiceIntent(input);
+  // Keep named operations shortcuts on the authorized workspace while merchant
+  // discovery stays public. Resolve aliases through the same strict navigator.
+  const operationsRequest = input.normalize('NFKC').replace(/門市管理|商家後台/gu, '店家工作區');
+  const bareOperationsRequest = /^(?:店家工作區|店家後台)[?!.。]*$/u.test(operationsRequest.trim());
+  const intent = resolveAssistantServiceIntent(input) ?? resolveAssistantServiceIntent(
+    bareOperationsRequest ? `打開${operationsRequest}` : operationsRequest,
+  );
   if (intent?.kind === 'open') {
     const requested = assistantServiceHref(intent.service.id, undefined, audience);
     if (!requested) return [];
