@@ -1,4 +1,7 @@
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
+import { isPersonalProfileQuestion } from '@/lib/nuni/assistantV2/personalProfile';
+import { isSiteKnowledgeQuestion } from '@/lib/nuni/assistantV2/siteKnowledge';
+import { parseAssistantTransitRequest } from '@/lib/nuni/assistantV2/transitRequest';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 
 import {
@@ -585,6 +588,9 @@ export function AssistantThread({
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
   const directRoute =
+    isPersonalProfileQuestion(question) ||
+    isSiteKnowledgeQuestion(question) ||
+    parseAssistantTransitRequest(question, schoolId) !== null ||
     parseAssistantExecutionFollowup(question) !== null ||
     (!!onAssignmentSubmission && parseAssistantAssignmentIntent(question) !== null) ||
     parseAgentAwarenessIntent(question) !== null ||

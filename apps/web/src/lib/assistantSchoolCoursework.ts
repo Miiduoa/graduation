@@ -7,6 +7,7 @@ import { createTronClassAgentClient } from './tronClassAgentClient';
 import { createTronClassClient, TronClassRequestError } from './tronClassIntegrationClient';
 import {
   captureTronClassSnapshotGuard,
+  publishTronClassSnapshot,
   readTronClassSnapshot,
   type TronClassSnapshotScope,
 } from './tronClassSnapshotContinuity';
@@ -29,9 +30,9 @@ const unavailable = (error: string): AssistantSchoolCoursework => ({ tasks: [], 
 const clean = (value: string) => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').slice(0, 500);
 
 /**
- * Reuse the same dated coursework as Today/classroom, only after fresh binding
- * and existing Agent read permission checks. No second cache, upstream sync,
- * model request, permission change, or school write is reachable here.
+ * Reuse the dated Today/classroom snapshot after fresh binding and Agent grant
+ * checks. A direct coursework question with no fresh snapshot reads through
+ * the permission-scoped school Agent and publishes into the same cache.
  */
 export async function readAssistantSchoolCoursework(
   scope: PersonalImportScope,
@@ -52,17 +53,33 @@ export async function readAssistantSchoolCoursework(
     assertActive();
     const connection = await createTronClassClient({ kind: 'platform', context: options.context }).status(options.signal);
     assertActive();
-    if (!connection.connected || !connection.revision)
+    if (!connection.connected || connection.schoolId !== 'pu' || !connection.revision)
       return unavailable('學校課程尚未連接，這次未能核對校方作業。');
-    const snapshot = readTronClassSnapshot(snapshotScope, connection);
-    if (!snapshot) return unavailable('學校課程資料尚未取得或已過期，請先在課程與作業重新讀取。');
-    const grant = await createTronClassAgentClient({ kind: 'platform', context: options.context })
-      .grant(options.signal, connection.revision);
+    const connectionFresh = () => connection.expiresAt === null || Date.parse(connection.expiresAt) > Date.now();
+    if (!connectionFresh()) return unavailable('學校課程連線已到期，請重新連接玩課雲。');
+    let snapshot = readTronClassSnapshot(snapshotScope, connection);
+    const agent = createTronClassAgentClient({ kind: 'platform', context: options.context });
+    const grant = await agent.grant(options.signal, connection.revision);
     assertActive();
     if (grant.revision !== connection.revision)
       return unavailable('學校課程連線已變更，請重新查詢。');
     if (!grant.version || !grant.permissions.readCourseData)
       return unavailable('尚未開啟助理讀取 TronClass 課程的權限，這次未能核對作業。可到設定 → 助理權限的「TronClass 助理權限」開啟。');
+    if (!snapshot) {
+      if (!connectionFresh()) return unavailable('學校課程連線已到期，請重新連接玩課雲。');
+      // This fixed read asks for all homework, including submitted records. The
+      // server rechecks the account, grant and per-course roles before replying.
+      const reply = await agent.ask({ question: '查詢 TronClass 作業', revision: connection.revision }, options.signal);
+      assertActive();
+      if (reply.revision !== connection.revision || reply.grantVersion !== grant.version ||
+        !reply.capabilities.readCourseData)
+        return unavailable('學校課程讀取權限已變更，請重新查詢。');
+      if (reply.intent !== 'homework' || reply.selection !== null || !reply.snapshot)
+        return unavailable('這次尚未取得完整的校方作業清單，請重新查詢。');
+      if (!connectionFresh()) return unavailable('學校課程連線已到期，請重新連接玩課雲。');
+      snapshot = reply.snapshot;
+      publishTronClassSnapshot(snapshotScope, connection.revision, snapshot, 'all');
+    }
     // A slow grant response cannot extend the snapshot or connection lifetime.
     const verified = readTronClassSnapshot(snapshotScope, connection);
     if (!verified || verified.fetchedAt !== snapshot.fetchedAt)

@@ -1006,16 +1006,23 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         ? courses.filter((course) => course.id === options.courseId) : courses;
       const homework: TronClassHomeworkItem[] = [];
       const overview = options.overviewContents === true && !options.courseId && !authorization && options.include === undefined;
+      // A permission-scoped Agent overview reads only its requested categories.
+      // Reuse the same bounded workers and deadline as the ordinary coursework
+      // overview; no per-course request gets a fresh budget or broader grant.
+      const allCourseContents = !options.courseId && (include.announcements || include.materials);
+      const readManyContents = overview || allCourseContents;
       const contents: CourseContents = { announcements: [], materials: [], errors: [],
         ...(overview ? { otherActivities: [] } : {}) };
       if (overview && courseErrors.length > 0) delete contents.otherActivities;
-      if (include.homework) {
+      if (include.homework || readManyContents) {
         let cursor = 0;
         let stopped = false;
         let unreadFrom: number | null = null;
-        const unreadAreas = overview
-          ? ['homework', 'announcements', 'materials'] as const
-          : ['homework'] as const;
+        const unreadAreas: TronClassSyncError['area'][] = [
+          ...(include.homework ? ['homework'] as const : []),
+          ...(overview || include.announcements ? ['announcements'] as const : []),
+          ...(overview || include.materials ? ['materials'] as const : []),
+        ];
         const markUnreadFrom = (index: number) => {
           unreadFrom = unreadFrom === null ? index : Math.min(unreadFrom, index);
         };
@@ -1035,19 +1042,24 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
               }
               const index = cursor++;
               const course = selected[index];
+              let homeworkDone = false;
               try {
-                const result = await readHomework(source, binding.cookies, course, check, read);
-                homework.push(...result.homework);
-                errors.push(...result.errors);
-                if (overview) {
+                if (include.homework) {
+                  const result = await readHomework(source, binding.cookies, course, check, read);
+                  homework.push(...result.homework);
+                  errors.push(...result.errors);
+                  homeworkDone = true;
+                }
+                if (readManyContents) {
                   if (now() >= deadline) {
-                    noteUnread(course, ['announcements', 'materials']);
+                    noteUnread(course, unreadAreas.filter(area => area !== 'homework'));
                     stopped = true;
                     markUnreadFrom(index + 1);
                     return;
                   }
                   const feed = await readContents(source, binding.cookies, course, check, read,
-                    { announcements: true, materials: true, otherActivities: true });
+                    { announcements: overview || include.announcements, materials: overview || include.materials,
+                      otherActivities: overview });
                   if (contents.otherActivities) {
                     if (!feed.otherActivities) {
                       delete contents.otherActivities;
@@ -1069,8 +1081,6 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
                 }
               } catch (error) {
                 if (!(error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT')) throw error;
-                const homeworkDone = homework.some(item => item.courseId === course.id)
-                  || errors.some(item => item.courseId === course.id && item.area === 'homework');
                 noteUnread(course, unreadAreas.filter(area => area !== 'homework' || !homeworkDone));
                 stopped = true;
                 markUnreadFrom(index + 1);

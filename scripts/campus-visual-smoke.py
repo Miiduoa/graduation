@@ -1066,9 +1066,9 @@ async def check_progressive_service_menu(page):
         '/groups', '/announcements', '/events', '/clubs',
         '/messages?inbox=school', '/dms?inbox=school', '/social',
         '/community', '/friends', '/map', '/bus', '/food', '/cafeteria', '/dormitory',
-        '/lost-found', '/merchant', '/library', '/career', '/school-info', '/ai-assistant',
+        '/lost-found', '/merchant/start', '/library', '/career', '/school-info', '/ai-assistant',
         '/support', '/account-deletion', '/profile', '/settings', '/classroom/account',
-        '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace',
+        '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace?view=locations',
         '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
         '/unsubscribe', '/account-deletion/status',
         '/requests',
@@ -1105,6 +1105,10 @@ async def check_progressive_service_menu(page):
             expected_scope['workspace'] = query['workspace']
             expected_scope['task'] = query['task']
             extra.extend(['workspace=tasks', 'task=all'])
+        if href.path == '/merchant/workspace':
+            assert query.get('view') == ['locations'], href
+            expected_scope['view'] = ['locations']
+            extra.append('view=locations')
         assert query == expected_scope, href
         assert not href.fragment, href
         actual_destinations.append(href.path + (('?' + '&'.join(extra)) if extra else ''))

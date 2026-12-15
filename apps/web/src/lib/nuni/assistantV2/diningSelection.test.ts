@@ -23,7 +23,7 @@ describe('cafeteria questions that say 學餐', () => {
     '學餐今天幾點關',
   ])('selects get_dining and reports the 餐廳 domain: %s', question => {
     expect(selectTools(question, false)).toContain('get_dining');
-    expect(toolSelectionNotice(question, false, [])).toMatch(/尚未查詢：[^。]*餐廳/);
+    expect(toolSelectionNotice(question, false, [])).toMatch(/尚未完成查詢：[^。]*餐廳/);
     expect(toolSelectionNotice(question, false, ['get_dining'])).not.toContain('餐廳');
   });
 

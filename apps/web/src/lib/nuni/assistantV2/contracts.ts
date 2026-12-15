@@ -299,6 +299,7 @@ export type FoodPickupGuard = {
 };
 export type Adapter = {
   simulation: boolean;
+  personalProfile?(): Promise<import('./personalProfile').PersonalProfileRead>;
   permissions?(): Promise<PlatformAssistantPermissions>;
   assignmentSubmission?: import('./assignmentSubmission').AssignmentSubmissionAdapter;
   remainingApiCalls?(): number;
@@ -314,7 +315,7 @@ export type Adapter = {
     submit(cart: import('./food').FoodCart, mutationId: string): Promise<unknown>;
   };
   ledger(): Promise<Ledger>;
-  courses(options?: { purpose: 'catalog' | 'coursework' }): Promise<{
+  courses(options?: { purpose: 'catalog' | 'coursework'; reserveApiCalls?: number }): Promise<{
     courses: Course[];
     partial: boolean;
     /** Candidate sources whose current school scope has not been verified. */
@@ -332,6 +333,8 @@ export type Adapter = {
   assertTronClassCourseworkCurrent?(target: TronClassCourseworkSource, grantVersion: string): Promise<void>;
   /** Read-only TronClass overview through the school agent, under the student's own grant. */
   tronClassOverview?(args: import('./tronClassOverview').TronClassOverviewArgs): Promise<import('./tronClassOverview').TronClassOverview>;
+  /** The student's own school homework, keeping deadlines and unknown submission state. */
+  tronClassDueWork?(): Promise<import('./tronClassDueWork').TronClassDueWorkRead>;
   materials(courseId: string, cursor?: string): Promise<unknown>;
   /** Reviewed anonymous catalogs; this never changes the private school binding. */
   publicCourses?(search: import('@campus/shared/src/publicCourseAssistant').PublicCourseAssistantSearch): Promise<unknown>;

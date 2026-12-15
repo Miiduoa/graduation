@@ -124,7 +124,9 @@ export function directReadCourseworkTargets(reads: DirectRead[], evidence: Evide
     (entry.kind === 'assignment' || entry.kind === 'quiz') &&
     typeof entry.dueAt === 'string' && Date.parse(entry.dueAt) > now);
   return parseAssistantCourseworkTargets(pending.slice(0, 12).map((entry) => ({
-    workspaceId: entry.courseId, taskId: entry.id, kind: entry.kind,
+    ...(entry.source === 'tronclass'
+      ? { ...row(entry.courseworkSource), source: 'tronclass', kind: 'assignment' }
+      : { workspaceId: entry.courseId, taskId: entry.id, kind: entry.kind }),
     title: label(entry.title), courseTitle: label(entry.courseTitle, '課程作業'), dueAt: entry.dueAt,
   })));
 }
@@ -201,18 +203,25 @@ export function directReadAnswer(reads: DirectRead[], evidence: Evidence[], now:
     const pending = rows(result.pending).filter((entry) => entry.submitted === false && entry.state === 'open' && matchesKind(entry));
     const undated = rows(result.undated).filter((entry) => entry.submitted === false && entry.state === 'open' && matchesKind(entry));
     const overdue = rows(result.overdue).filter((entry) => entry.submitted === false && matchesKind(entry));
+    const unconfirmed = rows(result.unconfirmed).filter((entry) => entry.submitted === null && matchesKind(entry));
+    const itemSource = (entry: Obj) =>
+      (typeof entry.courseTitle === 'string' && entry.courseTitle.trim() ? '｜' + label(entry.courseTitle) : '') +
+      (entry.source === 'tronclass' ? '（TronClass）' : '');
     const period = read.args.from + ' 至 ' + read.args.to;
     const lines = [period + '的待繳' + (read.taskKind === 'assignment' ? '作業' : read.taskKind === 'quiz' ? '測驗' : '作業與測驗') + '：'];
     for (const entry of pending.slice(0, 20)) lines.push('- ' + label(entry.title) +
-      (entry.kind === 'quiz' ? '（測驗）' : '') + '｜截止 ' + timeLabel(entry.dueAt));
-    if (!pending.length) lines.push(result.partial === true || unknownKinds
+      (entry.kind === 'quiz' ? '（測驗）' : '') + '｜截止 ' + timeLabel(entry.dueAt) + itemSource(entry));
+    if (!pending.length) lines.push(result.partial === true || unknownKinds || unconfirmed.length
       ? '已讀取的部分尚未讀到符合的待繳項目，其餘仍待確認。'
       : '目前成功讀取的課程資料中，沒有列出這段期間尚未到期的待繳項目。');
     if (pending.length > 20) lines.push('共 ' + pending.length + ' 筆，先列出前 20 筆。');
     if (overdue.length) lines.push('同一查詢期間內已逾期且未交：\n' + overdue.slice(0, 10)
-      .map((entry) => '- ' + label(entry.title) + '｜原截止 ' + timeLabel(entry.dueAt)).join('\n'));
+      .map((entry) => '- ' + label(entry.title) + '｜原截止 ' + timeLabel(entry.dueAt) + itemSource(entry)).join('\n'));
     if (overdue.length > 10) lines.push('另有 ' + (overdue.length - 10) + ' 筆同期間逾期項目未列出。');
-    if (undated.length) lines.push('尚未提供截止時間，無法判定是否屬於上述截止日期範圍：\n' + undated.slice(0, 10).map((entry) => '- ' + label(entry.title) + '｜未設定截止時間').join('\n'));
+    if (undated.length) lines.push('尚未提供截止時間，無法判定是否屬於上述截止日期範圍：\n' + undated.slice(0, 10).map((entry) => '- ' + label(entry.title) + '｜未設定截止時間' + itemSource(entry)).join('\n'));
+    if (unconfirmed.length) lines.push('校方尚未回傳繳交狀態：\n' + unconfirmed.slice(0, 10)
+      .map((entry) => '- ' + label(entry.title) + '｜繳交狀態未確認｜' + timeLabel(entry.dueAt) + itemSource(entry)).join('\n'));
+    if (unconfirmed.length > 10) lines.push('另有 ' + (unconfirmed.length - 10) + ' 筆繳交狀態待確認。');
     if (unknownKinds) lines.push('另有 ' + unknownKinds + ' 筆項目未標示作業或測驗類型，未納入上述清單。');
     if (undated.length > 10) lines.push('另有 ' + (undated.length - 10) + ' 筆未定期限項目未列出。');
     if (result.partial === true) {
@@ -221,7 +230,13 @@ export function directReadAnswer(reads: DirectRead[], evidence: Evidence[], now:
       if (Number.isSafeInteger(result.unverifiedCourseCount) && Number(result.unverifiedCourseCount) > 0)
         lines.push('另有 ' + result.unverifiedCourseCount + ' 個課程來源尚未完成校園與資格核對，未納入這次查詢。');
     }
-    lines.push('來源：目前可讀取的課程作業與測驗，時間為台灣時間；未連接的課程不包含在內。');
+    const school = row(result.school);
+    if (school.unavailable === 'permission_required') lines.push('TronClass 作業尚未授權助理讀取，請在課程連線中開啟讀取權限。');
+    else if (school.unavailable === 'not_connected') lines.push('TronClass 連線目前需要重新登入；已保留其他課程的查詢結果。');
+    else if (school.unavailable) lines.push('TronClass 作業這次尚未讀取完成，無法據此判斷已交或未交。');
+    lines.push(school.source === 'tronclass' && !school.unavailable
+      ? '來源：nuni 課程與已授權的 TronClass 作業，時間為台灣時間。'
+      : '來源：目前可讀取的課程作業與測驗，時間為台灣時間；未連接的課程不包含在內。');
     sections.push(lines.join('\n'));
   }
   return sections.join('\n\n');

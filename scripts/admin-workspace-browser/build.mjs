@@ -24,7 +24,12 @@ const bundle = await build({
   format: 'esm',
   jsx: 'automatic',
   target: 'es2022',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    // Next inlines this public flag; this browser fixture has no Node process.
+    // Keep ordering off while testing the catalog's management operations.
+    'process.env.NEXT_PUBLIC_ONLINE_ORDERING': '"false"',
+  },
   alias: {
     '@/components/SiteShell': path.join(fixture, 'shell.tsx'),
     '@/features/nuni/Session': path.join(fixture, 'session.tsx'),

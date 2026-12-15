@@ -1402,6 +1402,61 @@ describe('independent TronClass source', () => {
     expect(result.homework).toEqual([]);
   });
 
+  it.each(['announcements', 'materials'] as const)(
+    'reads only requested %s across all verified courses under one Agent grant', async area => {
+      const { reader, source } = setup();
+      vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+        ? [101, 102].map(id => ({ ...course, id })) : []);
+      vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, courseId, query) => ({
+        ok: true, value: query ? [] : [
+          { id: 300 + courseId, course_id: courseId, title: `講義${courseId}`, type: 'material' },
+          { id: 400 + courseId, course_id: courseId, title: `公告${courseId}`, type: 'announcement' },
+          { id: 500 + courseId, course_id: courseId, title: '問卷', type: 'survey' },
+          { id: 999, course_id: 999, title: '其他課程資料', type: 'material' },
+        ],
+      }));
+      const assertGrant = vi.fn(async () => {});
+      const result = await reader('platform:pa_fixture', { include: { [area]: true } }, undefined,
+        { binding, assertGrant });
+      expect(result).toMatchObject({ partial: false, errors: [], homework: [] });
+      expect(result[area].map(item => item.courseId).sort()).toEqual([101, 102]);
+      expect(result[area === 'materials' ? 'announcements' : 'materials']).toEqual([]);
+      expect(result).not.toHaveProperty('otherActivities');
+      expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+      expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+      if (area === 'materials') expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+      else expect(vi.mocked(source.fetchActivities).mock.calls.every(call => call[2] === '')).toBe(true);
+      expect(vi.mocked(source.fetchCourses).mock.calls.every(([, query]) => query.includeSchedule === undefined)).toBe(true);
+      expect(assertGrant).toHaveBeenCalled();
+    },
+  );
+
+  it('keeps completed course materials and marks the unread course when the shared Agent budget expires', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [101, 102].map(id => ({ ...course, id })) : []);
+    const signals: AbortSignal[] = [];
+    vi.mocked(source.fetchActivities).mockImplementation((_cookies, courseId, query, options) => {
+      if (courseId === 102) {
+        signals.push(options!.signal!);
+        return new Promise(() => {});
+      }
+      return Promise.resolve({ ok: true, value: query ? [] : [
+        { id: 301, course_id: 101, title: '已讀取講義', type: 'material' },
+      ] });
+    });
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })(
+      'platform:pa_fixture', { include: { materials: true } }, undefined, { binding, assertGrant: vi.fn() });
+    await vi.advanceTimersByTimeAsync(100);
+    const result = await pending;
+    expect(result).toMatchObject({ partial: true, homework: [], announcements: [],
+      materials: [{ courseId: 101, title: '已讀取講義' }], errors: [{ courseId: 102, area: 'materials' }] });
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every(signal => signal.aborted)).toBe(true);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
   it('still reads homework when the homework area is requested', async () => {
     const { reader, source } = setup();
     const result = await reader('platform:pa_fixture', { include: { homework: true } });

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
+import { ASSISTANT_SERVICES } from '@campus/shared/src/assistantServices';
 import { parseAssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
 import { handleNuni } from '../api';
 import { SESSION_COOKIE, sealCookie, sessionContext } from '../server';
@@ -243,7 +244,15 @@ describe('role context through the authenticated BFF', () => {
       vi.stubEnv('GROQ_API_KEY', '');
       const response = await handleNuni(request({ ...input, taskProfile, question }), ['assistant', 'ask']);
       expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ roleGuide: taskProfile, cards: [], modelCalls: 0 });
+      const result = await response.json();
+      expect(result).toMatchObject({ cards: [], modelCalls: 0 });
+      if (taskProfile === 'platform') {
+        // General capabilities now describe the complete service registry;
+        // selecting a role still grants no private-source or action authority.
+        expect(result).not.toHaveProperty('roleGuide');
+        expect(result.answer).toContain('全站的服務');
+        for (const service of ASSISTANT_SERVICES) expect(result.answer).toContain(service.label);
+      } else expect(result).toMatchObject({ roleGuide: taskProfile });
       expect(principal).toHaveBeenCalledOnce();
       Object.values(fixture.reads).forEach(read => expect(read).not.toHaveBeenCalled());
       expect(providerCall).not.toHaveBeenCalled();
