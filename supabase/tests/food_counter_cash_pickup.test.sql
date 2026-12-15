@@ -209,18 +209,29 @@ do $$ begin
   end if;
 end $$;
 
--- service_role 權限：limits SIU、no_shows／audit SI；anon／authenticated 全無。
+-- service_role 權限：limits SIU、no_shows／audit SI；無 DELETE／TRUNCATE／REFERENCES／TRIGGER。
 do $$ begin
   if not has_table_privilege('service_role', 'public.food_counter_account_limits', 'SELECT')
      or not has_table_privilege('service_role', 'public.food_counter_account_limits', 'INSERT')
      or not has_table_privilege('service_role', 'public.food_counter_account_limits', 'UPDATE')
      or has_table_privilege('service_role', 'public.food_counter_account_limits', 'DELETE')
+     or has_table_privilege('service_role', 'public.food_counter_account_limits', 'TRUNCATE')
+     or has_table_privilege('service_role', 'public.food_counter_account_limits', 'REFERENCES')
+     or has_table_privilege('service_role', 'public.food_counter_account_limits', 'TRIGGER')
      or not has_table_privilege('service_role', 'public.food_counter_no_shows', 'SELECT')
      or not has_table_privilege('service_role', 'public.food_counter_no_shows', 'INSERT')
      or has_table_privilege('service_role', 'public.food_counter_no_shows', 'UPDATE')
+     or has_table_privilege('service_role', 'public.food_counter_no_shows', 'DELETE')
+     or has_table_privilege('service_role', 'public.food_counter_no_shows', 'TRUNCATE')
+     or has_table_privilege('service_role', 'public.food_counter_no_shows', 'REFERENCES')
+     or has_table_privilege('service_role', 'public.food_counter_no_shows', 'TRIGGER')
      or not has_table_privilege('service_role', 'public.food_counter_audit', 'SELECT')
      or not has_table_privilege('service_role', 'public.food_counter_audit', 'INSERT')
      or has_table_privilege('service_role', 'public.food_counter_audit', 'UPDATE')
+     or has_table_privilege('service_role', 'public.food_counter_audit', 'DELETE')
+     or has_table_privilege('service_role', 'public.food_counter_audit', 'TRUNCATE')
+     or has_table_privilege('service_role', 'public.food_counter_audit', 'REFERENCES')
+     or has_table_privilege('service_role', 'public.food_counter_audit', 'TRIGGER')
      or has_table_privilege('anon', 'public.food_counter_account_limits', 'SELECT')
      or has_table_privilege('authenticated', 'public.food_counter_no_shows', 'SELECT')
      or has_table_privilege('anon', 'public.food_counter_audit', 'INSERT')
