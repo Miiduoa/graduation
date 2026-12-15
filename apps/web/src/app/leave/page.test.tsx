@@ -451,6 +451,53 @@ async function openLeaveForm() {
   return page;
 }
 
+function useUnscheduledCourse() {
+  runtime.leaveApiEnabled = true;
+  vi.mocked(loadPersonalTimetable).mockResolvedValue({
+    ...timetable,
+    courses: [{ id: 'c1', name: '資料庫', day: 0, start: 0, end: 0, teacher: '', room: '', color: 'blue' }],
+  });
+}
+
+it.each(['course=c1&name=資料庫&date=2026-12-18', 'course=missing&name=資料庫&date=2026-12-18'])(
+  'preselects the matching course and fills the date from %s', async (search) => {
+    useUnscheduledCourse();
+    runtime.search = search;
+    render(<LeavePage />);
+    const checkbox = await screen.findByRole('checkbox', { name: /資料庫/ });
+    await waitFor(() => expect((checkbox as HTMLInputElement).checked).toBe(true));
+    expect(screen.getByLabelText('開始日期')).toHaveProperty('value', '2026-12-18');
+    expect(screen.getByLabelText('結束日期')).toHaveProperty('value', '2026-12-18');
+    expect(submitLeaveRequest).not.toHaveBeenCalled();
+  },
+);
+
+it('keeps the default form when no course matches the prefill', async () => {
+  useUnscheduledCourse();
+  runtime.search = 'course=zzz&name=不存在的課&code=NONE&date=2031-03-05';
+  render(<LeavePage />);
+  const checkbox = await screen.findByRole('checkbox', { name: /資料庫/ });
+  await act(async () => {});
+  expect((checkbox as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByLabelText('開始日期')).not.toHaveProperty('value', '2031-03-05');
+  expect(screen.getByLabelText('結束日期')).not.toHaveProperty('value', '2031-03-05');
+});
+
+it('does not select the course again after the user clears it', async () => {
+  useUnscheduledCourse();
+  runtime.search = 'course=c1&name=資料庫&date=2026-12-18';
+  render(<LeavePage />);
+  const checkbox = await screen.findByRole('checkbox', { name: /資料庫/ });
+  await waitFor(() => expect((checkbox as HTMLInputElement).checked).toBe(true));
+  fireEvent.click(checkbox);
+  expect((checkbox as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '更新' }));
+  await waitFor(() => expect(listMyLeaveRequests).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect((screen.getByRole('checkbox', { name: /資料庫/ }) as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByLabelText('開始日期')).toHaveProperty('value', '2026-12-18');
+});
+
 it('opens the confirmed request even when a different history filter was active', async () => {
   await openLeaveForm();
   fireEvent.click(screen.getByRole('button', { name: '已撤回' }));

@@ -62,6 +62,7 @@ import { TimetableAgenda } from './TimetableAgenda';
 import { TimetableGrid, UnscheduledCourses } from './TimetableGrid';
 import { validateCourseDraft } from './courseEditorModel';
 import { resolveTimetableCourseWorkExit } from './timetableCourseWorkHref';
+import { leaveFromClassHref } from './leaveFromClassHref';
 import { planningReadiness } from './timetableMovement';
 import movement from './timetableMovement.module.css';
 
@@ -185,6 +186,14 @@ function actualClockLabel(
   const end = clockMinutes(endTime);
   if (start === null || end === null || end <= start || !startTime || !endTime) return null;
   return `${startTime}–${endTime}`;
+}
+
+/** Taipei date (YYYY-MM-DD) of the next occurrence of a weekday (1=Mon … 7=Sun), today included. */
+function nextClassDate(day: number): string | undefined {
+  if (!Number.isInteger(day) || day < 1 || day > 7) return undefined;
+  const taipeiNow = new Date(Date.now() + 28_800_000);
+  const ahead = ((day % 7) - taipeiNow.getUTCDay() + 7) % 7;
+  return new Date(taipeiNow.getTime() + ahead * 86_400_000).toISOString().slice(0, 10);
 }
 
 export function PersonalTimetable() {
@@ -409,6 +418,18 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       linkedCourseId: importedRow?.linkedCourseId,
       courseName: course.name,
       courseCode: importedRow?.courseCode,
+    });
+  };
+  const leaveHrefFor = (course: PersonalCourse) => {
+    const importId = course.id.startsWith('import:') ? course.id.slice('import:'.length) : '';
+    const importedRow = importId
+      ? timetableRecords.find((row) => row.id === importId)
+      : undefined;
+    return leaveFromClassHref({
+      courseId: course.id,
+      courseName: course.name,
+      courseCode: importedRow?.courseCode,
+      date: nextClassDate(course.day),
     });
   };
   const savedEditingCourse = editing
@@ -1148,6 +1169,13 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
               onClick={() => setCourseAction(null)}
             >
               {TIMETABLE_COURSE_WORK_LABEL}
+            </Link>
+            <Link
+              className="btn"
+              href={leaveHrefFor(visibleCourseAction)}
+              onClick={() => setCourseAction(null)}
+            >
+              請假
             </Link>
           </div>
         </Modal>
