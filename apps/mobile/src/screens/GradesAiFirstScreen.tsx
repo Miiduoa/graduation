@@ -94,6 +94,9 @@ export default function GradesAiFirstScreen() {
   useFocusEffect(
     useCallback(() => {
       if (requestedTab === 'feedback') {
+        (
+          navigation as { setParams?: (params: { tab?: string }) => void }
+        ).setParams?.({ tab: undefined });
         safeNavigate(navigation, 'GradeFeedback');
         return undefined;
       }
