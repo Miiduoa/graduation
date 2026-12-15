@@ -62,6 +62,21 @@ test('public check accepts the campus loading shell and still verifies live data
   assert.equal(result.browserControlsVerified,false);
   assert.equal(result.directionVerified,true);assert.equal(result.sourceFreshnessVerified,true);
 });
+test('public check re-asks after retained stale arrivals instead of rolling back',async()=>{
+  const base=mock({provider:false}); let arrivalCalls=0; const sleeps=[];
+  const fetcher=async(url,init)=>{
+    if (url.endsWith('/api/transit') && JSON.parse(init.body).action==='arrivals' && ++arrivalCalls===1)
+      return Response.json({status:'ready',kind:'arrivals',arrivals:[{...arrival,updatedAt:new Date(now()-300000).toISOString()}],fetchedAt:stamp});
+    return base(url,init);
+  };
+  const result=await probePublic(sha,{fetcher,now,sleep:async(ms)=>{sleeps.push(ms);}});
+  assert.equal(result.ready,true); assert.deepEqual(sleeps,[30000]); assert.equal(arrivalCalls,2);
+});
+test('public check still fails when arrivals stay stale after retries',async()=>{
+  const sleeps=[];
+  await assert.rejects(probePublic(sha,{fetcher:mock({provider:false,rows:[{...arrival,updatedAt:new Date(now()-300000).toISOString()}]}),now,sleep:async(ms)=>{sleeps.push(ms);}}),/no-fresh-directional-arrival/);
+  assert.deepEqual(sleeps,[30000,60000,60000]);
+});
 test('bus shell recognition follows the server marker rather than hydrated route copy',()=>{
   assert.equal(busLoadingHtml.includes('往沙鹿'),false);
   assert.equal(busLoadingHtml.includes('公車與交通'),false);
