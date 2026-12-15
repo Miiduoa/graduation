@@ -601,7 +601,8 @@
   }
 
   .starterComposer:focus-within {
-    outline: 2px solid Highlight;
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
   }
 }
 

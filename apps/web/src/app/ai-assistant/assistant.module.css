@@ -399,8 +399,8 @@ form.composer {
   border-radius: 24px;
   background: var(--surface-raised);
   box-shadow: var(--assistant-card-shadow);
-  outline: 2px solid transparent;
-  outline-offset: 2px;
+  outline: 3px solid transparent;
+  outline-offset: 3px;
   transition:
     border-color var(--duration-normal) var(--ease-standard),
     background-color var(--duration-normal) var(--ease-standard),
@@ -712,19 +712,6 @@ form.composer .error {
   background: var(--surface);
   box-shadow: var(--assistant-card-shadow);
 }
-/* Risk tone: an action that cannot be undone reads as caution, not alarm. */
-.actionCaution {
-  border-color: color-mix(in srgb, var(--warning) 40%, var(--assistant-hairline));
-  background: color-mix(in srgb, var(--warning-soft) 55%, var(--surface));
-}
-.actionCaution .actionTag {
-  color: var(--warning);
-}
-/* A decided card settles back so the next one takes the eye. */
-.actionResolved {
-  opacity: 0.72;
-  scale: 0.99;
-}
 .actionHeader {
   align-items: center;
 }
@@ -980,4 +967,16 @@ form.composer .submitRow button:active:not(:disabled) {
   .conversation *:active {
     scale: none !important;
   }
+}
+
+:global(:root[data-reduced-motion='true']) .conversation,
+:global(:root[data-reduced-motion='true']) .conversation *,
+:global(:root[data-reduced-motion='true']) .conversation *::before,
+:global(:root[data-reduced-motion='true']) .conversation *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+:global(:root[data-reduced-motion='true']) .conversation *:active {
+  scale: none !important;
 }
