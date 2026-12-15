@@ -58,6 +58,24 @@ export function mapPersonalImportPeriods(
   };
 }
 
+function hasTimetableMeetingFields(row: PersonalImportRow): boolean {
+  return (
+    row.dayOfWeek !== undefined ||
+    row.startPeriod !== undefined ||
+    row.endPeriod !== undefined ||
+    !!row.startTime ||
+    !!row.endTime ||
+    !!row.periodLabel?.trim() ||
+    row.date !== undefined
+  );
+}
+
+/** TronClass rows with no meeting times: keep name, credits and term without a weekday. */
+export function isUnscheduledTimetableImport(row: PersonalImportRow): boolean {
+  if (row.kind !== 'timetable' || hasTimetableMeetingFields(row)) return false;
+  return row.source?.name === 'TronClass' || /(?:^|-)unscheduled$/.test(row.id);
+}
+
 export function validatePersonalImportRow(
   row: PersonalImportRow,
   options: Pick<PersonalImportOptions, 'periodProfile'> = {},
@@ -115,7 +133,7 @@ export function validatePersonalImportRow(
     if (row[field] && row[field]!.length > 300)
       error('long-field', field, '欄位內容請縮短至 300 個字以內。');
   }
-  if (row.kind === 'timetable') {
+  if (row.kind === 'timetable' && !isUnscheduledTimetableImport(row)) {
     const mapped = mapPersonalImportPeriods(row, options);
     const profile = profileOf(options);
     const slots = profile ? periodCount(profile) : undefined;

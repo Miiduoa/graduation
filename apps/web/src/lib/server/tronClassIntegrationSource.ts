@@ -6,6 +6,7 @@ import { authorizedTronClassStudentRole, intersectDuplicateTronClassCourse, list
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { normalizeTronClassScheduleText } from '@campus/shared/src/imports/tronClassTimetable';
 import { readCourseCredit } from '@campus/shared/src/courseCredits';
+import { isTronClassNonCourseSpace } from '@campus/shared/src/tronClassCourseClassification';
 import { decodeTronClassDatedMeetings, decodeTronClassScheduleWindow } from '@campus/shared/src/tronClassSchedule';
 import {
   HOMEWORK_MAX_PAGES,
@@ -1045,10 +1046,14 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
               let homeworkDone = false;
               try {
                 if (include.homework) {
-                  const result = await readHomework(source, binding.cookies, course, check, read);
-                  homework.push(...result.homework);
-                  errors.push(...result.errors);
-                  homeworkDone = true;
+                  if (isTronClassNonCourseSpace(course)) {
+                    homeworkDone = true;
+                  } else {
+                    const result = await readHomework(source, binding.cookies, course, check, read);
+                    homework.push(...result.homework);
+                    errors.push(...result.errors);
+                    homeworkDone = true;
+                  }
                 }
                 if (readManyContents) {
                   if (now() >= deadline) {

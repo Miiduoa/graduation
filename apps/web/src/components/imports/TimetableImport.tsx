@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  isUnscheduledTimetableImport,
   parsePersonalImport,
   periodProfileForSchool,
   periodSlots,
@@ -16,6 +17,7 @@ import {
   currentAcademicTerm,
   parseTronClassSemester,
 } from '@campus/shared/src/imports/tronClassTimetable';
+import { isTronClassNonCourseSpace } from '@campus/shared/src/tronClassCourseClassification';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { parseTimetableText } from '@campus/shared/src/timetable/textImport';
 import { realCoursesToCalendarRecords } from '@campus/shared/src/timetable/realWeekTimetable';
@@ -107,6 +109,7 @@ function isSaved(row: PersonalImportRow, records: PersonalImportRecord[], profil
 }
 
 function timeLabel(row: PersonalImportRow) {
+  if (isUnscheduledTimetableImport(row)) return '未排時間';
   if (!row.dayOfWeek || !row.startPeriod || !row.endPeriod) return '';
   const periods =
     row.startPeriod === row.endPeriod
@@ -117,8 +120,15 @@ function timeLabel(row: PersonalImportRow) {
 
 function toItems(rows: { row: PersonalImportRow; needsReview: boolean; scheduleText: string }[], profile?: PeriodProfileId): Item[] {
   return rows.map(({ row, needsReview, scheduleText }) => {
+    const unscheduled = isUnscheduledTimetableImport(row);
     const valid = errorsOf(row, profile).length === 0;
-    return { row, scheduleText, needsReview: needsReview || !valid, selected: valid, editing: !valid };
+    return {
+      row,
+      scheduleText,
+      needsReview: unscheduled ? false : needsReview || !valid,
+      selected: valid,
+      editing: unscheduled ? false : !valid,
+    };
   });
 }
 
@@ -275,6 +285,7 @@ function TronClassReview({
   const profile = review.profile;
   const drafts = useMemo(() => {
     const selected = courses.filter(course => {
+      if (isTronClassNonCourseSpace(course)) return false;
       const parsed = parseTronClassSemester(course.semester);
       return !parsed || termKey(parsed) === termKey(term);
     });

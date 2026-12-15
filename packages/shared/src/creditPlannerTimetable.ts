@@ -1,5 +1,5 @@
 import { currentAcademicTerm, parseTronClassSemester } from './imports/tronClassTimetable';
-import { isCourseCredit } from './courseCredits';
+import { readCourseCredit } from './courseCredits';
 import {
   MAX_PLANNED_COURSES,
   formatCredits,
@@ -17,6 +17,7 @@ export type TimetablePlannerSource = {
   semester?: string;
   credits?: unknown;
   courseType?: string;
+  courseCode?: string;
 };
 
 export type TimetablePlannerCourse = {
@@ -45,10 +46,10 @@ function normalize(value: string): string {
 }
 
 function creditValue(value: unknown): number | null {
-  if (value === undefined || value === null || value === '') return null;
-  if (!isCourseCredit(value) || value <= 0 || value > 30) return null;
-  if (Math.abs(Math.round(value * 100) - value * 100) > 1e-6) return null;
-  return value;
+  const parsed = readCourseCredit(value);
+  if (parsed === null || parsed <= 0 || parsed > 30) return null;
+  if (Math.abs(Math.round(parsed * 100) - parsed * 100) > 1e-6) return null;
+  return parsed;
 }
 
 export function plannerCategoryFromCourseType(value: string | undefined): PlannerCategory {

@@ -844,6 +844,15 @@ describe('tronClassScraper', () => {
     });
   });
 
+  test('integration accepts an empty homework list when the school reports page 0', async () => {
+    mockHttpsResponse({
+      body: JSON.stringify({ total: 0, page: 0, page_size: 50, homework_activities: [] }),
+    });
+    await expect(tcFetchHomeworkActivitiesPage({}, 10001, 1, 50, {})).resolves.toEqual({
+      homework_activities: [], total: 0, page: 0, page_size: 50,
+    });
+  });
+
   test('integration homework page rejects a school page number that differs from the request', async () => {
     mockHttpsResponse({
       body: JSON.stringify({ homework_activities: [{ id: 20001 }], total: 1, page: 1, page_size: 50 }),

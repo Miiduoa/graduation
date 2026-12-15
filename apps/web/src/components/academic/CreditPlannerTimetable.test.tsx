@@ -5,11 +5,17 @@ import { CreditPlannerTimetable } from './CreditPlannerTimetable';
 import { CREDIT_PLAN_UNREADABLE } from '@/lib/creditPlannerTimetable';
 import { creditPlanStorageKey, emptyCreditPlan } from '@/lib/creditPlanner';
 import { TimetableLocalReadError, type StoredTimetable } from '@/lib/timetable/store';
+import { readCourseCredit } from '@campus/shared/src/courseCredits';
+import { PU_TRONCLASS_ONGOING_MY_COURSES } from '@campus/shared/src/tronClassCourseClassification.fixture';
+import type { SavedTronClassTimetable } from '@/lib/tronClassTimetableSnapshot';
 
 const account = vi.hoisted(() => ({ user: { uid: 'u1' } as { uid: string } | null }));
 const imports = vi.hoisted(() => ({ records: [] as PersonalImportRecord[], error: '' }));
 const store = vi.hoisted(() => ({
   load: vi.fn(),
+}));
+const tronclass = vi.hoisted(() => ({
+  snapshot: null as SavedTronClassTimetable['courses'] | null,
 }));
 
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: account.user, loading: false, error: null }) }));
@@ -26,6 +32,17 @@ vi.mock('@/lib/useMaterialClientState', () => ({
 vi.mock('@/lib/timetable/store', async (original) => ({
   ...(await original<typeof import('@/lib/timetable/store')>()),
   loadPersonalTimetable: (...args: unknown[]) => store.load(...args),
+}));
+vi.mock('@/lib/useTronClassTimetable', () => ({
+  useTronClassTimetable: () => ({
+    view: {
+      phase: tronclass.snapshot ? 'ready' : 'disabled',
+      snapshot: tronclass.snapshot ? { kind: 'saved-timetable', revision: 'a'.repeat(32),
+        fetchedAt: '2026-12-14T04:00:00.000Z', courses: tronclass.snapshot, errors: [], partial: false } : null,
+      message: '', reconnect: false, connection: null,
+    },
+    load: vi.fn(),
+  }),
 }));
 
 function emptyTimetable(): StoredTimetable {
@@ -45,6 +62,7 @@ beforeEach(() => {
   imports.error = '';
   store.load.mockReset();
   store.load.mockResolvedValue(emptyTimetable());
+  tronclass.snapshot = null;
 });
 
 it('lists personal timetable courses for this semester with source 我的課表', async () => {
@@ -117,6 +135,35 @@ it('shows empty-timetable copy with an import link', async () => {
   render(<CreditPlannerTimetable userId="u1" schoolId="pu" />);
   expect(await screen.findByText(/目前沒有本學期課表/)).toBeTruthy();
   expect(screen.getByRole('link', { name: '匯入課表' }).getAttribute('href')).toBe('/import?kind=timetable');
+});
+
+it('lists TronClass snapshot courses without a personal timetable and can bring in 21 credits', async () => {
+  tronclass.snapshot = PU_TRONCLASS_ONGOING_MY_COURSES.map((row, index) => {
+    const semester = row.semester;
+    const credit = 'credit' in row ? readCourseCredit(row.credit) : null;
+    return {
+      id: index + 1,
+      name: row.name,
+      code: '',
+      teachers: [],
+      semester: semester ? semester.name : null,
+      ...(credit === null ? {} : { credit }),
+      status: 'ongoing',
+      href: `https://tronclass.pu.edu.tw/course/${index + 1}/content`,
+    };
+  });
+  render(<CreditPlannerTimetable userId="u1" schoolId="pu" />);
+  expect(await screen.findByRole('row', { name: /資料庫系統實作/ })).toBeTruthy();
+  expect(screen.queryByText(/目前沒有本學期課表/)).toBeNull();
+  expect(screen.queryByText('115(1) 學生學習社群')).toBeNull();
+  const region = screen.getByRole('region', { name: '我的課表' });
+  expect(within(region).getAllByRole('row')).toHaveLength(10);
+  fireEvent.click(screen.getByRole('button', { name: '從課表帶入本學期修課學分' }));
+  await waitFor(() => {
+    const saved = JSON.parse(localStorage.getItem(creditPlanStorageKey('u1', 'pu'))!);
+    expect(saved.courses).toHaveLength(9);
+    expect(saved.courses.reduce((sum: number, course: { credits: number }) => sum + course.credits, 0)).toBe(21);
+  });
 });
 
 it('shows a read error without pretending the timetable is empty', async () => {

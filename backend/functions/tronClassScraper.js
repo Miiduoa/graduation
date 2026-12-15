@@ -1466,8 +1466,11 @@ async function tcFetchHomeworkActivitiesPage(cookies, courseId, page, pageSize =
   const requestedPageSize = homeworkPaginationNumber(pageSize, false);
   // Use the requested limit even when the school reports a different page size.
   const pageLimit = requestedPageSize ?? 50;
+  // An empty course reports total=0 and page=0. Do not treat that as a wrong page.
+  const emptyHomeworkList = data.homework_activities.length === 0 && total === 0;
+  const emptyPage = emptyHomeworkList && (sourcePage === 0 || sourcePage === 1);
   // Compare numerically so a legacy string page still matches a numeric school page.
-  if ((strict && sourcePage !== null && requestedPage !== null && sourcePage !== requestedPage) ||
+  if ((strict && sourcePage !== null && requestedPage !== null && sourcePage !== requestedPage && !emptyPage) ||
     (strict && sourcePageSize !== null && requestedPageSize !== null && sourcePageSize !== requestedPageSize) ||
     (strict && data.homework_activities.length > pageLimit) ||
     (strict && total !== null && data.homework_activities.length > total)) {

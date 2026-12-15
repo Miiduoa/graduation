@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cleanCourse, type PersonalImportRecord } from '@campus/shared';
+import { readCourseCredit } from '@campus/shared/src/courseCredits';
+import {
+  PU_TRONCLASS_CURRENT_COURSES,
+  PU_TRONCLASS_ONGOING_MY_COURSES,
+} from '@campus/shared/src/tronClassCourseClassification.fixture';
 import {
   applyTimetableCoursesToPlan,
   creditPlanStorageKey,
@@ -17,6 +22,7 @@ import {
   replaceCreditPlanFromTimetable,
 } from './creditPlannerTimetable';
 import type { StoredTimetable } from './timetable/store';
+import type { SavedTronClassTimetable } from './tronClassTimetableSnapshot';
 
 const now = new Date('2026-12-14T04:00:00Z');
 
@@ -37,6 +43,24 @@ function importRow(patch: Partial<PersonalImportRecord> = {}): PersonalImportRec
     importedAt: '2026-12-14T04:00:00Z',
     source: { type: 'paste', line: 1, rawText: '' },
     ...patch,
+  };
+}
+
+function snapshotCourse(
+  row: (typeof PU_TRONCLASS_ONGOING_MY_COURSES)[number],
+  id: number,
+): SavedTronClassTimetable['courses'][number] {
+  const semester = row.semester;
+  const credit = 'credit' in row ? readCourseCredit(row.credit) : null;
+  return {
+    id,
+    name: row.name,
+    code: '',
+    teachers: [],
+    semester: semester ? semester.name : null,
+    ...(credit === null ? {} : { credit }),
+    status: 'ongoing',
+    href: `https://tronclass.pu.edu.tw/course/${id}/content`,
   };
 }
 
@@ -118,6 +142,53 @@ describe('credit planner timetable courses', () => {
     expect(creditPlannerTimetableCourses(sources, now)).toEqual([
       expect.objectContaining({ name: '資料庫系統', credits: 3, semester: '115 學年度第 1 學期' }),
     ]);
+  });
+
+  it('reads TronClass snapshot current courses totalling 21 credits and skips spaces', () => {
+    const sources = personalTimetablePlannerSources(
+      null,
+      [],
+      'pu',
+      PU_TRONCLASS_ONGOING_MY_COURSES.map((row, index) => snapshotCourse(row, index + 1)),
+      now,
+    );
+    const courses = creditPlannerTimetableCourses(sources, now);
+    expect(courses.map((row) => row.name)).toEqual(PU_TRONCLASS_CURRENT_COURSES.map((row) => row.name));
+    expect(courses.map((row) => row.credits)).toEqual([2, 3, 3, 3, 3, 1, 2, 2, 2]);
+    expect(courses.reduce((sum, row) => sum + (row.credits ?? 0), 0)).toBe(21);
+    const brought = applyTimetableCoursesToPlan(plan(), courses);
+    expect(brought.added).toHaveLength(9);
+    expect(brought.added.reduce((sum, row) => sum + row.credits, 0)).toBe(21);
+  });
+
+  it('parses credit strings such as 3.0 without inventing a weekday', () => {
+    const courses = creditPlannerTimetableCourses([
+      { name: '統計學(一)', academicYear: '115', semester: '1', credits: '3.0' },
+    ], now);
+    expect(courses).toEqual([expect.objectContaining({ name: '統計學(一)', credits: 3 })]);
+  });
+
+  it('dedupes a TronClass snapshot course against the personal timetable and import by name or code', () => {
+    const snapshot = [
+      snapshotCourse(PU_TRONCLASS_CURRENT_COURSES[4], 5),
+      snapshotCourse(PU_TRONCLASS_CURRENT_COURSES[5], 6),
+    ];
+    snapshot[0] = { ...snapshot[0], code: 'DB101', name: '資料庫系統實作', credit: 3 };
+    snapshot[1] = { ...snapshot[1], code: 'LIFE1', name: '資管生涯講座', credit: 1 };
+    const sources = personalTimetablePlannerSources(
+      timetable([cleanCourse({ id: 'manual-db', name: '資料庫系統實作', day: 1, start: 1, end: 2 })]),
+      [
+        importRow({ id: 'db', title: '資料庫系統實作', courseCode: 'DB101', credits: 3 }),
+        importRow({ id: 'life', title: '資管生涯講座', courseCode: 'LIFE1', credits: 1 }),
+      ],
+      'pu',
+      snapshot,
+      now,
+    );
+    const courses = creditPlannerTimetableCourses(sources, now);
+    expect(courses.filter((row) => row.name === '資料庫系統實作')).toHaveLength(1);
+    expect(courses.filter((row) => row.name === '資管生涯講座')).toHaveLength(1);
+    expect(courses.reduce((sum, row) => sum + (row.credits ?? 0), 0)).toBe(4);
   });
 
   it('ignores an import: id that points at a different semester', () => {
