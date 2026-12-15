@@ -902,7 +902,6 @@ button,
     --page-padding-inline: 20px;
     --page-padding-block: 20px;
     --type-title-size: 1.5rem;
-    --page-title-size: var(--type-title-size);
     --gap-section: 28px;
     --inset-card: 16px;
   }
