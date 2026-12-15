@@ -18,6 +18,7 @@ import type { Grade } from '../data/types';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { ContextActions } from '../ui/ContextActions';
 import {
   ActionButton,
   EntryGroup,
@@ -268,6 +269,7 @@ export default function CreditSummaryScreen(props: Props) {
       }}
     >
       <PageTitle title="學分規劃" />
+      <ContextActions screen="credits" />
       {body}
       <EntryGroup>
         <EntryRow
