@@ -613,7 +613,7 @@ button {
   transition: transform var(--duration-press-out) var(--spring-lift);
 }
 
-:where(button:not([class]):not(:disabled):active) {
+:where(button:not([class]):not(:disabled):not([aria-disabled='true']):active) {
   transform: scale(var(--motion-press-scale));
   transition-duration: var(--duration-press-in);
 }
@@ -917,6 +917,13 @@ dialog,
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
   box-shadow: none;
+}
+
+/* NavigationFocus moves focus to <main> after a route change. It is a landmark,
+   not a control, so no ring is drawn around the page; assistive tech still
+   follows the focus move. */
+main[tabindex='-1']:focus {
+  outline: none;
 }
 
 @media (max-width: 1050px) {

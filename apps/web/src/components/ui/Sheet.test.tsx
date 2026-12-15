@@ -98,6 +98,44 @@ describe('Sheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('calls onClose once when the close button is used during the exit animation', () => {
+    vi.useFakeTimers();
+    const { dialog, handle, onClose } = renderSheet();
+    drag(handle, 400);
+    expect(dialog.style.transform).toBe('translateY(100%)');
+    fireEvent.click(screen.getByLabelText('關閉視窗'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // The parent kept the sheet open, so it comes back on screen.
+    expect(dialog.style.transform).toBe('');
+  });
+
+  it('calls onClose once when Escape is pressed during the exit animation', () => {
+    vi.useFakeTimers();
+    const { dialog, handle, onClose } = renderSheet();
+    drag(handle, 400);
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(dialog.style.transform).toBe('');
+  });
+
+  it('settles back under reduced motion when the parent keeps the sheet open', () => {
+    document.documentElement.dataset.reducedMotion = 'true';
+    const { dialog, handle, onClose } = renderSheet();
+    drag(handle, 400);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(dialog.style.transform).toBe('');
+    expect(dialog.style.transition).toBe('');
+    expect(dialog.dataset.dragging).toBeUndefined();
+  });
+
   it('does not start a drag from the close button', () => {
     const { dialog, onClose } = renderSheet();
     const close = screen.getByLabelText('關閉視窗');

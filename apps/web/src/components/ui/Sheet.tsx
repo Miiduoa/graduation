@@ -106,9 +106,31 @@ export function Sheet({
     };
   }, [isOpen, clientReady, initialFocusRef]);
 
+  function settleAfterClose(dialog: HTMLDialogElement) {
+    // A parent that keeps the sheet open must not be left with it off screen.
+    exit.current = setTimeout(() => {
+      exit.current = null;
+      if (dialog.isConnected) settle(dialog);
+    }, 80);
+  }
+
+  /** Close from a direct action; an exit animation in flight is cancelled so onClose fires once. */
+  function requestClose() {
+    const pending = exit.current !== null;
+    if (pending) {
+      clearTimeout(exit.current as ReturnType<typeof setTimeout>);
+      exit.current = null;
+    }
+    onClose();
+    const dialog = dialogRef.current;
+    if (pending && dialog) settleAfterClose(dialog);
+  }
+
   function dismiss(dialog: HTMLDialogElement) {
     if (prefersReducedMotion()) {
       onClose();
+      // A parent that keeps the sheet open must not be left at the dragged offset.
+      if (dialog.isConnected) settle(dialog);
       return;
     }
     dialog.style.transition = `transform ${SHEET_EXIT_MS}ms var(--ease-exit)`;
@@ -116,11 +138,7 @@ export function Sheet({
     dialog.style.setProperty('--sheet-progress', '0');
     exit.current = setTimeout(() => {
       onClose();
-      // A parent that keeps the sheet open must not be left with it off screen.
-      exit.current = setTimeout(() => {
-        exit.current = null;
-        if (dialog.isConnected) settle(dialog);
-      }, 80);
+      settleAfterClose(dialog);
     }, SHEET_EXIT_MS);
   }
 
@@ -179,7 +197,7 @@ export function Sheet({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (closeOnEsc) onClose();
+        if (closeOnEsc) requestClose();
       }}
       onClose={(event) => {
         event.stopPropagation();
@@ -200,7 +218,7 @@ export function Sheet({
           event.target === event.currentTarget &&
           isOutsideDialog(event.currentTarget, event.clientX, event.clientY);
         backdropStart.current = false;
-        if (dismissed && closeOnOverlayClick) onClose();
+        if (dismissed && closeOnOverlayClick) requestClose();
       }}
     >
       <div
@@ -222,7 +240,7 @@ export function Sheet({
               <span />
             )}
             {showCloseButton && (
-              <button type="button" onClick={onClose} className={styles.close} aria-label="關閉視窗">
+              <button type="button" onClick={requestClose} className={styles.close} aria-label="關閉視窗">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
                   <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                 </svg>
