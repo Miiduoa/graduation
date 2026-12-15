@@ -124,7 +124,6 @@ it.each([
 });
 
 it.each([
-  ['GET', 'https://mypu.pu.edu.tw/score_query/score_all.php'],
   ['GET', 'https://alcat.pu.edu.tw/index_ToNewPlt.php'],
   ['POST', 'https://alcat.pu.edu.tw/stu_query/query_course.html'],
   ['HEAD', 'https://alcat.pu.edu.tw/stu_query/query_course.html'],
@@ -305,6 +304,35 @@ it('rejects hosts outside the allowlist and replayed nonces', async () => {
   expect(first.status).toBe(200);
   expect(replay.status).toBe(404);
   expect(upstream).toHaveBeenCalledTimes(1);
+});
+
+it('forwards the signed historical grades page with the default school hosts', async () => {
+  const target = 'https://mypu.pu.edu.tw/score_query/score_all.php';
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('grades'));
+  const response = await handleSupabaseRelayRequest(await signedRelayRequest(target, {
+    headers: { Cookie: 'PHPSESSID=synthetic-mypu' },
+  }), { secret: SECRET, fetch, nonceStore: createMemoryNonceStore() });
+  expect(response.status).toBe(200);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0]?.[0]).toBe(target);
+  expect(fetch.mock.calls[0]?.[1]?.redirect).toBe('manual');
+});
+
+it.each([
+  ['POST', 'https://mypu.pu.edu.tw/score_query/score_all.php'],
+  ['GET', 'https://mypu.pu.edu.tw/score_query/score_all.php?year=113'],
+  ['GET', 'https://mypu.pu.edu.tw/score_query/score_detail.php'],
+  ['GET', 'https://mypu.pu.edu.tw/index_redirect_mypu.php'],
+  ['GET', 'https://alcat.pu.edu.tw/score_query/score_all.php'],
+])('keeps other historical grade paths blocked: %s %s', async (method, target) => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const loadSecret = vi.fn(async () => SECRET);
+  const response = await handleSupabaseRelayRequest(await signedRelayRequest(target, { method }), {
+    fetch, loadSecret, nonceStore: createMemoryNonceStore(),
+  });
+  expect(response.status).toBe(404);
+  expect(loadSecret).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('returns 502 when the campus host cannot be reached', async () => {

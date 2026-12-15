@@ -122,8 +122,9 @@ it('stores mypu cookies on the portal session and only bridges once across two g
     mypuCookies: { PHPSESSID: 'mypu-live' },
     usedStored: Boolean(options?.mypuCookies?.PHPSESSID),
   }));
-  expect((await request()).status).toBe(200);
-  expect((await request()).status).toBe(200);
+  // Explicit refreshes; a plain read would return the saved login-time result.
+  expect((await request({ dataType: 'grades', refresh: true })).status).toBe(200);
+  expect((await request({ dataType: 'grades', refresh: true })).status).toBe(200);
   expect(store.docs.get(SESSION)).toMatchObject({
     cookies: { portal: 'private-school-cookie' },
     mypuCookies: { PHPSESSID: 'mypu-live' },
@@ -279,7 +280,69 @@ it('deletes the owner campus sessions including cookies and mypuCookies', async 
 
 it('retains the existing request limit on repeated reads', async () => {
   const { request, grades } = setup();
-  for (let count = 0; count < 10; count += 1) expect((await request()).status).toBe(200);
-  expect((await request()).status).toBe(429);
+  for (let count = 0; count < 10; count += 1) {
+    expect((await request({ dataType: 'grades', refresh: true })).status).toBe(200);
+  }
+  expect((await request({ dataType: 'grades', refresh: true })).status).toBe(429);
   expect(grades).toHaveBeenCalledTimes(10);
+});
+
+const SAVED_GRADES = {
+  success: true, allSemesters: ['1142'],
+  grades: [{ semester: '1142', courseName: '已保存課程', credits: 2, score: 91 }],
+};
+
+it('returns the saved login-time grades without contacting the school', async () => {
+  const { request, store, grades } = setup();
+  const fetchedAt = Date.now() - 60_000;
+  store.docs.set(SESSION, { ...store.docs.get(SESSION), historicalGrades: SAVED_GRADES, historicalGradesFetchedAt: fetchedAt });
+  const response = await request();
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.result).toMatchObject({
+    success: true, ownerUid: UID, schoolId: 'pu', source: 'pu-campus', dataType: 'grades',
+    fetchedAt: new Date(fetchedAt).toISOString(),
+    result: { success: true, grades: [{ courseName: '已保存課程', score: 91 }] },
+  });
+  expect(grades).not.toHaveBeenCalled();
+  expect(JSON.stringify(body)).not.toMatch(/private-school-cookie|cookies/);
+});
+
+it('refreshes with the server-held cookies once and saves the public result', async () => {
+  const { request, store, grades } = setup();
+  store.docs.set(SESSION, {
+    ...store.docs.get(SESSION), historicalGrades: SAVED_GRADES, historicalGradesFetchedAt: Date.now() - 60_000,
+  });
+  const response = await request({ dataType: 'grades', refresh: true });
+  expect(response.status).toBe(200);
+  expect(grades).toHaveBeenCalledTimes(1);
+  expect(grades).toHaveBeenCalledWith({ portal: 'private-school-cookie' }, '', { mypuCookies: null });
+  expect(store.docs.get(SESSION)).toMatchObject({
+    cookies: { portal: 'private-school-cookie' },
+    historicalGrades: { success: true, grades: [{ courseName: '資料庫', score: 0 }] },
+    historicalGradesFetchedAt: expect.any(Number),
+  });
+  const saved = (store.docs.get(SESSION) as Record<string, unknown>).historicalGrades;
+  expect(JSON.stringify(saved)).not.toMatch(/should-never|internal response|cookies/);
+
+  const next = await request();
+  expect(next.status).toBe(200);
+  expect(grades).toHaveBeenCalledTimes(1);
+  expect((await next.json()).result.result.grades).toEqual([
+    { semester: '1151', courseName: '資料庫', credits: 3, score: 0 },
+  ]);
+});
+
+it.each([
+  { dataType: 'courses', refresh: true },
+  { dataType: 'grades', refresh: 'yes' },
+  { dataType: 'grades', refresh: 1 },
+  { dataType: 'grades', refresh: true, semester: '1151' },
+  { dataType: 'grades', refresh: true, sessionId: 'another-account' },
+])('rejects an invalid or expanded refresh request: %j', async (data) => {
+  const { request, grades, courses } = setup();
+  const response = await request(data);
+  expect(response.status).toBe(400);
+  expect(grades).not.toHaveBeenCalled();
+  expect(courses).not.toHaveBeenCalled();
 });

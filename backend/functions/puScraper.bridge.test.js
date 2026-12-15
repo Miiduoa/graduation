@@ -8,6 +8,7 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const { isPuEcampusHistoricalGradesRequestAllowed } = require('./generated/shared/puEcampusDataPolicy');
 const {
   puFetchGrades,
   looksLikePuLoginPage,
@@ -237,6 +238,55 @@ describe('PU mypu score SSO bridge', () => {
     expect(chkLogin).toBeLessThan(1 + MAX_TRANSIENT_HOP_RETRIES);
     expect(now - started).toBeLessThanOrEqual(GRADE_FETCH_BUDGET_MS);
     expect(JSON.stringify(result)).not.toMatch(/alcat-session|SID|PHPSESSID|ECONNRESET/);
+  });
+
+  test('issues only allowlisted historical-grade requests and never posts credentials', async () => {
+    const requests = mockRequests((options, index) => {
+      if (index === 0) return { status: 302, headers: { location: '/index_ToNewPlt.php?sysID=score_query' } };
+      if (index === 1) return { html: toNewPltHtml };
+      if (index === 2) {
+        return {
+          status: 302,
+          headers: { location: '/score_query/score_all.php', 'set-cookie': ['PHPSESSID=mypu-scope; Path=/'] },
+        };
+      }
+      return { html: scoreAllHtml };
+    });
+    const result = await puFetchGrades({ SID: 'alcat-session' });
+    expect(result.success).toBe(true);
+    expect(requests.length).toBeGreaterThan(0);
+    for (const row of requests) {
+      expect(isPuEcampusHistoricalGradesRequestAllowed(`https://${row.hostname}${row.path}`, row.method || 'GET'))
+        .toBe(true);
+    }
+    expect(requests.some((row) => String(row.path).includes('index_check.php'))).toBe(false);
+    expect(requests.filter((row) => row.method === 'POST').map((row) => `${row.hostname}${row.path}`))
+      .toEqual(['mypu.pu.edu.tw/index_redirect_mypu.php']);
+  });
+
+  test('stops before requesting a non-allowlisted bridge redirect', async () => {
+    const requests = mockRequests(() => ({
+      status: 302, headers: { location: '/stu_query/query_absence.html' },
+    }));
+    const result = await puFetchGrades({ SID: 'alcat-session' });
+    expect(result).toEqual({ success: false, grades: [] });
+    expect(requests).toHaveLength(1);
+    expect(requests.some((row) => String(row.path).includes('query_absence'))).toBe(false);
+  });
+
+  test('stops before following the mypu POST to a non-allowlisted page', async () => {
+    const requests = mockRequests((options, index) => {
+      if (index === 0) return { status: 302, headers: { location: '/index_ToNewPlt.php?sysID=score_query' } };
+      if (index === 1) return { html: toNewPltHtml };
+      return {
+        status: 302,
+        headers: { location: '/score_query/score_detail.php', 'set-cookie': ['PHPSESSID=mypu-scope; Path=/'] },
+      };
+    });
+    const result = await puFetchGrades({ SID: 'alcat-session' });
+    expect(result).toEqual({ success: false, grades: [] });
+    expect(requests).toHaveLength(3);
+    expect(requests.some((row) => String(row.path).includes('score_detail'))).toBe(false);
   });
 
   test('reports session-expired when mypu returns the not-logged-in snapshot', async () => {

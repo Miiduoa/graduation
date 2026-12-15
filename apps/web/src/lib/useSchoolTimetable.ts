@@ -68,7 +68,14 @@ function createClock() {
   };
 }
 
-export function useSchoolTimetable(schoolId: string, paused = false) {
+type SchoolTimetableSource = ReturnType<typeof useSchoolTimetableSource>;
+export type SchoolTimetable = SchoolTimetableSource;
+
+export function useSchoolTimetable(schoolId: string, paused = false): SchoolTimetable {
+  return useSchoolTimetableSource(schoolId, paused);
+}
+
+function useSchoolTimetableSource(schoolId: string, paused: boolean) {
   const enabled = useTronClassConnectEnabled();
   const nuni = useOptionalNuniSession();
   const [clock] = useState(createClock);
@@ -129,6 +136,7 @@ export function useSchoolTimetable(schoolId: string, paused = false) {
     view: timetable.view,
     source: useEcampus ? 'pu-ecampus' as const : 'tronclass' as const,
     ecampus,
+    loginImport: ecampus.loginImport,
     reload: async (options?: { includeTronClass?: boolean }) => {
       // Credits can use TronClass courses with no meetings. Explicit enrollment
       // updates retry that source while the E campus selection is incomplete.

@@ -69,6 +69,14 @@ function largeAudit() {
   return audit;
 }
 
+function historicalGrades(rows = 2, courseName = '資料庫') {
+  return {
+    success: true, allSemesters: ['1151'],
+    grades: Array.from({ length: rows }, (_, index) => ({ semester: '1151', courseName, credits: 3, score: 80 + (index % 10) })),
+    cookies: { portal: 'grade-private-cookie' }, error: 'private internal response',
+  };
+}
+
 const PREVIOUS_AUDIT = officialAuditFixture({
   studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString(),
 });
@@ -577,5 +585,118 @@ describe('PU login timetable handoff', () => {
     expect(JSON.stringify(error)).not.toContain('private-firestore-host-and-cookie');
     expect(f.docs.get(SESSION)).toEqual(previousSession());
     expect(f.docs.get(PENDING)).not.toHaveProperty('claimedUid');
+  });
+
+  it('stores the login-time historical grades on the canonical session and replays idempotently', async () => {
+    const f = fixture();
+    f.docs.delete(PENDING);
+    const receipt = await createPuTimetableLoginHandoff({
+      ownerKey: OWNER, bindingRevision: BINDING_REVISION, studentId: STUDENT,
+      result: { ...capture(), historicalGrades: historicalGrades(), historicalGradesFetchedAt: FETCHED_AT + 3_000,
+        mypuCookies: { MYPU: 'grades-private-mypu' } },
+    }, { db: f.db, now: () => NOW });
+    const first = await f.call({ action: 'claim-login', token: receipt.token });
+    expect(first).toMatchObject({ kind: 'pu-timetable-login-result', snapshot: { courses: [{ code: '1234' }] } });
+    expect(f.docs.get(SESSION)).toMatchObject({
+      cookies: { portal: 'login-private-cookie' }, mypuCookies: { MYPU: 'grades-private-mypu' },
+      historicalGrades: { success: true, allSemesters: ['1151'], grades: [{ courseName: '資料庫' }, { courseName: '資料庫' }] },
+      historicalGradesFetchedAt: FETCHED_AT + 3_000,
+    });
+    expect(JSON.stringify(f.docs.get(SESSION)?.historicalGrades)).not.toMatch(/grade-private-cookie|private internal/);
+    expect(JSON.stringify(first)).not.toMatch(/historicalGrades|grades-private-mypu/);
+    const session = structuredClone(f.docs.get(SESSION));
+    expect(await f.call({ action: 'claim-login', token: receipt.token })).toEqual(first);
+    expect(f.docs.get(SESSION)).toEqual(session);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it('drops oversized historical grades before the official audit when claiming an older receipt', async () => {
+    const officialCreditAudit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(FETCHED_AT + 2_000).toISOString() });
+    const f = fixture({ result: {
+      ...capture(), officialCreditAudit, mypuCookies: { MYPU: 'audit-private-mypu' },
+      historicalGrades: historicalGrades(300, '學'.repeat(2_000)), historicalGradesFetchedAt: FETCHED_AT + 3_000,
+    } });
+    const response = await f.claim();
+    expect(response).toMatchObject({ connection: { connected: true, revision: TIMETABLE_REVISION },
+      snapshot: { courses: [{ code: '1234', name: '資料庫' }] } });
+    expect(f.docs.get(SESSION)).toMatchObject({
+      cookies: { portal: 'login-private-cookie' },
+      officialCreditAudit: encodePuOfficialCreditAuditStorage(officialCreditAudit),
+      mypuCookies: { MYPU: 'audit-private-mypu' },
+    });
+    for (const document of [f.docs.get(SESSION), f.docs.get(PENDING)?.result]) {
+      expect(document).not.toHaveProperty('historicalGrades');
+      expect(document).not.toHaveProperty('historicalGradesFetchedAt');
+    }
+    expect(f.docs.get(PENDING)?.result).toHaveProperty('officialCreditAudit');
+    expect(fitsPuSchoolDocument(SESSION, f.docs.get(SESSION))).toBe(true);
+    expect(fitsPuSchoolDocument(PENDING, f.docs.get(PENDING))).toBe(true);
+    expect(await f.claim()).toEqual(response);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+});
+
+describe('PU login import summary', () => {
+  it('reports the timetable, credit audit and grades the claim stored, and repeats it on replay', async () => {
+    const officialCreditAudit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(FETCHED_AT + 2_000).toISOString() });
+    const f = fixture({ result: {
+      ...capture(), officialCreditAudit, mypuCookies: { MYPU: 'audit-private-mypu' },
+      historicalGrades: historicalGrades(), historicalGradesFetchedAt: FETCHED_AT + 3_000,
+    } });
+    const result = await f.claim();
+    expect(result.imported).toEqual({
+      timetable: 'saved', courseCount: 1, creditAudit: 'saved', gradeHistory: 'saved', gradeCount: 2,
+    });
+    expect(JSON.stringify(result)).not.toMatch(/historicalGrades/);
+    expect(f.docs.get(SESSION)).toHaveProperty('officialCreditAudit');
+    expect(f.docs.get(SESSION)).toHaveProperty('historicalGrades');
+    expect(await f.claim()).toEqual(result);
+    expect(f.source.read).not.toHaveBeenCalled();
+  });
+
+  it('reports only the timetable after the budget drops both optional reads', async () => {
+    const f = fixture({ result: {
+      ...capture(), cookies: { portal: 'x'.repeat(400_000) }, officialCreditAudit: largeAudit(),
+      mypuCookies: { MYPU: 'optional-private-mypu' },
+      historicalGrades: historicalGrades(), historicalGradesFetchedAt: FETCHED_AT + 3_000,
+    } });
+    const result = await f.claim();
+    expect(f.docs.get(SESSION)).not.toHaveProperty('officialCreditAudit');
+    expect(f.docs.get(SESSION)).not.toHaveProperty('historicalGrades');
+    expect(result.imported).toEqual({
+      timetable: 'saved', courseCount: 1, creditAudit: 'missing', gradeHistory: 'missing', gradeCount: 0,
+    });
+    expect(await f.claim()).toEqual(result);
+  });
+
+  it('reports the audit but not grades after oversized grades are dropped', async () => {
+    const officialCreditAudit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(FETCHED_AT + 2_000).toISOString() });
+    const f = fixture({ result: {
+      ...capture(), officialCreditAudit, mypuCookies: { MYPU: 'audit-private-mypu' },
+      historicalGrades: historicalGrades(300, '學'.repeat(2_000)), historicalGradesFetchedAt: FETCHED_AT + 3_000,
+    } });
+    const result = await f.claim();
+    expect(result.imported).toEqual({
+      timetable: 'saved', courseCount: 1, creditAudit: 'saved', gradeHistory: 'missing', gradeCount: 0,
+    });
+  });
+
+  it('reports nothing imported for a failed login read, even while keeping the earlier connection', async () => {
+    const f = fixture({ result: null, connected: true });
+    const result = await f.claim();
+    expect(result.connection.connected).toBe(true);
+    expect(result.imported).toEqual({
+      timetable: 'missing', courseCount: 0, creditAudit: 'missing', gradeHistory: 'missing', gradeCount: 0,
+    });
+    expect(await f.claim()).toEqual(result);
+  });
+
+  it('keeps the summary on the credit-aware response', async () => {
+    const f = fixture();
+    const response = await f.call({ action: 'claim-login', token: TOKEN, creditContextVersion: 1 });
+    if (response.kind !== 'pu-timetable-login-result') throw new Error('Expected login claim result');
+    expect(response.imported).toMatchObject({ timetable: 'saved', courseCount: 1 });
   });
 });

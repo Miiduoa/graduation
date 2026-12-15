@@ -28,9 +28,12 @@ const { sendWithCampusFetch, setCampusHttpFetch } = require('./lib/puCampusTrans
 const {
   assertPuEcampusDataFetchEnabled,
   assertPuEcampusTimetableRequestAllowed,
+  assertPuEcampusHistoricalGradesRequestAllowed,
   PU_ECAMPUS_DATA_PAUSED_CODE,
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
 } = require('./generated/shared/puEcampusDataPolicy');
+
+const PU_ECAMPUS_GRADES_SCOPE_CODE = 'PU_ECAMPUS_GRADES_SCOPE';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -59,6 +62,13 @@ const TRANSIENT_NETWORK_CODES = new Set([
   'UND_ERR_HEADERS_TIMEOUT',
   'UND_ERR_BODY_TIMEOUT',
 ]);
+
+/** Pause, out-of-scope hops and cancellation stop the grade read; they are never retried. */
+function isGradeStopError(error) {
+  return error?.code === PU_ECAMPUS_DATA_PAUSED_CODE ||
+    error?.code === PU_ECAMPUS_GRADES_SCOPE_CODE ||
+    error?.name === 'AbortError';
+}
 
 function pausedFetchResult(error, fields) {
   if (error?.code !== PU_ECAMPUS_DATA_PAUSED_CODE) return null;
@@ -126,7 +136,8 @@ function hopTimeoutMs(deadlineAt) {
 
 function httpsRequest(hostname, path, method, cookies, body, timeoutMs = REQUEST_TIMEOUT_MS, scope = {}) {
   // Gate before both the relay and direct transport, including every redirect hop.
-  if (scope.timetable === true) assertPuEcampusTimetableRequestAllowed(`https://${hostname}${path}`, method);
+  if (scope.grades === true) assertPuEcampusHistoricalGradesRequestAllowed(`https://${hostname}${path}`, method);
+  else if (scope.timetable === true) assertPuEcampusTimetableRequestAllowed(`https://${hostname}${path}`, method);
   else assertPuEcampusDataFetchEnabled();
   if (scope.signal?.aborted) return Promise.reject(Object.assign(new Error('Cancelled'), { name: 'AbortError' }));
   if (!CAMPUS_HOSTS.has(hostname) || !path.startsWith('/') || path.startsWith('//')) {
@@ -233,11 +244,11 @@ function httpsRequestDirect(hostname, path, method, cookies, body, timeoutMs = R
 }
 
 // Convenience wrappers
-function get(hostname, path, cookies, timeoutMs) {
-  return httpsRequest(hostname, path, 'GET', cookies || {}, undefined, timeoutMs);
+function get(hostname, path, cookies, timeoutMs, scope) {
+  return httpsRequest(hostname, path, 'GET', cookies || {}, undefined, timeoutMs, scope);
 }
-function post(hostname, path, cookies, body, timeoutMs) {
-  return httpsRequest(hostname, path, 'POST', cookies || {}, body, timeoutMs);
+function post(hostname, path, cookies, body, timeoutMs, scope) {
+  return httpsRequest(hostname, path, 'POST', cookies || {}, body, timeoutMs, scope);
 }
 
 async function requestHop(hostname, path, method, cookies, body, extra = {}) {
@@ -248,8 +259,8 @@ async function requestHop(hostname, path, method, cookies, body, extra = {}) {
     try {
       const timeoutMs = hopTimeoutMs(extra.deadlineAt);
       return method === 'POST'
-        ? await post(hostname, path, cookies, body, timeoutMs)
-        : await get(hostname, path, cookies, timeoutMs);
+        ? await post(hostname, path, cookies, body, timeoutMs, extra.scope)
+        : await get(hostname, path, cookies, timeoutMs, extra.scope);
     } catch (error) {
       lastError = error;
       if (!isTransientCampusError(error) || attempt === attempts - 1) throw error;
@@ -273,12 +284,15 @@ async function requestFollowRedirect(hostname, path, cookies, {
   maxRedirects = 3,
   hopRetries = 0,
   deadlineAt,
+  scope,
 } = {}) {
   let current = new URL(path, `https://${hostname}/`);
   assertCampusUrl(current);
   let currentMethod = method;
   let currentBody = body;
-  const hop = { hopRetries, deadlineAt };
+  // The scope reaches httpsRequest for every hop, so each redirect target is
+  // checked against the allowlist before any request is sent.
+  const hop = { hopRetries, deadlineAt, scope };
   let res = await requestHop(
     current.hostname,
     current.pathname + current.search,
@@ -802,7 +816,12 @@ async function puFetchTimetable(cookies, { expectedStudentId, signal } = {}) {
  */
 async function puFetchGrades(cookies, semester, options = {}) {
   const deadlineAt = Date.now() + GRADE_FETCH_BUDGET_MS;
-  const hopOpts = { hopRetries: MAX_TRANSIENT_HOP_RETRIES, deadlineAt };
+  // 只用既有連線 cookie 走成績 SSO，不送帳密、不重新登入；每一跳都限定在歷年成績範圍內。
+  const hopOpts = {
+    hopRetries: MAX_TRANSIENT_HOP_RETRIES,
+    deadlineAt,
+    scope: { grades: true, signal: options.signal },
+  };
   try {
     if (!cookies || !Object.keys(cookies).length) throw new Error('No session cookies');
 
@@ -820,7 +839,7 @@ async function puFetchGrades(cookies, semester, options = {}) {
           if (parsed) return { ...parsed, mypuCookies: cached.cookies };
         }
       } catch (error) {
-        if (error?.code === PU_ECAMPUS_DATA_PAUSED_CODE) throw error;
+        if (isGradeStopError(error)) throw error;
         logGradeEvent('stored_mypu_failed', error);
       }
     }
@@ -860,7 +879,7 @@ async function puFetchGrades(cookies, semester, options = {}) {
         }
       }
     } catch (e) {
-      if (e?.code === PU_ECAMPUS_DATA_PAUSED_CODE) throw e;
+      if (isGradeStopError(e)) throw e;
       logGradeEvent('score_sso_bridge_failed', e);
       bridgeTransient = isTransientCampusError(e);
     }
@@ -884,7 +903,7 @@ async function puFetchGrades(cookies, semester, options = {}) {
         ? { ...parsed, mypuCookies: nextCookies }
         : { ...(usableBridge || parsed), mypuCookies: nextCookies };
     } catch (error) {
-      if (error?.code === PU_ECAMPUS_DATA_PAUSED_CODE) throw error;
+      if (isGradeStopError(error)) throw error;
       if (usableBridge) return { ...usableBridge, mypuCookies: cookieJar(mypuCookies) };
       if (bridgeTransient) return { success: false, grades: [] };
       throw error;
@@ -892,7 +911,8 @@ async function puFetchGrades(cookies, semester, options = {}) {
   } catch (err) {
     const paused = pausedFetchResult(err, { grades: [] });
     if (paused) return paused;
-    logGradeEvent('grades_failed', err);
+    // Out-of-scope redirects and cancellation map to a plain failure, never session-expired.
+    logGradeEvent(err?.code === PU_ECAMPUS_GRADES_SCOPE_CODE ? 'grades_scope_stopped' : 'grades_failed', err);
     return { success: false, grades: [] };
   }
 }
@@ -1081,11 +1101,15 @@ async function puFetchAbsence(cookies) {
  */
 async function puFetchCreditSummary(cookies) {
   try {
+    // Legacy reader: stays paused. Session-bound grades go through puFetchGrades callers only.
+    assertPuEcampusDataFetchEnabled();
     if (!cookies || !Object.keys(cookies).length) throw new Error('No session cookies');
     // A derived grade summary is not a verified graduation credit audit.
     const grades = await puFetchGrades(cookies);
     return pausedFetchResult(grades, { creditSummary: null }) || buildDerivedCreditSummary(grades);
   } catch (err) {
+    const paused = pausedFetchResult(err, { creditSummary: null });
+    if (paused) return paused;
     console.error('[puFetchCreditSummary] Error:', err);
     return { success: false, creditSummary: null, error: err.message };
   }
@@ -1188,4 +1212,5 @@ module.exports = {
   SCORE_BRIDGE_PATH,
   MAX_TRANSIENT_HOP_RETRIES,
   GRADE_FETCH_BUDGET_MS,
+  PU_ECAMPUS_GRADES_SCOPE_CODE,
 };

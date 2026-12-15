@@ -35,12 +35,23 @@ export type PuTimetableLoginReceipt = {
   kind: 'pu-timetable-login'; token: string; accountId: string;
   bindingRevision: string; expiresAt: string;
 };
+/** What one login read actually stored for this account. Counts only, never content. */
+export type PuLoginImportSummary = {
+  timetable: 'saved' | 'missing';
+  courseCount: number;
+  creditAudit: 'saved' | 'missing';
+  gradeHistory: 'saved' | 'missing';
+  gradeCount: number;
+};
 export type PuTimetableLoginClaimResult = {
   kind: 'pu-timetable-login-result'; ownerUid: string; schoolId: 'pu';
   connection: PuTimetableConnection; snapshot: PuTimetableSnapshot | null;
+  /** Older servers omit this; it is never required to use the snapshot. */
+  imported?: PuLoginImportSummary;
 };
 export const PU_TIMETABLE_REVISION = /^[a-f0-9]{32}$/;
 export const PU_TIMETABLE_MAX_ROWS = 500;
+export const PU_LOGIN_IMPORT_MAX_GRADES = 10_000;
 export const PU_TIMETABLE_UNKNOWN_TERM = '校方尚未提供可確認的學年度與學期，已保留課程時間。';
 export const PU_TIMETABLE_PARTIAL = '部分課程的上課時間尚未取得，請手動更新。';
 const text = (value: unknown, limit: number, empty = false): value is string =>
@@ -118,15 +129,38 @@ export function decodePuTimetableLoginReceipt(value: unknown): PuTimetableLoginR
     bindingRevision: value.bindingRevision, expiresAt: value.expiresAt };
 }
 
+const importState = (value: unknown): value is 'saved' | 'missing' => value === 'saved' || value === 'missing';
+const importCount = (value: unknown, max: number): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max;
+
+export function decodePuLoginImportSummary(value: unknown): PuLoginImportSummary | null {
+  if (!object(value) || !only(value, ['timetable', 'courseCount', 'creditAudit', 'gradeHistory', 'gradeCount']) ||
+    !importState(value.timetable) || !importState(value.creditAudit) || !importState(value.gradeHistory) ||
+    !importCount(value.courseCount, PU_TIMETABLE_MAX_ROWS) || !importCount(value.gradeCount, PU_LOGIN_IMPORT_MAX_GRADES) ||
+    (value.timetable === 'missing' && value.courseCount !== 0) ||
+    (value.gradeHistory === 'missing' && value.gradeCount !== 0)) return null;
+  return {
+    timetable: value.timetable as 'saved' | 'missing', courseCount: value.courseCount as number,
+    creditAudit: value.creditAudit as 'saved' | 'missing',
+    gradeHistory: value.gradeHistory as 'saved' | 'missing', gradeCount: value.gradeCount as number,
+  };
+}
+
 export function decodePuTimetableLoginClaimResult(value: unknown): PuTimetableLoginClaimResult | null {
-  if (!object(value) || !only(value, ['kind', 'ownerUid', 'schoolId', 'connection', 'snapshot']) ||
+  if (!object(value) || !only(value, ['kind', 'ownerUid', 'schoolId', 'connection', 'snapshot', 'imported']) ||
     value.kind !== 'pu-timetable-login-result' || value.schoolId !== 'pu' || !text(value.ownerUid, 128)) return null;
   const connection = decodePuTimetableConnection(value.connection);
   const snapshot = value.snapshot === null ? null : decodePuTimetableSnapshot(value.snapshot);
   if (!connection || connection.ownerUid !== value.ownerUid ||
     (value.snapshot !== null && (!snapshot || snapshot.ownerUid !== value.ownerUid || !connection.connected ||
       snapshot.revision !== connection.revision || snapshot.expiresAt !== connection.expiresAt))) return null;
-  return { kind: 'pu-timetable-login-result', ownerUid: value.ownerUid, schoolId: 'pu', connection, snapshot };
+  const imported = value.imported === undefined ? undefined : decodePuLoginImportSummary(value.imported);
+  if (imported === null) return null;
+  // The summary must describe this exact response, not a different read.
+  if (imported && ((imported.timetable === 'saved') !== (snapshot !== null) ||
+    imported.courseCount !== (snapshot?.courses.length ?? 0))) return null;
+  return { kind: 'pu-timetable-login-result', ownerUid: value.ownerUid, schoolId: 'pu', connection, snapshot,
+    ...(imported ? { imported } : {}) };
 }
 
 /** Display only: these records never carry school memberships, grants or action targets. */

@@ -18,8 +18,8 @@ const mypuCookies = Object.freeze({ PHPSESSID: 'fixture-mypu-session' });
 const reads = [
   ['login', () => scraper.puLogin('412345678', 'fixture-password')],
   ['courses', () => scraper.puFetchCourses(cookies)],
-  ['grades through the SSO bridge', () => scraper.puFetchGrades(cookies)],
-  ['grades using an existing myPU session', () => scraper.puFetchGrades(cookies, '', { mypuCookies })],
+  // Historical grades are owner-approved (2026-12-15) through their own allowlisted
+  // capability; see puScraper.bridge.test.js for their scope tests.
   ['announcements', () => scraper.puFetchAnnouncements(cookies)],
   ['student profile', () => scraper.puFetchStudentInfo(cookies)],
   ['absence records', () => scraper.puFetchAbsence(cookies)],

@@ -430,3 +430,31 @@ it.each(['empty-result', 'claim-rejected', 'status-rejected'] as const)(
     expect(first.store.getSnapshot().snapshot?.revision).toBe(B);
     expect(first.client.read).toHaveBeenCalledTimes(1);
   });
+
+it('keeps the login import summary across reload and marks the timetable saved after a manual update', async () => {
+  stashPuTimetableLogin(receipt);
+  const first = create(claimScope);
+  const imported = { timetable: 'missing', courseCount: 0, creditAudit: 'saved', gradeHistory: 'saved', gradeCount: 12 } as const;
+  first.client.claimLogin.mockResolvedValue({ kind: 'pu-timetable-login-result', ownerUid: scope.uid, schoolId: 'pu',
+    connection: connection(), snapshot: null, imported });
+  await first.store.load();
+  expect(first.store.getSnapshot()).toMatchObject({
+    phase: 'error', loginImport: { summary: imported, receivedAt: new Date(NOW).toISOString() },
+  });
+  first.store.retire();
+  const next = create(claimScope); await next.store.load();
+  expect(next.client.claimLogin).not.toHaveBeenCalled(); expect(next.client.read).not.toHaveBeenCalled();
+  expect(next.store.getSnapshot().loginImport?.summary).toEqual(imported);
+  await next.store.load(true);
+  expect(next.store.getSnapshot().loginImport?.summary).toEqual({ ...imported, timetable: 'saved', courseCount: 1 });
+});
+
+it('has no login import summary for a claim from an older server or a plain read', async () => {
+  const plain = create(); await plain.store.load();
+  expect(plain.store.getSnapshot().loginImport).toBeNull();
+  plain.store.retire();
+  stashPuTimetableLogin(receipt);
+  const claimed = create(claimScope); await claimed.store.load();
+  expect(claimed.store.getSnapshot().snapshot?.records).toHaveLength(1);
+  expect(claimed.store.getSnapshot().loginImport).toBeNull();
+});

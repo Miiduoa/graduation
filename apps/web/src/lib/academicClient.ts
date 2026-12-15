@@ -36,7 +36,7 @@ function callableDetailCode(error: unknown): string {
   return typeof code === 'string' ? code : '';
 }
 
-async function readAcademicResponse(kind: AcademicKind, uid: string): Promise<unknown> {
+async function readAcademicResponse(kind: AcademicKind, uid: string, refresh: boolean): Promise<unknown> {
   const user = getAuth()?.currentUser;
   if (!user || user.uid !== uid) throw new AcademicConnectionError('reconnect');
   return withSchoolDataDeadline(async (signal) => {
@@ -47,7 +47,10 @@ async function readAcademicResponse(kind: AcademicKind, uid: string): Promise<un
     const response = await fetch(getCloudFunctionUrl('getMyAcademicRecords'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ data: { dataType: kind } }),
+      // Only grades have a saved login read; refresh asks the school again with the stored session.
+      body: JSON.stringify({
+        data: kind === 'grades' && refresh ? { dataType: kind, refresh: true } : { dataType: kind },
+      }),
       cache: 'no-store',
       signal,
     });
@@ -92,6 +95,7 @@ export async function loadAcademicRecords<K extends AcademicKind>(
   kind: K,
   uid: string,
   expectedSchool: string = 'pu',
+  options: { refresh?: boolean } = {},
 ): Promise<AcademicSnapshot<K>> {
   if (!isOfficialAcademicSchool(expectedSchool)) {
     throw new AcademicConnectionError('unavailable');
@@ -100,7 +104,7 @@ export async function loadAcademicRecords<K extends AcademicKind>(
     throw new AcademicConnectionError('unavailable');
   }
   try {
-    const data = await readAcademicResponse(kind, uid);
+    const data = await readAcademicResponse(kind, uid, options.refresh === true);
     if (!data || typeof data !== 'object') throw new Error('Invalid academic response');
     const row = data as Record<string, unknown>;
     if (
