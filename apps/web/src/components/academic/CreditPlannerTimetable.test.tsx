@@ -1,0 +1,127 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { cleanCourse, type PersonalImportRecord } from '@campus/shared';
+import { CreditPlannerTimetable } from './CreditPlannerTimetable';
+import { creditPlanStorageKey, emptyCreditPlan } from '@/lib/creditPlanner';
+import { TimetableLocalReadError, type StoredTimetable } from '@/lib/timetable/store';
+
+const account = vi.hoisted(() => ({ user: { uid: 'u1' } as { uid: string } | null }));
+const imports = vi.hoisted(() => ({ records: [] as PersonalImportRecord[], error: '' }));
+const store = vi.hoisted(() => ({
+  load: vi.fn(),
+}));
+
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: account.user, loading: false, error: null }) }));
+vi.mock('@/lib/usePersonalImports', () => ({
+  usePersonalImportScope: () => ({
+    scope: { owner: account.user ? `school:${account.user.uid}` : 'guest', schoolId: 'pu' },
+    loading: false,
+  }),
+  usePersonalImports: () => ({ records: imports.records, error: imports.error, loading: false }),
+}));
+vi.mock('@/lib/useMaterialClientState', () => ({
+  useClientNow: () => Date.parse('2026-12-14T04:00:00Z'),
+}));
+vi.mock('@/lib/timetable/store', async (original) => ({
+  ...(await original<typeof import('@/lib/timetable/store')>()),
+  loadPersonalTimetable: (...args: unknown[]) => store.load(...args),
+}));
+
+function emptyTimetable(): StoredTimetable {
+  return {
+    courses: [],
+    meta: { school: '', year: '', semester: '', className: '', credits: 0, title: '' },
+    shareWithFriends: true,
+    updatedAt: '2026-12-14T00:00:00.000Z',
+    schoolId: 'pu',
+  };
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  account.user = { uid: 'u1' };
+  imports.records = [];
+  imports.error = '';
+  store.load.mockReset();
+  store.load.mockResolvedValue(emptyTimetable());
+});
+
+it('lists personal timetable courses for this semester with source 我的課表', async () => {
+  store.load.mockResolvedValue({
+    ...emptyTimetable(),
+    meta: { ...emptyTimetable().meta, year: '115', semester: '1' },
+    courses: [cleanCourse({ id: 'c1', name: '程式設計', day: 1, start: 2, end: 3 })],
+  });
+  imports.records = [{
+    id: 'c1', kind: 'timetable', title: '程式設計', schoolId: 'pu', academicYear: '115', semester: '1',
+    credits: 3, batchId: 'b', importedAt: '2026-12-14T00:00:00Z',
+    source: { type: 'paste', line: 1, rawText: '' },
+  }];
+  render(<CreditPlannerTimetable userId="u1" schoolId="pu" />);
+  const region = await screen.findByRole('region', { name: '我的課表' });
+  expect(within(region).getByText('我的課表')).toBeTruthy();
+  expect(within(region).getByRole('row', { name: /程式設計/ }).textContent).toContain('3 學分');
+  expect(store.load).toHaveBeenCalledWith('u1', 'pu', 'school:u1');
+});
+
+it('says 學分未填, skips bringing that course in, and does not overwrite a manual plan course', async () => {
+  store.load.mockResolvedValue({
+    ...emptyTimetable(),
+    meta: { ...emptyTimetable().meta, year: '115', semester: '1' },
+    courses: [
+      cleanCourse({ id: 'missing', name: '專題實作', day: 1, start: 1, end: 2 }),
+      cleanCourse({ id: 'econ', name: '經濟學', day: 2, start: 1, end: 2 }),
+      cleanCourse({ id: 'db', name: '資料庫系統', day: 3, start: 1, end: 2 }),
+    ],
+  });
+  imports.records = [
+    {
+      id: 'econ', kind: 'timetable', title: '經濟學', schoolId: 'pu', academicYear: '115', semester: '1',
+      credits: 3, batchId: 'b', importedAt: '2026-12-14T00:00:00Z',
+      source: { type: 'paste', line: 1, rawText: '' },
+    },
+    {
+      id: 'db', kind: 'timetable', title: '資料庫系統', schoolId: 'pu', academicYear: '115', semester: '1',
+      credits: 3, batchId: 'b', importedAt: '2026-12-14T00:00:00Z',
+      source: { type: 'paste', line: 1, rawText: '' },
+    },
+  ];
+  const current = emptyCreditPlan();
+  current.courses = [
+    { id: 'manual-econ', name: '經濟學', credits: 2, category: 'elective', term: 1, status: 'considering' },
+  ];
+  localStorage.setItem(creditPlanStorageKey('u1', 'pu'), JSON.stringify(current));
+  render(<CreditPlannerTimetable userId="u1" schoolId="pu" />);
+  expect((await screen.findByRole('row', { name: /專題實作/ })).textContent).toContain('學分未填');
+  fireEvent.click(screen.getByRole('button', { name: '從課表帶入本學期修課學分' }));
+  await waitFor(() => {
+    const saved = JSON.parse(localStorage.getItem(creditPlanStorageKey('u1', 'pu'))!);
+    expect(saved.courses.map((course: { name: string }) => course.name).sort()).toEqual(['經濟學', '資料庫系統']);
+    expect(saved.courses.find((course: { name: string }) => course.name === '經濟學')).toMatchObject({
+      id: 'manual-econ', credits: 2, status: 'considering',
+    });
+    expect(saved.courses.find((course: { name: string }) => course.name === '資料庫系統')).toMatchObject({
+      status: 'registered', credits: 3,
+    });
+    expect(saved.courses.some((course: { name: string; credits: number }) =>
+      course.name === '專題實作' || course.credits === 0)).toBe(false);
+  });
+  fireEvent.click(screen.getByRole('button', { name: '還原帶入的課程' }));
+  await waitFor(() => {
+    expect(JSON.parse(localStorage.getItem(creditPlanStorageKey('u1', 'pu'))!).courses).toEqual(current.courses);
+  });
+});
+
+it('shows empty-timetable copy with an import link', async () => {
+  render(<CreditPlannerTimetable userId="u1" schoolId="pu" />);
+  expect(await screen.findByText(/目前沒有本學期課表/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: '匯入課表' }).getAttribute('href')).toBe('/import?kind=timetable');
+});
+
+it('shows a read error without pretending the timetable is empty', async () => {
+  store.load.mockRejectedValue(new TimetableLocalReadError('corrupt'));
+  render(<CreditPlannerTimetable userId="u1" schoolId="pu" />);
+  expect((await screen.findByRole('alert')).textContent).toBe('這台裝置的課表資料格式異常，原始資料仍保留。請勿清除瀏覽器資料。');
+  expect(screen.queryByText(/目前沒有本學期課表/)).toBeNull();
+  expect(screen.queryByRole('link', { name: '匯入課表' })).toBeNull();
+});
