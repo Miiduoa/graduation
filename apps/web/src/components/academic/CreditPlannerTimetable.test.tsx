@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, it, vi } from 'vitest';
 import { cleanCourse, type PersonalImportRecord } from '@campus/shared';
 import { CreditPlannerTimetable } from './CreditPlannerTimetable';
+import { CREDIT_PLAN_UNREADABLE } from '@/lib/creditPlannerTimetable';
 import { creditPlanStorageKey, emptyCreditPlan } from '@/lib/creditPlanner';
 import { TimetableLocalReadError, type StoredTimetable } from '@/lib/timetable/store';
 
@@ -124,4 +125,51 @@ it('shows a read error without pretending the timetable is empty', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('這台裝置的課表資料格式異常，原始資料仍保留。請勿清除瀏覽器資料。');
   expect(screen.queryByText(/目前沒有本學期課表/)).toBeNull();
   expect(screen.queryByRole('link', { name: '匯入課表' })).toBeNull();
+});
+
+it('refuses to bring courses in when the saved plan cannot be restored', async () => {
+  const key = creditPlanStorageKey('u1', 'pu');
+  const damaged = JSON.stringify({
+    ...emptyCreditPlan(),
+    recognized: '60',
+    target: '128',
+    courses: [
+      { id: 'ok', name: '英文', credits: 2, category: 'general', term: 1, status: 'registered' },
+      { id: 'bad', name: '壞課', credits: 0, category: 'other', term: 1, status: 'registered' },
+    ],
+    milestones: [{ id: 'm1', label: '通過英文門檻', done: false }],
+  });
+  localStorage.setItem(key, damaged);
+  store.load.mockResolvedValue({
+    ...emptyTimetable(),
+    meta: { ...emptyTimetable().meta, year: '115', semester: '1' },
+    courses: [cleanCourse({ id: 'db', name: '資料庫系統', day: 1, start: 1, end: 2 })],
+  });
+  imports.records = [{
+    id: 'db', kind: 'timetable', title: '資料庫系統', schoolId: 'pu', academicYear: '115', semester: '1',
+    credits: 3, batchId: 'b', importedAt: '2026-12-14T00:00:00Z',
+    source: { type: 'paste', line: 1, rawText: '' },
+  }];
+  render(<CreditPlannerTimetable userId="u1" schoolId="pu" />);
+  fireEvent.click(await screen.findByRole('button', { name: '從課表帶入本學期修課學分' }));
+  expect(screen.getByRole('status').textContent).toBe(CREDIT_PLAN_UNREADABLE);
+  expect(localStorage.getItem(key)).toBe(damaged);
+});
+
+it('still lists this semester 國文 when an older same-name import exists', async () => {
+  store.load.mockResolvedValue({
+    ...emptyTimetable(),
+    meta: { ...emptyTimetable().meta, year: '115', semester: '1' },
+    courses: [cleanCourse({ id: 'chinese-now', name: '國文', day: 1, start: 1, end: 2 })],
+  });
+  imports.records = [{
+    id: 'old-chinese', kind: 'timetable', title: '國文', schoolId: 'pu', academicYear: '114', semester: '2',
+    credits: 2, batchId: 'b', importedAt: '2026-06-01T00:00:00Z',
+    source: { type: 'paste', line: 1, rawText: '' },
+  }];
+  render(<CreditPlannerTimetable userId="u1" schoolId="pu" />);
+  const row = await screen.findByRole('row', { name: /國文/ });
+  expect(row.textContent).toContain('115 學年度第 1 學期');
+  expect(row.textContent).toContain('學分未填');
+  expect(row.textContent).not.toContain('114');
 });

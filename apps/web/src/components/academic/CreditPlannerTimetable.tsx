@@ -13,31 +13,25 @@ import {
 } from '@/lib/timetable/store';
 import {
   applyTimetableCoursesToPlan,
-  creditPlanStorageKey,
   creditPlannerTimetableCourses,
-  emptyCreditPlan,
   plannerCreditsLabel,
   restoreCreditPlan,
-  type CreditPlan,
   type PlannedCourse,
 } from '@/lib/creditPlanner';
-import { personalTimetablePlannerSources } from '@/lib/creditPlannerTimetable';
+import {
+  CREDIT_PLAN_UNREADABLE,
+  personalTimetablePlannerSources,
+  readCreditPlanForWrite,
+  replaceCreditPlanFromTimetable,
+} from '@/lib/creditPlannerTimetable';
 import styles from './academic.module.css';
 
 const LOAD_ERROR = '目前無法讀取課表，請保留本機資料並重新讀取。';
 const EMPTY_COPY = '目前沒有本學期課表';
 const IMPORT_HREF = '/import?kind=timetable';
 
-function readPlan(userId: string | null, schoolId: string): CreditPlan {
-  try {
-    return restoreCreditPlan(window.localStorage.getItem(creditPlanStorageKey(userId, schoolId))) ?? emptyCreditPlan();
-  } catch {
-    return emptyCreditPlan();
-  }
-}
-
-function writePlan(userId: string | null, schoolId: string, plan: CreditPlan) {
-  window.localStorage.setItem(creditPlanStorageKey(userId, schoolId), JSON.stringify(plan));
+function noticeFrom(error: unknown): string {
+  return error instanceof Error ? error.message : CREDIT_PLAN_UNREADABLE;
 }
 
 export function CreditPlannerTimetable({
@@ -102,28 +96,38 @@ export function CreditPlannerTimetable({
   const reading = importScope.loading || now === null || !loaded;
 
   function applyFromTimetable() {
-    const current = readPlan(uid, schoolId);
-    const result = applyTimetableCoursesToPlan(current, courses);
-    const saved = restoreCreditPlan(JSON.stringify(result.next));
-    if (!result.added.length || !saved) {
-      setNotice(result.skippedMissingCredits && !result.skippedDuplicate && !result.skippedManual
-        ? '課表課程學分未填，沒有帶入規劃。'
-        : '沒有可帶入的新課程。');
-      return;
+    try {
+      const current = readCreditPlanForWrite(window.localStorage, uid, schoolId);
+      const result = applyTimetableCoursesToPlan(current, courses);
+      const saved = restoreCreditPlan(JSON.stringify(result.next));
+      if (!result.added.length || !saved) {
+        setNotice(result.skippedMissingCredits && !result.skippedDuplicate && !result.skippedManual
+          ? '課表課程學分未填，沒有帶入規劃。'
+          : '沒有可帶入的新課程。');
+        return;
+      }
+      replaceCreditPlanFromTimetable(window.localStorage, uid, schoolId, current, saved);
+      setPreviousCourses(current.courses);
+      setNotice(`已帶入 ${result.added.length} 門課到個人規劃。`);
+      onPlanApplied?.();
+    } catch (error) {
+      setNotice(noticeFrom(error));
     }
-    setPreviousCourses(current.courses);
-    writePlan(uid, schoolId, saved);
-    setNotice(`已帶入 ${result.added.length} 門課到個人規劃。`);
-    onPlanApplied?.();
   }
 
   function undoBringIn() {
     if (!previousCourses) return;
-    const current = readPlan(uid, schoolId);
-    writePlan(uid, schoolId, { ...current, courses: previousCourses });
-    setPreviousCourses(null);
-    setNotice('已還原帶入的課程。');
-    onPlanApplied?.();
+    try {
+      const current = readCreditPlanForWrite(window.localStorage, uid, schoolId);
+      replaceCreditPlanFromTimetable(
+        window.localStorage, uid, schoolId, current, { ...current, courses: previousCourses },
+      );
+      setPreviousCourses(null);
+      setNotice('已還原帶入的課程。');
+      onPlanApplied?.();
+    } catch (error) {
+      setNotice(noticeFrom(error));
+    }
   }
 
   return (

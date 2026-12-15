@@ -85,6 +85,15 @@ function resolveTerm(academicYear?: string, semester?: string): { academicYear: 
   return { academicYear: year, semester: term };
 }
 
+export function samePlannerSemester(
+  left: { academicYear?: string; semester?: string },
+  right: { academicYear?: string; semester?: string },
+): boolean {
+  const a = resolveTerm(left.academicYear, left.semester);
+  const b = resolveTerm(right.academicYear, right.semester);
+  return a.academicYear === b.academicYear && a.semester === b.semester;
+}
+
 export function isCurrentPlannerSemester(
   academicYear: string | undefined,
   semester: string | undefined,
