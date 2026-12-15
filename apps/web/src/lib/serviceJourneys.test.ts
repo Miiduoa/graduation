@@ -108,7 +108,7 @@ it('全部服務保留每個已開通的主要服務，並可搜尋角色與隱�
     directoryCampusServices(true, true).map(presentCampusService),
   );
   for (const [query, href] of [
-    ['門市工作區', '/merchant/workspace'], ['宿舍管理', '/staff/dorm'],
+    ['門市工作區', '/merchant/workspace?view=locations'], ['宿舍管理', '/staff/dorm'],
     ['個人資料申請', '/privacy/requests'], ['校內私訊', '/dms?inbox=school'],
     ['平台私訊', '/dms?inbox=platform'],
   ]) expect(journeyServices('all', { query, group: 'all' }).some((row) => row.href === href)).toBe(true);

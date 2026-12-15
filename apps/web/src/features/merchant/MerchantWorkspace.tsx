@@ -45,7 +45,6 @@ import {
   merchantApplicationNextStep,
   merchantOverviewNextStep,
 } from '@campus/shared/src/merchantJourney';
-import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './MerchantWorkspace.module.css';
 import {
   ApplicationSteps,
@@ -105,12 +104,12 @@ const merchantEntry = {
   apply: {
     path: '/merchant/apply',
     title: '店家進駐申請',
-    subtitle: `請由負責人使用自己的 ${ACCOUNT_TERMS.platformAccount}提出申請，日後用同一個帳號管理門市。`,
+    subtitle: undefined,
   },
   workspace: {
     path: '/merchant/workspace',
     title: '我的門市與申請',
-    subtitle: `使用送出進駐申請的 ${ACCOUNT_TERMS.platformAccount}，查看審核進度與已核准的門市。`,
+    subtitle: undefined,
   },
 } as const;
 
@@ -193,6 +192,28 @@ function MerchantWorkspaceContent({ view }: { view: MerchantOverviewView }) {
       }
     >
       {cleanupError ? <p role="alert">{cleanupError}</p> : null}
+      {navigation.location.status !== 'selected' && (
+        <nav className={styles.entryNav} aria-label="店家開店與管理">
+          <Link href="/merchant/start">開店流程</Link>
+          <Link href="/merchant/apply" aria-current={view === 'apply' ? 'page' : undefined}>
+            申請開店
+          </Link>
+          <Link
+            href={merchantApplicationsHref}
+            aria-current={navigation.showApplications ? 'page' : undefined}
+            onClick={view === 'apply' ? undefined : navigation.navigate}
+          >
+            申請紀錄
+          </Link>
+          <Link
+            href={merchantLocationsHref}
+            aria-current={navigation.showLocations ? 'page' : undefined}
+            onClick={view === 'apply' ? undefined : navigation.navigate}
+          >
+            我的門市
+          </Link>
+        </nav>
+      )}
       {navigation.location.status !== 'selected' ? <CounterMerchantEntry /> : null}
       {!navigation.hydrated ? (
         <p role="status">正在確認工作位置…</p>
@@ -798,7 +819,7 @@ function AccountWorkspace({
       <section className={styles.panel}>
         <h2>這個帳號已有進駐申請</h2>
         <div className={styles.entryActions}>
-          <Link className="btn primary" href="/merchant/workspace">
+          <Link className="btn primary" href={merchantApplicationsHref}>
             查看申請進度
           </Link>
           <Button onClick={() => setApplyingAgain(true)}>申請另一間門市</Button>
@@ -816,6 +837,12 @@ function AccountWorkspace({
       (workspaceListEmpty && applicationsKnown && (hasMerchantRecords || !loadError)))
       ? merchantOverviewNextStep(overview)
       : null;
+  const preparingLocations = overview?.workspaces.filter(
+    (item) => !item.activated && manageableWorkspaces.has(workspaceKey(item)),
+  ) ?? [];
+  const nextLocation = nextStep?.section === 'locations' && preparingLocations.length === 1
+    ? preparingLocations[0]
+    : null;
   const list = (
     <div className={styles.stack}>
       {view === 'overview' &&
@@ -849,6 +876,13 @@ function AccountWorkspace({
               <p>{nextStep.description}</p>
               {nextStep.section === 'apply' ? (
                 <Link href="/merchant/apply">開始進駐申請</Link>
+              ) : nextLocation ? (
+                <Link
+                  href={merchantWorkspaceHref(nextLocation)}
+                  onClick={onNavigate}
+                >
+                  繼續開店設定
+                </Link>
               ) : (
                 <a href={`#merchant-${nextStep.section}-title`}>
                   {nextStep.section === 'locations' ? '選擇門市' : '查看申請進度'}
@@ -908,7 +942,7 @@ function AccountWorkspace({
                           })}
                           onClick={onNavigate}
                         >
-                          管理門市：{item.locationName}
+                          {item.activated ? '管理門市' : '繼續開店設定'}：{item.locationName}
                         </Link>
                       )}
                     </li>
@@ -1237,7 +1271,7 @@ function ApprovedApplicationLocations({
             })}
             onClick={onNavigate}
           >
-            前往管理門市：{workspace.locationName}
+            {workspace.activated ? '前往管理門市' : '前往開店設定'}：{workspace.locationName}
           </Link>
         ))
       ) : !listKnown ? null : match.kind === 'not-listed' ? (

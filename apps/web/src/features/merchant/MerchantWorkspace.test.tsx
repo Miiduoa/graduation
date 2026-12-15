@@ -132,8 +132,11 @@ it('shows the pay-at-store counter entry when the food-counter flag is on', asyn
 it.each([
   [MerchantApplyPage, '/merchant/apply'],
   [MerchantLocationsPage, '/merchant/workspace'],
+  [MerchantLocationsPage, '/merchant/workspace?view=locations'],
+  [MerchantLocationsPage, '/merchant/workspace?view=applications#merchant-applications-title'],
 ] as const)('preserves the selected merchant page when sign-in is required', (Page, path) => {
   mocks.auth.session = null;
+  window.history.replaceState(null, '', path);
   render(<Page />);
   expect(screen.getByRole('link', { name: '登入或建立帳號' }).getAttribute('href')).toBe(
     `/login?returnUrl=${encodeURIComponent(path)}`,
@@ -164,7 +167,7 @@ it('lets a returning applicant check progress before starting a second applicati
   );
   render(<MerchantApplyPage />);
   expect((await screen.findByRole('link', { name: '查看申請進度' })).getAttribute('href')).toBe(
-    '/merchant/workspace',
+    '/merchant/workspace?view=applications#merchant-applications-title',
   );
   expect(screen.queryByLabelText('申請場域')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '申請另一間門市' }));
@@ -444,7 +447,7 @@ it('shows review instructions and actual authorized location readiness', async (
   expect(within(locations).getByText('已核准，待完成營運設定')).toBeTruthy();
   expect(within(locations).getByText(/待完成：確認營運設定與條款、建立菜單/)).toBeTruthy();
   expect(within(locations).queryByText('營業中')).toBeNull();
-  fireEvent.click(within(locations).getByRole('link', { name: '管理門市：一樓' }));
+  fireEvent.click(within(locations).getByRole('link', { name: /^(?:管理門市|繼續開店設定)：一樓$/ }));
   await waitFor(() =>
     expect(mocks.request).toHaveBeenCalledWith(
       'merchant-workspaces/campus-one/location-1',
@@ -547,7 +550,8 @@ it('retains an uncertain menu through a session network error, but clears it for
     return respond(path, context, input);
   });
   const view = render(<MerchantWorkspace />);
-  fireEvent.click(await screen.findByRole('link', { name: '管理門市：一樓' }));
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:管理門市|繼續開店設定)：一樓$/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '前往建立菜單' }));
   await screen.findByLabelText('品項 1 名稱');
   for (const [label, value] of [
     ['品項 1 名稱', '保留便當'],
@@ -557,7 +561,7 @@ it('retains an uncertain menu through a session network error, but clears it for
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
   fireEvent.click(screen.getByLabelText(/我已確認品項、元售價/));
-  fireEvent.click(screen.getByRole('button', { name: '確認建立並上架菜單' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認建立菜單' }));
   await screen.findByText(/尚未確認這次操作的結果/);
   mocks.auth.session = null;
   mocks.auth.error = '無法確認登入狀態';
@@ -566,10 +570,11 @@ it('retains an uncertain menu through a session network error, but clears it for
   mocks.auth.session = { platformAccountId: 'account-a', context: 'renewed-context' };
   mocks.auth.error = '';
   view.rerender(<MerchantWorkspace />);
+  fireEvent.click(await screen.findByRole('button', { name: '前往建立菜單' }));
   await screen.findByLabelText('品項 1 名稱');
   expect((screen.getByLabelText('品項 1 名稱') as HTMLInputElement).value).toBe('保留便當');
   expect(
-    (screen.getByRole('button', { name: '確認建立並上架菜單' }) as HTMLButtonElement).disabled,
+    (screen.getByRole('button', { name: '確認建立菜單' }) as HTMLButtonElement).disabled,
   ).toBe(true);
   fireEvent.submit(screen.getByLabelText('品項 1 名稱').closest('form')!);
   expect(mocks.request.mock.calls.filter(([path]) => path.endsWith('/initial-menu'))).toHaveLength(
@@ -577,6 +582,7 @@ it('retains an uncertain menu through a session network error, but clears it for
   );
   mocks.auth.session = { platformAccountId: 'account-b', context: 'other-context' };
   view.rerender(<MerchantWorkspace />);
+  fireEvent.click(await screen.findByRole('button', { name: '前往建立菜單' }));
   await screen.findByLabelText('品項 1 名稱');
   expect((screen.getByLabelText('品項 1 名稱') as HTMLInputElement).value).toBe('');
 });
@@ -614,8 +620,8 @@ it.each(['approved', 'under-review'])(
     render(<MerchantLocationsPage />);
     await screen.findByText('測試餐坊／學生餐廳');
     const applications = screen.getByRole('region', { name: '申請進度' });
-    expect(within(applications).queryByRole('link', { name: '前往管理門市：第二門市' })).toBeNull();
-    const link = within(applications).queryByRole('link', { name: '前往管理門市：第一門市' });
+    expect(within(applications).queryByRole('link', { name: /^(?:前往管理門市|前往開店設定)：第二門市$/ })).toBeNull();
+    const link = within(applications).queryByRole('link', { name: /^(?:前往管理門市|前往開店設定)：第一門市$/ });
     if (state !== 'approved') {
       expect(link).toBeNull();
       return;
@@ -671,9 +677,9 @@ it.each([
     render(<MerchantLocationsPage />);
     const applications = await screen.findByRole('region', { name: '申請進度' });
     await within(applications).findByText(message);
-    expect(within(applications).queryByRole('link', { name: /前往管理門市/ })).toBeNull();
+    expect(within(applications).queryByRole('link', { name: /前往(?:管理門市|開店設定)/ })).toBeNull();
     // 門市本身仍可從「已授權門市」進入。
-    expect(screen.getByRole('link', { name: '管理門市：第一門市' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ })).toBeTruthy();
   },
 );
 
@@ -686,7 +692,7 @@ it('explains how to continue when an approved application has no same-campus wor
   render(<MerchantLocationsPage />);
   await screen.findByText('這筆申請的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。');
   expect(screen.getByRole('heading', { name: '申請已核准，等待門市權限' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: /前往管理門市/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /前往(?:管理門市|開店設定)/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
   await waitFor(() =>
     expect(
@@ -721,7 +727,7 @@ it.each([true, false])(
       expect(screen.getByText(noManageableStores)).toBeTruthy();
       expect(screen.getByText(campusMissing)).toBeTruthy();
     } else {
-      expect(screen.getByRole('link', { name: '前往管理門市：第一門市' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: /^(?:前往管理門市|前往開店設定)：第一門市$/ })).toBeTruthy();
       expect(screen.queryByText(noManageableStores)).toBeNull();
       expect(screen.queryByText(campusMissing)).toBeNull();
     }
@@ -786,13 +792,13 @@ it('prioritizes the actual authorized store for a returning operator and hides i
   expect(screen.getByRole('link', { name: '選擇門市' }).getAttribute('href')).toBe(
     '#merchant-locations-title',
   );
-  expect(screen.getByRole('link', { name: '管理門市：第一門市' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ })).toBeTruthy();
   expect(screen.queryByLabelText('申請場域')).toBeNull();
   mocks.request.mockRejectedValue(new Error('offline'));
   fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
   await screen.findByRole('alert');
   expect(screen.queryByRole('heading', { name: '開始今天的門市工作' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '管理門市：第一門市' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ })).toBeNull();
   expect(screen.queryByRole('heading', { name: '開始申請第一間門市' })).toBeNull();
 });
 
@@ -846,7 +852,7 @@ it.each([403, 404, 503])(
     await fillApplication();
     showStore = true;
     fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
-    fireEvent.click(await screen.findByRole('link', { name: '管理門市：第一門市' }));
+    fireEvent.click(await screen.findByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ }));
     await screen.findByRole('heading', { name: '餐坊／第一門市', level: 2 });
 
     failDetail = true;
@@ -854,7 +860,7 @@ it.each([403, 404, 503])(
     const error = status === 503 ? /無法更新部分門市資料/ : /無法取得部分門市的管理權限/;
     expect((await screen.findByText(error)).getAttribute('role')).toBe('status');
     if (status !== 503)
-      expect(screen.queryByRole('link', { name: '管理門市：第一門市' })).toBeNull();
+      expect(screen.queryByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ })).toBeNull();
 
     reviewApplication();
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: '送出進駐申請' });
@@ -907,7 +913,7 @@ it.each([
     await fillApplication();
     showStore = true;
     fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
-    const storeLink = await screen.findByRole('link', { name: '管理門市：第一門市' });
+    const storeLink = await screen.findByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ });
     reviewApplication();
     fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
     await screen.findByRole('button', { name: '正在確認收件…' });
@@ -973,7 +979,7 @@ it('keeps review progress for an application received inside a store until a lis
   await fillApplication();
   showStore = true;
   fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
-  const storeLink = await screen.findByRole('link', { name: '管理門市：第一門市' });
+  const storeLink = await screen.findByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ });
   reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await screen.findByRole('button', { name: '正在確認收件…' });
@@ -1042,7 +1048,7 @@ it.each([
   showStore = true;
   fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
   const openStore = async () => {
-    fireEvent.click(await screen.findByRole('link', { name: '管理門市：第一門市' }));
+    fireEvent.click(await screen.findByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ }));
     expect(window.location.pathname + window.location.search).toBe(
       '/merchant/workspace?tenant=campus-one&location=location-1',
     );
@@ -1072,7 +1078,7 @@ it.each([
   expect(window.location.pathname).toBe('/merchant');
   await waitFor(() => expect(programReads()).toBe(readsBeforeReturn + 1));
   if (!refreshedPrograms) await screen.findByText('目前無法確認店家資料，請重新載入。');
-  expect(screen.getByRole('link', { name: '管理門市：第一門市' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '測試餐坊／學生餐廳' })).toBeTruthy();
   await screen.findByText(/尚未確認是否收件/);
   expect(screen.getByText('更新餐坊')).toBeTruthy();
@@ -1147,7 +1153,7 @@ it.each([
     expect(!!screen.queryByRole('heading', { name: '測試餐坊／學生餐廳' })).toBe(retainsApplication);
     expect(!!screen.queryByText('審核說明：請補營業登記資料')).toBe(retainsApplication);
     expect(mocks.request.mock.calls.filter(([path]) => path === detailPath)).toHaveLength(1);
-    expect(screen.getByRole('link', { name: '管理門市：第一門市' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ })).toBeTruthy();
   },
 );
 
@@ -1185,7 +1191,7 @@ it.each([
   window.history.replaceState(null, '', '/merchant');
   render(<MerchantWorkspace />);
   await screen.findByText('審核說明：請補營業登記資料');
-  fireEvent.click(screen.getByRole('link', { name: '管理門市：第一門市' }));
+  fireEvent.click(screen.getByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ }));
   await screen.findByRole('heading', { name: '餐坊／第一門市' });
   returning = true;
   await act(async () => window.history.back());
@@ -1210,7 +1216,7 @@ it.each([
     expect(screen.queryByRole('heading', { name: '餐坊／第一門市' })).toBeNull();
   }
   await act(async () => finishStores({ workspaces: [continuityStore] }));
-  expect(screen.queryByRole('link', { name: '管理門市：第一門市' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ })).toBeNull();
 });
 
 it.each([
@@ -1244,7 +1250,7 @@ it.each([
   window.history.replaceState(null, '', '/merchant');
   render(<MerchantWorkspace />);
   await screen.findByText('審核說明：請補營業登記資料');
-  fireEvent.click(screen.getByRole('link', { name: '管理門市：第一門市' }));
+  fireEvent.click(screen.getByRole('link', { name: /^(?:管理門市|繼續開店設定)：第一門市$/ }));
   await waitFor(() => expect(readRetiredDetail).toHaveBeenCalledTimes(1));
   returning = true;
   await act(async () => window.history.back());

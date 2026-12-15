@@ -1,0 +1,125 @@
+.start {
+  display: grid;
+  gap: 32px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  font-size: var(--font-body-size);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.actions a.primary {
+  color: var(--on-brand);
+}
+
+.actions a.returnLink {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.actions a:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 32px 48px;
+}
+
+.section {
+  min-width: 0;
+}
+
+.section h2 {
+  margin: 0 0 16px;
+  color: var(--text);
+  font-size: var(--font-h2-size);
+  line-height: var(--font-h2-line-height);
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 28px;
+  color: var(--text);
+  font-size: var(--font-body-size);
+}
+
+.steps li {
+  padding: 14px 0 14px 8px;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.steps li::marker {
+  color: var(--brand);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.fields {
+  margin: 0;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--font-body-size);
+}
+
+.fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: baseline;
+  gap: 8px 24px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fields dt {
+  font-weight: 650;
+}
+
+.fields dd {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 440px) {
+  .actions {
+    gap: 8px 20px;
+  }
+
+  .actions a.primary {
+    width: 100%;
+  }
+
+  .fields > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

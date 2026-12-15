@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ACCOUNT_TERMS, SCHOOL_STAFF_SIGN_IN_PATH } from '@campus/shared/src/accountWork';
+import { merchantLocationsHref } from '@/lib/merchantWorkspaceNavigation';
 import styles from './AccountRoleLinks.module.css';
 
 export function AccountRoleLinks({ showSchool = false }: { showSchool?: boolean }) {
@@ -30,10 +31,13 @@ export function AccountRoleLinks({ showSchool = false }: { showSchool?: boolean 
             <Link href="/classroom">學生與教師進入課程</Link>
           </li>
           <li>
+            <Link href="/merchant/start">在 nuni 開店</Link>
+          </li>
+          <li>
             <Link href="/merchant/apply">第一次申請店家進駐</Link>
           </li>
           <li>
-            <Link href="/merchant/workspace">查看申請或進入門市</Link>
+            <Link href={merchantLocationsHref}>查看申請或進入門市</Link>
           </li>
           {showSchool && (
             <li>

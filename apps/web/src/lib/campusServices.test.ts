@@ -10,6 +10,7 @@ import {
   presentCampusService,
   readCampusServiceFilters,
   searchCampusServices,
+  secondaryCampusServices,
   serviceAccessLabel,
   visibleCampusServices,
   writeCampusServiceFilters,
@@ -306,10 +307,29 @@ it('reads and writes directory query filters without keeping an unknown category
 
 it('exposes merchant and leave entries in the flattened catalog for intent lookup', () => {
   const hrefs = visibleCampusServices().map((service) => service.href);
-  expect(hrefs).toContain('/merchant');
+  expect(hrefs).toContain('/merchant/start');
   expect(hrefs).toContain('/leave');
   expect(hrefs).toContain('/classroom');
   expect(CAMPUS_SERVICES.some((service) => service.href === '/classroom')).toBe(true);
+});
+
+it('keeps merchant application and real location links under the public opening guide', () => {
+  const parent = directoryCampusServices().find((service) => service.href === '/merchant/start');
+  expect(parent).toMatchObject({ name: '在 nuni 開店', access: 'public' });
+  expect(
+    secondaryCampusServices('/merchant/start').map(({ name, href, parentHref }) => ({
+      name,
+      href,
+      parentHref,
+    })),
+  ).toEqual([
+    { name: '店家申請', href: '/merchant/apply', parentHref: '/merchant/start' },
+    {
+      name: '門市工作區',
+      href: '/merchant/workspace?view=locations',
+      parentHref: '/merchant/start',
+    },
+  ]);
 });
 
 it('finds the student card by its everyday names', () => {
