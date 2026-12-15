@@ -139,7 +139,7 @@ describe('assistant service destinations', () => {
     assert.equal(getAssistantService('merchant-workspace').access, 'merchant');
     for (const [id, href] of [
       ['merchant-start', '/merchant/start'],
-      ['merchant', '/merchant/workspace?view=locations'],
+      ['merchant', '/merchant'],
       ['merchant-apply', '/merchant/apply'],
       ['merchant-workspace', '/merchant/workspace?view=locations'],
     ]) {
@@ -167,7 +167,7 @@ describe('assistant service destinations', () => {
       const intent = resolveAssistantServiceIntent(question);
       assert.equal(intent?.kind, 'open', question);
       assert.equal(intent.service.id, 'merchant', question);
-      assert.equal(intent.service.href, '/merchant/workspace?view=locations', question);
+      assert.equal(intent.service.href, '/merchant', question);
     }
     for (const question of ['打開門市工作區', '打開門市後台', '打開授權門市', 'open merchant workspace']) {
       const intent = resolveAssistantServiceIntent(question);
@@ -252,13 +252,13 @@ describe('assistant service destinations', () => {
         assert.equal(assistantServiceHref(intent.service, 'pu', audience), '/merchant/start?schoolId=pu');
       }
     }
-    assert.equal(getAssistantService('merchant').href, '/merchant/workspace?view=locations');
+    assert.equal(getAssistantService('merchant').href, '/merchant');
     assert.equal(getAssistantService('merchant').access, 'merchant');
     assert.equal(resolveAssistantServiceIntent('打開店家合作')?.service.id, 'merchant-start');
     assert.equal(resolveAssistantServiceIntent('打開店家申請')?.service.id, 'merchant-apply');
     assert.equal(resolveAssistantServiceIntent('打開門市工作區')?.service.id, 'merchant-workspace');
     for (const audience of [undefined, 'school', 'platform']) {
-      assert.equal(assistantServiceHref('merchant', 'pu', audience), '/merchant/workspace?view=locations&schoolId=pu');
+      assert.equal(assistantServiceHref('merchant', 'pu', audience), '/merchant?schoolId=pu');
       assert.equal(assistantServiceHref('merchant-apply', 'pu', audience), '/merchant/apply?schoolId=pu');
       assert.equal(assistantServiceHref('merchant-workspace', 'pu', audience), '/merchant/workspace?view=locations&schoolId=pu');
     }
