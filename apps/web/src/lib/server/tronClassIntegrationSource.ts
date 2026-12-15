@@ -449,42 +449,43 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     const coursePeriod = extra === 'ended' ? 'ended' as const : undefined;
     const deadline = now() + (dependencies.budgetMs ?? READ_BUDGET_MS);
     const controller = new AbortController();
-    let failure: NuniError | undefined;
+    let terminal: NuniError | undefined;
     let keepPartialOnBudget = false;
     let rejectCancelled!: (error: NuniError) => void;
     const cancelled = new Promise<never>((_, reject) => { rejectCancelled = reject; });
     const stop = (error: NuniError): NuniError => {
-      if (!controller.signal.aborted) {
-        failure = error;
-        controller.abort();
+      if (!terminal) {
+        terminal = error;
+        if (!controller.signal.aborted) controller.abort();
         rejectCancelled(error);
       }
-      return failure ?? error;
+      return terminal;
     };
     const timeout = () => new NuniError(503, 'TRONCLASS_READ_TIMEOUT');
     const abortClient = () => { stop(timeout()); };
     const expireBudget = () => {
-      if (keepPartialOnBudget && !failure) {
+      if (keepPartialOnBudget && !terminal) {
         if (!controller.signal.aborted) controller.abort();
         return;
       }
       stop(timeout());
     };
     const active = () => {
-      if (failure) throw failure;
+      if (terminal) throw terminal;
       if (controller.signal.aborted || now() >= deadline) {
         if (keepPartialOnBudget) throw timeout();
         throw stop(timeout());
       }
     };
     const raceUntilDeadline = async <T>(work: Promise<T>): Promise<T> => {
+      if (terminal) throw terminal;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const remaining = Math.max(1, deadline - now());
       const expired = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(timeout()), remaining);
       });
       try {
-        return await Promise.race([work, expired]);
+        return await Promise.race([work, expired, cancelled]);
       } finally {
         if (timer !== undefined) clearTimeout(timer);
       }
@@ -532,7 +533,9 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       // boundary as Agent reads: recheck the exact bound student every time.
       await checkBinding(boundRevision);
       try {
-        const result = await request({ signal: controller.signal, timeoutMs: Math.max(1, Math.ceil(deadline - now())) });
+        const result = await raceUntilDeadline(
+          request({ signal: controller.signal, timeoutMs: Math.max(1, Math.ceil(deadline - now())) }),
+        );
         active();
         return result;
       } catch (error) {
@@ -602,6 +605,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         // a timeout here is a hung store, not a partial school feed.
         if (authorization) await verifyGrant(authorization);
         await verifyBinding(boundRevision);
+        if (terminal) throw terminal;
+        if (signal?.aborted) throw stop(timeout());
         return result;
       } catch (error) {
         let reason = error;
