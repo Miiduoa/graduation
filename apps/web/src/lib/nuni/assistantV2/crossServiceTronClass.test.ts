@@ -9,7 +9,7 @@ import { operationSignal } from './operation';
 import { run, type RunInput } from './runner';
 import { summarizeTronClassDueWork, TRONCLASS_ASSISTANT_READ_TIMEOUT_MS } from './tronClassDueWork';
 import { readTronClassOverview } from './tronClassOverviewAdapter';
-import type { TronClassOverviewArgs } from './tronClassOverview';
+import type { TronClassOverview, TronClassOverviewArgs } from './tronClassOverview';
 
 vi.mock('server-only', () => ({}));
 const revision = 'a'.repeat(32), grantVersion = 'b'.repeat(32);
@@ -106,7 +106,7 @@ describe('compound coursework preserves its school material source', () => {
   it.each(['permission_required', 'not_connected', 'selection_required'] as const)(
     'does not report an unread %s school material source as empty', async unavailable => {
       const f = await fixture();
-      f.adapter.tronClassOverview = vi.fn(async () => ({ source: 'tronclass', area: 'materials',
+      f.adapter.tronClassOverview = vi.fn(async (): Promise<TronClassOverview> => ({ source: 'tronclass', area: 'materials',
         href: '/tronclass', partial: true, unavailable }));
       const { result, plan } = await f.ask('查未交作業，找相關教材，查餐廳');
       expect(plan.steps.find(step => step.label === '找課程教材')?.status).toBe('blocked');
@@ -118,7 +118,7 @@ describe('compound coursework preserves its school material source', () => {
 
   it.each(['course', 'revision'] as const)('rejects a returned school %s mismatch', async changed => {
     const f = await fixture();
-    f.adapter.tronClassOverview = vi.fn(async () => ({ source: 'tronclass', area: 'materials',
+    f.adapter.tronClassOverview = vi.fn(async (): Promise<TronClassOverview> => ({ source: 'tronclass', area: 'materials',
       href: '/tronclass', partial: false, courseId: changed === 'course' ? 13 : 12,
       revision: changed === 'revision' ? 'd'.repeat(32) : revision,
       materials: [{ id: 'wrong', title: 'WRONG_SOURCE_MATERIAL', course: course.name, href: '/tronclass' }] }));
