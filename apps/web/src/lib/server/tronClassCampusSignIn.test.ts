@@ -744,228 +744,109 @@ describe('one-time delivery of the short-lived platform session', () => {
   });
 });
 
-describe('one-time e-campus timetable handoff at login', () => {
-  const CAPTURE = { studentId: '411012345', cookies: { SID: 'server-only-ecampus-cookie' }, fetchedAt: NOW,
-    timetable: { success: true, semester: '1151', partial: true, courses: [
-      { name: '資料庫系統', code: '1234', meetings: [{ dayOfWeek: 5, startPeriod: 3, endPeriod: 4,
-        startTime: '10:10', endTime: '12:00', location: '教室 A' }] },
-      { name: '服務學習', code: '3456', meetings: [] },
-    ] } };
-  const RECEIPT = { kind: 'pu-timetable-login' as const, token: Buffer.alloc(32, 8).toString('base64url'),
-    accountId: ACCOUNT, bindingRevision: REVISION, expiresAt: new Date(NOW + 10 * 60_000).toISOString() };
+describe('one-time e-campus course times at login', () => {
+  const TIMES = { academicYear: 114, semester: 1 as const, courses: [
+    { name: '資料庫系統', code: '1234', slots: [{ dayOfWeek: 5, startTime: '10:10', endTime: '12:00' }] },
+  ] };
   const withUserNo = () => ({ ...source(), profileUserNo: '411012345' });
 
-  it('reads once after TronClass accepts the account, then hands off only an opaque receipt after binding succeeds', async () => {
+  it('reads the times once with the typed account after TronClass accepts it, and returns them', async () => {
     const f = fixture();
-    f.login.mockResolvedValue(withUserNo());
-    const readCourseTimes = vi.fn(async () => CAPTURE);
-    const writeTimetableLogin = vi.fn(async () => RECEIPT);
-    const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(
-      input(), { readCourseTimes: true });
-    expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' }, timetableLogin: RECEIPT });
-    expect(result).not.toHaveProperty('courseTimes');
-    expect(readCourseTimes).toHaveBeenCalledExactlyOnceWith({
+    f.login.mockImplementation(async () => withUserNo());
+    const readCourseTimes = vi.fn(async () => TIMES);
+    const signIn = createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes });
+    const result = await signIn(input(), { readCourseTimes: true });
+    expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' }, courseTimes: TIMES });
+    expect(readCourseTimes).toHaveBeenCalledTimes(1);
+    expect(readCourseTimes).toHaveBeenCalledWith({
       account: 's1234567', password: PASSWORD, profileUserNo: '411012345', signal: expect.any(AbortSignal),
     });
-    expect(readCourseTimes.mock.invocationCallOrder[0]).toBeGreaterThan(f.login.mock.invocationCallOrder[0]);
-    expect(writeTimetableLogin).toHaveBeenCalledExactlyOnceWith({
-      ownerKey: `platform:${ACCOUNT}`, bindingRevision: REVISION, studentId: '411012345',
-      result: { cookies: CAPTURE.cookies, timetable: CAPTURE.timetable, fetchedAt: NOW }, signal: expect.any(AbortSignal),
-    });
-    expect(writeTimetableLogin.mock.invocationCallOrder[0]).toBeGreaterThan(f.binding.connect.mock.invocationCallOrder[0]);
-    expect(JSON.stringify(f.request.mock.calls)).not.toMatch(/411012345|資料庫系統|fixture-school-password|server-only-ecampus-cookie/);
-    expect(JSON.stringify(result)).not.toMatch(/411012345|資料庫系統|fixture-school-password|server-only-ecampus-cookie|coursePage/);
-    expect(f.login).toHaveBeenCalledTimes(1);
+    // The platform never sees the password, the student number or the times.
+    expect(JSON.stringify(f.request.mock.calls)).not.toMatch(/411012345|資料庫系統|fixture-school-password/);
   });
 
-  it('hands off the actual login-time timetable without a second school login or course read', async () => {
+  it('does not start the timetable connection while reading course times at login', async () => {
     const f = fixture();
-    f.login.mockResolvedValue(withUserNo());
-    const courseUrl = 'https://alcat.pu.edu.tw/stu_query/query_course.html';
-    const coursePage = `
+    f.login.mockImplementation(async () => withUserNo());
+    const campus = {
+      loginStudent: vi.fn(async (..._args: Parameters<PuCampusGateway['loginStudent']>) => ({
+        cookies: { PHPSESSID: 'never-kept' },
+        studentId: '411012345',
+        coursePage: `
 <html><body>
-<div>班級(Class)：資管三A&#12288;學號(Student No.)：411012345&#12288;姓名(Student Name)：測試學生</div>
+<div>班級(Class)：資管三A&#12288;學號(Student No.)：411012345&#12288;姓名(Student Name)：王小明</div>
 <div>114學年度 第1學期 選課資料</div>
 <table><tr><td>導覽</td></tr></table>
 <table>
   <tr><th>選課代號<br>Course Code</th><th>開課班級</th><th>科目名稱 Course</th><th>選別</th><th>學分 Credits</th><th>上課時間/地點</th><th>授課教師</th></tr>
   <tr><td>1234</td><td>資管三A</td><td>資料庫系統Database Systems</td><td>必</td><td>3</td><td>五(Fri)3,4:主顧樓306</td><td>wang@pu.edu.tw</td></tr>
 </table>
-</body></html>`;
-    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === 'https://alcat.pu.edu.tw/') return new Response('<form action="index_check.php"></form>');
-      if (url === 'https://alcat.pu.edu.tw/index_check.php' && init?.method === 'POST')
-        return new Response('登入完成', { headers: { 'set-cookie': 'SID=server-only-ecampus-cookie; Path=/; HttpOnly' } });
-      if (url === courseUrl) return new Response(coursePage);
-      throw new Error('Unexpected school request');
-    });
-    const campus = createPuCampusGateway({ fetch });
-    const timetableLogin = vi.spyOn(campus, 'loginStudentTimetable');
-    const broadLogin = vi.spyOn(campus, 'loginStudent');
-    const profileRead = vi.spyOn(campus, 'fetchStudentInfo');
-    const writeTimetableLogin = vi.fn(async () => RECEIPT);
+</body></html>`,
+      })),
+      loginStudentTimetable: vi.fn(async () => {
+        throw new Error('login must not open the timetable connection');
+      }),
+    };
     const result = await createTronClassCampusSignIn({
-      ...f.dependencies, readCourseTimes: createEcampusLoginCourseRead({ gateway: campus, now: () => NOW }),
-      writeTimetableLogin,
+      ...f.dependencies,
+      readCourseTimes: createEcampusLoginCourseRead({ gateway: campus }),
     })(input(), { readCourseTimes: true });
     expect(f.login).toHaveBeenCalledTimes(1);
-    expect(timetableLogin).toHaveBeenCalledExactlyOnceWith('s1234567', PASSWORD, expect.objectContaining({
-      expectedStudentId: '411012345', accountFromTronClass: true,
-    }));
-    expect(broadLogin).not.toHaveBeenCalled();
-    expect(profileRead).not.toHaveBeenCalled();
-    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
-    expect(fetch.mock.calls.filter(([url]) => url === courseUrl)).toHaveLength(1);
-    expect(fetch).toHaveBeenCalledTimes(3);
-    expect(writeTimetableLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      ownerKey: `platform:${ACCOUNT}`, bindingRevision: REVISION, studentId: '411012345',
-      result: { cookies: { SID: 'server-only-ecampus-cookie' }, fetchedAt: NOW,
-        timetable: { success: true, semester: '1141', partial: false, courses: [{
-          code: '1234', name: '資料庫系統Database Systems', credit: 3, meetings: [{ dayOfWeek: 5,
-            startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00', location: '主顧樓306' }],
-        }] } },
-    }));
-    expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' }, timetableLogin: RECEIPT });
-    expect(result).not.toHaveProperty('courseTimes');
-    expect(JSON.stringify(result)).not.toMatch(/411012345|資料庫系統|fixture-school-password|server-only-ecampus-cookie|coursePage/);
+    expect(campus.loginStudent).toHaveBeenCalledTimes(1);
+    expect((campus.loginStudent.mock.calls[0] as unknown[] | undefined)?.[2]).toMatchObject({ coursePage: true });
+    expect(campus.loginStudentTimetable).not.toHaveBeenCalled();
+    expect(result.courseTimes?.courses).toHaveLength(1);
   });
 
-  it('never starts the optional read without opt-in or a verified student number', async () => {
-    for (const [context, userNo] of [
-      [{}, '411012345'], [{ readCourseTimes: true }, undefined], [{ readCourseTimes: true }, 'teacher-name'],
+  it('never reads e-campus unless asked, for another school, or without a TronClass student number', async () => {
+    for (const [context, school, userNo] of [
+      [{}, 'pu', '411012345'], [{ readCourseTimes: true }, 'pu', undefined],
     ] as const) {
       const f = fixture();
-      f.login.mockResolvedValue({ ...source(), ...(userNo ? { profileUserNo: userNo } : {}) });
-      const readCourseTimes = vi.fn(async () => CAPTURE);
-      const writeTimetableLogin = vi.fn(async () => RECEIPT);
-      const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(input(), context);
-      expect(result).not.toHaveProperty('timetableLogin');
+      f.login.mockImplementation(async () => ({ ...source(), ...(userNo ? { profileUserNo: userNo } : {}) }));
+      const readCourseTimes = vi.fn(async () => TIMES);
+      const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes })(
+        input({ schoolId: school }), context);
+      expect(result).not.toHaveProperty('courseTimes');
       expect(readCourseTimes).not.toHaveBeenCalled();
-      expect(writeTimetableLogin).not.toHaveBeenCalled();
     }
   });
 
-  it('does not start a PU timetable read for another enabled school', async () => {
-    vi.stubEnv('TRONCLASS_LOGIN_SCHOOLS', 'thu');
-    const f = fixture();
-    f.login.mockResolvedValue({ ...withUserNo(), identityEvidence: {
-      schoolId: 'thu', source: 'authenticated-profile', issuer: 'https://ilearn.thu.edu.tw', subject: '57',
-    } });
-    const readCourseTimes = vi.fn(async () => CAPTURE);
-    const writeTimetableLogin = vi.fn(async () => RECEIPT);
-    const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(
-      input({ schoolId: 'thu' }), { readCourseTimes: true });
-    expect(result).not.toHaveProperty('timetableLogin');
-    expect(readCourseTimes).not.toHaveBeenCalled();
-    expect(writeTimetableLogin).not.toHaveBeenCalled();
-  });
-
-  it('publishes a failed-attempt receipt after a failed or empty E-campus read without repeating the read', async () => {
+  it('keeps the TronClass login when the e-campus read fails or finds nothing', async () => {
     for (const outcome of [async () => null, async () => { throw new Error('e-campus down'); }]) {
       const f = fixture();
-      f.login.mockResolvedValue(withUserNo());
-      const readCourseTimes = vi.fn(outcome);
-      const writeTimetableLogin = vi.fn(async () => RECEIPT);
-      const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(
+      f.login.mockImplementation(async () => withUserNo());
+      const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes: vi.fn(outcome) })(
         input(), { readCourseTimes: true });
-      expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' }, timetableLogin: RECEIPT });
-      expect(readCourseTimes).toHaveBeenCalledTimes(1);
-      expect(writeTimetableLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-        studentId: '411012345', result: null,
-      }));
+      expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' } });
+      expect(result).not.toHaveProperty('courseTimes');
     }
   });
 
-  it('does not hand off a capture whose student differs from the verified profile', async () => {
-    const f = fixture();
-    f.login.mockResolvedValue(withUserNo());
-    const readCourseTimes = vi.fn(async () => ({ ...CAPTURE, studentId: '499999999' }));
-    const writeTimetableLogin = vi.fn(async () => RECEIPT);
-    await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(input(), { readCourseTimes: true });
-    expect(writeTimetableLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ studentId: '411012345', result: null }));
-  });
-
-  it('keeps a successful platform login if the optional handoff writer fails', async () => {
-    const f = fixture();
-    f.login.mockResolvedValue(withUserNo());
-    const readCourseTimes = vi.fn(async () => CAPTURE);
-    const writeTimetableLogin = vi.fn(async () => { throw new Error('temporary private-store failure'); });
-    const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(
-      input(), { readCourseTimes: true });
-    expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' } });
-    expect(result).not.toHaveProperty('timetableLogin');
-    expect(readCourseTimes).toHaveBeenCalledTimes(1);
-    expect(writeTimetableLogin).toHaveBeenCalledTimes(1);
-  });
-
-  it('never writes a timetable receipt without a successful same-login binding', async () => {
-    const f = fixture();
-    f.login.mockResolvedValue(withUserNo());
-    f.binding.connect.mockRejectedValue(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
-    const readCourseTimes = vi.fn(async () => CAPTURE);
-    const writeTimetableLogin = vi.fn(async () => RECEIPT);
-    const result = await createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(input(), { readCourseTimes: true });
-    expect(result.lms.status).toBe('needs-connection');
-    expect(result).not.toHaveProperty('timetableLogin');
-    expect(writeTimetableLogin).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { accountId: OTHER_ACCOUNT }, { bindingRevision: 'b'.repeat(32) }, { expiresAt: new Date(NOW - 1).toISOString() },
-  ])('drops a handoff receipt outside the completed login scope: %j', async patch => {
-    const f = fixture();
-    f.login.mockResolvedValue(withUserNo());
-    const result = await createTronClassCampusSignIn({ ...f.dependencies,
-      readCourseTimes: async () => CAPTURE, writeTimetableLogin: async () => ({ ...RECEIPT, ...patch }),
-    })(input(), { readCourseTimes: true });
-    expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' } });
-    expect(result).not.toHaveProperty('timetableLogin');
-  });
-
-  it('does not start E-campus reads or handoffs when TronClass authentication fails', async () => {
+  it('does not start the e-campus read when the TronClass login fails', async () => {
     const f = fixture();
     f.login.mockRejectedValue(new PuCampusError('credentials', '帳號或密碼錯誤', { stage: 'submit' }));
-    const readCourseTimes = vi.fn(async () => CAPTURE);
-    const writeTimetableLogin = vi.fn(async () => RECEIPT);
-    await expect(createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(input(), { readCourseTimes: true }))
+    const readCourseTimes = vi.fn(async () => TIMES);
+    await expect(createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes })(input(), { readCourseTimes: true }))
       .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_INVALID_CREDENTIALS' });
     expect(readCourseTimes).not.toHaveBeenCalled();
-    expect(writeTimetableLogin).not.toHaveBeenCalled();
   });
 
-  it('stops the E-campus read when the platform login is abandoned', async () => {
+  it('stops the e-campus read when the login is abandoned', async () => {
     const f = fixture();
-    f.login.mockResolvedValue(withUserNo());
+    f.login.mockImplementation(async () => withUserNo());
     let seen: AbortSignal | undefined;
     const readCourseTimes = vi.fn(({ signal }: { signal: AbortSignal }) => {
       seen = signal;
       return new Promise<null>(resolve => signal.addEventListener('abort', () => resolve(null)));
     });
-    const writeTimetableLogin = vi.fn(async () => RECEIPT);
     f.request.mockImplementation(async (path) => {
       if (path === 'campus-login/start') return TRANSACTION;
       if (path === 'campus-login/complete') throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
       return { status: 'cancelled' };
     });
-    await expect(createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes, writeTimetableLogin })(input(), { readCourseTimes: true }))
+    await expect(createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes })(input(), { readCourseTimes: true }))
       .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_UNAVAILABLE' });
     expect(seen?.aborted).toBe(true);
-    expect(writeTimetableLogin).not.toHaveBeenCalled();
-  });
-
-  it('does not deliver a receipt that completes after cancellation', async () => {
-    const f = fixture();
-    f.login.mockResolvedValue(withUserNo());
-    const controller = new AbortController();
-    let finish!: (value: typeof RECEIPT) => void;
-    const writeTimetableLogin = vi.fn(() => new Promise<typeof RECEIPT>(resolve => { finish = resolve; }));
-    const pending = createTronClassCampusSignIn({ ...f.dependencies, readCourseTimes: async () => CAPTURE, writeTimetableLogin })(
-      input(), { readCourseTimes: true, signal: controller.signal });
-    const rejected = expect(pending).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_CANCELLED' });
-    await vi.waitFor(() => expect(writeTimetableLogin).toHaveBeenCalledTimes(1));
-    controller.abort();
-    await rejected;
-    finish(RECEIPT);
-    expect(f.binding.disconnect).toHaveBeenCalledTimes(1);
   });
 });
