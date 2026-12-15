@@ -37,7 +37,9 @@ import { merchantProgramLoader } from './AdminMerchantGuide';
 import { AdminStoreStaff } from './AdminStoreStaff';
 import { AdminMerchantReview } from './AdminMerchantReview';
 import { AdminAffiliationReview } from './AdminAffiliationReview';
-import { OpsCapabilitiesContext } from './capabilities';
+import { AdminAccounts } from './AdminAccounts';
+import { AdminOperators } from './AdminOperators';
+import { OpsCapabilitiesContext, UNREADABLE_CAPABILITIES } from './capabilities';
 import { useAdminResource } from './hooks';
 import { NO_CAPABILITIES, parseCapabilitySet } from './operationsApi';
 import common from '@/app/servicePages.module.css';
@@ -257,9 +259,9 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
 
   const loadMerchantPrograms = useMemo(() => merchantProgramLoader(context), [context]);
   // Newer operations appear only when the deployed API says it has them.
+  const capabilityRead = useAdminResource('capabilities', context, parseCapabilitySet, !suspended);
   const capabilities =
-    useAdminResource('capabilities', context, parseCapabilitySet, !suspended).value ??
-    NO_CAPABILITIES;
+    capabilityRead.value ?? (capabilityRead.error ? UNREADABLE_CAPABILITIES : NO_CAPABILITIES);
   const onContentDraftChange = useCallback((dirty: boolean) => {
     draftRef.current = { tenantId: null, dirty };
   }, []);
@@ -269,7 +271,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
 
   const foodCounter = useFoodCounterEnabled();
   const meta = sectionMeta[location.section];
-  const groups = visibleNavGroups(foodCounter);
+  const groups = visibleNavGroups(foodCounter, capabilities);
   const grouped = sectionGroup(location.section);
   const group = {
     ...grouped,
@@ -534,6 +536,18 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 selectedId={location.schoolId}
                 onDraftChange={onContentDraftChange}
                 onSelect={(schoolId) => go({ section: 'course-verifications', schoolId })}
+              />
+            ) : location.section === 'accounts' ? (
+              <AdminAccounts
+                context={context}
+                suspended={suspended}
+                onOverview={() => openSection('overview')}
+              />
+            ) : location.section === 'operators' ? (
+              <AdminOperators
+                context={context}
+                suspended={suspended}
+                onOverview={() => openSection('overview')}
               />
             ) : (
               <AdminAudit

@@ -852,8 +852,12 @@ it.each([
 
 it('rejects oversight routes before operator lookup when the session is missing', async () => {
   expect(
-    (await handlePlatformAdmin(req('platform-admin/oversight/lost-found'), ['oversight', 'lost-found']))
-      .status,
+    (
+      await handlePlatformAdmin(req('platform-admin/oversight/lost-found'), [
+        'oversight',
+        'lost-found',
+      ])
+    ).status,
   ).toBe(401);
   expect(fetcher).not.toHaveBeenCalled();
 });
@@ -872,4 +876,181 @@ it('never fetches oversight data for a signed-in account that is not a platform 
   ).toBe(403);
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher.mock.calls[0][0]).toMatch(/sessions\/current$/);
+});
+
+const person = 'pa_44444444-4444-4444-8444-444444444444';
+const accountChange = { reason: '冒用他人身分，先停用等候查證。', idempotencyKey: 'web-account-1' };
+
+it('looks up one account by its full address or its account id, and lists platform admins', async () => {
+  operatorThen({ accounts: [] });
+  const byEmail = await handlePlatformAdmin(
+    req(`platform-admin/accounts?email=${encodeURIComponent(' Someone@School.example ')}`, {
+      auth: true,
+    }),
+    ['accounts'],
+  );
+  expect(byEmail.status).toBe(200);
+  expect(await byEmail.json()).toEqual({ accounts: [] });
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/accounts?email=Someone%40School.example',
+  );
+  expect(fetcher.mock.calls.at(-1)?.[1].method).toBe('GET');
+
+  operatorThen({ accounts: [] });
+  const byId = await handlePlatformAdmin(
+    req(`platform-admin/accounts?accountId=${person}`, { auth: true }),
+    ['accounts'],
+  );
+  expect(byId.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    `https://api.nuni.tw/v1/auth/platform/ops/accounts?accountId=${person}`,
+  );
+
+  operatorThen({ operators: [] });
+  const operators = await handlePlatformAdmin(req('platform-admin/operators', { auth: true }), [
+    'operators',
+  ]);
+  expect(operators.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe('https://api.nuni.tw/v1/auth/platform/ops/operators');
+});
+
+it.each([
+  ['nothing to look up', '', 422],
+  ['both an address and an id', `?email=a%40b.example&accountId=${person}`, 422],
+  ['an empty address', '?email=%20%20', 422],
+  ['a partial address', '?email=someone', 422],
+  ['an address with a space inside', '?email=some%20one%40b.example', 422],
+  ['an address longer than 320 characters', `?email=${'x'.repeat(316)}%40b.tw`, 422],
+  ['an id the API never issues', '?accountId=pa_123', 422],
+  ['an id in capitals', `?accountId=${person.toUpperCase()}`, 422],
+  ['the same address twice', '?email=a%40b.example&email=c%40d.example', 400],
+  ['a search instead of an exact match', '?q=someone', 400],
+  ['a page size', '?email=a%40b.example&limit=50', 400],
+])('does not look up an account with %s', async (_label, search, status) => {
+  operatorThen({ accounts: [] });
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/accounts${search}`, { auth: true }),
+    ['accounts'],
+  );
+  expect(response.status).toBe(status);
+  // Only the operator check reached the API, and the refusal does not repeat the address.
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const output = await response.text();
+  expect(output).not.toContain('b.example');
+  expect(output).not.toContain('someone');
+});
+
+it('does not take a query on the platform admin list or open an account as a page', async () => {
+  fetcher.mockImplementation(async () =>
+    json({ authenticated: true, platformAccountId: account, isPlatformOperator: true }),
+  );
+  expect(
+    (
+      await handlePlatformAdmin(req('platform-admin/operators?all=1', { auth: true }), [
+        'operators',
+      ])
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await handlePlatformAdmin(req(`platform-admin/accounts/${person}`, { auth: true }), [
+        'accounts',
+        person,
+      ])
+    ).status,
+  ).toBe(404);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('suspends and reinstates an account and adds or removes a platform admin on the matching paths', async () => {
+  const writes: Array<[string, Record<string, unknown>]> = [
+    [`accounts/${person}/suspend`, accountChange],
+    [`accounts/${person}/reinstate`, { ...accountChange, idempotencyKey: 'web-account-2' }],
+    ['operators', { platformAccountId: person, ...accountChange, idempotencyKey: 'web-admin-1' }],
+    [`operators/${person}/revoke`, { ...accountChange, idempotencyKey: 'web-admin-2' }],
+  ];
+  for (const [path, body] of writes) {
+    operatorThen({ platformAccountId: person, state: 'active' });
+    const response = await handlePlatformAdmin(
+      req(`platform-admin/${path}`, { auth: true, body }),
+      path.split('/'),
+    );
+    expect(response.status, path).toBe(200);
+    expect(fetcher.mock.calls.at(-1)?.[0]).toBe(`https://api.nuni.tw/v1/auth/platform/ops/${path}`);
+    expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+});
+
+it.each([
+  `accounts/${person}/suspend`,
+  `accounts/${person}/reinstate`,
+  'operators',
+  `operators/${person}/revoke`,
+])('retains session, context, origin and live operator checks for %s', async (path) => {
+  const segments = path.split('/');
+  for (const [options, status] of [
+    [{ body: {} }, 401],
+    [{ auth: true, body: {}, context: 'b'.repeat(43) }, 409],
+    [{ auth: true, body: {}, origin: 'https://evil.test' }, 403],
+  ] as const) {
+    const response = await handlePlatformAdmin(req(`platform-admin/${path}`, options), segments);
+    expect(response.status).toBe(status);
+    expect(fetcher).not.toHaveBeenCalled();
+  }
+  fetcher.mockResolvedValue(
+    json({ authenticated: true, platformAccountId: account, isPlatformOperator: false }),
+  );
+  const denied = await handlePlatformAdmin(
+    req(`platform-admin/${path}`, { auth: true, body: {} }),
+    segments,
+  );
+  expect(denied.status).toBe(403);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [`accounts/${person}/suspend`, { idempotencyKey: 'web-account-1' }],
+  [`accounts/${person}/suspend`, { ...accountChange, reason: '先停用' }],
+  [`accounts/${person}/suspend`, { ...accountChange, reason: '     停用 ' }],
+  [`accounts/${person}/suspend`, { ...accountChange, reason: 'x'.repeat(1001) }],
+  [`accounts/${person}/reinstate`, { reason: accountChange.reason }],
+  [`accounts/${person}/reinstate`, { ...accountChange, idempotencyKey: 'short' }],
+  [`accounts/${person}/suspend`, { ...accountChange, state: 'deleted' }],
+  [`accounts/${person}/suspend`, { ...accountChange, platformAccountId: account }],
+  ['operators', accountChange],
+  ['operators', { ...accountChange, platformAccountId: 'pa_123' }],
+  ['operators', { ...accountChange, platformAccountId: person, role: 'school_admin' }],
+  [`operators/${person}/revoke`, { idempotencyKey: 'web-admin-2' }],
+  [`operators/${person}/revoke`, { ...accountChange, platformAccountId: person }],
+])('refuses a malformed account change to %s', async (path, body) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${path}`, { auth: true, body }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  'accounts',
+  `accounts/${person}`,
+  `accounts/${person}/delete`,
+  `accounts/${person.toUpperCase()}/suspend`,
+  'accounts/pa_123/suspend',
+  `accounts/${person}/suspend/now`,
+  `operators/${person}`,
+  `operators/${person}/grant`,
+  'operators/pa_123/revoke',
+])('does not recognise %s as an account action', async (path) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${path}`, { auth: true, body: accountChange }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(404);
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

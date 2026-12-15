@@ -6,6 +6,7 @@ import { schoolSessionCookies } from './academicRecordsHandlers';
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { canonicalizePuStudentId } from './puIdentity';
 import { encodePuOfficialCreditAuditStorage, type PuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
+import { fitsPuSchoolDocument, PU_SCHOOL_DOCUMENT_RESERVE_BYTES } from './puSchoolDocumentBudget';
 import type { PuTimetableFirestore } from './puTimetableHandler';
 import { PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath,
   type PuTimetableLoginCapture, type PuTimetableStoredLoginCapture, type PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
@@ -16,6 +17,9 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 const REVISION = /^[a-f0-9]{32}$/;
 const OWNER = /^platform:(pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+// The claim accepts at most 128 UTF-16 code units. A unit needs at most three
+// UTF-8 bytes; include both the future field name and string terminators too.
+const HANDOFF_RESERVE_BYTES = PU_SCHOOL_DOCUMENT_RESERVE_BYTES + Buffer.byteLength('claimedUid', 'utf8') + 1 + 128 * 3 + 1;
 
 function cleanCapture(value: PuTimetableLoginCapture | null, revision: string, studentId: string, now: number): PuTimetableStoredLoginCapture | null {
   if (!value || !Number.isSafeInteger(value.fetchedAt) || value.fetchedAt > now + 60_000 ||
@@ -86,12 +90,24 @@ export async function createPuTimetableLoginHandoff(input: {
       input.signal?.throwIfAborted();
       if (!value || value.state !== 'connected' || value.schoolId !== 'pu' ||
           value.ownerKey !== input.ownerKey || value.revision !== input.bindingRevision) return;
-      const record: PuTimetableLoginHandoffRecord = {
+      let record: PuTimetableLoginHandoffRecord = {
         version: 1, purpose: 'timetable-login', ownerKey: input.ownerKey,
         bindingRevision: input.bindingRevision, studentId,
         createdAt: new Date(now), expiresAt: new Date(expiresAt),
         timetableRevision: revision, result,
       };
+      const fitsClaimable = () => fitsPuSchoolDocument(ref.path, record, { reserveBytes: HANDOFF_RESERVE_BYTES });
+      // Budget the complete Firestore document, including cookies, timetable,
+      // metadata and the later claimedUid. The audit is optional at login;
+      // retaining it must never make an otherwise usable timetable disappear.
+      if (!fitsClaimable() && record.result) {
+        const timetableOnly = { ...record.result };
+        delete timetableOnly.officialCreditAudit;
+        delete timetableOnly.mypuCookies;
+        record = { ...record, result: timetableOnly };
+      }
+      if (!fitsClaimable()) record = { ...record, result: null };
+      if (!fitsClaimable()) return;
       tx.set(ref, record);
     });
   } catch {

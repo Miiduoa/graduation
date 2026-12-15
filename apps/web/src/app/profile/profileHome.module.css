@@ -1,18 +1,40 @@
-/* 我的 (M45): profile card, 學生證, two shortcuts, then 任務與申請紀錄 / 切換工作 / 設定. */
 .page {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
   width: 100%;
-  max-width: 680px;
+  max-width: 1000px;
+}
+
+.identityPanel,
+.destinations {
+  min-width: 0;
+}
+
+.destinations {
+  display: grid;
+  gap: 24px;
+}
+
+.entries {
+  border-inline: 0;
+  border-radius: 0;
+}
+
+.entries > li > a {
+  min-height: 60px;
+  padding-inline: 4px;
 }
 
 .card {
   display: grid;
-  gap: 16px;
-  padding: 20px;
-  border-radius: 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  align-content: start;
+  gap: 20px;
+  padding-block: 24px;
+  border-block: 1px solid var(--border);
+  background: var(--bg);
+  overflow-wrap: anywhere;
 }
 
 .identity {
@@ -26,34 +48,34 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--brand);
-  font-size: 22px;
-  line-height: 30px;
-  font-weight: 700;
+  font-size: 1.375rem;
+  line-height: 1.4;
+  font-weight: 600;
 }
 
 .identityText {
   display: grid;
-  gap: 2px;
+  gap: 6px;
   min-width: 0;
 }
 
 .name {
   margin: 0;
-  font-size: 22px;
-  line-height: 30px;
-  font-weight: 700;
+  font-size: 1.375rem;
+  line-height: 1.4;
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
 
 .affiliation {
   margin: 0;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
   color: var(--muted);
 }
 
@@ -62,9 +84,13 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
   font-weight: 500;
+}
+
+.status > svg {
+  flex: none;
 }
 
 .status[data-tone='verified'] {
@@ -79,15 +105,26 @@
 
 .alert {
   margin: 0;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
   color: var(--danger);
 }
 
-.pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
+@media (min-width: 900px) {
+  .page {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: clamp(32px, 4vw, 64px);
+  }
+
+  .card {
+    padding-block: 28px;
+  }
+}
+
+@media (max-width: 480px) {
+  .identity {
+    gap: 12px;
+  }
 }
 
 .srOnly {

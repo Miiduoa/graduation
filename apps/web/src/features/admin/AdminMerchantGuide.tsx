@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { nuniRecord } from '@campus/shared/src/nuni';
 import { parseMerchantOverview } from '@campus/shared/src/nuniMerchant';
 import { Button } from '@/components/ui/Button';
+import { merchantLocationsHref } from '@/lib/merchantWorkspaceNavigation';
 import { useOpsCapabilities } from './capabilities';
 import styles from '@/features/platform/Platform.module.css';
 
@@ -94,15 +95,15 @@ export function AdminMerchantGuide({
       <h3 id="merchant-signin-heading">店家怎麼加入與登入</h3>
       <ol className={styles.guideList}>
         <li>
-          店家自己用 Google 帳號登入 nuni，到「店家進駐」頁（<code>{MERCHANT_APPLY_PATH}</code>
+          店家使用自己的 nuni 帳號，到「店家進駐」頁（<code>{MERCHANT_APPLY_PATH}</code>
           ）填寫門市資料並送出。平台不需要、也不能替店家建立帳號。
           {canFileForStore &&
-            '店家不方便自己填寫時，你可以用這一頁的「代店家送出申請」替他填；店家仍要先用自己的 Google 帳號登入過一次。'}
+            '店家不方便自己填寫時，你可以用這一頁的「代店家送出申請」替他填；店家仍要先登入自己的 nuni 帳號。'}
         </li>
         <li>
-          你在這裡核准之後，店家用同一個 Google 帳號回到「店家」頁（<code>/merchant</code>）。
+          你在這裡核准之後，店家用申請時使用的帳號回到「我的門市」頁（<code>{merchantLocationsHref}</code>）。
         </li>
-        <li>店家在那裡完成菜單與營業設定，門市才會出現在學生端。</li>
+        <li>店家在那裡完成營運設定與菜單，再確認公開門市。</li>
       </ol>
       {loadPrograms && (
         <div>

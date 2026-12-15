@@ -205,7 +205,7 @@
   min-height: 44px;
   padding: 0 10px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -213,7 +213,9 @@
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: color var(--motion-fast) var(--ease-out);
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 .account > a > span,
@@ -269,11 +271,11 @@
 }
 
 .account > .voiceTrigger {
-  min-height: 48px;
-  background: var(--bg-soft);
+  min-height: 44px;
+  background: var(--accent-soft);
   color: var(--brand);
   padding-inline: 14px;
-  border-radius: 16px;
+  border-radius: var(--radius);
   font-weight: 600;
 }
 
@@ -628,6 +630,11 @@
     color: var(--text);
   }
 
+  .account > :is(a, button):not(.login):not(:disabled):hover,
+  .accountMenu > summary:hover {
+    background: var(--panel);
+  }
+
   .account > a:hover > span,
   .account > button:not(:disabled):hover > span,
   .accountMenu > summary:hover > span:not(.retryIndicator) {
@@ -785,8 +792,8 @@
   }
 
   .nav > a[aria-current='page'] {
-    border-radius: 16px;
-    background: var(--bg-soft);
+    border-radius: var(--radius);
+    background: var(--accent-soft);
     color: var(--brand);
   }
 
@@ -856,37 +863,24 @@
   }
 }
 
-@media (min-width: 341px) and (max-width: 480px) {
+/* Give school context and search their own row on phones. The previous
+   seven-target toolbar left the school name only 44px at 320px. */
+@media (max-width: 480px) {
   .header {
-    column-gap: 2px;
-    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
-  }
-
-  .campus > details > summary {
-    padding-inline: 4px 18px;
-  }
-
-  .campus > details > summary::after {
-    right: 5px;
-  }
-
-  .account > .login {
-    padding-inline: 10px;
-  }
-}
-
-@media (max-width: 340px) {
-  .header {
-    grid-template-columns: auto minmax(44px, 1fr) 44px auto;
-    grid-template-areas: 'brand campus search account';
-    row-gap: 0;
-    min-height: calc(56px + env(safe-area-inset-top, 0px));
-    padding-block: calc(6px + env(safe-area-inset-top, 0px)) 6px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand account'
+      'campus search';
+    gap: 8px 12px;
+    padding: calc(8px + env(safe-area-inset-top, 0px))
+      max(16px, env(safe-area-inset-right, 0px)) 12px
+      max(16px, env(safe-area-inset-left, 0px));
   }
 
   .header:has(.campus:empty) {
-    grid-template-columns: auto 44px minmax(0, 1fr);
-    grid-template-areas: 'brand search account';
+    grid-template-areas:
+      'brand account'
+      'search search';
   }
 
   .campus:empty {
@@ -894,7 +888,17 @@
   }
 
   .campus {
-    min-width: 44px;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .campus > details > summary {
+    padding-inline-start: 0;
+  }
+
+  .serviceSearch {
+    width: 100%;
+    max-width: none;
   }
 
   .account {
@@ -903,21 +907,12 @@
     gap: 0;
   }
 
-  /* Signed-in: three account controls. Guests keep a settings icon, so
-     seven 44px targets still leave 12px for both edges on a 320px screen. */
-  .header { padding-inline: 6px; column-gap: 0; }
-  .header .account > a, .header .account > button { padding-inline: 4px; }
-  /* At 200% text the label fills the 44px target; padding would push the
-     row past a 320px viewport. */
-  .header .account > a.login { padding-inline: 0; justify-content: center; }
-
-  .campus > details > div,
-  .accountPanel {
-    top: calc(var(--navigation-header-bottom, 64px) + 8px);
+  .account > .login {
+    padding-inline: 6px;
   }
 }
 
-/* Desktop shell (Figma D01–D16): a 220px white sidebar with the wordmark, the
+/* Desktop shell (Figma D01–D16): a white sidebar with the wordmark, the
    space switcher, that space's destinations and settings at the bottom, beside
    an 80px toolbar with the school, search, 問 nuni and notifications. */
 @media screen and (min-width: 1140px) {
@@ -929,6 +924,7 @@
     min-height: 80px;
     padding-block: 14px;
     border: 0;
+    border-bottom: 1px solid var(--border);
     row-gap: 0;
     background: var(--surface);
   }
@@ -971,7 +967,7 @@
     flex-direction: column;
     gap: 8px;
     width: var(--workspace-navigation-width);
-    padding: 8px 24px 24px;
+    padding: 12px 16px 24px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -1149,10 +1145,10 @@
   }
 
   :global([data-workspace-shell='true']) > .header .account > .voiceTrigger {
-    min-height: 52px;
+    min-height: 44px;
     padding-inline: 18px;
     border: 0;
-    border-radius: 16px;
+    border-radius: var(--radius);
     background: var(--accent-soft);
     color: var(--brand);
     font-size: var(--font-body-size);

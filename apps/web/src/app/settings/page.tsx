@@ -928,35 +928,34 @@ function SettingsContent({
             href={campusServiceHref('/support', campusSearch)}
           />
         </EntryGroup>
+        <EntryGroup label={t('助理', 'Assistant')}>
+          <EntryRow
+            name={t('助理權限', 'Assistant permissions')}
+            icon={<CampusIcon name="social" />}
+            href={sectionHref('assistant')}
+          />
+          <EntryRow
+            name={t('持續留意', 'Keep an eye on')}
+            icon={<CampusIcon name="bell" />}
+            href={sectionHref('assistant', '#agent-perception-settings')}
+          />
+          <EntryRow
+            name={t('記憶', 'Memory')}
+            icon={<CampusIcon name="library" />}
+            href={sectionHref('assistant', memoryInPlatform ? '#agent-memory-settings' : '#agent-perception-memory')}
+          />
+        </EntryGroup>
         <div className={styles.homeActions}>
           {canSignOut ? (
             <button
               type="button"
-              className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
+              className={`${buttonClassName({ variant: 'ghost', size: 'action', fullWidth: true })} ${styles.signOutAction}`}
               onClick={() => void handleSignOut()}
               disabled={nuni.loading || savingProfile || checkingProfile || savingNotifications}
             >
               {t('登出', 'Sign out')}
             </button>
           ) : null}
-          <Link
-            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
-            href={sectionHref('assistant')}
-          >
-            {t('助理權限', 'Assistant permissions')}
-          </Link>
-          <Link
-            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
-            href={sectionHref('assistant', '#agent-perception-settings')}
-          >
-            {t('持續留意', 'Keep an eye on')}
-          </Link>
-          <Link
-            className={buttonClassName({ variant: 'default', size: 'action', fullWidth: true })}
-            href={sectionHref('assistant', memoryInPlatform ? '#agent-memory-settings' : '#agent-perception-memory')}
-          >
-            {t('記憶', 'Memory')}
-          </Link>
         </div>
       </div>
     );

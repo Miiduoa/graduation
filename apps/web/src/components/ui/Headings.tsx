@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import styles from './Kit.module.css';
 
 export type PageTitleProps = {
-  /** Title 30/40 bold. No intro paragraph below (AGENTS.md). */
+  /** Shared page-title scale. No intro paragraph below (AGENTS.md). */
   title: string;
   /** One heading action (180×52 Button, e.g. 新增行程). */
   action?: ReactNode;
@@ -25,7 +25,7 @@ export function PageTitle({ title, action, id, className }: PageTitleProps) {
 }
 
 export type SectionHeadingProps = {
-  /** Subheading 18/28. */
+  /** Shared section-heading scale. */
   title: string;
   headingLevel?: 2 | 3;
   id?: string;

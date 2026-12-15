@@ -16,6 +16,7 @@ it('opens a guest campus overview with public services first and the timetable a
   expect(screen.queryByRole('heading', { name: '建立第一份課表' })).toBeNull();
   expect(screen.queryByText('你的校園日常')).toBeNull();
   expect(screen.queryByText('免登入')).toBeNull();
+  expect(screen.queryByText('公開的校園服務可以直接使用。')).toBeNull();
   expect(
     within(overview).getByRole('link', { name: '查看所有校園服務' }).getAttribute('href'),
   ).toBe('/explore?campus=ntu');

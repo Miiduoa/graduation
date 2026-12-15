@@ -24,8 +24,8 @@ textarea::placeholder {
     --mobile-nav-measured-offset,
     calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px))
   );
-  --page-padding-inline: 24px;
-  --page-padding-block: 24px;
+  --page-padding-inline: 32px;
+  --page-padding-block: 32px;
   --page-title-size: calc(clamp(1.375rem, 2vw, 1.75rem) + var(--font-h1-size) - 1.5rem);
 
   /* ── Motion (same values as the app) ── */
@@ -151,7 +151,7 @@ textarea::placeholder {
   --font-label-size: 0.875rem;
   --font-label-line-height: 1.4;
   --font-label-letter-spacing: 0;
-  --font-label-sm-size: 0.6875rem;
+  --font-label-sm-size: 0.75rem;
   --font-label-sm-line-height: 1.45;
   --font-label-sm-letter-spacing: 0;
 }

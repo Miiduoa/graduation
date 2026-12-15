@@ -5,6 +5,14 @@
   gap: clamp(28px, 5vw, 72px);
 }
 
+.layout[data-view='home'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.layout[data-view='home'] .sidebar {
+  display: none;
+}
+
 .sidebar {
   position: sticky;
   top: 24px;
@@ -13,7 +21,7 @@
 
 .navigation {
   display: grid;
-  gap: 0;
+  gap: 4px;
 }
 
 .navigation button {
@@ -25,19 +33,27 @@
   text-align: left;
   color: var(--text);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
   border-inline-start: 3px solid transparent;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
-.navigation button:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .navigation button:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .navigation button[aria-current='page'] {
-  background: var(--bg-soft);
+  background: var(--accent-soft);
   border-color: var(--brand);
+  color: var(--brand);
 }
 
 .navigation button:focus-visible {
@@ -63,8 +79,15 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.profileLink:hover {
-  color: var(--text);
+.profileLink + .profileLink {
+  margin-top: 4px;
+  border-top: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profileLink:hover {
+    color: var(--text);
+  }
 }
 
 .profileLink:active {
@@ -138,8 +161,14 @@
 }
 
 .rowText {
-  flex: 1 1 220px;
+  flex: 1 1 12rem;
   min-width: 0;
+}
+
+.row:has(> .rowText):has(> .toggle),
+.row:has(> .rowText):has(> .control > .toggle) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px;
 }
 
 .rowText h3,
@@ -168,6 +197,13 @@
 .control {
   display: flex;
   align-items: center;
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.control > select {
+  min-width: 0;
   max-width: 100%;
 }
 
@@ -204,7 +240,7 @@
   color: var(--muted);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .linkRow:hover {
     background: var(--bg-soft);
   }
@@ -222,6 +258,8 @@
   flex-wrap: wrap;
   gap: 12px 16px;
   min-height: 48px;
+  padding-block: 16px 4px;
+  border-top: 1px solid var(--border);
 }
 
 .saveStatus {
@@ -322,21 +360,13 @@
   line-height: 1.7;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .saveBar[data-save-state='saving'] .saveGlyph {
-    animation: none;
-  }
-
-  .linkRow {
-    transition: none;
-  }
-}
-
 :global(:root[data-reduced-motion='true']) .saveBar[data-save-state='saving'] .saveGlyph {
   animation: none;
 }
 
-:global(:root[data-reduced-motion='true']) .linkRow {
+:global(:root[data-reduced-motion='true']) .linkRow,
+:global(:root[data-reduced-motion='true']) .navigation button,
+:global(:root[data-reduced-motion='true']) .segmented button {
   transition: none;
 }
 
@@ -363,13 +393,15 @@
   background: var(--panel2);
 }
 
-.toggle span {
+.toggle > span:first-child {
   position: relative;
   width: 20px;
   height: 20px;
   background: var(--muted);
   border-radius: 50%;
-  transition: transform 150ms ease;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .toggle[aria-checked='true']::before {
@@ -377,7 +409,7 @@
   border-color: var(--brand);
 }
 
-.toggle[aria-checked='true'] span {
+.toggle[aria-checked='true'] > span:first-child {
   transform: translateX(24px);
   background: var(--on-brand);
 }
@@ -393,7 +425,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toggle span { transition: none; }
+  .toggle > span:first-child { transition: none; }
+}
+
+:global(:root[data-reduced-motion='true']) .toggle > span:first-child {
+  transition: none;
 }
 
 .notice {
@@ -432,7 +468,8 @@
 .field > span,
 .customColor > span {
   font-size: var(--font-body-sm-size);
-  color: var(--muted);
+  font-weight: 500;
+  color: var(--text);
 }
 
 .field input,
@@ -481,28 +518,49 @@
 
 .segmented {
   display: flex;
-  gap: 0 12px;
-  padding: 0;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
   flex-wrap: wrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
 }
 
 .segmented button {
-  min-width: 48px;
+  flex: 1 1 auto;
+  min-width: 44px;
   min-height: 44px;
-  padding: 8px 4px;
-  border: 0;
-  border-radius: 0;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   cursor: pointer;
   font-size: var(--font-body-sm-size);
-  border-bottom: 2px solid transparent;
+  line-height: 1.4;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
 
 .segmented button[aria-pressed='true'] {
-  border-color: currentColor;
+  border-color: var(--border-strong);
+  background: var(--surface);
   color: var(--brand);
   font-weight: 650;
+}
+
+.segmented button:active {
+  background: var(--panel2);
+}
+
+.segmented button:focus-visible {
+  position: relative;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .colorPanel {
@@ -617,15 +675,13 @@
   display: grid;
   justify-items: start;
   gap: 8px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  padding-block: 14px 0;
+  border-top: 1px solid var(--border);
 }
 
 .previewTag {
   padding: 2px 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs);
   color: var(--brand);
   background: var(--accent-soft);
   font-size: var(--font-label-size);
@@ -647,10 +703,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
-  padding: 24px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  padding-block: 24px;
+  border-block: 1px solid var(--border);
 }
 
 .identity > div {
@@ -714,27 +768,35 @@
 }
 
 
-/* Figma M37 overview: one entry list, then 登出 and the assistant settings as full-width buttons. */
 .home {
   display: grid;
-  gap: 16px;
-  max-width: 560px;
+  gap: 24px;
+  max-width: 680px;
 }
 
 .homeValue {
   flex: 0 1 auto;
   min-width: 0;
+  max-inline-size: 42%;
   margin-inline-start: auto;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 .homeActions {
   display: grid;
-  gap: 12px;
+}
+
+.homeActions:empty {
+  display: none;
+}
+
+.homeActions .signOutAction {
+  justify-content: flex-start;
+  color: var(--danger);
 }
 
 .backToSettings {
@@ -749,8 +811,10 @@
   text-decoration: none;
 }
 
-.backToSettings:hover {
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .backToSettings:hover {
+    color: var(--text);
+  }
 }
 
 .backToSettings:focus-visible {
@@ -812,8 +876,23 @@
 }
 
 @media (max-width: 540px) {
-  .rowText {
-    flex-basis: 180px;
+  .row:has(.segmented),
+  .row:has(> .actions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .row:has(.segmented) .control,
+  .segmented {
+    width: 100%;
+  }
+
+  .saveActions {
+    flex: 1 1 100%;
+  }
+
+  .saveActions > * {
+    flex: 1 1 auto;
   }
 
   .fields {
@@ -822,12 +901,13 @@
   }
 
   .timeFields {
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
 
   .colorPanel,
   .identity {
-    padding: 20px;
+    padding-block: 20px;
   }
 
   .identity > div {
@@ -836,6 +916,14 @@
 
   .accountStatus {
     width: 100%;
+  }
+
+  .previewApp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .previewRail {
+    display: none;
   }
 }
 
@@ -861,4 +949,16 @@
   gap: 8px;
   padding: 0;
   list-style: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saveBar[data-save-state='saving'] .saveGlyph {
+    animation: none;
+  }
+
+  .linkRow,
+  .navigation button,
+  .segmented button {
+    transition: none;
+  }
 }
