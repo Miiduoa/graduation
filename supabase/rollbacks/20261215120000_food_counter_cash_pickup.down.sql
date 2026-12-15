@@ -1,7 +1,11 @@
 -- 撤回 supabase/migrations/20261215120000_food_counter_cash_pickup.sql。
 -- 本目錄不由 migration CLI 自動套用。有 no_show 列時失敗，不會刪訂單。
+-- food_counter_no_shows 有列時預設失敗，避免未取餐歷史被 DROP TABLE 默默丟掉。
+-- 確認要刪除該歷史後，在同一交易內先設：
+--   set local nuni.drop_food_counter_no_shows = 'on';
 -- 還原後 food_counter_place_order／food_counter_staff_transition 回到
 -- 20261212152358_food_counter_ordering.sql 的內容。
+-- 同一交易結尾會刪除 supabase_migrations.schema_migrations 的 20261215120000。
 begin;
 set local lock_timeout = '5s';
 
@@ -9,6 +13,10 @@ do $$
 begin
   if exists (select 1 from public.food_counter_orders where state = 'no_show') then
     raise exception 'FOOD_COUNTER_ROLLBACK: finish or convert no_show orders before dropping the state. Do not delete orders.';
+  end if;
+  if exists (select 1 from public.food_counter_no_shows)
+     and coalesce(current_setting('nuni.drop_food_counter_no_shows', true), '') <> 'on' then
+    raise exception 'FOOD_COUNTER_ROLLBACK: food_counter_no_shows has rows; set nuni.drop_food_counter_no_shows = ''on'' to drop that history.';
   end if;
 end $$;
 
@@ -130,5 +138,8 @@ alter table public.food_counter_orders
 
 alter table public.food_counter_stores drop column if exists max_active_orders;
 alter table public.food_counter_stores drop column if exists estimated_pickup_minutes;
+
+delete from supabase_migrations.schema_migrations
+where version = '20261215120000';
 
 commit;
