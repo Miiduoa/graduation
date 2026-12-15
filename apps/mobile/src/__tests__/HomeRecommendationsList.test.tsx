@@ -1,8 +1,43 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { AccessibilityInfo, LayoutAnimation } from 'react-native';
+import { AccessibilityInfo, Animated, LayoutAnimation, Text } from 'react-native';
 import type { HomeRecommendation } from '@campus/shared/src/homeRecommendations';
 import { HomeRecommendationsList } from '../components/HomeRecommendationsList';
+
+// The real hook (system setting) plus a switchable account setting on top.
+const mockAccountReduceMotion = { value: false };
+jest.mock('../hooks/useReducedMotion', () => {
+  const actual = jest.requireActual<typeof import('../hooks/useReducedMotion')>(
+    '../hooks/useReducedMotion',
+  );
+  return {
+    ...actual,
+    useReducedMotion: () => {
+      const system = actual.useReducedMotion();
+      return mockAccountReduceMotion.value || system;
+    },
+  };
+});
+
+// The native accessibility module is not available under Jest; give the real
+// hook a well-behaved system observer (reduce motion off, removable listener).
+let isReduceMotionSpy: jest.SpyInstance;
+let addListenerSpy: jest.SpyInstance;
+
+beforeEach(() => {
+  isReduceMotionSpy = jest
+    .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+    .mockResolvedValue(false);
+  addListenerSpy = jest
+    .spyOn(AccessibilityInfo, 'addEventListener')
+    .mockReturnValue({ remove: jest.fn() } as never);
+});
+
+afterEach(() => {
+  mockAccountReduceMotion.value = false;
+  isReduceMotionSpy.mockRestore();
+  addListenerSpy.mockRestore();
+});
 
 const cards: HomeRecommendation[] = [
   {
@@ -29,23 +64,63 @@ const cards: HomeRecommendation[] = [
   },
 ];
 
-test('renders each card with its detail, reason and action pill', async () => {
+test('renders each card with its detail and action, without a visible reason or kind label', async () => {
   const view = render(<HomeRecommendationsList recommendations={cards} onOpen={jest.fn()} />);
   expect(await view.findByText('為你推薦')).toBeTruthy();
   expect(view.getByRole('header', { name: '為你推薦' })).toBeTruthy();
   expect(view.getByText('有 1 份作業 48 小時內要交')).toBeTruthy();
   expect(view.getByText('最近一份：12/17（四）10:00 截止')).toBeTruthy();
-  expect(view.getByText('為什麼推薦：最近一份 48 小時內要交')).toBeTruthy();
-  expect(view.getByText('為什麼推薦：依學校的成績審查')).toBeTruthy();
+  expect(view.queryByText(/為什麼推薦/)).toBeNull();
+  expect(view.queryByText('最近一份 48 小時內要交')).toBeNull();
+  expect(view.queryByText('依學校的成績審查')).toBeNull();
+  expect(view.queryByText('截止')).toBeNull();
+  expect(view.queryByText('學分')).toBeNull();
   expect(view.getByText('查看學分規劃')).toBeTruthy();
   expect(view.getAllByRole('button')).toHaveLength(2);
+});
+
+test('exposes the reason as the accessibility hint and the detail in the label', async () => {
+  const view = render(<HomeRecommendationsList recommendations={cards} onOpen={jest.fn()} />);
+  const deadline = await view.findByRole('button', {
+    name: '有 1 份作業 48 小時內要交，最近一份：12/17（四）10:00 截止',
+  });
+  expect(deadline.props.accessibilityHint).toBe('最近一份 48 小時內要交');
+  const credit = view.getByRole('button', { name: '還差 28 學分，100 / 128 學分' });
+  expect(credit.props.accessibilityHint).toBe('依學校的成績審查');
+});
+
+test('does not render an empty detail', async () => {
+  const view = render(
+    <HomeRecommendationsList
+      recommendations={[{
+        id: 'teaching',
+        kind: 'teaching',
+        title: '批改與成績',
+        detail: '',
+        reason: '你在 2 門課是授課老師',
+        href: '/teacher',
+        actionLabel: '開始批改',
+        priority: 55,
+        tone: 'normal',
+      }]}
+      onOpen={jest.fn()}
+    />,
+  );
+  const button = await view.findByRole('button', { name: '批改與成績' });
+  expect(button.props.accessibilityHint).toBe('你在 2 門課是授課老師');
+  expect(view.queryByText('授課')).toBeNull();
+  const texts = view.UNSAFE_getAllByType(Text).map((node) => node.props.children);
+  expect(texts).not.toContain('');
+  expect(texts).toEqual(['為你推薦', '批改與成績', '開始批改']);
 });
 
 test('pressing anywhere on a card opens its href', async () => {
   const onOpen = jest.fn();
   const view = render(<HomeRecommendationsList recommendations={cards} onOpen={onOpen} />);
   fireEvent.press(
-    await view.findByRole('button', { name: '有 1 份作業 48 小時內要交，最近一份 48 小時內要交' }),
+    await view.findByRole('button', {
+      name: '有 1 份作業 48 小時內要交，最近一份：12/17（四）10:00 截止',
+    }),
   );
   expect(onOpen).toHaveBeenCalledWith('/course/c1/assignments/a');
   fireEvent.press(view.getByText('100 / 128 學分'));
@@ -105,5 +180,28 @@ test('a new ranking springs into place unless reduce motion is on', async () => 
   );
   expect(configure).not.toHaveBeenCalled();
   reduce.mockRestore();
+  configure.mockRestore();
+});
+
+test('the account reduce-motion setting shows cards at rest and skips every animation', async () => {
+  mockAccountReduceMotion.value = true;
+  const configure = jest.spyOn(LayoutAnimation, 'configureNext');
+  const spring = jest.spyOn(Animated, 'spring');
+  const onOpen = jest.fn();
+  const view = render(<HomeRecommendationsList recommendations={cards} onOpen={onOpen} />);
+  expect(view.getByTestId('home-recommendation-deadline')).toHaveStyle({ opacity: 1 });
+  // The system setting resolves to "off"; the account setting still wins.
+  await act(async () => {});
+  expect(view.getByTestId('home-recommendation-deadline')).toHaveStyle({ opacity: 1 });
+  expect(view.getByTestId('home-recommendation-credit-total')).toHaveStyle({ opacity: 1 });
+  const card = view.getByRole('button', { name: '還差 28 學分，100 / 128 學分' });
+  fireEvent(card, 'pressIn');
+  fireEvent(card, 'pressOut');
+  view.rerender(
+    <HomeRecommendationsList recommendations={[...cards].reverse()} onOpen={onOpen} />,
+  );
+  expect(configure).not.toHaveBeenCalled();
+  expect(spring).not.toHaveBeenCalled();
+  spring.mockRestore();
   configure.mockRestore();
 });
