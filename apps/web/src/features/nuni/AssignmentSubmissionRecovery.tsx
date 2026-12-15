@@ -52,7 +52,7 @@ function RecoveryEntry({
           {state?.phase === 'revoked' && (
             <Link
               className={styles.link}
-              href={`/assistant?schoolId=${encodeURIComponent(entry.card.schoolId)}`}
+              href={`/ai-assistant?schoolId=${encodeURIComponent(entry.card.schoolId)}`}
             >
               返回助理核對
             </Link>

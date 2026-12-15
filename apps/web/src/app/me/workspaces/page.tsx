@@ -1,13 +1,10 @@
-'use client';
+import { redirect } from 'next/navigation';
+import { redirectQuery } from '@/lib/legacyPageRedirect';
 
-import { AccountWorkChoices } from '@/components/AccountWorkChoices';
-import { SiteShell } from '@/components/SiteShell';
-
-/** Both entry points read the same verified teaching, store and school memberships. */
-export default function WorkspacesPage() {
-  return (
-    <SiteShell title="切換工作" showAcademicNavigation={false}>
-      <AccountWorkChoices returnPath="/me/workspaces" />
-    </SiteShell>
-  );
+export default async function WorkspacesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  redirect(`/profile/work${redirectQuery(await searchParams)}`);
 }

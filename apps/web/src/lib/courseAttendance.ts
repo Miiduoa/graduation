@@ -352,7 +352,7 @@ export function correctCourseAttendance(input: AttendanceCorrectionCommand) {
 export function attendanceError(error: unknown): string {
   if (isFunctionsUnconfiguredError(error)) return '點名尚未啟用';
   const code = (error as { code?: string })?.code?.replace('functions/', '');
-  if (code === ATTENDANCE_RESULT_UNKNOWN) return '尚未確認操作結果，伺服器可能已保存。請確認原操作結果，不要另建一筆。';
+  if (code === ATTENDANCE_RESULT_UNKNOWN) return '尚未確認操作結果，伺服器可能已儲存。請確認原操作結果，不要另建一筆。';
   if (code === 'permission-denied') return '無法使用這次點名，請確認課程資格與簽到碼。';
   if (code === 'unauthenticated') return '登入已失效，請重新登入。';
   if (code === 'deadline-exceeded') return '簽到碼已過期，請聯絡授課教師。';

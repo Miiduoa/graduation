@@ -19,7 +19,7 @@ export function buildCourseStudyNotes(
     `課程：${courseTitle}`,
     `講義：${source.title}`,
     '',
-    'AI 講解與參考回答可能有誤，請對照原文。以下內容是自我檢查，非正式評分。',
+    '講解與參考回答可能有誤，請對照原文。以下內容是自我檢查，非正式評分。',
     '待複習由自己標記；沒有標記不代表已學會。只匯出這次保留的筆記與講解。',
   ];
   if (source.warnings.length) lines.push('', '來源注意事項：', ...source.warnings);
@@ -43,7 +43,7 @@ export function buildCourseStudyNotes(
           if (lesson.question.trim()) lines.push('我的問題：', lesson.question);
           lines.push(
             `講解標題：${lesson.response.title}`,
-            'AI 講解：', lesson.response.explanation,
+            '本段講解：', lesson.response.explanation,
             '', '引用原文：', lesson.response.sourceQuote,
           );
           if (lesson.response.steps?.length) {
@@ -64,7 +64,7 @@ export function buildCourseStudyNotes(
       }
     });
   });
-  if (!included) lines.push('', '本次尚未留下筆記、待複習標記或 AI 講解。');
+  if (!included) lines.push('', '本次尚未留下筆記、待複習標記或講解。');
   return `${lines.join('\n')}\n`;
 }
 

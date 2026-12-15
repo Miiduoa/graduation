@@ -47,7 +47,7 @@ export function AttendanceCorrectionReview({
   return <section className={styles.card} aria-label="更正前核對">
     <p className={styles.person}>{review.row.displayName}<span>{review.row.studentId || review.row.uid}</span></p>
     <div className={styles.comparison}>
-      <div><small>目前已保存</small><strong>{currentLabel}</strong></div>
+      <div><small>目前已儲存</small><strong>{currentLabel}</strong></div>
       <span className={styles.arrow} aria-hidden="true">→</span>
       <div><small>本次將核定</small><strong>{proposedStatus}</strong></div>
     </div>

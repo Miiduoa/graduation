@@ -549,7 +549,7 @@ describe('remembered workload and already reserved time', () => {
       await Promise.resolve();
     });
     expect(readStudyWorkloadPreferences(localScope).value.estimates[key]).toBe(95);
-    fireEvent.click(screen.getByRole('button', { name: '載入已保存設定' }));
+    fireEvent.click(screen.getByRole('button', { name: '載入已儲存設定' }));
     select();
     expect(screen.getByLabelText(`${label(TASKS[0])}還需要幾分鐘`)).toHaveProperty('value', '95');
   });
@@ -1243,7 +1243,7 @@ it('opens recovered work once and preserves a deliberate collapse on ordinary re
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(screen.getByRole('button', { name: '重新核對結果' })).toBeTruthy();
   expect(
-    (screen.getByRole('button', { name: '載入已保存設定' }) as HTMLButtonElement).disabled,
+    (screen.getByRole('button', { name: '載入已儲存設定' }) as HTMLButtonElement).disabled,
   ).toBe(true);
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');

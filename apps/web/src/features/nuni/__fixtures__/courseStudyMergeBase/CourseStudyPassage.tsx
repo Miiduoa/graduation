@@ -206,14 +206,14 @@ export function CourseStudyPassage({ passage, mode, memory, onChange }: Props) {
         <p className={styles.note}>切換段落與讀法會保留筆記；只有你決定哪些段落需要複習。</p>
       </section>
       <div className={styles.coach}>
-        <div className={styles.coachHeading}><h4>把這一段弄懂</h4><span>選用 AI 講解</span></div>
+        <div className={styles.coachHeading}><h4>把這一段弄懂</h4></div>
         <p id={downloadId} className={styles.note}>
           首次啟用會下載模型（{availability?.downloadLabel ?? IMPORT_AI_DOWNLOAD_LABEL}）。
           講解在裝置上產生，使用目前原文及同一讀法的近期追問；內容可能有誤，請對照教材。
         </p>
         {availability && !availability.available && <p className={styles.note} role="status">{availability.reason}</p>}
         {availability && (!availability.available || !!error) && !busy && <button type="button" className={styles.button}
-          onClick={refreshAvailability}>重新檢查裝置端 AI 支援</button>}
+          onClick={refreshAvailability}>重新檢查裝置端講解支援</button>}
         {modeMemory.lessons.length > 0 && <div className={styles.lessonHistory}>
           <label className={styles.field} htmlFor={lessonId}>這一段的講解記錄
             <select id={lessonId} value={selected?.id ?? ''} disabled={busy} onChange={(event) => {
@@ -244,7 +244,7 @@ export function CourseStudyPassage({ passage, mode, memory, onChange }: Props) {
             })))} />
           <button type="button" className={`${styles.button} ${styles.primary}`} disabled={busy || !availability?.available || !passage.text.trim()}
             aria-describedby={downloadId} onClick={() => void explain()}>
-            {busy ? '準備講解中…' : result ? '接著追問' : '啟用 AI 講解本段'}
+            {busy ? '準備講解中…' : result ? '接著追問' : '講解本段'}
           </button>
           {result && <button type="button" className={styles.button} disabled={busy || !availability?.available}
             onClick={() => void explain(false)}>只依原文重新講解</button>}
@@ -260,7 +260,7 @@ export function CourseStudyPassage({ passage, mode, memory, onChange }: Props) {
           合計 {Math.round(timing.totalMs)} 毫秒。僅為本次瀏覽器量測，不能據此認定冷啟、暖啟或回答正確。
         </p>}
         {error && <p className={styles.error} role="alert">{error}</p>}
-        {selected && result && <section className={styles.explanation} aria-label="本段 AI 講解">
+        {selected && result && <section className={styles.explanation} aria-label="本段講解">
           <h4>{result.title}</h4>
           {selected.question && <p className={styles.studentQuestion}>我的問題：{selected.question}</p>}
           <div className={`${styles.evidencePath} ${result.steps ? styles.structuredPath : ''}`} role="group" aria-label="三步對照學習">

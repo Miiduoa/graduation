@@ -19,7 +19,7 @@ function review(uid = 'student', revision: number | null = 0): CorrectionReview 
     row: { uid, displayName: uid, studentId: 'S001', status: 'present', source: 'qr',
       checkedInAt: '2026-10-28T01:00:00Z', correctedAt: null } };
 }
-const button = () => screen.getByRole('button', { name: '確認並保存更正' });
+const button = () => screen.getByRole('button', { name: '確認並儲存更正' });
 async function open() {
   render(<AttendanceCorrectionPanel courseId="course" sessionId="session" onUpdated={vi.fn().mockResolvedValue(undefined)} />);
   fireEvent.click(screen.getByRole('button', { name: '管理出席更正' }));

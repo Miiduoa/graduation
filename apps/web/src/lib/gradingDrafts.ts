@@ -15,7 +15,7 @@ export type GradingDraft = { score: string; feedback: string; savedAt: string };
 
 export class GradingDraftStorageError extends Error {
   constructor() {
-    super('無法在這台裝置保存草稿，已保留畫面內容。');
+    super('無法在這台裝置儲存草稿，已保留畫面內容。');
     this.name = 'GradingDraftStorageError';
   }
 }

@@ -12,13 +12,17 @@
 .page h1:focus {
   outline: none;
 }
+.page h1:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+}
 .page > button {
   width: 100%;
   min-height: 44px;
 }
 .card,
 .item {
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
   color: inherit;

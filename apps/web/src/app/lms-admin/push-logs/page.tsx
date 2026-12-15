@@ -259,9 +259,9 @@ function DispatchQueue() {
                 <YAxis allowDecimals={false} width={40} />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="success" stackId="a" fill="var(--success)" name="success" />
-                <Bar dataKey="attempted" stackId="a" fill="var(--brand)" name="attempted" />
-                <Bar dataKey="failed" stackId="a" fill="var(--danger)" name="failed" />
+                <Bar dataKey="success" stackId="a" fill="var(--success)" name="成功" />
+                <Bar dataKey="attempted" stackId="a" fill="var(--brand)" name="已嘗試" />
+                <Bar dataKey="failed" stackId="a" fill="var(--danger)" name="失敗" />
               </BarChart>
             </ResponsiveContainer>
           </div>

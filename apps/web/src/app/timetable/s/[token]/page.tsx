@@ -92,7 +92,6 @@ function SharedTimetableSnapshot({ token }: { token: string }) {
   return (
     <SiteShell
       title={state.status === 'ready' ? sharedTimetableTitle(state.expiresAt) : '同學分享的課表'}
-      subtitle="這是對方主動分享的快照，不是學校正式課表。"
     >
       {state.status === 'loading' && <p className={styles.notice}>正在讀取分享課表…</p>}
       {state.status === 'error' && (

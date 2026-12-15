@@ -217,12 +217,12 @@
   font-size: 25px;
   white-space: nowrap;
   text-align: right;
-  letter-spacing: -1px;
+  letter-spacing: 0;
 }
 .date span {
   display: block;
   font-size: 12px;
-  letter-spacing: 1px;
+  letter-spacing: 0;
   color: var(--soft);
   margin-top: 3px;
 }
@@ -355,7 +355,7 @@
 }
 .focusLabel {
   font-size: 12px;
-  letter-spacing: 1px;
+  letter-spacing: 0;
   color: var(--muted);
   margin-bottom: 12px;
 }

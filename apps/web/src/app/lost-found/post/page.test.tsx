@@ -389,7 +389,7 @@ it('recovery: storage retry persists current in-memory fields, not older draft b
     throw new Error('quota');
   });
   fireEvent.change(screen.getByLabelText('標題'), { target: { value: '更新後記憶體標題' } });
-  expect(await screen.findByText(/無法安全保存|目前無法/)).toBeTruthy();
+  expect(await screen.findByText(/無法安全儲存|目前無法/)).toBeTruthy();
   deny.mockRestore();
 
   await act(async () => {

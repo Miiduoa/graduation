@@ -118,10 +118,10 @@ it('saves an explicit progress download that can restore its source, position, n
     expect(mocks.run).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '下一段' }));
     fireEvent.change(screen.getByLabelText('這次怎麼讀'), { target: { value: 'practice' } });
-    const start = screen.getByRole('button', { name: '啟用 AI 講解本段' });
+    const start = screen.getByRole('button', { name: '講解本段' });
     await waitFor(() => expect(start.hasAttribute('disabled')).toBe(false));
     fireEvent.click(start);
-    await screen.findByRole('region', { name: '本段 AI 講解' });
+    await screen.findByRole('region', { name: '本段講解' });
     fireEvent.change(screen.getByLabelText(noteLabel), { target: { value: '明天要繼續的筆記 😀\n保留換行。' } });
     fireEvent.change(screen.getByLabelText(questionLabel), { target: { value: '尚未送出的下一個問題' } });
     fireEvent.change(screen.getByLabelText('先寫下你的想法'), { target: { value: '我先試著回答。' } });
@@ -186,7 +186,7 @@ it('saves and restores structured steps and quoted formulas without another mode
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   const body = '長方形的面積 A = w*h；w 是寬，h 是高。';
   const view = render(<CourseStudyPanel scope={scope} courseTitle="數學" material={{ id: 'area', title: '面積', body }} onClose={vi.fn()} />);
-  const start = screen.getByRole('button', { name: '啟用 AI 講解本段' });
+  const start = screen.getByRole('button', { name: '講解本段' });
   await waitFor(() => expect(start.hasAttribute('disabled')).toBe(false));
   fireEvent.click(start);
   await screen.findByRole('navigation', { name: '講解步驟' });
@@ -346,7 +346,7 @@ it('restores the selected PDF page, mode, notes and lesson branch without automa
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" onClose={vi.fn()} />);
   const data = progress();
   await preview(data);
-  expect(screen.queryByRole('region', { name: '本段 AI 講解' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '本段講解' })).toBeNull();
   expect(mocks.run).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '還原這份進度' }));
   await screen.findByRole('heading', { name: '第三輪講解' });

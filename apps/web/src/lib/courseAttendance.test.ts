@@ -321,6 +321,6 @@ it('keeps the reviewed revision on the wire but never trusts a client actor fiel
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 it('does not describe an unconfirmed network result as QR expiry', () => {
-  expect(attendanceError({ code: 'attendance/result-unknown' })).toContain('伺服器可能已保存');
+  expect(attendanceError({ code: 'attendance/result-unknown' })).toContain('伺服器可能已儲存');
   expect(attendanceError({ code: 'attendance/result-unknown' })).not.toContain('簽到碼已過期');
 });

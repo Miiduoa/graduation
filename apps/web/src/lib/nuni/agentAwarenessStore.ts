@@ -514,7 +514,7 @@ export const enqueueSqlAgentAwarenessNotification: AgentAwarenessNotificationSin
   // Lock-screen content stays generic; authenticated attention UI owns details.
   await query(`INSERT INTO notifications(tenant_id,id,person_id,title,body,level,topic,action_ref,template_key,template_version)
     VALUES ($1,$2,$3,'nuni 校園助理','有一則新提醒，開啟助理查看。','info','system',$4,$5,1)`,
-  [input.schoolId, notificationId, personId, `/assistant?schoolId=${encodeURIComponent(input.schoolId)}`,
+  [input.schoolId, notificationId, personId, `/ai-assistant?schoolId=${encodeURIComponent(input.schoolId)}`,
     AGENT_AWARENESS_NOTIFICATION_TEMPLATE]);
   return { notificationId, tenantId: input.schoolId, personId };
 };

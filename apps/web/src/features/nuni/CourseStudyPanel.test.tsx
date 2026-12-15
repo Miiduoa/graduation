@@ -151,8 +151,8 @@ it('shows the authorized material without downloading or generating until reques
   expect(mocks.run).not.toHaveBeenCalled();
   expect(mocks.read).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: '讀書白板' }));
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  expect(await screen.findByRole('region', { name: '本段 AI 講解' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  expect(await screen.findByRole('region', { name: '本段講解' })).toBeTruthy();
   expect(mocks.run).toHaveBeenCalledWith(expect.objectContaining({
     mode: 'understand', passage: expect.objectContaining({ text: material.body }),
   }));
@@ -167,8 +167,8 @@ it('shows the authorized material without downloading or generating until reques
 
 it('uses the original nonblank self-check gate and resets disclosure on edit', async () => {
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  await screen.findByRole('region', { name: '本段 AI 講解' });
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  await screen.findByRole('region', { name: '本段講解' });
   for (const invisible of [' ', '\t', '\ufeff']) {
     fireEvent.change(screen.getByLabelText('先寫下你的想法'), { target: { value: invisible } });
     const compare = screen.getByRole('button', { name: '對照參考回答' }) as HTMLButtonElement;
@@ -213,8 +213,8 @@ it('switches local narration between the AI explanation and exact textbook witho
     const note = screen.getByLabelText('用自己的話記下這一段') as HTMLTextAreaElement;
     fireEvent.change(note, { target: { value: '我要重新聽原文，核對 AI 說明。' } });
     fireEvent.change(screen.getByRole('combobox', { name: '朗讀速度' }), { target: { value: '0.8' } });
-    fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-    await screen.findByRole('region', { name: '本段 AI 講解' });
+    fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+    await screen.findByRole('region', { name: '本段講解' });
     const target = screen.getByRole('combobox', { name: '朗讀內容' }) as HTMLSelectElement;
     expect(target.value).toBe('explanation');
     expect(screen.queryByRole('option', { name: '全部步驟與引句' })).toBeNull();
@@ -237,7 +237,7 @@ it('switches local narration between the AI explanation and exact textbook witho
     expect((spoken.mock.calls[1][0] as LocalUtterance).text).toBe(material.body);
     expect((spoken.mock.calls[1][0] as LocalUtterance).rate).toBe(0.8);
     expect(note.value).toBe('我要重新聽原文，核對 AI 說明。');
-    expect(screen.getByRole('region', { name: '本段 AI 講解' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '本段講解' })).toBeTruthy();
     expect(mocks.run).toHaveBeenCalledTimes(1);
   } finally {
     view.unmount();
@@ -272,8 +272,8 @@ it('reads each cited teaching step in order and keeps playing while browsing sou
     const note = screen.getByLabelText('用自己的話記下這一段') as HTMLTextAreaElement;
     fireEvent.change(note, { target: { value: '每一步都要核對來源' } });
     fireEvent.change(screen.getByRole('combobox', { name: '朗讀速度' }), { target: { value: '0.8' } });
-    fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-    await screen.findByRole('region', { name: '本段 AI 講解' });
+    fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+    await screen.findByRole('region', { name: '本段講解' });
     const target = screen.getByRole('combobox', { name: '朗讀內容' });
     fireEvent.change(target, { target: { value: 'all-steps' } });
     const play = screen.getByRole('button', { name: '朗讀全部步驟與引句' }) as HTMLButtonElement;
@@ -311,8 +311,8 @@ it('navigates repeated exact model quotes without rerunning AI or altering the s
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={repeated} onClose={vi.fn()} />);
   const note = screen.getByLabelText('用自己的話記下這一段') as HTMLTextAreaElement;
   fireEvent.change(note, { target: { value: '我想核對第二次提到的主鍵' } });
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  await screen.findByRole('region', { name: '本段 AI 講解' });
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  await screen.findByRole('region', { name: '本段講解' });
   const beforeMark = () => document.querySelector('mark')?.previousSibling?.textContent ?? '';
   expect(beforeMark()).toBe('');
   expect(screen.getByText('相同引句在本段出現 3 處，目前標示第 1 處。')).toBeTruthy();
@@ -334,8 +334,8 @@ it('brings the selected repeated source quote into view without losing keyboard 
   const repeated = { ...material, body: '主鍵在第一段。外鍵可以參照主鍵。最後一段再提主鍵。' };
   mocks.run.mockResolvedValueOnce({ ...explanation, sourceQuote: '主鍵' });
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={repeated} onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  await screen.findByRole('region', { name: '本段 AI 講解' });
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  await screen.findByRole('region', { name: '本段講解' });
 
   const mark = document.querySelector('mark') as HTMLElement;
   const scroll = vi.fn();
@@ -368,10 +368,10 @@ it('scopes a repeated citation position to its lesson and reading mode', async (
   fireEvent.change(screen.getByLabelText('用自己的話記下這一段'),
     { target: { value: '兩種讀法都要保留，不能誤報缺少引句。' } });
 
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  await screen.findByRole('region', { name: '本段 AI 講解' });
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  await screen.findByRole('region', { name: '本段講解' });
   fireEvent.change(screen.getByLabelText('這次怎麼讀'), { target: { value: 'exam' } });
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
   await waitFor(() => expect(document.querySelector('mark')?.textContent).toBe('外鍵可以參照主鍵。'));
 
   fireEvent.change(screen.getByLabelText('這次怎麼讀'), { target: { value: 'understand' } });
@@ -396,7 +396,7 @@ it('keeps reading available when the browser cannot run a model', () => {
   mocks.available = false;
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
   expect(screen.getByText(material.body)).toBeTruthy();
-  expect(screen.getByRole('button', { name: '啟用 AI 講解本段' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: '講解本段' }).hasAttribute('disabled')).toBe(true);
   expect(mocks.run).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('用自己的話記下這一段'), { target: { value: '先用學號理解主鍵。' } });
   fireEvent.click(screen.getByRole('button', { name: '加入待複習' }));
@@ -408,8 +408,8 @@ it('rechecks device AI availability without launching a model or losing an offli
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
   const note = screen.getByLabelText('用自己的話記下這一段') as HTMLTextAreaElement;
   fireEvent.change(note, { target: { value: 'WebGPU 尚不可用時先記下主鍵定義。' } });
-  const explain = screen.getByRole('button', { name: '啟用 AI 講解本段' });
-  const recheck = screen.getByRole('button', { name: '重新檢查裝置端 AI 支援' });
+  const explain = screen.getByRole('button', { name: '講解本段' });
+  const recheck = screen.getByRole('button', { name: '重新檢查裝置端講解支援' });
   expect(explain.hasAttribute('disabled')).toBe(true);
   fireEvent.click(recheck);
   expect(explain.hasAttribute('disabled')).toBe(true);
@@ -422,7 +422,7 @@ it('rechecks device AI availability without launching a model or losing an offli
   expect(note.value).toBe('WebGPU 尚不可用時先記下主鍵定義。');
   expect(mocks.run).not.toHaveBeenCalled();
   fireEvent.click(explain);
-  expect(await screen.findByRole('region', { name: '本段 AI 講解' })).toBeTruthy();
+  expect(await screen.findByRole('region', { name: '本段講解' })).toBeTruthy();
   expect(mocks.run).toHaveBeenCalledTimes(1);
 });
 
@@ -431,14 +431,14 @@ it('offers capability recheck after a worker failure without silently retrying o
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
   const note = screen.getByLabelText('用自己的話記下這一段') as HTMLTextAreaElement;
   fireEvent.change(note, { target: { value: '錯誤發生前記下的筆記' } });
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
   expect(await screen.findByText('本機模型啟動失敗')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '重新檢查裝置端 AI 支援' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新檢查裝置端講解支援' }));
   expect(mocks.run).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/尚未下載或驗證模型/)).toBeTruthy();
   expect(note.value).toBe('錯誤發生前記下的筆記');
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  expect(await screen.findByRole('region', { name: '本段 AI 講解' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  expect(await screen.findByRole('region', { name: '本段講解' })).toBeTruthy();
   expect(mocks.run).toHaveBeenCalledTimes(2);
 });
 
@@ -1202,19 +1202,19 @@ it('aborts a previous passage and ignores a late model response after navigation
   let finish!: (value: TutorExplanation) => void;
   mocks.run.mockImplementation(() => new Promise<TutorExplanation>((resolve) => { finish = resolve; }));
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={{ ...material, body: `${'甲'.repeat(1600)}乙` }} onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
   const signal = mocks.run.mock.calls[0][0].signal as AbortSignal;
   fireEvent.click(screen.getByRole('button', { name: '下一段' }));
   expect(signal.aborted).toBe(true);
   await act(async () => finish(explanation));
-  expect(screen.queryByRole('region', { name: '本段 AI 講解' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '本段講解' })).toBeNull();
   expect(screen.getByText('乙')).toBeTruthy();
 });
 
 it('requests cancellation on stop, mode change, and unmount', () => {
   mocks.run.mockImplementation(() => new Promise(() => {}));
   const view = render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
-  const start = () => fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
+  const start = () => fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
   start();
   const first = mocks.run.mock.calls[0][0].signal as AbortSignal;
   fireEvent.click(screen.getByRole('button', { name: '停止講解' }));
@@ -1265,7 +1265,7 @@ it('moves between real PDF pages with next/previous while keeping the original n
   fireEvent.change(screen.getByLabelText('用自己的話記下這一段'), {
     target: { value: '第一頁的專屬筆記' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
   const signal = mocks.run.mock.calls[0][0].signal as AbortSignal;
   fireEvent.click(screen.getByRole('button', { name: '下一段' }));
   expect(signal.aborted).toBe(true);
@@ -1276,7 +1276,7 @@ it('moves between real PDF pages with next/previous while keeping the original n
   expect((screen.getByLabelText('用自己的話記下這一段') as HTMLTextAreaElement).value).toBe('');
   fireEvent.change(screen.getByLabelText('這次怎麼讀'), { target: { value: 'exam' } });
   await act(async () => finish(explanation));
-  expect(screen.queryByRole('region', { name: '本段 AI 講解' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '本段講解' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '上一段' }));
   expect(screen.getByText(firstPage)).toBeTruthy();
   expect((screen.getByLabelText('閱讀範圍') as HTMLSelectElement).value).toBe('0');
@@ -1306,7 +1306,7 @@ it('renders source and generated text without executing HTML or treating URLs as
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={{ ...material, body: '<img src=x onerror=alert(1)> https://example.test/private.pdf' }} onClose={vi.fn()} />);
   expect(document.querySelector('img')).toBeNull();
   expect(mocks.read).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
   await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1));
 });
 
@@ -1339,10 +1339,10 @@ const questionLabel = '卡在哪裡？也可以直接開始講解';
 const noteLabel = '用自己的話記下這一段';
 const inputValue = (label: string) => (screen.getByLabelText(label) as HTMLTextAreaElement).value;
 async function generate() {
-  const button = screen.getByRole('button', { name: '啟用 AI 講解本段' });
+  const button = screen.getByRole('button', { name: '講解本段' });
   await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
   fireEvent.click(button);
-  await screen.findByRole('region', { name: '本段 AI 講解' });
+  await screen.findByRole('region', { name: '本段講解' });
 }
 
 it('retains notes, the question draft, lesson, attempt and answer when returning to a marked passage', async () => {
@@ -1356,7 +1356,7 @@ it('retains notes, the question draft, lesson, attempt and answer when returning
   fireEvent.click(screen.getByRole('button', { name: '下一段' }));
   expect(inputValue(noteLabel)).toBe('');
   expect(inputValue(questionLabel)).toBe('');
-  expect(screen.queryByRole('region', { name: '本段 AI 講解' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '本段講解' })).toBeNull();
   fireEvent.click(within(screen.getByRole('region', { name: '待複習段落' })).getByRole('button', { name: '教材原文 · 第 1 段' }));
   expect(inputValue(noteLabel)).toContain('主鍵就像學號。\n');
   expect(inputValue(questionLabel)).toBe('換一間學校也不能重複嗎？');
@@ -1377,7 +1377,7 @@ it('keeps each reading mode independent while sharing the personal passage note'
   fireEvent.change(screen.getByLabelText('這次怎麼讀'), { target: { value: 'exam' } });
   expect(inputValue(noteLabel)).toBe('這段要再確認。');
   expect(inputValue(questionLabel)).toBe('');
-  expect(screen.queryByRole('region', { name: '本段 AI 講解' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '本段講解' })).toBeNull();
   await generate();
   expect(mocks.run.mock.calls[1][0]).toEqual(expect.objectContaining({ mode: 'exam', history: undefined }));
   fireEvent.change(screen.getByLabelText(questionLabel), { target: { value: '考前模式的未送出問題' } });
@@ -1417,7 +1417,7 @@ it('preserves a successful lesson and all drafts through a failed or cancelled f
   mocks.run.mockRejectedValueOnce(new Error('模型暫時忙碌'));
   fireEvent.click(screen.getByRole('button', { name: '接著追問' }));
   expect((await screen.findByRole('alert')).textContent).toContain('模型暫時忙碌');
-  expect(screen.getByRole('region', { name: '本段 AI 講解' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: '本段講解' })).toBeTruthy();
   expect(inputValue(questionLabel)).toBe('可以再說一次嗎？');
   expect(inputValue('先寫下你的想法')).toBe('我的原始試答');
   let finish!: (value: TutorExplanation) => void;
@@ -1484,7 +1484,7 @@ it('clears all study memory when another PDF has the same filename and page IDs'
   expect(inputValue(noteLabel)).toBe('');
   expect(inputValue(questionLabel)).toBe('');
   expect(screen.queryByRole('region', { name: '待複習段落' })).toBeNull();
-  expect(screen.queryByRole('region', { name: '本段 AI 講解' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '本段講解' })).toBeNull();
   expect(screen.queryByLabelText('這一段的講解記錄')).toBeNull();
 });
 
@@ -1701,7 +1701,7 @@ it('does not restore study memory after the panel has been closed and reopened',
   view.unmount();
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
   expect(inputValue(noteLabel)).toBe('');
-  expect(screen.queryByRole('region', { name: '本段 AI 講解' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '本段講解' })).toBeNull();
   expect(screen.queryByRole('region', { name: '待複習段落' })).toBeNull();
 });
 
@@ -2581,8 +2581,8 @@ it('guards an unconfirmed pasted progress backup from accidental close on an emp
 
 it('shows a source-linked three-step explanation and focuses its exact quotation', async () => {
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  await screen.findByRole('region', { name: '本段 AI 講解' });
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  await screen.findByRole('region', { name: '本段講解' });
   expect(screen.getByRole('group', { name: '三步對照學習' })).toBeTruthy();
   expect(screen.getByRole('region', { name: '第一步：核對原文' })).toBeTruthy();
   expect(screen.getByRole('region', { name: '第二步：理解講解' })).toBeTruthy();
@@ -2599,8 +2599,8 @@ it('identifies repeated quotations without changing the original text or silentl
   const repeated = `${material.body} 再讀一次：${explanation.sourceQuote}。`;
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫"
     material={{ ...material, body: repeated }} onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  await screen.findByRole('region', { name: '本段 AI 講解' });
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  await screen.findByRole('region', { name: '本段講解' });
   expect(screen.getByText(/相同引句在本段出現 2 處/)).toBeTruthy();
   const mark = screen.getByText(explanation.sourceQuote, { selector: 'mark' });
   expect(mark.parentElement?.textContent).toBe(repeated);
@@ -2745,8 +2745,8 @@ it('shows observed local AI phase timings without suggesting a verified benchmar
     return explanation;
   });
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  await screen.findByRole('region', { name: '本段 AI 講解' });
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  await screen.findByRole('region', { name: '本段講解' });
   expect(screen.getByText((_, element) => element?.tagName === 'P' &&
     !!element.textContent?.includes('準備 840 毫秒') &&
     !!element.textContent?.includes('生成 1370 毫秒') &&
@@ -3277,8 +3277,8 @@ it('retains readable Chinese and combined emoji AI self-check content while keep
   const answer = '每位學生的主鍵不可重複，e\u0301 與 👩‍💻 都能正常顯示。';
   mocks.run.mockResolvedValueOnce({ ...explanation, question, answer });
   render(<CourseStudyPanel scope={scope} courseTitle="資料庫" material={material} onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '啟用 AI 講解本段' }));
-  const lesson = await screen.findByRole('region', { name: '本段 AI 講解' });
+  fireEvent.click(screen.getByRole('button', { name: '講解本段' }));
+  const lesson = await screen.findByRole('region', { name: '本段講解' });
   expect(within(lesson).getByText(question)).toBeTruthy();
   expect(within(lesson).queryByText(answer)).toBeNull();
   expect(within(lesson).queryByText(/AI 未提供可讀/)).toBeNull();
