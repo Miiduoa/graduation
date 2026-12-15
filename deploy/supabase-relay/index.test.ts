@@ -24,6 +24,34 @@ afterEach(() => {
   resetSupabaseRelaySecretCache();
 });
 
+it('forwards only the signed read-only official credit audit path with the school identity header', async () => {
+  const target = 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/3?stno=410000111&year=113';
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('{"success":true}', {
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  const response = await handleSupabaseRelayRequest(await signedRelayRequest(target, { headers: {
+    Cookie: 'MYPU=synthetic', 'X-Requested-With': 'XMLHttpRequest', 'X-Grade-Identity': 'synthetic-identity',
+  } }), { secret: SECRET, fetch, nonceStore: createMemoryNonceStore() });
+  expect(response.status).toBe(200);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0]?.[0]).toBe(target);
+  expect(fetch.mock.calls[0]?.[1]?.redirect).toBe('manual');
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('x-grade-identity')).toBe('synthetic-identity');
+});
+
+it.each([
+  ['POST', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/review'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/students'],
+  ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/3?stno=410000111&year=113&scope=all'],
+])('rejects school review writes and expanded audit scope: %s %s', async (method, target) => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const response = await handleSupabaseRelayRequest(await signedRelayRequest(target, { method }), {
+    secret: SECRET, fetch, nonceStore: createMemoryNonceStore(),
+  });
+  expect(response.status).toBe(404);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 async function signedRelayRequest(
   target: string,
   init: RequestInit = {},

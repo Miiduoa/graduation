@@ -1,6 +1,6 @@
 # 靜宜校園 Edge Relay（Supabase）
 
-E 校園的一般資料擷取維持暫停。2026-12-14 擁有者授權課表限定來源後，只接受共享政策列出的登入與課表 method／path；成績、公告、其他 E 校園路徑及 `mypu.pu.edu.tw` 仍在連線前拒絕。主機白名單、HMAC、時間戳與 nonce 驗證仍全部適用。
+E 校園的一般資料擷取維持暫停。2026-12-14 擁有者授權課表來源，2026-12-15 另要求讀取學校正式學分試算；只接受共享政策列出的登入、課表、MYPU 學分試算頁與四個唯讀分頁 method／path。既有 SSO 轉接僅建立 MYPU 連線，不跟隨歷年成績的轉址；審核寫入、其他學生成績與其他 E 校園路徑仍拒絕。主機白名單、HMAC、時間戳與 nonce 驗證全部保留。
 
 靜宜防火牆封鎖部分 Cloudflare Workers 出口時，把 `alcat.pu.edu.tw`、`mypu.pu.edu.tw` 改走東京（`ap-northeast-1`）的 Supabase Edge Function。簽章協定與 `deploy/edge-relay` 相同，**protocol 直接引用那一份，不要再複製**。
 

@@ -12,6 +12,8 @@ import {
 import { normalizeGradeRecords } from '@/lib/academicRecords';
 import { cleanCourse, type PersonalImportRecord } from '@campus/shared';
 import { puTimetableToRecords } from '@/lib/puTimetable';
+import type { PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
+import { officialAuditFixture } from '@/test/puOfficialCreditAudit';
 
 const account = vi.hoisted(() => ({
   user: { uid: 'one' } as { uid: string } | null,
@@ -30,6 +32,7 @@ const navigation = vi.hoisted(() => ({
   search: 'schoolId=pu&campus=pu',
 }));
 const schoolTimetable = vi.hoisted(() => ({ records: [] as PersonalImportRecord[], error: '' }));
+const officialAudit = vi.hoisted(() => ({ snapshot: null as PuOfficialCreditAudit | null, refresh: vi.fn(async () => true) }));
 
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => account, useOptionalAuth: () => null }));
 vi.mock('@/lib/useMaterialClientState', async original => ({
@@ -43,6 +46,14 @@ vi.mock('@/lib/useSchoolTimetable', () => ({
     error: schoolTimetable.error, loading: false, updating: false,
     connected: schoolTimetable.records.length > 0, emptySchedule: false,
     revision: 'e'.repeat(32), source: 'pu-ecampus', phase: 'ready', reload: vi.fn(),
+  }),
+}));
+vi.mock('@/lib/usePuOfficialCreditAudit', () => ({
+  usePuOfficialCreditAudit: () => ({
+    snapshot: account.user && !account.loading ? officialAudit.snapshot : null,
+    connected: !!account.user && !account.loading, loading: account.loading, updating: false,
+    needsLogin: !account.user && !account.loading, error: '', canRefresh: !!account.user && !account.loading,
+    refresh: officialAudit.refresh, reloadSaved: vi.fn(async () => true),
   }),
 }));
 vi.mock('@/lib/signInOptions', () => ({
@@ -200,13 +211,14 @@ beforeEach(() => {
   account.studentId = true;
   schoolTimetable.records = [];
   schoolTimetable.error = '';
+  officialAudit.snapshot = officialAuditFixture();
   navigation.path = '/grades';
   setBrowse('pu');
   vi.mocked(loadAcademicRecords).mockResolvedValue(grades());
   timetableApi.loadPersonalTimetable.mockResolvedValue(emptyTimetable());
   timetableApi.savePersonalTimetable.mockResolvedValue({ stored: 'local' });
 });
-it('keeps unknown official graduation credits separate from the derived passed-credit total', async () => {
+it('shows the saved official audit without fetching or substituting derived grade totals', async () => {
   navigation.path = '/credit-planner';
   const snapshot = grades();
   snapshot.records.creditSummary = {
@@ -217,11 +229,15 @@ it('keeps unknown official graduation credits separate from the derived passed-c
     totalCourses: 2,
   };
   vi.mocked(loadAcademicRecords).mockResolvedValue(snapshot);
+  officialAudit.snapshot = officialAuditFixture({ earnedCreditsSubtotal: 0, requiredGraduationCredits: null });
   render(<CreditPlannerPage />);
-  const result = within(await screen.findByRole('region', { name: '學分讀取結果' }));
-  expect(result.getByText('0')).toBeTruthy();
-  expect(result.getByText('尚未取得')).toBeTruthy();
-  expect(result.queryByText(/以 60 分或通過判斷/)).toBeNull();
+  const result = within(screen.getByLabelText('校方列示學分'));
+  expect(result.getByText('0 學分')).toBeTruthy();
+  expect(result.getByText('校方未提供')).toBeTruthy();
+  expect(screen.queryByText('依成績推算通過學分')).toBeNull();
+  expect(loadAcademicRecords).not.toHaveBeenCalled();
+  expect(officialAudit.refresh).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('自行規劃學分'));
   expect((screen.getByLabelText('已確認可採計學分（自行填寫）') as HTMLInputElement).value).toBe(
     '',
   );
@@ -270,6 +286,7 @@ it('automatically displays weekend E-campus courses without replacing personal c
 it('requires personal input for credit planning and clears it when the account changes', async () => {
   navigation.path = '/credit-planner';
   const view = render(<CreditPlannerPage />);
+  fireEvent.click(screen.getByText('自行規劃學分'));
   const approved = await screen.findByLabelText('已確認可採計學分（自行填寫）');
   expect((approved as HTMLInputElement).value).toBe('');
   fireEvent.change(approved, { target: { value: '60' } });
@@ -290,8 +307,9 @@ it('offers local credit planning in another campus without reading Providence gr
   navigation.path = '/credit-planner';
   setBrowse('nthu');
   render(<CreditPlannerPage />);
+  fireEvent.click(screen.getByText('自行規劃學分'));
   expect(await screen.findByLabelText('已確認可採計學分（自行填寫）')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: '這所學校尚未提供官方成績來源' })).toBeTruthy();
+  expect(screen.getByText('這所學校尚未提供校方學分試算。')).toBeTruthy();
   expect(loadAcademicRecords).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('已確認可採計學分（自行填寫）'), {
     target: { value: '48' },
@@ -314,6 +332,7 @@ it('hides locally scoped plans while school selection or account state is unreso
 
   account.loading = false;
   view.rerender(<CreditPlannerPage />);
+  fireEvent.click(screen.getByText('自行規劃學分'));
   expect(await screen.findByLabelText('已確認可採計學分（自行填寫）')).toBeTruthy();
 });
 

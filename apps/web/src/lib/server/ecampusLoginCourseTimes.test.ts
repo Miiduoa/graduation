@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { createPuCampusGateway, type PuTimetableCampusGateway } from './puCampusClient';
 import { createEcampusLoginCourseRead, ECAMPUS_LOGIN_READ_TIMEOUT_MS } from './ecampusLoginCourseTimes';
+import type { PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
 
 const NOW = Date.parse('2026-12-14T02:00:00Z');
 const COURSE_URL = 'https://alcat.pu.edu.tw/stu_query/query_course.html';
@@ -38,6 +39,31 @@ function transport(html = COURSE_PAGE) {
   });
 }
 afterEach(() => vi.useRealTimers());
+
+it('uses only the verified timetable cookies for the optional official audit and keeps school credentials out of it', async () => {
+  const fetch = transport();
+  const readCreditAudit = vi.fn<PuOfficialCreditAuditSource['read']>().mockRejectedValue(new Error('audit unavailable'));
+  const result = await createEcampusLoginCourseRead({ gateway: createPuCampusGateway({ fetch }), readCreditAudit })(input());
+  expect(result?.timetable).toMatchObject({ success: true, semester: '1151' });
+  expect(readCreditAudit).toHaveBeenCalledExactlyOnceWith({ SID: 'server-only-cookie' }, '411012345',
+    { signal: expect.any(AbortSignal) });
+  expect(JSON.stringify(readCreditAudit.mock.calls)).not.toContain('typed-password');
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+});
+
+it('retains the already-read timetable if the optional audit exceeds the login deadline', async () => {
+  vi.useFakeTimers();
+  const readCreditAudit = vi.fn<PuOfficialCreditAuditSource['read']>(() => new Promise(() => {}));
+  const loginStudentTimetable = vi.fn<PuTimetableCampusGateway['loginStudentTimetable']>().mockResolvedValue({
+    cookies: { SID: 'verified-cookie' }, timetable: { success: true, semester: '1151', courses: [], partial: false },
+  });
+  const task = createEcampusLoginCourseRead({ gateway: { loginStudentTimetable }, readCreditAudit, now: () => NOW })(input());
+  await vi.advanceTimersByTimeAsync(ECAMPUS_LOGIN_READ_TIMEOUT_MS);
+  expect(await task).toMatchObject({ studentId: '411012345', cookies: { SID: 'verified-cookie' },
+    timetable: { success: true, courses: [] } });
+  expect(readCreditAudit).toHaveBeenCalledTimes(1);
+  expect(readCreditAudit.mock.calls[0]?.[2]?.signal?.aborted).toBe(true);
+});
 
 it('reads one verified course page with the original login spelling and retains incomplete courses', async () => {
   const fetch = transport();

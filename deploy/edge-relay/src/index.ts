@@ -2,6 +2,7 @@ import {
   isPuEcampusDataFetchEnabled,
   isPuEcampusDataHost,
   isPuEcampusTimetableRequestAllowed,
+  isPuEcampusCreditAuditRequestAllowed,
 } from '../../../packages/shared/src/puEcampusDataPolicy';
 import {
   isAllowedRelayTarget,
@@ -206,7 +207,8 @@ export async function handleRelayRequest(
     return reject();
   }
   if (!isPuEcampusDataFetchEnabled() && isPuEcampusDataHost(parsed.hostname) &&
-      !isPuEcampusTimetableRequestAllowed(target, request.method, 'login')) return reject();
+      !isPuEcampusTimetableRequestAllowed(target, request.method, 'login') &&
+      !isPuEcampusCreditAuditRequestAllowed(target, request.method)) return reject();
 
   const bodyBytes = new Uint8Array(await request.arrayBuffer());
   const bodySha256 = await sha256Hex(bodyBytes);

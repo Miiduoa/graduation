@@ -1,0 +1,154 @@
+.audit {
+  min-width: 0;
+  margin: 24px 0 36px;
+  color: var(--text);
+}
+.heading, .actions, .conditionHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.heading h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.actions {
+  justify-content: flex-start;
+}
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 16px 0;
+}
+.metadata p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.statusMessage {
+  margin: 16px 0;
+  color: var(--text);
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin: 24px 0;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.summary dt {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.summary dd {
+  margin: 0;
+  font-size: clamp(22px, 3.2vw, 30px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.tableScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+.tableScroll:focus-visible, .detail > summary:focus-visible, .planning > summary:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.table caption {
+  text-align: left;
+  padding-bottom: 10px;
+  font-weight: 600;
+}
+.table th, .table td {
+  padding: 12px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.tableScroll .table th, .tableScroll .table td {
+  min-width: 5rem;
+  max-width: 28rem;
+}
+.table th {
+  font-weight: 600;
+}
+.detail, .group {
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+}
+.detail > summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.group h3, .condition h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.group .detail:last-child {
+  padding-bottom: 0;
+}
+.condition {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.condition:last-child {
+  border-bottom: 0;
+}
+.schoolText {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.schoolStatus {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.schoolStatus[data-status='passed'], .schoolStatus[data-status='waived'] {
+  color: var(--success, var(--brand));
+}
+.schoolStatus[data-status='failed'], .schoolStatus[data-status='missing'] {
+  color: var(--danger);
+}
+.schoolStatus[data-status='unknown'] {
+  color: var(--muted);
+}
+.planning {
+  margin: 32px 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+.planning > summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (max-width: 480px) {
+  .summary {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .actions {
+    width: 100%;
+  }
+  .actions > * {
+    max-width: 100%;
+  }
+}

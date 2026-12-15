@@ -1,5 +1,6 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
+import { decodePuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
 import { decodePuTimetableSnapshot, type PuTimetableLoginReceipt } from '../puTimetable';
 import { schoolSessionCookies } from './academicRecordsHandlers';
 import { getFirebaseAdmin } from './firebaseAdmin';
@@ -15,7 +16,7 @@ const REVISION = /^[a-f0-9]{32}$/;
 const OWNER = /^platform:(pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
-function cleanCapture(value: PuTimetableLoginCapture | null, revision: string, now: number): PuTimetableLoginCapture | null {
+function cleanCapture(value: PuTimetableLoginCapture | null, revision: string, studentId: string, now: number): PuTimetableLoginCapture | null {
   if (!value || !Number.isSafeInteger(value.fetchedAt) || value.fetchedAt > now + 60_000 ||
       value.fetchedAt <= now - PU_TIMETABLE_LOGIN_TTL_MS) return null;
   const cookies = schoolSessionCookies(value.cookies);
@@ -29,9 +30,15 @@ function cleanCapture(value: PuTimetableLoginCapture | null, revision: string, n
     semester: raw.semester, courses: raw.courses, partial: raw.partial,
   });
   if (!parsed) return null;
+  const audit = decodePuOfficialCreditAudit(value.officialCreditAudit);
+  const mypuCookies = schoolSessionCookies(value.mypuCookies);
+  const officialCreditAudit = audit && mypuCookies && audit.studentId === studentId &&
+    audit.summaryAvailability === 'available' && Date.parse(audit.fetchedAt) <= now + 60_000 &&
+    Date.parse(audit.fetchedAt) > now - PU_TIMETABLE_LOGIN_TTL_MS ? audit : null;
   return {
     cookies, fetchedAt: value.fetchedAt,
     timetable: { success: true, semester: parsed.semester, courses: parsed.courses, partial: parsed.partial },
+    ...(officialCreditAudit && mypuCookies ? { officialCreditAudit, mypuCookies } : {}),
   };
 }
 
@@ -55,7 +62,7 @@ export async function createPuTimetableLoginHandoff(input: {
   const now = (dependencies.now ?? Date.now)();
   const token = randomBytes(32).toString('base64url');
   const revision = randomBytes(16).toString('hex');
-  const result = cleanCapture(input.result, revision, now);
+  const result = cleanCapture(input.result, revision, studentId, now);
   const expiresAt = Math.min(now + PU_TIMETABLE_LOGIN_TTL_MS,
     result ? result.fetchedAt + PU_TIMETABLE_LOGIN_TTL_MS : Infinity);
   const receipt: PuTimetableLoginReceipt = {

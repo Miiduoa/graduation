@@ -31,6 +31,24 @@ async function openImage() {
   chooseFile();
   return screen.findByRole('group', { name: '圖片描圖區' });
 }
+async function downloadAndVerifyCleanup() {
+  // Finish this download's timer before the next test installs a new URL spy.
+  // Image loading has already finished, so only the download uses fake timers.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '下載編輯檔' })); });
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(999); });
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:trace-2');
+    expect(screen.getByRole('group', { name: '圖片描圖區' }).querySelector('image')?.getAttribute('href'))
+      .toBe('blob:trace-1');
+  } finally {
+    vi.useRealTimers();
+  }
+}
 function point(x: number, y: number) {
   fireEvent.change(screen.getByLabelText('水平位置（%）'), { target: { value: String(x) } });
   fireEvent.change(screen.getByLabelText('垂直位置（%）'), { target: { value: String(y) } });
@@ -264,7 +282,7 @@ it('preserves the reference, rooms and unfinished draft when a replacement image
   expect(screen.getByText('房間描點：2 / 64')).toBeTruthy();
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-  fireEvent.click(screen.getByRole('button', { name: '下載編輯檔' }));
+  await downloadAndVerifyCleanup();
   await waitFor(() => expect(exportBuildingPlanProject).toHaveBeenCalledWith(
     { schoolId: props.schoolId, buildingId: props.buildingId }, draft, reference, expect.any(AbortSignal),
   ));
@@ -314,7 +332,7 @@ it('downloads the complete editable snapshot even before the outline is finished
   render(<BuildingPlanTracer {...props} />);
   await openImage();
   point(10, 20); point(80, 20);
-  fireEvent.click(screen.getByRole('button', { name: '下載編輯檔' }));
+  await downloadAndVerifyCleanup();
   await waitFor(() => expect(downloads).toEqual([{ href: 'blob:trace-2', name: 'building-plan-project.json' }]));
   expect(exportBuildingPlanProject).toHaveBeenCalledTimes(1);
   const [scope, draft, reference, signal] = vi.mocked(exportBuildingPlanProject).mock.calls[0];
