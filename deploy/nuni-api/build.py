@@ -43,6 +43,7 @@ def parse_args(argv=None):
     parser.add_argument('--tronclass-account-closure-source', type=Path, help='Local authorized production API checkout for the TronClass closure candidate')
     parser.add_argument('--platform-awareness-source', type=Path, help='Local authorized production API checkout that already contains 284 for the 285 candidate')
     parser.add_argument('--campus-login-source', type=Path, help='Local authorized production API checkout (tree ce60150a) for the campus-login candidate')
+    parser.add_argument('--admin-operations', action='store_true', help='Also apply admin-operations 0001 (no migration) on top of the campus-login or campus-login-assignment candidate; never deploy or migrate')
     parser.add_argument('--prepare-only', action='store_true', help='Write verified build context without building, pushing, deploying or migrating')
     parser.add_argument('--output-dir', type=Path, help='New directory for --prepare-only build context')
     args = parser.parse_args(argv)
@@ -69,9 +70,23 @@ def parse_args(argv=None):
         parser.error('--campus-login-candidate requires --campus-login-source')
     if args.campus_login_assignment_candidate and not args.campus_login_source:
         parser.error('--campus-login-assignment-candidate requires --campus-login-source')
+    if args.admin_operations and not campus_login_source_modes:
+        parser.error('--admin-operations requires --campus-login-candidate or --campus-login-assignment-candidate')
     if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback or args.platform_awareness_candidate or args.platform_awareness_compatible_rollback or args.campus_login_candidate or args.campus_login_compatible_rollback or args.campus_login_assignment_candidate or args.campus_login_assignment_compatible_rollback):
         parser.error('--prepare-only requires an imports, assistant, assistant-permissions, teacher-review-queue, lost-found, TronClass closure, platform-awareness, campus-login or campus-login-assignment candidate, or compatible rollback')
     return args
+
+
+def apply_admin_operations(checkout, with_assignment):
+    """Stack 0001 only on the checkout the campus-login modes just materialized."""
+    spec = importlib.util.spec_from_file_location(
+        'admin_operations_prepare', root / 'admin-operations/prepare.py')
+    admin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(admin)
+    try:
+        return admin.apply_on_live_stack(checkout, with_assignment=with_assignment)
+    except ValueError as error:
+        raise SystemExit('admin-operations refused: ' + str(error)) from error
 
 
 def build(args):
@@ -93,12 +108,16 @@ def build(args):
             checkout = args.output_dir if args.prepare_only else Path(scratch) / 'source'
             campus.prepare(checkout, args.campus_login_source, require_production_tree=True)
             plan = assignment.apply_extension(checkout, on_campus_login=True)
+            image = 'nuni-api:campus-login-assignment-candidate'
+            if args.admin_operations:
+                plan = apply_admin_operations(checkout, with_assignment=True)
+                image = 'nuni-api:campus-login-assignment-admin-ops-candidate'
             print(json.dumps({**plan, 'buildsImage': not args.prepare_only,
                               'deploys': False, 'runsMigrations': False}))
             if not args.prepare_only:
                 subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'apps/api/Dockerfile',
                                 '--label', 'org.opencontainers.image.revision=' + plan['candidateTree'],
-                                '-t', 'nuni-api:campus-login-assignment-candidate', '.'], cwd=checkout, check=True)
+                                '-t', image, '.'], cwd=checkout, check=True)
         return
     if args.campus_login_assignment_compatible_rollback:
         spec = importlib.util.spec_from_file_location(
@@ -150,12 +169,17 @@ def build(args):
         with context as scratch:
             checkout = args.output_dir if args.prepare_only else Path(scratch) / 'source'
             tree = extension.prepare(checkout, args.campus_login_source, require_production_tree=True)
-            print(json.dumps({'candidateTree': tree, 'buildsImage': not args.prepare_only,
+            plan = {'candidateTree': tree}
+            image = 'nuni-api:campus-login-candidate'
+            if args.admin_operations:
+                plan = apply_admin_operations(checkout, with_assignment=False)
+                image = 'nuni-api:campus-login-admin-ops-candidate'
+            print(json.dumps({**plan, 'buildsImage': not args.prepare_only,
                               'deploys': False, 'runsMigrations': False}))
             if not args.prepare_only:
                 subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'apps/api/Dockerfile',
-                                '--label', 'org.opencontainers.image.revision=' + tree,
-                                '-t', 'nuni-api:campus-login-candidate', '.'], cwd=checkout, check=True)
+                                '--label', 'org.opencontainers.image.revision=' + plan['candidateTree'],
+                                '-t', image, '.'], cwd=checkout, check=True)
         return
     if args.campus_login_compatible_rollback:
         spec = importlib.util.spec_from_file_location(

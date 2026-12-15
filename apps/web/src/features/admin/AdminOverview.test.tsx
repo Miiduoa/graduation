@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AdminOverview } from './AdminOverview';
 import { AdminSchoolReviewResult } from './AdminSchoolReviewResult';
+import { OpsCapabilitiesContext } from './capabilities';
 
 const createdAt = '2026-11-06T08:00:00.000Z';
 const school = {
@@ -503,4 +504,24 @@ it('opens confirmed school decisions without treating opening a manually created
   );
   expect(screen.queryByText('申請接入教務服務')).toBeNull();
   expect(fetcher.mock.calls.every(([, options]) => options.method === 'GET')).toBe(true);
+});
+
+it('opens accounts and platform admins only where the API can do them', async () => {
+  const { unmount } = render(
+    <AdminOverview context={context} suspended={false} onNavigate={onNavigate} />,
+  );
+  await screen.findByRole('button', { name: '操作稽核' });
+  expect(screen.queryByRole('button', { name: '帳號' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '平台管理員' })).toBeNull();
+  unmount();
+
+  render(
+    <OpsCapabilitiesContext.Provider value={new Set(['account-lookup', 'platform-operators'])}>
+      <AdminOverview context={context} suspended={false} onNavigate={onNavigate} />
+    </OpsCapabilitiesContext.Provider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '帳號' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('accounts');
+  fireEvent.click(screen.getByRole('button', { name: '平台管理員' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('operators');
 });

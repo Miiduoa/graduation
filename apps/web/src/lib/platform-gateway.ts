@@ -39,6 +39,28 @@ function emailAddress(value: unknown): value is string {
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
   );
 }
+const platformAccount = 'pa_[0-9a-f-]{36}';
+function platformAccountId(value: unknown): value is string {
+  return typeof value === 'string' && new RegExp(`^${platformAccount}$`).test(value);
+}
+/**
+ * One person at a time: a full address or an account id, exactly one of them.
+ * The address is only forwarded, never written anywhere.
+ */
+function accountLookup(request: NextRequest): Record<string, string> {
+  const fields = query(request, { email: 400, accountId: 100 });
+  const names = Object.keys(fields);
+  if (names.length !== 1) throw new NuniError(422, 'PLATFORM_ACCOUNT_LOOKUP_INVALID');
+  if (names[0] === 'accountId') {
+    const accountId = fields.accountId.trim();
+    if (!platformAccountId(accountId)) throw new NuniError(422, 'PLATFORM_ACCOUNT_LOOKUP_INVALID');
+    return { accountId };
+  }
+  const email = fields.email.trim();
+  if (!email || email.length > 320 || !/^[^\s@]+@[^\s@]+$/.test(email))
+    throw new NuniError(422, 'PLATFORM_ACCOUNT_LOOKUP_INVALID');
+  return { email };
+}
 function adminUpstream(path: string, method: 'GET' | 'POST'): string {
   if (path === 'reports') return 'ops/social/reports';
   if (path === 'boards') return method === 'GET' ? 'social/boards' : 'ops/social/boards';
@@ -147,6 +169,15 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
         query(request, {});
         return jsonResponse({ capabilities: await readOpsCapabilities(session) });
       }
+      if (path === 'accounts')
+        return jsonResponse(
+          await platformRequest(
+            adminUpstream(path, 'GET'),
+            session,
+            undefined,
+            accountLookup(request),
+          ),
+        );
       const fields: Record<string, number> =
         path === 'schools'
           ? { q: 80 }
@@ -168,6 +199,7 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
           'boards',
           'school-applications',
           'class-workspace-affiliation-applications',
+          'operators',
         ].includes(path) ||
         new RegExp(`^schools/${tenant}/(?:proxy|merchant-onboarding)$`).test(path);
       if (!valid) throw new NuniError(404, 'NOT_FOUND');
@@ -246,8 +278,22 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
       new RegExp(`^class-workspace-affiliation-applications/${identifier}/decision$`).test(path)
     )
       keys = ['decision', 'reason', 'idempotencyKey'];
+    else if (new RegExp(`^accounts/${platformAccount}/(?:suspend|reinstate)$`).test(path))
+      keys = ['reason', 'idempotencyKey'];
+    else if (path === 'operators') keys = ['platformAccountId', 'reason', 'idempotencyKey'];
+    else if (new RegExp(`^operators/${platformAccount}/revoke$`).test(path))
+      keys = ['reason', 'idempotencyKey'];
     else throw new NuniError(404, 'NOT_FOUND');
     onlyKeys(input, keys);
+    if (path.startsWith('accounts/') || path === 'operators' || path.startsWith('operators/')) {
+      // Every change to a whole account or to who runs the platform carries its reason.
+      if (
+        !boundedText(input.reason, 5, 1000) ||
+        !retryKey(input.idempotencyKey) ||
+        (path === 'operators' && !platformAccountId(input.platformAccountId))
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+    }
     if (path === 'school-applications') {
       // An operator adds a school by filing the application and approving it.
       if (

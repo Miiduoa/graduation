@@ -13,6 +13,9 @@ export const OPS_CAPABILITIES = [
   'merchant-onboarding',
   'merchant-application-on-behalf',
   'merchant-interest-leads',
+  'account-lookup',
+  'account-suspension',
+  'platform-operators',
 ] as const;
 export type OpsCapability = (typeof OPS_CAPABILITIES)[number];
 
