@@ -223,7 +223,8 @@ it('does not claim all deadlines are absent when the school snapshot is partial'
     errors: [{ courseId: 12, area: 'homework', message: '部分作業暫時無法讀取。' }] }));
   render(<PersonalCalendar />);
   fireEvent.click(await screen.findByRole('button', { name: '更新課務' }));
-  await screen.findByText(/部分學校課務尚未取得/);
+  await screen.findByText(/部分作業暫時無法讀取/);
+  expect(screen.queryByText(/部分學校課務尚未取得/)).toBeNull();
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
   expect(screen.getByRole('button', { name: '更新課務' })).toBeTruthy();
 });

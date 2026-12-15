@@ -1237,12 +1237,46 @@ describe('tronClassScraper', () => {
     jest.useRealTimers();
   });
 
-  test.each([{ errors: [] }, { total: 2 }, { has_next: true }])(
-    'reports an incomplete site announcement response during a campus overview', async extra => {
+  test.each([
+    { announcements: [], errors: [] },
+    { announcements: [{ id: 1, title: '校園日' }], errors: [], error: null },
+  ])('keeps a successful site announcement envelope that includes an empty errors list: %j', async body => {
+    mockHttpsResponse({ body: JSON.stringify(body) });
+    await expect(tcFetchAnnouncementsStrict({ session: 'fixture' }, { timeoutMs: 1_000 }))
+      .resolves.toEqual(body.announcements);
+    expect(https.request).toHaveBeenCalledTimes(1);
+    expect(https.request.mock.calls[0][0].path).toBe('/api/announcement');
+  });
+
+  test('reads remaining site announcement pages instead of treating pagination as a failed source', async () => {
+    mockHttpsResponse({ body: JSON.stringify({
+      announcements: [{ id: 1, title: '一' }], has_next: true, total: 2, page: 1,
+    }) });
+    mockHttpsResponse({ body: JSON.stringify({
+      announcements: [{ id: 2, title: '二' }], has_next: false, total: 2, page: 2,
+    }) });
+    await expect(tcFetchAnnouncementsStrict({ session: 'fixture' }, { timeoutMs: 1_000 }))
+      .resolves.toEqual([{ id: 1, title: '一' }, { id: 2, title: '二' }]);
+    expect(https.request.mock.calls[0][0].path).toBe('/api/announcement');
+    expect(https.request.mock.calls[1][0].path).toBe('/api/announcement?page=2&page_size=50');
+  });
+
+  test.each([{ total: 2 }, { has_next: true }])(
+    'reports an incomplete site announcement response when later pages cannot be read: %j', async extra => {
+      mockHttpsResponse({ body: JSON.stringify({ announcements: [], ...extra }) });
       mockHttpsResponse({ body: JSON.stringify({ announcements: [], ...extra }) });
       await expect(tcFetchAnnouncementsStrict({ session: 'fixture' }, { timeoutMs: 1_000 }))
         .rejects.toMatchObject({ status: 502 });
       expect(https.request.mock.calls[0][0].path).toBe('/api/announcement');
+    },
+  );
+
+  test.each([{ error: 'unavailable' }, { errors: ['private'] }, { success: false }])(
+    'still reports a failed site announcement envelope during a campus overview: %j', async extra => {
+      mockHttpsResponse({ body: JSON.stringify({ announcements: [{ id: 1, title: '校園日' }], ...extra }) });
+      await expect(tcFetchAnnouncementsStrict({ session: 'fixture' }, { timeoutMs: 1_000 }))
+        .rejects.toMatchObject({ status: 502 });
+      expect(https.request).toHaveBeenCalledTimes(1);
     },
   );
 

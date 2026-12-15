@@ -62,6 +62,7 @@ import {
 import { loadHomeData } from '@/lib/homeOverview';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
+import { schoolCourseworkGapCopy } from '@/lib/schoolCourseworkSources';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
@@ -379,7 +380,7 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
         {message && Number.isFinite(readTime) && <p>上次更新：{' '}
           <time dateTime={snapshot.fetchedAt}>{schoolReadTime.format(readTime)}</time></p>}
         {coverage.incomplete && (
-          <p role="status">部分學校課務尚未取得，請更新課務。</p>
+          <p role="status">{schoolCourseworkGapCopy(snapshot.errors)}請更新課務。</p>
         )}
         {coverage.unconfirmedCourses > 0 && <p role="status">{coverage.unconfirmedCourses} 門課的修課或授課身分尚未確認。</p>}
         {coverage.undated > 0 && <p role="status">另有 {coverage.undated} 份作業的截止日期尚未確認，可到課堂查看。</p>}

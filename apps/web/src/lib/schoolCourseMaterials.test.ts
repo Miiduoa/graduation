@@ -45,6 +45,17 @@ it('deduplicates exact source IDs without merging materials from different cours
   expect(new Set(result.items.map(item => item.key)).size).toBe(2);
 });
 
+it('keeps a later course searchable when the overview snapshot is complete', () => {
+  const data = snapshot();
+  data.courses = Array.from({ length: 41 }, (_, index) => ({
+    ...data.courses[0], id: 12 + index, name: `課程${index + 1}`,
+  }));
+  data.materials = [{ ...data.materials[0], id: 99, courseId: 52, courseName: '過期課名' }];
+  const result = searchSchoolCourseMaterials('主鍵', data);
+  expect(result.incomplete).toBe(false);
+  expect(result.items).toEqual([expect.objectContaining({ courseTitle: '課程41', title: '關聯與主鍵' })]);
+});
+
 it('bounds visible hits and preserves the matching count and partial-source state', () => {
   const data = snapshot();
   data.partial = true;
