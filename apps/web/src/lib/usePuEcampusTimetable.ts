@@ -55,6 +55,7 @@ export function usePuEcampusTimetable(schoolId: string, paused = false) {
     loading: !snapshot && (view.phase === 'checking' || view.phase === 'reading'),
     updating: view.phase === 'reading' || view.phase === 'connecting',
     error: view.message, connected, reconnect: view.reconnect,
+    loginImport: view.loginImport,
     emptySchedule: !!visible && !!snapshot && !snapshot.partial && !view.message && snapshot.records.length === 0,
     revision: visible ? snapshot?.revision : undefined,
     fetchedAt: visible ? snapshot?.fetchedAt : undefined,

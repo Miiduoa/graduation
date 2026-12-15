@@ -4,6 +4,8 @@ import { createPuCampusGateway, type PuTimetableCampusGateway } from './puCampus
 import { canonicalizePuStudentId } from './puIdentity';
 import type { PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
 import type { PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
+import { schoolSessionCookies } from './academicRecordsHandlers';
+import { publicCampusDataResult } from '../../../../../backend/functions/lib/puSessionStore.js';
 
 /** The optional E campus read shares the login flow, so it has its own smaller deadline. */
 export const ECAMPUS_LOGIN_READ_TIMEOUT_MS = 15_000;
@@ -17,7 +19,29 @@ export type EcampusLoginCourseResult = {
   fetchedAt: number;
   officialCreditAudit?: PuOfficialCreditAudit;
   mypuCookies?: Record<string, string>;
+  /** Public grades result only (no cookies or internal errors). */
+  historicalGrades?: unknown;
+  historicalGradesFetchedAt?: number;
 };
+/** Reads historical grades with an existing school cookie jar; it never logs in. */
+export type EcampusLoginGradesRead = (
+  cookies: Record<string, string>,
+  studentId: string,
+  options: { signal: AbortSignal; mypuCookies: Record<string, string> | null },
+) => Promise<unknown>;
+
+function publicHistoricalGrades(value: unknown): {
+  historicalGrades: Record<string, unknown>; mypuCookies: Record<string, string> | null;
+} | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const source = value as Record<string, unknown>;
+  if (source.success !== true || !Array.isArray(source.grades)) return null;
+  return {
+    historicalGrades: publicCampusDataResult('grades', source) as Record<string, unknown>,
+    mypuCookies: schoolSessionCookies(source.mypuCookies),
+  };
+}
+
 export type EcampusLoginCourseRead = (input: {
   account: string;
   password: string;
@@ -37,6 +61,8 @@ export function createEcampusLoginCourseRead(dependencies: {
   now?: () => number;
   /** Optional narrow source shares this login's already verified cookie jar and deadline. */
   readCreditAudit?: PuOfficialCreditAuditSource['read'];
+  /** Optional historical grades read; same cookie jar, same deadline, called at most once. */
+  readHistoricalGrades?: EcampusLoginGradesRead;
 } = {}): EcampusLoginCourseRead {
   return async ({ account, password, profileUserNo, signal }) => {
     if (!isPuEcampusLoginCourseReadEnabled() || signal.aborted) return null;
@@ -64,17 +90,35 @@ export function createEcampusLoginCourseRead(dependencies: {
           timeoutMs, hopTimeoutMs: Math.min(ECAMPUS_LOGIN_HOP_TIMEOUT_MS, timeoutMs), signal: stop,
         });
         if (stop.aborted) return null;
-        captured = { studentId: expected, cookies: result.cookies, timetable: result.timetable,
-          fetchedAt: (dependencies.now ?? Date.now)() };
+        const clock = dependencies.now ?? Date.now;
+        let current: EcampusLoginCourseResult = { studentId: expected, cookies: result.cookies,
+          timetable: result.timetable, fetchedAt: clock() };
+        captured = current;
         if (dependencies.readCreditAudit) {
           try {
             const audit = await dependencies.readCreditAudit(result.cookies, expected, { signal: stop });
-            if (!stop.aborted && audit.report.studentId === expected) captured = {
-              ...captured, officialCreditAudit: audit.report, mypuCookies: audit.mypuCookies,
-            };
+            if (!stop.aborted && audit.report.studentId === expected) {
+              current = { ...current, officialCreditAudit: audit.report, mypuCookies: audit.mypuCookies };
+              captured = current;
+            }
           } catch { /* A slow or unavailable audit never discards the verified timetable. */ }
         }
-        return signal.aborted ? null : captured;
+        if (dependencies.readHistoricalGrades && !stop.aborted) {
+          try {
+            // Same verified cookie jar; reuse the audit's MYPU session to avoid a second SSO bridge.
+            const grades = publicHistoricalGrades(await dependencies.readHistoricalGrades(result.cookies, expected, {
+              signal: stop, mypuCookies: current.mypuCookies ?? null,
+            }));
+            if (grades && !stop.aborted) {
+              current = {
+                ...current, historicalGrades: grades.historicalGrades, historicalGradesFetchedAt: clock(),
+                ...(!current.mypuCookies && grades.mypuCookies ? { mypuCookies: grades.mypuCookies } : {}),
+              };
+              captured = current;
+            }
+          } catch { /* Grades are optional; a failure never discards the timetable or audit. */ }
+        }
+        return signal.aborted ? null : current;
       }).catch(() => null);
       return await Promise.race([read, cancelled]);
     } catch {
@@ -90,4 +134,9 @@ export function createEcampusLoginCourseRead(dependencies: {
 export const readEcampusCourseTimesAtLogin = createEcampusLoginCourseRead({
   readCreditAudit: async (...args) =>
     (await import('./puOfficialCreditAuditSource')).puOfficialCreditAuditSource.read(...args),
+  // The academic source installs the campus relay transport before using puScraper.puFetchGrades.
+  readHistoricalGrades: async (cookies, studentId, options) => {
+    void studentId;
+    return (await import('./academicSchoolSource')).academicSchoolSource.grades(cookies, '', options);
+  },
 });

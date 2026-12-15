@@ -37,6 +37,8 @@ export function useAcademicRecords<K extends AcademicKind>(
   const scope = JSON.stringify([uid, kind, enabled, expectedSchool]);
   const supported = isOfficialAcademicSchool(expectedSchool);
   const controller = useRef<{ scope: string; value: AcademicRefreshController } | null>(null);
+  // Set only by a user-triggered refresh(); the next read consumes it.
+  const manualRefresh = useRef(false);
   const [state, setState] = useState<AcademicRecordState<K> | null>(null);
   const [updateStatus, setUpdateStatus] = useState<{
     scope: string;
@@ -52,6 +54,8 @@ export function useAcademicRecords<K extends AcademicKind>(
         if (current) setUpdateStatus({ scope, value: status });
       },
       async read() {
+        const askSchool = manualRefresh.current;
+        manualRefresh.current = false;
         if (!current) return 'unavailable';
         setState((previous) =>
           previous?.scope === scope && previous.status === 'ready' && previous.snapshot
@@ -59,7 +63,11 @@ export function useAcademicRecords<K extends AcademicKind>(
             : { scope, status: 'loading' },
         );
         try {
-          const snapshot = await loadAcademicRecords(kind, uid, expectedSchool);
+          // Initial and automatic reads use the saved login read; only a user
+          // refresh asks the school again.
+          const snapshot = askSchool
+            ? await loadAcademicRecords(kind, uid, expectedSchool, { refresh: true })
+            : await loadAcademicRecords(kind, uid, expectedSchool);
           if (snapshot.ownerUid !== uid || snapshot.schoolId !== expectedSchool) {
             throw new AcademicConnectionError('unavailable');
           }
@@ -88,9 +96,13 @@ export function useAcademicRecords<K extends AcademicKind>(
   }, [automatic, scope, authLoading]);
 
   const refresh = useCallback((): Promise<void> => {
-    return controller.current?.scope === scope
-      ? controller.current.value.refresh()
-      : Promise.resolve();
+    if (controller.current?.scope !== scope) return Promise.resolve();
+    manualRefresh.current = true;
+    // A click that joins an in-flight read never calls read(); clear the flag
+    // so a later automatic read cannot inherit it.
+    return controller.current.value.refresh().finally(() => {
+      manualRefresh.current = false;
+    });
   }, [scope]);
 
   const visible = enabled && supported && !authLoading && uid && state?.scope === scope ? state : null;

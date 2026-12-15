@@ -1,16 +1,28 @@
 /**
- * E校園的一般資料擷取暫停中。只開放擁有者授權的課表與正式學分試算。
- * 保留已匯入資料；TronClass 與其他學校的獨立資料來源不受此政策控制。
+ * E校園資料讀取政策。
  *
- * 擁有者授權：TronClass 登入靜宜時，同一組帳密只讀一次 E校園課表。
- * 後續讀保存資料，手動更新沿用伺服器保管的課表連線；不保存密碼或背景讀取。
- * 2026-12-15 擁有者另要求接入學校「學分試算」；同樣只在登入與手動更新讀取。
- * 個別來源失敗不影響 TronClass 登入，一般 E校園資料仍暫停。
+ * 2026-12-15 擁有者核准開放全部 E校園資料，包含歷年成績。讀取方式：
+ * - TronClass 登入靜宜時，以同一次登入建立的學校連線只讀一次：
+ *   課表（alcat query_course）、正式學分試算（MYPU grade_review）、
+ *   歷年成績（MYPU score_query/score_all）。
+ * - 之後顯示保存的資料；手動更新只沿用伺服器保管的連線 cookie，不重新登入。
+ * - 絕不保存密碼，也不做背景輪詢或排程讀取。
+ * - 每一種來源都有獨立的嚴格連線範圍（來源主機、方法、完整路徑與查詢參數）。
+ * - 個別來源失敗只省略該資料，不影響 TronClass 登入。
+ *
+ * 仍然關閉的是「每次請求都自行重新登入」的舊式讀取器，
+ * 由 isPuEcampusDataFetchEnabled() 控制。保留已匯入資料；
+ * TronClass 與其他學校的獨立資料來源不受此政策控制。
  */
 export const PU_ECAMPUS_DATA_PAUSED_MESSAGE =
   'E校園資料擷取已暫停，已匯入的資料仍可使用。';
 export const PU_ECAMPUS_DATA_PAUSED_CODE = 'PU_ECAMPUS_DATA_PAUSED';
 
+/**
+ * Gates only the unbounded legacy readers that perform their own login per
+ * request (and the relays' open-door short-circuit). The owner-approved,
+ * session-bound sources below have their own narrow capabilities instead.
+ */
 export function isPuEcampusDataFetchEnabled(): boolean {
   return false;
 }
@@ -104,6 +116,45 @@ export function assertPuEcampusCreditAuditRequestAllowed(
 ): void {
   if (!isPuEcampusCreditAuditRequestAllowed(target, method, expectedStudentId)) {
     throw Object.assign(new Error('學分試算連線範圍不符。'), { code: 'PU_ECAMPUS_CREDIT_AUDIT_SCOPE' });
+  }
+}
+
+/** Historical grades (歷年成績), read only with an existing school session. */
+export function isPuEcampusHistoricalGradesFetchEnabled(): boolean {
+  return true;
+}
+
+export const PU_HISTORICAL_GRADES_URL = 'https://mypu.pu.edu.tw/score_query/score_all.php';
+const PU_MYPU_SSO_POST_URL = 'https://mypu.pu.edu.tw/index_redirect_mypu.php';
+
+/**
+ * Only the existing score SSO bridge and the score_all page. No credential
+ * POST (index_check.php) is ever part of this capability.
+ */
+export function isPuEcampusHistoricalGradesRequestAllowed(target: string, method = 'GET'): boolean {
+  if (!isPuEcampusHistoricalGradesFetchEnabled()) return false;
+  let url: URL;
+  try { url = new URL(target); } catch { return false; }
+  if (url.username || url.password || url.hash || url.protocol !== 'https:' ||
+      (url.port && url.port !== '443')) return false;
+  const verb = method.toUpperCase();
+  if (url.origin === 'https://alcat.pu.edu.tw') {
+    const entries = [...url.searchParams.entries()];
+    if (verb !== 'GET' || entries.length !== 1) return false;
+    return (url.pathname === '/index_chkLogin.php' &&
+        url.searchParams.get('link') === 'index_ToNewPlt.php?sysID=score_query') ||
+      (url.pathname === '/index_ToNewPlt.php' && url.searchParams.get('sysID') === 'score_query');
+  }
+  if (url.origin !== 'https://mypu.pu.edu.tw') return false;
+  // Exact href comparison also rejects an empty trailing "?" query.
+  if (verb === 'POST') return url.href === PU_MYPU_SSO_POST_URL;
+  if (verb === 'GET') return url.href === PU_HISTORICAL_GRADES_URL;
+  return false;
+}
+
+export function assertPuEcampusHistoricalGradesRequestAllowed(target: string, method = 'GET'): void {
+  if (!isPuEcampusHistoricalGradesRequestAllowed(target, method)) {
+    throw Object.assign(new Error('歷年成績連線範圍不符。'), { code: 'PU_ECAMPUS_GRADES_SCOPE' });
   }
 }
 

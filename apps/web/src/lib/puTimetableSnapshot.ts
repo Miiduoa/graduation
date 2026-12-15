@@ -5,9 +5,9 @@ import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { isCourseCredit } from '@campus/shared/src/courseCredits';
 import {
   decodePuTimetableConnection, decodePuTimetableRecords, decodePuTimetableSnapshot, decodePuTimetableLoginClaimResult,
-  isPuTimetableInstant, puTimetableTerm, puTimetableToRecords,
+  decodePuLoginImportSummary, isPuTimetableInstant, puTimetableTerm, puTimetableToRecords,
   PU_TIMETABLE_MAX_ROWS, PU_TIMETABLE_PARTIAL, PU_TIMETABLE_REVISION, PU_TIMETABLE_UNKNOWN_TERM,
-  type PuTimetableConnection, type PuTimetableSnapshot,
+  type PuLoginImportSummary, type PuTimetableConnection, type PuTimetableSnapshot,
 } from './puTimetable';
 import { createPuTimetableClient, PuTimetableRequestError, type PuTimetableAuthUser, type PuTimetableClient } from './puTimetableClient';
 import { bindPuTimetableLogin, consumePuTimetableLogin, puTimetableLoginForScope } from './ecampusCourseTimes';
@@ -22,12 +22,17 @@ export type PuTimetableView = {
   snapshot: SavedPuTimetable | null;
   message: string;
   reconnect: boolean;
+  /** What the latest login brought in, only for the connection it belongs to. */
+  loginImport: PuLoginImport | null;
 };
+export type PuLoginImport = { summary: PuLoginImportSummary; receivedAt: string };
+type StoredLoginImport = { version: 1; revision: string | null; summary: PuLoginImportSummary; receivedAt: number };
 type Entry = {
   version: 1; scopeKey: string; revision: string | null; attemptedAt: number;
   snapshot: SavedPuTimetable | null; denied: boolean; message: string;
   loginAttempt?: string;
   loginPending?: boolean;
+  loginImport?: StoredLoginImport;
 };
 const PREFIX = 'nuni-pu-timetable:v1:';
 const MAX_BYTES = 1_000_000;
@@ -35,7 +40,9 @@ const CLOCK_SKEW = 60_000;
 const MAX_RESPONSE_AGE = 5 * 60_000;
 const LOGIN_RESPONSE_AGE = 10 * 60_000;
 const LOGIN_FAILED = '登入時未完成 E 校園課表同步，請手動更新。';
-const initial: PuTimetableView = { phase: 'checking', connection: null, snapshot: null, message: '', reconnect: false };
+const initial: PuTimetableView = {
+  phase: 'checking', connection: null, snapshot: null, message: '', reconnect: false, loginImport: null,
+};
 export const DISABLED_PU_TIMETABLE: PuTimetableView = { ...initial, phase: 'disabled' };
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const only = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every(key => keys.includes(key));
@@ -63,6 +70,19 @@ export function decodeSavedPuTimetable(value: unknown, revision: string): SavedP
   return { revision, expiresAt: value.expiresAt, fetchedAt: value.fetchedAt, semester: value.semester,
     partial: value.partial || !puTimetableTerm(value.semester) || records.some(row => !row.startTime), records };
 }
+function decodeStoredLoginImport(value: unknown): StoredLoginImport | null {
+  if (!record(value) || !only(value, ['version', 'revision', 'summary', 'receivedAt']) || value.version !== 1 ||
+    !(value.revision === null || (typeof value.revision === 'string' && PU_TIMETABLE_REVISION.test(value.revision))) ||
+    typeof value.receivedAt !== 'number' || !Number.isSafeInteger(value.receivedAt) || value.receivedAt <= 0 ||
+    value.receivedAt > Date.now() + CLOCK_SKEW) return null;
+  const summary = decodePuLoginImportSummary(value.summary);
+  return summary ? { version: 1, revision: value.revision, summary, receivedAt: value.receivedAt } : null;
+}
+/** A successful manual update confirms the timetable part of an earlier login summary. */
+function refreshedLoginImport(value: StoredLoginImport, snapshot: SavedPuTimetable): StoredLoginImport {
+  const courses = new Set(snapshot.records.map(row => JSON.stringify([row.courseCode ?? '', row.title]))).size;
+  return { ...value, summary: { ...value.summary, timetable: 'saved', courseCount: Math.min(courses, PU_TIMETABLE_MAX_ROWS) } };
+}
 function readEntry(scope: PuTimetableScope): Entry | null {
   const storage = local(), scopeKey = keyOf(scope), key = PREFIX + scopeKey;
   let raw: string | null = null;
@@ -71,7 +91,7 @@ function readEntry(scope: PuTimetableScope): Entry | null {
     if (!raw) return null;
     if (raw.length > MAX_BYTES || new TextEncoder().encode(raw).length > MAX_BYTES) throw new Error();
     const value: unknown = JSON.parse(raw);
-    if (!record(value) || !only(value, ['version', 'scopeKey', 'revision', 'attemptedAt', 'snapshot', 'denied', 'message', 'loginAttempt', 'loginPending']) ||
+    if (!record(value) || !only(value, ['version', 'scopeKey', 'revision', 'attemptedAt', 'snapshot', 'denied', 'message', 'loginAttempt', 'loginPending', 'loginImport']) ||
       value.version !== 1 || value.scopeKey !== scopeKey ||
       !(value.revision === null || (typeof value.revision === 'string' && PU_TIMETABLE_REVISION.test(value.revision))) ||
       typeof value.attemptedAt !== 'number' || !Number.isSafeInteger(value.attemptedAt) || value.attemptedAt <= 0 || value.attemptedAt > Date.now() + CLOCK_SKEW ||
@@ -81,10 +101,13 @@ function readEntry(scope: PuTimetableScope): Entry | null {
       (value.revision === null && !value.denied && !value.loginAttempt) || (value.denied && value.snapshot !== null)) throw new Error();
     const snapshot = value.snapshot === null ? null : value.revision ? decodeSavedPuTimetable(value.snapshot, value.revision) : null;
     if (value.snapshot !== null && !snapshot) throw new Error();
+    // An unreadable summary only hides the status line; it never discards the timetable.
+    const loginImport = value.loginImport === undefined ? null : decodeStoredLoginImport(value.loginImport);
     return { version: 1, scopeKey, revision: value.revision, attemptedAt: value.attemptedAt,
       snapshot, denied: value.denied, message: value.message,
       ...(typeof value.loginAttempt === 'string' ? { loginAttempt: value.loginAttempt } : {}),
-      ...(typeof value.loginPending === 'boolean' ? { loginPending: value.loginPending } : {}) };
+      ...(typeof value.loginPending === 'boolean' ? { loginPending: value.loginPending } : {}),
+      ...(loginImport ? { loginImport } : {}) };
   } catch {
     try { if (raw && storage?.getItem(key) === raw) storage.removeItem(key); } catch { /* Invalid data remains hidden. */ }
     return null;
@@ -186,8 +209,14 @@ export class PuTimetableStore {
       if (!this.listeners.size) { this.cleanup?.(); this.cleanup = null; }
     };
   };
-  private publish(value: PuTimetableView) {
-    this.value = value;
+  private publish(value: Omit<PuTimetableView, 'loginImport'> & { loginImport?: PuLoginImport | null }) {
+    const stored = this.attempted?.loginImport;
+    const revision = value.connection?.revision;
+    const loginImport: PuLoginImport | null = stored && revision && stored.revision === revision &&
+      value.phase !== 'disabled' && value.phase !== 'disconnected'
+      ? { summary: stored.summary, receivedAt: new Date(stored.receivedAt).toISOString() }
+      : null;
+    this.value = { ...value, loginImport };
     for (const listener of [...this.listeners]) listener();
   }
   private attach() {
@@ -254,9 +283,14 @@ export class PuTimetableStore {
           ? '校方這次回傳較早的資料，已保留較新的課表。'
           : !puTimetableTerm(kept.semester) ? PU_TIMETABLE_UNKNOWN_TERM
             : snapshot.partial || kept.partial ? PU_TIMETABLE_PARTIAL : '';
+    const priorImport = previous?.loginImport && previous.loginImport.revision === snapshot.revision
+      ? previous.loginImport : undefined;
+    // A login claim keeps the server's own summary; a later successful read confirms the timetable.
+    const loginImport = priorImport && !connecting ? refreshedLoginImport(priorImport, kept) : priorImport;
     const entry: Entry = { version: 1, scopeKey: keyOf(this.scope), revision: snapshot.revision,
       attemptedAt: Date.now(), snapshot: kept, denied: false, message,
-      ...(previous?.loginAttempt ? { loginAttempt: previous.loginAttempt, loginPending: false } : {}) };
+      ...(previous?.loginAttempt ? { loginAttempt: previous.loginAttempt, loginPending: false } : {}),
+      ...(loginImport ? { loginImport } : {}) };
     this.knownRevision = snapshot.revision;
     this.attempted = entry;
     const saved = writeEntry(entry);
@@ -353,6 +387,10 @@ export class PuTimetableStore {
           if (Date.parse(receipt.expiresAt) <= Date.now()) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
           if (!result) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
           if (result.ownerUid !== this.scope.uid) throw new PuTimetableRequestError('PU_TIMETABLE_IDENTITY_MISMATCH', true);
+          if (result.imported) {
+            entry = { ...entry, loginImport: { version: 1, revision: result.connection.revision,
+              summary: result.imported, receivedAt: Date.now() } };
+          }
           const accepted = result.snapshot
             ? this.commit(savedFromLive(result.snapshot, this.scope, result.connection.revision ?? undefined, LOGIN_RESPONSE_AGE), entry, true)
             : this.finishLoginFailure(result.connection, entry);
@@ -387,7 +425,8 @@ export class PuTimetableStore {
         }
         entry = { version: 1, scopeKey: keyOf(this.scope), revision: connection.revision, attemptedAt: Date.now(),
           snapshot: entry?.snapshot ?? null, denied: false, message: '課表尚未完成同步，請手動更新。',
-          ...(entry?.loginAttempt ? { loginAttempt: entry.loginAttempt, loginPending: false } : {}) };
+          ...(entry?.loginAttempt ? { loginAttempt: entry.loginAttempt, loginPending: false } : {}),
+          ...(entry?.loginImport ? { loginImport: entry.loginImport } : {}) };
         this.attempted = entry;
         writeEntry(entry);
         this.publish({ ...initial, phase: 'reading', connection, snapshot: entry.snapshot });
