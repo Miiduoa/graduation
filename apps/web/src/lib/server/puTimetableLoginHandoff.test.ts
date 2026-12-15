@@ -4,11 +4,13 @@ import { expect, it, vi } from 'vitest';
 import { decodePuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
 import { createPuTimetableLoginHandoff, puTimetableLoginHandoffPath,
   PU_TIMETABLE_LOGIN_TTL_MS, type PuTimetableLoginCapture } from './puTimetableLoginHandoff';
-import { decodePuTimetableLoginReceipt } from '../puTimetable';
+import { decodePuTimetableLoginReceipt, decodePuTimetableSnapshot, type PuTimetableCourse } from '../puTimetable';
 import type { PuTimetableFirestore } from './puTimetableHandler';
 import { CAMPUS_LOGIN_HANDOFF_COLLECTION } from './campusLoginHandoff';
 import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
 import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
+import { estimatePuSchoolDocumentBytes, fitsPuSchoolDocument,
+  PU_SCHOOL_DOCUMENT_BUDGET_BYTES, PU_SCHOOL_DOCUMENT_MAX_BYTES } from './puSchoolDocumentBudget';
 
 vi.mock('server-only', () => ({}));
 
@@ -29,6 +31,14 @@ function capture(): PuTimetableLoginCapture {
       { code: 'CAP1', name: '專題', meetings: [] },
     ], rawHtml: '<html>must not persist</html>', password: 'must-not-persist' },
   };
+}
+
+function unicodeCourses(withMeetings = false): PuTimetableCourse[] {
+  return Array.from({ length: 500 }, (_, index) => ({
+    code: '課'.repeat(97) + String(index).padStart(3, '0'), name: '課'.repeat(300), credit: 3,
+    meetings: withMeetings ? [{ dayOfWeek: 2, startPeriod: 3, endPeriod: 4,
+      startTime: '10:10', endTime: '12:00', location: '室'.repeat(300) }] : [],
+  }));
 }
 
 function fixture() {
@@ -109,6 +119,77 @@ it('keeps the login timetable when the otherwise valid official report exceeds t
   expect(stored).not.toHaveProperty('officialCreditAudit');
   expect(stored).not.toHaveProperty('mypuCookies');
   expect(JSON.stringify([receipt, stored])).not.toContain('oversized-private-mypu');
+});
+
+it('keeps all courses when individually valid timetable and audit exceed one complete document together', async () => {
+  const f = fixture();
+  const courses = unicodeCourses();
+  const timetable = { success: true, semester: '1151', partial: true, courses };
+  const officialCreditAudit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString() });
+  officialCreditAudit.generalEducation[1].tables[0].rows = Array.from({ length: 60 }, () => ['學'.repeat(3_500)]);
+  const encoded = encodePuOfficialCreditAuditStorage(officialCreditAudit);
+  expect(decodePuOfficialCreditAuditStorage(encoded)).toEqual(officialCreditAudit);
+  Object.assign(f.input.result, { timetable, officialCreditAudit, mypuCookies: { MYPU: 'optional-private-mypu' } });
+  const original = structuredClone(f.input.result);
+
+  const receipt = await f.write();
+  const path = puTimetableLoginHandoffPath(receipt.token)!;
+  const record = f.docs.get(path)!;
+  const stored = record.result as Record<string, unknown>;
+  expect(stored).toEqual({ cookies: { portal: 'synthetic-school-cookie' }, fetchedAt: NOW - 15_000, timetable });
+  expect(fitsPuSchoolDocument(path, { ...record, claimedUid: 'u'.repeat(128) })).toBe(true);
+  expect(estimatePuSchoolDocumentBytes(path, { ...record, result: {
+    ...stored, officialCreditAudit: encoded, mypuCookies: { MYPU: 'optional-private-mypu' },
+  } })).toBeGreaterThan(PU_SCHOOL_DOCUMENT_MAX_BYTES);
+  expect(f.input.result).toEqual(original);
+  expect(JSON.stringify([receipt, record])).not.toContain('optional-private-mypu');
+});
+
+it.each(['timetable', 'cookies'])('stores a redeemable failed capture when %s alone exceeds the complete document budget', async part => {
+  const f = fixture();
+  const courses = unicodeCourses(part === 'timetable');
+  const timetable = { success: true, semester: '1151', partial: part !== 'timetable', courses };
+  expect(decodePuTimetableSnapshot({
+    kind: 'pu-timetable', ownerUid: 'pending-school-login', schoolId: 'pu', revision: REVISION,
+    fetchedAt: new Date(NOW - 15_000).toISOString(), expiresAt: new Date(NOW + 60_000).toISOString(),
+    semester: timetable.semester, partial: timetable.partial, courses,
+  })).not.toBeNull();
+  Object.assign(f.input.result, { timetable,
+    ...(part === 'cookies' ? { cookies: { portal: 'x'.repeat(PU_SCHOOL_DOCUMENT_MAX_BYTES) } } : {}),
+  });
+  const receipt = await f.write();
+  expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
+  const path = puTimetableLoginHandoffPath(receipt.token)!;
+  const record = f.docs.get(path);
+  expect(record).toMatchObject({ purpose: 'timetable-login', ownerKey: OWNER, studentId: STUDENT, result: null });
+  expect(fitsPuSchoolDocument(path, { ...record, claimedUid: 'u'.repeat(128) })).toBe(true);
+  expect(JSON.stringify(record)).not.toMatch(/portal|courses|synthetic-school-cookie/);
+});
+
+it('reserves the longest UTF-8 claim owner before accepting a near-boundary login document', async () => {
+  const f = fixture();
+  const baselineReceipt = await f.write();
+  const baselinePath = puTimetableLoginHandoffPath(baselineReceipt.token)!;
+  const baseline = f.docs.get(baselinePath)!;
+  const claimedUid = '學'.repeat(128);
+  const claimBytes = Buffer.byteLength('claimedUid', 'utf8') + 1 + Buffer.byteLength(claimedUid, 'utf8') + 1;
+  expect(claimBytes).toBe(396);
+  const cookieLength = PU_SCHOOL_DOCUMENT_BUDGET_BYTES - claimBytes - estimatePuSchoolDocumentBytes(baselinePath, baseline)
+    + Buffer.byteLength(f.input.result.cookies.portal, 'utf8');
+  const cookie = 'x'.repeat(cookieLength);
+  f.input.result.cookies = { portal: cookie };
+  const receipt = await f.write();
+  const path = puTimetableLoginHandoffPath(receipt.token)!;
+  const record = f.docs.get(path)!;
+  expect(record.result).not.toBeNull();
+  expect(record.result).toHaveProperty('cookies.portal', cookie);
+  expect(estimatePuSchoolDocumentBytes(path, record)).toBe(PU_SCHOOL_DOCUMENT_BUDGET_BYTES - claimBytes);
+  expect(estimatePuSchoolDocumentBytes(path, { ...record, claimedUid })).toBe(PU_SCHOOL_DOCUMENT_BUDGET_BYTES);
+  expect(fitsPuSchoolDocument(path, { ...record, claimedUid })).toBe(true);
+
+  f.input.result.cookies = { portal: cookie + 'x' };
+  const tooLarge = await f.write();
+  expect(f.docs.get(puTimetableLoginHandoffPath(tooLarge.token)!)).toHaveProperty('result', null);
 });
 
 it('omits another student audit and its MYPU cookie while retaining the verified timetable', async () => {

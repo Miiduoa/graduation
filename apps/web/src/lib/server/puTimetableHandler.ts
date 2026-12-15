@@ -7,6 +7,7 @@ import { HttpsError } from './httpsError';
 import { canonicalizePuStudentId } from './puIdentity';
 import { schoolSessionCookies, schoolSessionExpiry } from './academicRecordsHandlers';
 import { PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath } from './puTimetableLoginScope';
+import { fitsPuSchoolDocument } from './puSchoolDocumentBudget';
 
 type Data = Record<string, unknown>;
 type Snapshot = { exists: boolean; data(): Data | undefined; ref?: Doc };
@@ -244,11 +245,15 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
             kind: 'pu-timetable-login-result', ownerUid: uid, schoolId: 'pu',
             connection: publicConnection(uid, session), snapshot,
           });
+          const retained = () => canonical.exists ? current : selected && legacy?.exists
+            ? ownedSession(selected.ref, legacy.data(), uid, studentId, claimedAt) : null;
           if (pending.result === null) {
-            const retained = canonical.exists ? current : selected && legacy?.exists
-              ? ownedSession(selected.ref, legacy.data(), uid, studentId, claimedAt) : null;
-            if (!pending.claimedUid) tx.set(pendingRef, { ...pending, claimedUid: uid });
-            return response(retained, null);
+            if (!pending.claimedUid) {
+              const claimedPending = { ...pending, claimedUid: uid };
+              if (!fitsPuSchoolDocument(pendingRef.path, claimedPending)) unavailable();
+              tx.set(pendingRef, claimedPending);
+            }
+            return response(retained(), null);
           }
           // A later explicit connect, including one still awaiting the school,
           // wins over this older login receipt. Transaction retries recheck it.
@@ -275,7 +280,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
                 digest(JSON.stringify(Object.entries(current.cookies).sort())) !== digest(JSON.stringify(Object.entries(cookies).sort()))) expired();
             return response(current, snapshot);
           }
-          const sessionData = {
+          let sessionData: Data = {
             ownerUid: uid, studentId, purpose: 'timetable', cookies,
             timetableRevision: pending.timetableRevision,
             createdAt: new Date(createdAt), expiresAt: new Date(expiresAt),
@@ -284,9 +289,30 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
                 pending.timetableRevision, claims.bindingRevision,
               ])).slice(0, 32) } : {}),
           };
+          let claimedPending: Data = { ...pending, claimedUid: uid };
+          // Older receipts may predate the writer's complete-document budget.
+          // Apply the same audit-first fallback to both transaction writes.
+          if (!fitsPuSchoolDocument(ref.path, sessionData) || !fitsPuSchoolDocument(pendingRef.path, claimedPending)) {
+            const timetableOnly = { ...capture };
+            delete timetableOnly.officialCreditAudit;
+            delete timetableOnly.mypuCookies;
+            claimedPending = { ...claimedPending, result: timetableOnly };
+            sessionData = { ...sessionData };
+            delete sessionData.officialCreditAudit;
+            delete sessionData.officialCreditAuditRevision;
+            delete sessionData.mypuCookies;
+          }
+          if (!fitsPuSchoolDocument(ref.path, sessionData) || !fitsPuSchoolDocument(pendingRef.path, claimedPending)) {
+            // Never truncate courses or report a snapshot that cannot survive a
+            // retry. Preserve the prior connection using the failed-capture path.
+            claimedPending = { ...claimedPending, result: null };
+            if (!fitsPuSchoolDocument(pendingRef.path, claimedPending)) unavailable();
+            tx.set(pendingRef, claimedPending);
+            return response(retained(), null);
+          }
           stopped(signal);
           tx.set(ref, sessionData);
-          tx.set(pendingRef, { ...pending, claimedUid: uid });
+          tx.set(pendingRef, claimedPending);
           return response(ownedSession(ref, sessionData, uid, studentId, claimedAt), snapshot);
         });
         stopped(signal);
@@ -358,11 +384,13 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         ...retainedAudit,
       } : null;
       stopped(signal);
-      tx.set(ref, {
+      const pendingData = {
         ...(previous ?? {}), ownerUid: uid, studentId, purpose: 'timetable',
         pendingTimetableRevision: revision,
         expiresAt: previous?.expiresAt ?? new Date(now() + CONNECT_PENDING_TTL_MS),
-      });
+      };
+      if (!fitsPuSchoolDocument(ref.path, pendingData)) unavailable();
+      tx.set(ref, pendingData);
     });
     try {
       stopped(signal);
@@ -379,10 +407,12 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         if (currentOwner !== studentId || !current.exists || pending?.ownerUid !== uid ||
             pending.pendingTimetableRevision !== revision) expired();
         stopped(signal);
-        tx.set(ref, {
+        const sessionData = {
           ownerUid: uid, studentId, purpose: 'timetable', cookies,
           timetableRevision: revision, createdAt: new Date(fetchedAt), expiresAt: new Date(expiresAt),
-        });
+        };
+        if (!fitsPuSchoolDocument(ref.path, sessionData)) unavailable();
+        tx.set(ref, sessionData);
       });
       stopped(signal);
       return creditResponse(result, data.creditContextVersion);

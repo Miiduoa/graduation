@@ -7,6 +7,9 @@ import { createPuTimetableLoginHandoff } from './puTimetableLoginHandoff';
 import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
 import { createPuOfficialCreditAuditHandler, type PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
 import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
+import type { PuTimetableCourse } from '../puTimetable';
+import { estimatePuSchoolDocumentBytes, fitsPuSchoolDocument,
+  PU_SCHOOL_DOCUMENT_BUDGET_BYTES, PU_SCHOOL_DOCUMENT_MAX_BYTES } from './puSchoolDocumentBudget';
 
 vi.mock('server-only', () => ({}));
 
@@ -50,6 +53,20 @@ function capture(): PuTimetableLoginCapture {
       ] },
     ] },
   };
+}
+
+function unicodeCourses(withMeetings = false): PuTimetableCourse[] {
+  return Array.from({ length: 500 }, (_, index) => ({
+    code: '課'.repeat(97) + String(index).padStart(3, '0'), name: '課'.repeat(300), credit: 3,
+    meetings: withMeetings ? [{ dayOfWeek: 2, startPeriod: 3, endPeriod: 4,
+      startTime: '10:10', endTime: '12:00', location: '室'.repeat(300) }] : [],
+  }));
+}
+
+function largeAudit() {
+  const audit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(FETCHED_AT + 2_000).toISOString() });
+  audit.generalEducation[1].tables[0].rows = Array.from({ length: 60 }, () => ['學'.repeat(3_500)]);
+  return audit;
 }
 
 function previousSession(): Data {
@@ -238,6 +255,97 @@ describe('PU login timetable handoff', () => {
     expect(read).not.toHaveBeenCalled();
     expect(JSON.stringify([receipt, result])).not.toMatch(/cookie|private-mypu|officialCreditAudit|earnedCreditsSubtotal|studentId/i);
     expect(JSON.stringify(receipt)).not.toContain(STUDENT);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it('redeems every course and credit after an oversized combined login omits only the optional audit', async () => {
+    const f = fixture({ connected: true });
+    f.docs.delete(PENDING);
+    const courses = unicodeCourses();
+    const receipt = await createPuTimetableLoginHandoff({
+      ownerKey: OWNER, bindingRevision: BINDING_REVISION, studentId: STUDENT,
+      result: { ...capture(), timetable: { success: true, semester: '1151', partial: true, courses },
+        officialCreditAudit: largeAudit(), mypuCookies: { MYPU: 'optional-private-mypu' } },
+    }, { db: f.db, now: () => NOW });
+    const path = puTimetableLoginHandoffPath(receipt.token)!;
+    expect(f.docs.get(path)?.result).not.toHaveProperty('officialCreditAudit');
+    const response = await f.call({ action: 'claim-login', token: receipt.token, creditContextVersion: 1 });
+    if (response.kind !== 'pu-timetable-login-result') throw new Error('Expected login claim result');
+    expect(response.connection.connected).toBe(true);
+    expect(response.snapshot?.courses).toEqual(courses);
+    expect(response.snapshot).toMatchObject({ semester: '1151', partial: true, fetchedAt: new Date(FETCHED_AT).toISOString() });
+    expect(f.docs.get(SESSION)).toMatchObject({ cookies: { portal: 'login-private-cookie' }, timetableRevision: response.connection.revision });
+    for (const key of ['officialCreditAudit', 'mypuCookies', 'officialCreditAuditRevision'])
+      expect(f.docs.get(SESSION)).not.toHaveProperty(key);
+    expect(fitsPuSchoolDocument(path, f.docs.get(path))).toBe(true);
+    expect(fitsPuSchoolDocument(SESSION, f.docs.get(SESSION))).toBe(true);
+    expect(f.docs.get(path)?.claimedUid).toBe(UID);
+    expect(await f.call({ action: 'claim-login', token: receipt.token, creditContextVersion: 1 })).toEqual(response);
+    const read = vi.fn<PuOfficialCreditAuditSource['read']>();
+    const audit = createPuOfficialCreditAuditHandler({ db: f.db, source: { read }, now: () => NOW });
+    expect(await audit({ auth: f.auth, data: { action: 'saved' } })).toMatchObject({ connected: true, snapshot: null });
+    expect(read).not.toHaveBeenCalled();
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(['canonical', 'legacy'])('redeems an oversized timetable as a failed capture while retaining the %s connection', async state => {
+    const f = fixture({ connected: state === 'canonical', legacy: state === 'legacy' });
+    const existingPath = state === 'canonical' ? SESSION : LEGACY;
+    const existing = structuredClone(f.docs.get(existingPath));
+    f.docs.delete(PENDING);
+    const receipt = await createPuTimetableLoginHandoff({
+      ownerKey: OWNER, bindingRevision: BINDING_REVISION, studentId: STUDENT,
+      result: { ...capture(), timetable: { success: true, semester: '1151', partial: false, courses: unicodeCourses(true) } },
+    }, { db: f.db, now: () => NOW });
+    const path = puTimetableLoginHandoffPath(receipt.token)!;
+    expect(f.docs.get(path)).toHaveProperty('result', null);
+    const response = await f.call({ action: 'claim-login', token: receipt.token });
+    expect(response).toMatchObject({ kind: 'pu-timetable-login-result', snapshot: null,
+      connection: { connected: true, revision: PREVIOUS_REVISION } });
+    expect(f.docs.get(existingPath)).toEqual(existing);
+    expect(f.docs.get(path)?.claimedUid).toBe(UID);
+    expect(await f.call({ action: 'claim-login', token: receipt.token })).toEqual(response);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it('budgets the canonical session and claimed receipt again for a large existing cookie jar', async () => {
+    const cookies = { portal: 'x'.repeat(400_000) };
+    const officialCreditAudit = largeAudit();
+    const f = fixture({ result: { ...capture(), cookies, officialCreditAudit, mypuCookies: { MYPU: 'optional-private-mypu' } } });
+    const original = structuredClone(f.docs.get(PENDING));
+    // This pre-budget receipt can exist in Firestore, but copying its report and
+    // cookie jar leaves too little headroom for either complete next document.
+    const beforeBytes = estimatePuSchoolDocumentBytes(PENDING, original);
+    expect(beforeBytes).toBeGreaterThan(PU_SCHOOL_DOCUMENT_BUDGET_BYTES);
+    expect(beforeBytes).toBeLessThan(PU_SCHOOL_DOCUMENT_MAX_BYTES);
+    const response = await f.claim();
+    expect(response).toMatchObject({ connection: { connected: true, revision: TIMETABLE_REVISION },
+      snapshot: { courses: [{ code: '1234', name: '資料庫' }] } });
+    expect(f.docs.get(SESSION)).toMatchObject({ cookies, timetableRevision: TIMETABLE_REVISION });
+    expect(f.docs.get(PENDING)).toMatchObject({ claimedUid: UID, result: { cookies } });
+    for (const document of [f.docs.get(SESSION), f.docs.get(PENDING)?.result]) {
+      expect(document).not.toHaveProperty('officialCreditAudit');
+      expect(document).not.toHaveProperty('mypuCookies');
+    }
+    expect(fitsPuSchoolDocument(SESSION, f.docs.get(SESSION))).toBe(true);
+    expect(fitsPuSchoolDocument(PENDING, f.docs.get(PENDING))).toBe(true);
+    expect(await f.claim()).toEqual(response);
+    expect(f.source.read).not.toHaveBeenCalled();
+    expect(f.source.connect).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('never overwrites a session when marking an unbounded existing receipt would exceed its budget (failed capture: %s)', async failed => {
+    const f = fixture({ connected: true, ...(failed ? { result: null } : {}) });
+    f.docs.get(PENDING)!.legacyMetadata = 'x'.repeat(PU_SCHOOL_DOCUMENT_BUDGET_BYTES);
+    const pending = structuredClone(f.docs.get(PENDING));
+    const session = structuredClone(f.docs.get(SESSION));
+    expect(estimatePuSchoolDocumentBytes(PENDING, pending)).toBeLessThan(PU_SCHOOL_DOCUMENT_MAX_BYTES);
+    await expect(f.claim()).rejects.toMatchObject({ code: 'unavailable', details: { code: 'PU_TIMETABLE_UNAVAILABLE' } });
+    expect(f.docs.get(PENDING)).toEqual(pending);
+    expect(f.docs.get(SESSION)).toEqual(session);
     expect(f.source.read).not.toHaveBeenCalled();
     expect(f.source.connect).not.toHaveBeenCalled();
   });
