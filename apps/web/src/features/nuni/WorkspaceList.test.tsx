@@ -25,7 +25,11 @@ vi.mock('./Session', () => ({
     pendingLogout: false,
   }),
 }));
-vi.mock('./StudyAgenda', () => ({ StudyAgenda: () => <section aria-label="課業待辦測試" /> }));
+vi.mock('./StudyAgenda', () => ({
+  StudyAgenda: ({ filter }: { filter: string }) => (
+    <section aria-label="課業待辦測試" data-filter={filter} />
+  ),
+}));
 vi.mock('./CourseMaterialSearch', () => ({
   CourseMaterialSearch: () => (
     <label>
@@ -651,4 +655,14 @@ it('keeps frequent tools visible and places the remaining destinations in one di
   expect(within(disclosure).getByRole('link', { name: '學分規劃' }).getAttribute('href')).toBe(
     '/credit-planner',
   );
+});
+
+it('opens the assignments redirect in the student agenda with all statuses selected', async () => {
+  state.request.mockResolvedValue({ workspaces: [memberships[0]] });
+  window.history.replaceState({}, '', '/classroom?workspace=tasks&task=all');
+  render(<WorkspaceList />);
+  const agenda = await screen.findByRole('region', { name: '課業待辦測試' });
+  expect(agenda.getAttribute('data-filter')).toBe('all');
+  const nav = screen.getByRole('navigation', { name: '課務工作區' });
+  expect(within(nav).getByRole('button', { name: '待辦' }).getAttribute('aria-pressed')).toBe('true');
 });

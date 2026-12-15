@@ -51,7 +51,7 @@ it('does not mount children when the integration is unconfigured', () => {
   expect(screen.queryByText('Private records')).toBeNull();
   expect(screen.getByRole('heading', { name: '教學管理尚未連結' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '前往授課課程' }).getAttribute('href')).toBe('/classroom');
-  expect(screen.getByRole('link', { name: '前往課務申訴審核' }).getAttribute('href')).toBe('/teacher');
+  expect(screen.getByRole('link', { name: '前往課務申訴審核' }).getAttribute('href')).toBe('/teacher/appeals');
 });
 it('never reads a separate account or mounts management readers without a verified binding', () => {
   render(
@@ -82,7 +82,7 @@ it('a signed-out campus account cannot expose a persisted LMS session', () => {
   );
   expect(Object.fromEntries(login.searchParams)).toEqual({
     reconnect: 'school',
-    returnUrl: '/teacher',
+    returnUrl: '/teacher/appeals',
   });
   expect(client.auth.getSession).not.toHaveBeenCalled();
 });
@@ -111,7 +111,7 @@ it('preserves the selected campus and sends school login back to the actual appe
   expect(login.pathname).toBe('/login');
   expect(Object.fromEntries(login.searchParams)).toEqual({
     reconnect: 'school',
-    returnUrl: '/teacher?schoolId=nthu&campus=nthu&school=NTHU',
+    returnUrl: '/teacher/appeals?schoolId=nthu&campus=nthu&school=NTHU',
     school: 'NTHU', schoolId: 'nthu', campus: 'nthu',
   });
   expect(screen.queryByText('Private records')).toBeNull();
@@ -128,7 +128,7 @@ it('retains an explicit campus URL before the directory finishes loading', () =>
   };
   render(<RequireAdmin><p>Private records</p></RequireAdmin>);
   expect(screen.getByRole('link', { name: '前往課務申訴審核' }).getAttribute('href')).toBe(
-    '/teacher?school=pu&schoolId=pu&campus=pu',
+    '/teacher/appeals?school=pu&schoolId=pu&campus=pu',
   );
   expect(screen.getByRole('link', { name: '前往授課課程' }).getAttribute('href')).toBe(
     '/classroom?school=pu&schoolId=pu&campus=pu',
@@ -144,7 +144,7 @@ it('does not restore a previous campus when all campuses is selected', () => {
     '/classroom?campus=all',
   );
   expect(screen.getByRole('link', { name: '前往課務申訴審核' }).getAttribute('href')).toBe(
-    '/teacher?campus=all',
+    '/teacher/appeals?campus=all',
   );
 });
 

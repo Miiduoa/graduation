@@ -352,7 +352,7 @@ it('finds the ordering entry by lunch synonyms', () => {
 
 it('keeps role-only work out of the default directory but findable by search', () => {
   const directory = directoryCampusServices().map((service) => service.href);
-  for (const href of ['/leave/review', '/teacher', '/admin', '/school/admin']) {
+  for (const href of ['/leave/review', '/teacher', '/teacher/appeals', '/admin', '/school/admin']) {
     expect(directory).not.toContain(href);
   }
   expect(searchCampusServices('核閱').map((service) => service.href)).toContain('/leave/review');
@@ -360,4 +360,17 @@ it('keeps role-only work out of the default directory but findable by search', (
   // Student-facing counterparts stay in the directory.
   expect(directory).toContain('/leave');
   expect(directory).toContain('/appeals');
+});
+
+it('ranks the appeals desk ahead of the general teaching workspace', () => {
+  expect(searchCampusServices('課務申訴審核')[0]).toMatchObject({
+    name: '課務申訴審核',
+    href: '/teacher/appeals',
+    audience: 'teacher',
+  });
+  expect(searchCampusServices('老師工作台')[0]).toMatchObject({
+    name: '授課工作台',
+    href: '/teacher',
+    audience: 'teacher',
+  });
 });
