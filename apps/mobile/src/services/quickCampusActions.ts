@@ -9,6 +9,7 @@ export type MobileQuickAction = {
   label: string;
   description: string;
   accessNote?: string;
+  params?: Record<string, unknown>;
 };
 
 const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'destination'>> = {
@@ -41,7 +42,7 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
   '/calendar': { route: 'PersonalCalendar', label: '個人行事曆', description: '查看安排與提醒' },
   '/events': { route: '活動總覽', label: '校園活動', description: '近期活動與講座' },
   '/announcements': { route: '公告總覽', label: '校園公告', description: '查看最新校園消息' },
-  '/messages': { route: 'Inbox', label: '通知與訊息', description: '查看本人訊息' },
+  '/messages': { route: 'Notifications', label: '通知與訊息', description: '查看本人訊息' },
   '/lost-found': { route: 'PlatformLostFound', label: '失物招領', description: '查看學校失物招領，登入後刊登與管理' },
   '/friends': { route: 'FriendsManage', label: '好友', description: '尋找及管理好友' },
   '/import': {
@@ -69,6 +70,7 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
     route: 'Grades',
     label: '成績紀錄',
     description: '查看已取得的成績與原始紀錄',
+    params: { tab: 'feedback' },
   },
   '/clubs': { route: 'Clubs', label: '社團', description: '查看社團目錄、已加入的社團與活動' },
   '/dms': { accessNote: '需登入', route: 'Dms', label: '私訊', description: '登入後查看本人的對話' },
@@ -106,7 +108,7 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
     label: '刪除帳號',
     description: '僅開啟說明頁，不會直接刪除資料',
   },
-  '/profile': { route: 'ProfileEdit', label: '個人資料', description: '查看並編輯自己的帳號資訊' },
+  '/profile': { route: 'MeHome', label: '個人資料', description: '查看並編輯自己的帳號資訊' },
   '/settings': { route: 'Settings', label: '設定', description: '外觀、通知與應用設定' },
   '/classroom/account': {
     route: 'NuniWorkspace',

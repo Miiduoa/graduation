@@ -24,7 +24,7 @@ import { getDataSource, getDataSourceEvidence, hasDataSource } from '../data/sou
 import { isProvidenceSchoolId, toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { planStudy, homeworkToPlannerTask, examToPlannerTask, type PlannerTask } from '@campus/shared/src/lms/studyPlanner';
 import { simulateWhatIf, type WhatIfOverride } from '@campus/shared/src/lms/gradePredictor';
-import { planNotifications } from '@campus/shared/src/lms/notificationPlanner';
+import { planMobileNotifications } from '../utils/plannerDeepLink';
 import { DORM_REPAIR_COPY } from '@campus/shared/src/dormitory';
 import {
   getPuDiningCafeterias,
@@ -2331,7 +2331,7 @@ const TOOL_SPECS: readonly ToolSpec[] = [
             submitted: e.submitted,
           })),
         );
-        const list = planNotifications({
+        const list = planMobileNotifications({
           now: new Date().toISOString(),
           homeworks,
           exams,

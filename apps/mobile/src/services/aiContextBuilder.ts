@@ -18,7 +18,6 @@ import {
   planStudy,
   homeworkToPlannerTask,
   examToPlannerTask,
-  planNotifications,
   predictCurrent,
   statsOf as mistakeStats,
   dueToday as mistakesDueToday,
@@ -29,6 +28,7 @@ import {
   type PredictionSnapshot,
   type TodayAttendanceSituation,
 } from '@campus/shared';
+import { planMobileNotifications } from '../utils/plannerDeepLink';
 
 import {
   DEMO_COURSES,
@@ -291,7 +291,7 @@ export async function buildFullAIContext(
         startedAt: row.startedAt,
       })),
   );
-  const notifications = planNotifications({
+  const notifications = planMobileNotifications({
     now,
     homeworks: allHomeworks,
     exams: allExams,
