@@ -1184,8 +1184,10 @@ export async function run(input: RunInput) {
       }
       // Finish a fulfilled request promptly, but a first card or assignment
       // lookup must not discard the other explicitly requested domains.
+      // Revisions may replace several events across model rounds; covering
+      // their read domains does not mean every replacement card is ready.
       const completedNames = steps.filter(step => step.status !== 'error').map(step => step.name);
-      if ((tools.cards.length || completedNames.includes('get_due_work')) &&
+      if (!input.planRevision && (tools.cards.length || completedNames.includes('get_due_work')) &&
           !toolSelectionNotice(executionQuestion, input.adapter.simulation, completedNames, input.binding.schoolId))
         names.length = 0;
       if (accepted.length !== calls.length) stopReason = 'TOOL_LIMIT';

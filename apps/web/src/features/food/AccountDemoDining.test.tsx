@@ -8,6 +8,7 @@ import {
   type AccountDemoMutation,
   type AccountDemoSnapshot,
 } from '@campus/shared/src/accountDemo';
+import { NuniError } from '@campus/shared/src/nuni';
 import { AccountIdentity } from '@/components/AccountIdentity';
 import { FoodWorkspace } from '@/features/food/FoodWorkspace';
 import { MerchantWorkspace } from '@/features/merchant/MerchantWorkspace';
@@ -208,13 +209,68 @@ describe('account-owned dining inside the original feature pages', () => {
     });
   });
 
-  it('keeps the original merchant overview linked to the existing workspace', async () => {
-    harness.request.mockResolvedValue({ demo: fixture() });
+  it.each([
+    '/merchant?schoolId=pu&campus=pu&q=a%26b&tag=first&tag=second',
+    '/merchant?schoolId=pu&view=applications#merchant-applications-title',
+  ])('shows real merchant records at %s even when the account has demo data', async (href) => {
+    const demo = fixture();
+    const store = {
+      tenantId: 'campus-one', tenantName: '合成校園', merchantName: '正式來源餐坊',
+      locationId: 'real-location', locationName: '正式來源門市', campusName: '主校區',
+      merchantStatus: 'active', locationStatus: 'open', activated: true,
+      publicAccess: true, missingRequirements: [],
+    };
+    harness.request.mockImplementation(async (path) => {
+      if (path === 'account-demo') return { demo };
+      if (path === 'merchant-onboarding-programs') return { programs: [] };
+      if (path === 'merchant-workspaces') return { workspaces: [store] };
+      if (path === 'merchant-applications') return {
+        applications: [{
+          tenantId: 'campus-one', applicationId: 'real-application',
+          brandName: '正式來源申請', locationName: '申請門市', state: 'needs-information',
+          reviewerNote: '請補上合成申請資料', submittedAt: '2026-10-09T02:00:00.000Z',
+        }],
+      };
+      throw new Error(`Unexpected ${path}`);
+    });
+    window.history.replaceState(null, '', href);
     render(<MerchantWorkspace />);
-    expect((await screen.findByRole('link', { name: '管理門市與訂單' })).getAttribute('href')).toBe(
-      '/merchant/workspace?campus=pu',
+    expect(await screen.findByRole('heading', { name: '正式來源餐坊／正式來源門市' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '管理門市：正式來源門市' }).getAttribute('href')).toBe(
+      '/merchant/workspace?tenant=campus-one&location=real-location',
     );
+    const progress = within(screen.getByRole('region', { name: '申請進度' }));
+    expect(progress.getByRole('heading', { name: '正式來源申請／申請門市' })).toBeTruthy();
+    expect(progress.getByText(/請補上合成申請資料/)).toBeTruthy();
+    for (const path of ['merchant-onboarding-programs', 'merchant-applications', 'merchant-workspaces']) {
+      expect(harness.request).toHaveBeenCalledWith(path, harness.auth.session.context);
+    }
+    expect(harness.request.mock.calls.some(([path]) => path === 'account-demo')).toBe(false);
+    expect(harness.request.mock.calls.filter((call) => call[2])).toHaveLength(0);
+    expect(screen.queryByText(/本人帳號的合成示範資料/)).toBeNull();
+    expect(screen.queryByRole('article', { name: '店家展示訂單' })).toBeNull();
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe(href);
     expectNativeLinks();
+  });
+
+  it.each([403, 503])('keeps a merchant source failure visible instead of showing demo data (%s)', async (status) => {
+    harness.request.mockImplementation(async (path) => {
+      if (path === 'account-demo') return { demo: fixture() };
+      throw new NuniError(status, status === 403 ? 'FORBIDDEN' : 'UPSTREAM_UNAVAILABLE');
+    });
+    window.history.replaceState(null, '', '/merchant?campus=pu');
+    render(<MerchantWorkspace />);
+    expect((await screen.findByRole('alert')).textContent).toBe('目前無法確認店家資料，請重新載入。');
+    expect(screen.queryByText(/本人帳號的合成示範資料/)).toBeNull();
+    expect(screen.queryByRole('article', { name: '店家展示訂單' })).toBeNull();
+    expect(screen.queryByText(/這個帳號目前沒有已核准的門市/)).toBeNull();
+    expect(screen.queryByText('你還沒有送出進駐申請。')).toBeNull();
+    expect(harness.request.mock.calls.map(([path]) => path)).toEqual([
+      'merchant-onboarding-programs', 'merchant-applications', 'merchant-workspaces',
+    ]);
+    expect(harness.request.mock.calls.filter((call) => call[2])).toHaveLength(0);
+    expect((screen.getByRole('button', { name: '重新載入' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(window.location.pathname + window.location.search).toBe('/merchant?campus=pu');
   });
 
   it('keeps the merchant order in preparation when the returned ready receipt does not match', async () => {

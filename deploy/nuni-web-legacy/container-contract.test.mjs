@@ -113,11 +113,12 @@ function ver(req,name){const entry=req.resolve(name); let dir=path.dirname(entry
 function inventory(name){const versions=new Set(); const todo=[path.join(root,'node_modules'),path.join(root,'apps/web/node_modules')]; const seen=new Set(); while(todo.length){const dir=todo.pop(); let real; try{real=fs.realpathSync(dir);}catch{continue} if(!(real===root||real.startsWith(root+'/'))||seen.has(real)) continue; seen.add(real); let ents; try{ents=fs.readdirSync(real,{withFileTypes:true});}catch{continue} for(const e of ents){const full=path.join(real,e.name); if(e.isDirectory()||e.isSymbolicLink()) todo.push(full); else if(e.name==='package.json'){try{const p=JSON.parse(fs.readFileSync(full,'utf8')); if(p.name===name) versions.add(p.version);}catch{}}}} return [...versions].sort();}
 const sharp=nextRequire('sharp');
 if (typeof sharp !== 'function') throw new Error('sharp missing');
-console.log(JSON.stringify({next:next.version,sharp:ver(nextRequire,'sharp'),sharpAll:inventory('sharp'),smAll:inventory('source-map-js')}));
+console.log(JSON.stringify({node:process.versions.node,next:next.version,sharp:ver(nextRequire,'sharp'),sharpAll:inventory('sharp'),smAll:inventory('source-map-js')}));
 `,
   );
   assert.equal(pins.status, 0, pins.stderr);
   assert.deepEqual(JSON.parse(pins.stdout), {
+    node: '24.24.0',
     next: '16.4.5',
     sharp: '0.35.5',
     sharpAll: ['0.35.5'],
@@ -176,7 +177,7 @@ test('synthetic TLS upstream auth contract: start/exchange/session/logout + publ
     'SYNTHETIC_ADMIN_PORT=9080',
     '--workdir',
     '/scripts',
-    'node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5',
+    'node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0',
     'node',
     '/scripts/synthetic-upstream.mjs',
   );

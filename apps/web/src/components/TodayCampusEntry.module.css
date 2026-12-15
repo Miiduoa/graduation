@@ -1,3 +1,49 @@
+/* Local design tokens for the assistant entry. The spring is a CSS linear()
+   curve; engines without it fall back to the shared enter easing. */
+.starter,
+.disclosure,
+.conversation {
+  --assistant-spring: var(--ease-enter);
+  --assistant-card-radius: 20px;
+  --assistant-shadow:
+    0 1px 2px light-dark(rgba(28, 29, 31, 0.05), rgba(0, 0, 0, 0.4)),
+    0 8px 24px -12px light-dark(rgba(28, 29, 31, 0.12), rgba(0, 0, 0, 0.55));
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  .starter,
+  .disclosure,
+  .conversation {
+    --assistant-spring: linear(
+      0,
+      0.055,
+      0.181,
+      0.333,
+      0.485,
+      0.621,
+      0.735,
+      0.825,
+      0.893,
+      0.941,
+      0.974,
+      0.995,
+      1.007,
+      1.013,
+      1.015,
+      1.015,
+      1.013,
+      1.011,
+      1.008,
+      1.006,
+      1.004,
+      1.003,
+      1.002,
+      1.001,
+      1
+    );
+  }
+}
+
 .starter {
   display: grid;
   gap: 14px;
@@ -27,20 +73,34 @@
   color: var(--muted);
   font-size: var(--font-body-sm-size);
   text-underline-offset: 4px;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .starterComposer {
   display: grid;
   min-width: 0;
-  padding: clamp(16px, 2.2vw, 22px);
+  padding: clamp(14px, 2vw, 20px);
   border: 1px solid var(--control-border);
-  border-radius: 22px;
+  border-radius: 24px;
   background: var(--surface);
-  transition: border-color var(--motion-fast) var(--ease-out);
+  box-shadow: var(--assistant-shadow);
+  transition:
+    border-color var(--duration-normal) var(--ease-standard),
+    box-shadow var(--duration-normal) var(--ease-standard);
 }
 
 .starterComposer:focus-within {
-  border-color: var(--text);
+  border-color: var(--focus-ring);
+  box-shadow:
+    0 0 0 2px var(--focus-ring),
+    var(--assistant-shadow);
+}
+
+/* The send button sits inside the field, at the end of the text. */
+.starterComposer:has(> .openTask) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 12px;
 }
 
 .starterComposer textarea {
@@ -50,6 +110,7 @@
   min-height: 3.3em;
   max-height: 14rem;
   field-sizing: content;
+  transition: min-height var(--duration-move) var(--assistant-spring);
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -61,10 +122,14 @@
   resize: vertical;
 }
 
+/* An idle, empty field rests at one line and unfolds when it is focused. */
+.starterComposer textarea:placeholder-shown:not(:focus) {
+  min-height: 1.65em;
+}
+
+/* The field's frame carries the focus ring (see :focus-within above). */
 .starterComposer textarea:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 5px;
-  border-radius: 3px;
+  outline: none;
 }
 
 .starterComposer textarea::placeholder {
@@ -131,19 +196,28 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-width: 64px;
   min-height: 44px;
   max-width: 100%;
   margin-inline-start: auto;
-  padding: 8px 12px;
+  padding: 8px 18px;
   border: 1px solid transparent;
-  border-radius: var(--radius-xs);
-  background: var(--bg-soft);
-  color: var(--brand);
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  color: var(--on-brand);
   font: inherit;
   font-size: var(--font-body-sm-size);
   font-weight: 600;
   line-height: 1.4;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--assistant-spring);
+}
+
+.openTask:not(:disabled):active {
+  transform: scale(0.96);
 }
 
 .openTask svg {
@@ -151,38 +225,63 @@
 }
 
 .openTask:disabled {
+  background: var(--disabled-bg);
   color: var(--muted);
   cursor: default;
 }
 
 .draftHint {
-  margin: 6px 0 0;
+  margin: 2px 0 0;
+  padding-inline: 6px;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
   line-height: 1.5;
 }
 
+/* One row of pill chips that scrolls sideways. The padding and negative
+   margin leave room for the focus ring, which overflow would otherwise clip. */
 .suggestions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  margin: -6px -4px;
+  padding: 6px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+  scrollbar-width: none;
+}
+
+.suggestions::-webkit-scrollbar {
+  display: none;
 }
 
 .suggestions button {
+  flex: none;
   min-width: 0;
   min-height: 44px;
-  max-width: 100%;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: var(--font-body-sm-size);
   line-height: 1.5;
-  text-align: start;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  scroll-snap-align: start;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--assistant-spring);
+}
+
+.suggestions button:active {
+  background: var(--bg-soft);
+  transform: scale(0.96);
 }
 
 .starter :is(a, button):focus-visible {
@@ -190,14 +289,29 @@
   outline-offset: 3px;
 }
 
+/* The person's own question: a tinted bubble on the trailing side. */
 .preparedQuestion {
+  width: fit-content;
+  max-width: min(85%, 32rem);
   margin: 0 0 12px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--bg-soft);
+  margin-inline-start: auto;
+  padding: 10px 16px;
+  border-radius: 20px 20px 6px 20px;
+  background: var(--accent-soft);
   color: var(--text);
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    translate var(--duration-enter) var(--assistant-spring);
+}
+
+@starting-style {
+  .preparedQuestion {
+    opacity: 0;
+    translate: 0 8px;
+  }
 }
 
 .srOnly {
@@ -214,9 +328,18 @@
 
 .disclosure {
   min-width: 0;
+  padding-inline: 16px;
   color: var(--text);
-  border-top: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--assistant-card-radius);
+  background: var(--surface);
+  box-shadow: var(--assistant-shadow);
   scroll-margin-block: 24px var(--mobile-nav-offset);
+  transition: border-color var(--duration-normal) var(--ease-standard);
+}
+
+.disclosure[open] {
+  border-color: var(--border-strong);
 }
 
 .trigger {
@@ -259,6 +382,9 @@
   border: solid var(--muted);
   border-width: 0 1px 1px 0;
   transform: rotate(45deg);
+  transition:
+    transform var(--duration-normal) var(--ease-standard),
+    margin-top var(--duration-normal) var(--ease-standard);
 }
 
 .disclosure[open] > .trigger::after {
@@ -277,13 +403,74 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 4px 6px 12px 0;
+  padding: 4px 6px calc(12px + env(safe-area-inset-bottom, 0px)) 0;
+  border-top: 1px solid var(--border);
+}
+
+/* A readable conversation column, centred on wide screens. */
+.body > div {
+  width: 100%;
+  max-width: 45rem;
+  margin-inline: auto;
+}
+
+/* The composer stays reachable at the bottom while the conversation scrolls. */
+.body :global(form[aria-label='傳送問題']) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: linear-gradient(to bottom, transparent, var(--surface) 12px);
+}
+
+/* New messages rise 8px and fade in. A transition, so it can be interrupted. */
+.conversation :global([role='log']) > * {
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    translate var(--duration-enter) var(--assistant-spring);
+}
+
+@starting-style {
+  .conversation :global([role='log']) > * {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+/* Waiting lines get a three-dot typing indicator. */
+.body > div > :global(p[role='status'])::after,
+.conversation > div > :global(p[role='status'])::after {
+  content: '';
+  display: inline-block;
+  width: 1.5em;
+  height: 0.5em;
+  margin-inline-start: 0.4em;
+  vertical-align: baseline;
+  background: radial-gradient(circle closest-side, currentColor 92%, transparent) 0 0 / 0.5em 100%
+    repeat-x;
+  opacity: 0.6;
+  animation: assistantTyping 1.2s step-end infinite;
+}
+
+@keyframes assistantTyping {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  25% {
+    clip-path: inset(0 66.6% 0 0);
+  }
+  50% {
+    clip-path: inset(0 33.3% 0 0);
+  }
+  75%,
+  100% {
+    clip-path: inset(0);
+  }
 }
 
 .conversation {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 14px;
 }
 
 .conversation[hidden] {
@@ -307,27 +494,40 @@
 .serviceToggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin-inline-start: auto;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0 14px;
   border: 0;
+  border-radius: var(--radius-pill);
   color: var(--muted);
   background: transparent;
   font: inherit;
   font-size: var(--font-body-sm-size);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--assistant-spring);
 }
 
-.serviceToggle:hover,
 .serviceToggle[aria-expanded='true'] {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.serviceToggle:active {
+  transform: scale(0.96);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .openTask:not(:disabled):hover {
-    background: var(--accent-soft);
+    background: var(--brand2);
+  }
+
+  .serviceToggle:not([aria-expanded='true']):hover {
+    background: var(--bg-soft);
+    color: var(--text);
   }
 
   .exploreLink:hover {
@@ -348,16 +548,25 @@
 @container (max-width: 26rem) {
   .starterComposer {
     padding: 14px;
-    border-radius: 16px;
+    border-radius: 20px;
   }
 
   .composerFooter > span {
     flex-basis: 10rem;
   }
+}
 
-  .suggestions button {
-    flex: 1 1 140px;
-    border-radius: 12px;
+/* On phones the panel is flush with the page and respects the safe areas. */
+@media (max-width: 760px) {
+  .disclosure {
+    padding-inline: max(4px, env(safe-area-inset-left, 0px)) max(4px, env(safe-area-inset-right, 0px));
+    border-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .body {
+    max-height: min(38rem, 75dvh);
   }
 }
 
@@ -390,14 +599,59 @@
   .suggestions button {
     border-color: ButtonText;
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .starterComposer {
-    transition: none;
+  .starterComposer:focus-within {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
   }
 }
 
-:global(html[data-reduced-motion='true']) .starterComposer {
+@media (prefers-reduced-motion: reduce) {
+  .starterComposer,
+  .starterComposer textarea,
+  .exploreLink,
+  .openTask,
+  .suggestions button,
+  .preparedQuestion,
+  .disclosure,
+  .trigger::after,
+  .serviceToggle,
+  .conversation :global([role='log']) > * {
+    transition: none;
+  }
+
+  .body > div > :global(p[role='status'])::after,
+  .conversation > div > :global(p[role='status'])::after {
+    animation: none;
+  }
+
+  .openTask:not(:disabled):active,
+  .suggestions button:active,
+  .serviceToggle:active {
+    transform: none;
+  }
+}
+
+:global(html[data-reduced-motion='true']) .starterComposer,
+:global(html[data-reduced-motion='true']) .starterComposer textarea,
+:global(html[data-reduced-motion='true']) .exploreLink,
+:global(html[data-reduced-motion='true']) .openTask,
+:global(html[data-reduced-motion='true']) .suggestions button,
+:global(html[data-reduced-motion='true']) .preparedQuestion,
+:global(html[data-reduced-motion='true']) .disclosure,
+:global(html[data-reduced-motion='true']) .trigger::after,
+:global(html[data-reduced-motion='true']) .serviceToggle,
+:global(html[data-reduced-motion='true']) .conversation :global([role='log']) > * {
   transition: none;
+}
+
+:global(html[data-reduced-motion='true']) .body > div > :global(p[role='status'])::after,
+:global(html[data-reduced-motion='true']) .conversation > div > :global(p[role='status'])::after {
+  animation: none;
+}
+
+:global(html[data-reduced-motion='true']) .openTask:not(:disabled):active,
+:global(html[data-reduced-motion='true']) .suggestions button:active,
+:global(html[data-reduced-motion='true']) .serviceToggle:active {
+  transform: none;
 }

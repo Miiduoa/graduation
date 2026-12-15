@@ -84,6 +84,7 @@ export function ActionButton({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      accessibilityValue={loading ? { text: '處理中' } : undefined}
       style={({ pressed }) => [
         {
           minHeight: kitSize.button,
@@ -108,8 +109,18 @@ export function ActionButton({
         style,
       ]}
     >
-      {loading && !reducedMotion ? (
-        <ActivityIndicator size="small" color={fg} accessible={false} />
+      {loading ? (
+        <View
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}
+        >
+          {reducedMotion ? (
+            <Ionicons name="time-outline" size={20} color={fg} />
+          ) : (
+            <ActivityIndicator size="small" color={fg} accessible={false} />
+          )}
+        </View>
       ) : icon ? (
         <View accessible={false} importantForAccessibility="no-hide-descendants">
           <Ionicons name={icon} size={20} color={fg} />

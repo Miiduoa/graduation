@@ -1,7 +1,7 @@
 .card {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card, 8px);
   background: var(--surface);
   color: var(--text);
   transition:
@@ -14,7 +14,7 @@
 }
 
 .filled {
-  background: var(--panel);
+  background: var(--fill-1, var(--panel));
 }
 
 .inset {
@@ -31,15 +31,15 @@
 }
 
 .paddingSm {
-  padding: 12px;
+  padding: var(--s-3, 12px);
 }
 
 .paddingMd {
-  padding: 16px;
+  padding: var(--s-4, 16px);
 }
 
 .paddingLg {
-  padding: 20px;
+  padding: var(--inset-card, 20px);
 }
 
 .clickable {
@@ -54,7 +54,7 @@
 }
 
 .clickable:active {
-  background: var(--panel);
+  background: var(--fill-1, var(--panel));
 }
 
 .header {
@@ -68,7 +68,7 @@
 .headerMain {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-3, 10px);
   min-width: 0;
 }
 
@@ -87,9 +87,9 @@
 
 .title {
   margin: 0;
-  font-size: var(--font-h3-size);
-  font-weight: 700;
-  line-height: var(--font-h3-line-height);
+  font-size: var(--type-headline-size, var(--font-h3-size));
+  font-weight: var(--type-headline-weight, 700);
+  line-height: var(--type-headline-line, var(--font-h3-line-height));
   overflow-wrap: anywhere;
 }
 
@@ -108,9 +108,9 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 16px;
-  padding-top: 14px;
+  gap: var(--s-3, 10px);
+  margin-top: var(--s-4, 16px);
+  padding-top: var(--s-3, 14px);
   border-top: 1px solid var(--border);
 }
 

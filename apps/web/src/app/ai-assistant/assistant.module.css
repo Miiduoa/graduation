@@ -1,28 +1,67 @@
 .conversation {
-  max-width: 60rem;
+  --assistant-column: 45rem;
+  --assistant-spring: var(--ease-enter);
+  --assistant-radius-card: 18px;
+  --assistant-hairline: color-mix(in srgb, var(--text) 10%, transparent);
+  --assistant-hairline-strong: color-mix(in srgb, var(--text) 18%, transparent);
+  --assistant-card-shadow:
+    0 1px 2px light-dark(rgba(28, 29, 31, 0.05), rgba(0, 0, 0, 0.3)),
+    0 8px 24px light-dark(rgba(28, 29, 31, 0.06), rgba(0, 0, 0, 0.32));
+  --assistant-bubble: color-mix(in srgb, var(--brand) 12%, var(--bg));
+  --assistant-composer-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  max-width: var(--assistant-column);
   margin: 0 auto;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* A gentle spring: a small overshoot that settles, same idea as --ease-spring. */
+@supports (transition-timing-function: linear(0, 1)) {
+  .conversation {
+    --assistant-spring: linear(
+      0,
+      0.2 4%,
+      0.58 10%,
+      0.86 17%,
+      1.03 25%,
+      1.045 31%,
+      1.03 38%,
+      1.005 48%,
+      0.998 60%,
+      1
+    );
+  }
+}
+
+/* The phone tab bar is fixed to the bottom; the sticky composer sits above it. */
+@media (max-width: 760px) {
+  :global(body:has([data-campus-navigation='true'])) .conversation {
+    --assistant-composer-bottom: calc(var(--mobile-nav-offset) + 12px);
+  }
 }
 
 /* School-account conversations share the primary workspace without changing
    their identity adapter, source reader or draft ownership. */
 :global([data-assistant-presentation='workspace']) .inline {
   width: 100%;
-  max-width: 760px;
+  max-width: var(--assistant-column);
 }
 
-:global([data-assistant-presentation='workspace']) .inline .composer {
+/* The composer stays reachable while a long conversation scrolls. */
+.conversation:not(.inline) form.composer,
+:global([data-assistant-presentation='workspace']) .inline form.composer {
   position: sticky;
-  bottom: 0;
+  bottom: var(--assistant-composer-bottom);
   z-index: 3;
-  padding: 16px 4px 4px;
-  background: var(--bg);
-  border-block-start: 1px solid var(--border);
+  box-shadow:
+    var(--assistant-card-shadow),
+    0 0 0 12px var(--bg);
 }
 .recovery,
 .entryContext {
   width: 100%;
   min-width: 0;
-  max-width: 850px;
+  max-width: 45rem;
   margin-inline: auto;
 }
 .recovery {
@@ -55,7 +94,7 @@
   margin: 0;
   padding: 20px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--panel);
 }
 .recoveryDraft textarea {
@@ -97,43 +136,57 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
-.messages,
-.composer {
-  max-width: 850px;
-  margin-left: auto;
-  margin-right: auto;
+.messages {
+  width: 100%;
+  min-width: 0;
 }
-.toolbar,
-.submitRow {
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-}
-.toolbar {
-  margin-bottom: 24px;
+  gap: 8px 16px;
+  margin-bottom: 12px;
 }
 .toolbar p {
   margin: 0;
 }
 .toolbar button {
-  white-space: nowrap;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 0 14px;
   border: 0;
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--text);
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
+/* The note and the send button become grid items of the composer field. */
+.submitRow {
+  display: contents;
+}
 .empty {
-  padding: clamp(18px, 3vw, 32px) 0;
-  border-block: 1px solid var(--border);
+  padding: clamp(20px, 6vh, 56px) 0 8px;
 }
 .empty h2 {
-  margin: 0 0 12px;
-  font-size: clamp(1.5rem, 4vw, 2rem);
+  margin: 0 0 8px;
+  color: var(--text);
   font-family: var(--font-heading);
+  font-size: clamp(1.5rem, 4.5vw, 1.875rem);
+  font-weight: 650;
+  line-height: 1.25;
 }
-.empty p,
+.empty p {
+  max-width: 34em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
 .note {
   color: var(--muted);
 }
@@ -143,81 +196,143 @@
 }
 .exampleQuestions {
   display: grid;
-  gap: 0 16px;
-  margin-top: 18px;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 8px;
+  margin-top: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
 }
 .exampleQuestions button {
-  min-height: 44px;
-  padding: 10px 4px;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid var(--assistant-hairline);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
-  font-size: 13px;
-  border-radius: 0;
-  border: 0;
-  color: var(--brand);
-  background: transparent;
-  cursor: pointer;
-  border-block-end: 1px solid var(--border);
+  font-size: 0.9375rem;
+  line-height: 1.4;
   text-align: start;
   overflow-wrap: anywhere;
+  cursor: pointer;
 }
 .voiceRow {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 14px;
-  margin-top: 10px;
+  gap: 4px 10px;
+  margin: 0;
 }
 
-.serviceLinks,
-.suggestions {
+.serviceLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
-  margin-top: 20px;
+  gap: 8px;
+  margin-top: 16px;
+}
+/* Follow-ups scroll sideways as one row of pills. The padding leaves room
+   for the focus ring, which a scroll container would otherwise clip. */
+.suggestions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 8px -4px 0;
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.suggestions::-webkit-scrollbar {
+  display: none;
 }
 .serviceLinks a,
 .suggestions button {
-  color: var(--brand);
-  min-height: 44px;
-  padding: 8px 2px;
-  font: inherit;
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--assistant-hairline-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  scroll-snap-align: start;
 }
 .messages {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 .question,
 .answer {
   min-width: 0;
-  padding: 12px 0;
 }
 .question {
-  background: var(--accent-soft);
   align-self: flex-end;
-  max-width: 88%;
-  padding: 12px 16px;
-  border-inline-start: 2px solid var(--brand);
+  max-width: min(85%, 34rem);
+  padding: 10px 16px;
+  border-radius: 20px;
+  border-end-end-radius: 6px;
+  background: var(--assistant-bubble);
+  color: var(--text);
+}
+.answer {
+  padding: 2px 0;
 }
 .answer .content {
   max-inline-size: 38em;
-  font-size: var(--font-body-size);
 }
 .content {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 0;
-  line-height: 1.8;
+  font-size: 1rem;
+  line-height: 1.6;
 }
 .note {
   margin: 0;
   font-size: 12px;
+}
+
+/* New messages rise 8px and fade in. These are transitions rather than
+   keyframes, so a message that is replaced mid-enter can be interrupted. */
+.question,
+.answer {
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    translate var(--duration-move) var(--assistant-spring);
+}
+.answer .content {
+  transition:
+    opacity var(--duration-move) var(--ease-enter) 60ms,
+    filter var(--duration-move) var(--ease-enter) 60ms;
+}
+@starting-style {
+  .question,
+  .answer {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  .answer .content {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  .sense,
+  .actionReview,
+  .actionSuccess,
+  .actionWarning {
+    opacity: 0;
+    scale: 0.98;
+  }
+  form.composer .error {
+    opacity: 0;
+    translate: 0 -4px;
+  }
 }
 .note a,
 .sources a {
@@ -241,14 +356,16 @@
   padding-inline-start: 1.25em;
 }
 .composer {
-  margin-top: 24px;
+  margin-top: 16px;
 }
-.composer label {
+
+/* The preserved-question box on the recovery page keeps a plain labelled field. */
+.recoveryDraft label {
   display: block;
-  font-weight: 600;
   margin-bottom: 8px;
+  font-weight: 600;
 }
-.composer textarea {
+.recoveryDraft textarea {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -262,80 +379,182 @@
   background: var(--surface);
   font: inherit;
 }
-.composer textarea:disabled {
+
+/* The composer is one rounded field: text on top, tools and send below. */
+form.composer {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'field field'
+    'voice send'
+    'error error'
+    'hint hint';
+  align-items: center;
+  column-gap: 12px;
+  max-width: 100%;
+  margin-top: 16px;
+  padding: 12px 12px 10px 18px;
+  border: 1px solid var(--assistant-hairline-strong);
+  border-radius: 24px;
+  background: var(--surface-raised);
+  box-shadow: var(--assistant-card-shadow);
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+  transition:
+    border-color var(--duration-normal) var(--ease-standard),
+    background-color var(--duration-normal) var(--ease-standard),
+    outline-color var(--duration-normal) var(--ease-standard);
+}
+form.composer:focus-within {
+  border-color: var(--brand);
+  outline-color: var(--focus-ring);
+}
+/* While an answer is on its way the field rests: text is read-only. */
+form.composer:has(textarea:read-only) {
+  background: var(--panel);
+}
+/* The label stays for screen readers; the placeholder carries the prompt. */
+form.composer label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+form.composer textarea {
+  grid-area: field;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.75rem;
+  max-height: 40vh;
+  margin: 0;
+  padding: 4px 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  transition: min-height var(--duration-move) var(--assistant-spring);
+}
+form.composer:focus-within textarea {
+  min-height: 4rem;
+}
+form.composer textarea:read-only {
+  color: var(--muted);
+}
+form.composer textarea:disabled {
   opacity: 0.7;
   cursor: not-allowed;
 }
-.composer textarea:focus-visible,
+/* The field grows with its text where the browser supports it. */
+@supports (field-sizing: content) {
+  form.composer textarea {
+    field-sizing: content;
+    resize: none;
+  }
+}
+form.composer .voiceRow {
+  grid-area: voice;
+  min-width: 0;
+}
+form.composer .submitRow button {
+  grid-area: send;
+  align-self: end;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  color: var(--on-brand);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+form.composer .submitRow button[data-assistant-stop-read='true'] {
+  background: var(--panel2);
+  color: var(--text);
+}
+form.composer .submitRow .note {
+  grid-area: hint;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+form.composer .error {
+  grid-area: error;
+  margin: 8px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    translate var(--duration-move) var(--assistant-spring);
+}
 .conversation button:focus-visible,
 .conversation a:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
-.submitRow {
-  margin-top: 12px;
-}
-.submitRow button {
-  border: 0;
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
 .conversation button:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: default;
-}
-.error {
-  color: var(--danger);
-  margin: 10px 0;
 }
 .cards:not(:empty) {
   margin-top: 12px;
 }
 .inline .toolbar {
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .inline .messages {
-  gap: 12px;
+  gap: 14px;
 }
-.inline .question,
-.inline .answer {
-  padding: 12px;
-}
-.inline .question {
-  margin-left: 16px;
-}
-.inline .composer {
+.inline form.composer {
   margin-top: 12px;
+  padding: 10px 10px 8px 14px;
+  border-radius: 20px;
 }
-.inline .messages:empty + .composer {
+.inline .messages:empty + form.composer {
   margin-top: 0;
 }
-.inline .composer textarea {
-  min-height: 64px;
+.inline form.composer textarea {
+  min-height: 2.25rem;
+}
+.inline form.composer:focus-within textarea {
+  min-height: 3.5rem;
 }
 @media (max-width: 600px) {
-  .empty,
-  .question,
-  .answer {
-    padding: 14px 0;
-  }
   .question {
-    padding: 12px;
+    max-width: 90%;
   }
-  .submitRow {
-    align-items: flex-start;
-  }
-  .submitRow .note {
-    max-width: 70%;
+  .empty {
+    padding-top: 16px;
   }
 }
 
 .sense {
-  margin: 4px 0 30px;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--border-strong);
+  margin: 4px 0 24px;
+  padding: 20px;
+  border: 1px solid var(--assistant-hairline);
+  border-radius: var(--assistant-radius-card);
+  background: var(--surface);
+  box-shadow: var(--assistant-card-shadow);
 }
 .senseHeader,
 .senseItemTop,
@@ -348,7 +567,7 @@
 }
 .senseHeader {
   align-items: center;
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 .senseHeader h2 {
   margin: 6px 0;
@@ -369,27 +588,28 @@
 .actionSecondary {
   flex-shrink: 0;
   min-height: 44px;
-  padding: 8px 13px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  padding: 0 18px;
+  border: 1px solid var(--assistant-hairline-strong);
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 0.875rem;
+  font-weight: 600;
   cursor: pointer;
 }
 .senseGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 22px;
+  gap: 12px;
 }
 .senseItem {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 14px 0 0;
-  border-top: 1px solid var(--border-strong);
+  padding: 14px 16px 6px;
+  border-radius: 14px;
+  background: var(--bg-soft);
 }
 .senseItemTop {
   align-items: center;
@@ -477,18 +697,20 @@
 }
 .senseUnavailable {
   padding: 18px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--assistant-hairline);
+  border-radius: 14px;
+  background: var(--bg-soft);
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
 }
 .actionReview {
-  margin: 18px 0 0;
-  padding: 18px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  margin: 16px 0 0;
+  padding: 18px 20px;
+  border: 1px solid var(--assistant-hairline);
+  border-radius: var(--assistant-radius-card);
   background: var(--surface);
+  box-shadow: var(--assistant-card-shadow);
 }
 .actionHeader {
   align-items: center;
@@ -545,29 +767,30 @@
 }
 .actionPrimary {
   min-height: 44px;
-  padding: 10px 15px;
+  padding: 0 22px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: var(--brand);
   color: var(--on-brand);
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
   cursor: pointer;
 }
 .actionSuccess,
 .actionWarning {
   margin-top: 14px;
-  padding: 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  font-size: 13px;
-  line-height: 1.7;
+  padding: 14px 16px;
+  border: 1px solid var(--assistant-hairline);
+  border-radius: 16px;
+  font-size: 0.875rem;
+  line-height: 1.6;
 }
 .actionSuccess {
-  background: var(--accent-soft);
+  background: var(--success-soft);
 }
 .actionWarning {
+  background: var(--danger-soft);
   color: var(--danger);
 }
 .actionSuccess p,
@@ -592,7 +815,7 @@
 }
 @media (max-width: 600px) {
   .sense {
-    padding: 0 0 12px;
+    padding: 16px;
   }
   .senseHeader {
     flex-wrap: wrap;
@@ -606,7 +829,7 @@
     min-height: 0;
   }
   .senseItem {
-    padding: 12px 0 4px;
+    padding: 12px 14px 4px;
   }
   .senseAsk {
     padding-top: 8px;
@@ -622,14 +845,138 @@
     flex-wrap: wrap;
   }
 }
-.answer {
-  border-bottom: 1px solid var(--border);
-  padding-block-end: 20px;
+/* Cards share one appear / settle transition (the start state is above). */
+.sense,
+.actionReview,
+.actionSuccess,
+.actionWarning {
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    scale var(--duration-move) var(--assistant-spring),
+    background-color var(--duration-normal) var(--ease-standard),
+    border-color var(--duration-normal) var(--ease-standard);
 }
-@media (hover: hover) {
+
+/* Press feedback for every tappable control. */
+.exampleQuestions button,
+.serviceLinks a,
+.suggestions button,
+.toolbar button,
+.refresh,
+.actionSecondary,
+.actionPrimary,
+form.composer .submitRow button {
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard),
+    scale var(--duration-instant) var(--ease-standard);
+}
+.exampleQuestions button:active:not(:disabled),
+.serviceLinks a:active,
+.suggestions button:active:not(:disabled),
+.toolbar button:active:not(:disabled),
+.refresh:active:not(:disabled),
+.actionSecondary:active:not(:disabled),
+.actionPrimary:active:not(:disabled),
+form.composer .submitRow button:active:not(:disabled) {
+  scale: 0.97;
+}
+.suggestions button:focus-visible {
+  outline-offset: 0;
+}
+
+/* Typing indicator: three dots take turns, shown while an answer is pending. */
+.messages + p[role='status'] {
+  --assistant-dot: color-mix(in srgb, var(--muted) 30%, transparent);
+  display: flex;
+  align-items: center;
+  margin: 12px 0 0;
+  padding-inline-start: 2px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.messages + p[role='status']::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 38px;
+  border-radius: 50%;
+  background-color: var(--muted);
+  box-shadow:
+    12px 0 0 var(--assistant-dot),
+    24px 0 0 var(--assistant-dot);
+  animation: assistant-typing 1.2s var(--ease-move) infinite;
+}
+@keyframes assistant-typing {
+  0%,
+  100% {
+    background-color: var(--muted);
+    box-shadow:
+      12px 0 0 var(--assistant-dot),
+      24px 0 0 var(--assistant-dot);
+  }
+  33% {
+    background-color: var(--assistant-dot);
+    box-shadow:
+      12px 0 0 var(--muted),
+      24px 0 0 var(--assistant-dot);
+  }
+  66% {
+    background-color: var(--assistant-dot);
+    box-shadow:
+      12px 0 0 var(--assistant-dot),
+      24px 0 0 var(--muted);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
   .exampleQuestions button:hover,
+  .serviceLinks a:hover,
+  .suggestions button:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+    background: var(--accent-soft);
+  }
+  .toolbar button:hover,
   .senseAsk:hover {
     color: var(--brand);
     background: var(--accent-soft);
   }
+  .refresh:hover:not(:disabled),
+  .actionSecondary:hover:not(:disabled) {
+    background: var(--panel);
+  }
+  .actionPrimary:hover:not(:disabled),
+  form.composer .submitRow button:hover:not(:disabled):not([data-assistant-stop-read]) {
+    background: var(--brand2);
+  }
+}
+
+/* Reduced motion: no transitions, no animation, no press scale. The typing
+   dots stay as a still row. */
+@media (prefers-reduced-motion: reduce) {
+  .conversation,
+  .conversation *,
+  .conversation *::before,
+  .conversation *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  .conversation *:active {
+    scale: none !important;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .conversation,
+:global(:root[data-reduced-motion='true']) .conversation *,
+:global(:root[data-reduced-motion='true']) .conversation *::before,
+:global(:root[data-reduced-motion='true']) .conversation *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+:global(:root[data-reduced-motion='true']) .conversation *:active {
+  scale: none !important;
 }

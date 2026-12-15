@@ -1,0 +1,153 @@
+/* 情境式快速動作列
+   只使用 globals.css 的 token；深色模式由 light-dark() 變數自動處理。 */
+
+.root {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 進場：每項延遲 30ms，總延遲不超過 150ms；位移與透明度放在 li，
+   按壓縮放放在連結，兩者不互相干擾。 */
+.item {
+  display: flex;
+  animation: ctxEnter var(--duration-enter) var(--ease-enter) both;
+  animation-delay: min(calc(var(--i, 0) * 30ms), 150ms);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: 500 var(--font-label-size) / var(--font-label-line-height) var(--font-ui);
+  white-space: nowrap;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  /* 放開時用 spring 曲線微微回彈 */
+  transition:
+    transform var(--duration-normal) var(--ease-spring),
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover {
+    background: var(--panel);
+    border-color: var(--brand);
+  }
+}
+
+.pill:active {
+  background: var(--panel2);
+  transform: scale(0.97);
+  transition:
+    transform var(--duration-instant) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.pill:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@keyframes ctxEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* 手機寬度：動作列橫向捲動、靠齊吸附、兩側淡出。
+   左右各多 12px 的內距並以負 margin 抵銷，讓第一個按鈕靜止時完整可見，
+   也讓焦點外框不會被捲動容器裁掉。 */
+@media (max-width: 760px) {
+  .root {
+    align-items: stretch;
+  }
+
+  .list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 12px;
+    scrollbar-width: none;
+    margin: -6px -12px;
+    padding: 6px 12px;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 12px,
+      #000 calc(100% - 12px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 12px,
+      #000 calc(100% - 12px),
+      transparent 100%
+    );
+  }
+
+  .list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .item {
+    flex: none;
+    scroll-snap-align: start;
+  }
+}
+
+@media (forced-colors: active) {
+  .pill {
+    border-color: ButtonText;
+  }
+}
+
+/* 減少動態：系統設定與帳號設定都要關掉所有動態 */
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    animation: none;
+  }
+
+  .pill {
+    transition: none;
+  }
+
+  .pill:active {
+    transform: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .item {
+  animation: none;
+}
+
+:global(:root[data-reduced-motion='true']) .pill {
+  transition: none;
+}
+
+:global(:root[data-reduced-motion='true']) .pill:active {
+  transform: none;
+}

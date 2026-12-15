@@ -54,6 +54,51 @@ describe('TronClass overview for the assistant', () => {
     expect(validateTool('get_tronclass', { area: 'materials' })).toEqual({ area: 'materials' });
   });
 
+  it('accepts only a numeric school course paired with its exact binding revision', () => {
+    const target = { area: 'materials', courseId: 12, revision };
+    expect(parseTronClassOverviewArgs(target)).toEqual(target);
+    expect(validateTool('get_tronclass', target)).toEqual(target);
+    for (const invalid of [
+      { area: 'materials', courseId: 12 }, { area: 'materials', revision },
+      { ...target, courseId: '12' }, { ...target, courseId: 'tronclass_12' },
+      { ...target, courseId: 0 }, { ...target, courseId: -1 }, { ...target, courseId: 1.5 },
+      { ...target, courseId: Number.MAX_SAFE_INTEGER + 1 },
+      { ...target, revision: 'old' }, { ...target, revision: 'a'.repeat(31) },
+      { ...target, course: '資訊管理' },
+    ]) expect(() => parseTronClassOverviewArgs(invalid)).toThrow();
+  });
+
+  it('passes an exact material selection to the authorized school service and excludes same-named courses', async () => {
+    const selected = reply({ courses: [course, { ...other, name: course.name }],
+      materials: [12, 13].map(courseId => ({ id: `m-${courseId}`, courseId, courseName: course.name,
+        title: `教材 ${courseId}`, type: 'document', href: 'https://tronclass.pu.edu.tw', files: [] })) });
+    selected.intent = 'materials';
+    const ask = vi.fn(async () => selected);
+    const value = await readTronClassOverview({ accountId: 'pa_alice',
+      args: { area: 'materials', courseId: 12, revision }, signal: new AbortController().signal,
+      revalidateAccount: async () => {} }, { ask });
+    expect(ask).toHaveBeenCalledExactlyOnceWith('platform:pa_alice', {
+      question: '查詢 TronClass 教材', courseId: 12, revision,
+    });
+    expect(value).toMatchObject({ source: 'tronclass', area: 'materials', courseId: 12, revision, partial: false,
+      materials: [{ id: 'm-12', title: '教材 12', course: course.name }] });
+    expect(value.materials).toHaveLength(1);
+    expect(JSON.stringify(value)).not.toContain('教材 13');
+  });
+
+  it('does not return material rows from a changed binding or an absent requested course', async () => {
+    const input = { accountId: 'pa_alice', args: { area: 'materials' as const, courseId: 12, revision },
+      signal: new AbortController().signal, revalidateAccount: async () => {} };
+    const changed = reply({ revision: 'c'.repeat(32) });
+    changed.revision = 'c'.repeat(32);
+    await expect(readTronClassOverview(input, { ask: async () => changed }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    await expect(readTronClassOverview(input, { ask: async () => reply({ courses: [other] }) }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_COURSE_NOT_FOUND' });
+    await expect(readTronClassOverview(input, { ask: async () => { throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND'); } }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_COURSE_NOT_FOUND' });
+  });
+
   it('compacts homework for one course, keeps pending items and links to the assignment page', () => {
     const value = compactTronClassReply(reply({ homework: [
       homework(1, 12, '資訊管理', false), homework(2, 12, '資訊管理', true), homework(3, 13, '統計學', null),

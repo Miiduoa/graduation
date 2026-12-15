@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
 import { Screen } from '../ui/components';
+import { ContextActions } from '../ui/ContextActions';
 import {
   ActionButton,
   EntryGroup,
@@ -380,6 +381,7 @@ function DiningContent({
   const renderList = () => (
     <>
       <PageTitle title="附近餐廳" />
+      <ContextActions screen="ordering" />
       {receipt ? null : <OpenOrderCard navigation={navigation} />}
       {receiptCard}
       {pendingCard}

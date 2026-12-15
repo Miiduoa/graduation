@@ -8,7 +8,6 @@ import {
 } from '@campus/shared/src/classCalendarOverlapQuestion';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  Animated,
   Linking,
   ScrollView,
   StyleSheet,
@@ -22,8 +21,10 @@ import { DisclosureChevron } from '../components/DisclosureChevron';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
-import { FadeIn, useAnimateNextLayout, useEntrance } from '../ui/motion';
+import { FadeIn, motionPressScale, useAnimateNextLayout } from '../ui/motion';
 import { AssistantPendingDots } from './AssistantReplyPending';
+import { ConfirmationSurface, SpringIn } from './assistantMotion';
+import { assistantCardStyle, assistantShadow, continuousCorners } from './assistantSurface';
 import {
   getAssistantRoleProfile,
   type AssistantRoleProfileId,
@@ -219,7 +220,8 @@ function BrandMark() {
       style={{
         width: 28,
         height: 28,
-        borderRadius: 8,
+        borderRadius: 9,
+        ...continuousCorners,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: theme.colors.accent,
@@ -255,8 +257,8 @@ function AssistantBlock({
     <View
       style={{
         marginHorizontal: 16,
-        marginBottom: 8,
-        paddingTop: divider ? 12 : 4,
+        marginBottom: divider ? 8 : 12,
+        paddingTop: divider ? 12 : 8,
         gap: 8,
         ...(divider && !unframed
           ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiTokens.border }
@@ -334,15 +336,29 @@ function UserBubble({ content, entrance = false }: { content: string; entrance?:
       accessible
       accessibilityLabel={`你的問題：${content}`}
       style={{
-        marginHorizontal: 16,
+        alignSelf: 'flex-end',
+        maxWidth: '86%',
+        marginRight: 16,
         marginTop: 16,
-        marginBottom: 8,
-        padding: 16,
-        borderRadius: 16,
+        marginBottom: 4,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 20,
+        borderBottomRightRadius: 8,
+        ...continuousCorners,
         backgroundColor: theme.colors.accentSoft,
       }}
     >
-      <Text selectable style={{ ...kitType.label, color: theme.colors.text }}>
+      <Text
+        selectable
+        style={{
+          ...kitType.label,
+          fontSize: 17,
+          lineHeight: 24,
+          fontWeight: '400',
+          color: theme.colors.text,
+        }}
+      >
         {content}
       </Text>
     </FadeIn>
@@ -350,8 +366,9 @@ function UserBubble({ content, entrance = false }: { content: string; entrance?:
 }
 
 /**
- * Plays the shared entrance (fade + 8dp rise) once, when a reply first mounts.
- * Earlier replies never replay it: re-renders and refocus keep them in place.
+ * Plays a spring entrance (fade + 8dp rise) once, when a reply first mounts. Earlier
+ * replies never replay it: re-renders and refocus keep them in place. Reduced motion
+ * shows the reply in place without movement.
  */
 function ReplyEntrance({
   onLayout,
@@ -360,12 +377,7 @@ function ReplyEntrance({
   onLayout?: (event: LayoutChangeEvent) => void;
   children: React.ReactNode;
 }) {
-  const entrance = useEntrance();
-  return (
-    <Animated.View onLayout={onLayout} style={entrance}>
-      {children}
-    </Animated.View>
-  );
+  return <SpringIn onLayout={onLayout}>{children}</SpringIn>;
 }
 
 type Starter = {
@@ -375,8 +387,48 @@ type Starter = {
   disabled?: boolean;
 };
 
+function SuggestionPill({ item }: { item: Starter }) {
+  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+  const disabled = !!item.disabled;
+  return (
+    <ActionPressable
+      accessibilityRole="button"
+      accessibilityLabel={item.label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      pressScale={motionPressScale.button}
+      onPress={item.onPress}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 16,
+        borderRadius: 22,
+        ...continuousCorners,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.border,
+        backgroundColor: pressed ? theme.colors.surface2 : theme.colors.surface,
+        opacity: disabled ? 0.5 : 1,
+      })}
+    >
+      <Ionicons
+        name={STARTER_ICONS[item.group]}
+        size={16}
+        color={theme.colors.accent}
+        accessible={false}
+      />
+      <Text
+        style={{ ...kitType.label, fontSize: 15, fontWeight: '500', color: theme.colors.text }}
+      >
+        {item.label}
+      </Text>
+    </ActionPressable>
+  );
+}
+
 /**
- * Empty conversation (Figma LA301): name-only entry rows. The first two lead; the
+ * Empty conversation (Figma LA301): name-only suggestion pills. The first two lead; the
  * rest wait behind 更多用法 without group headings or captions.
  */
 function StarterSuggestions({
@@ -395,21 +447,24 @@ function StarterSuggestions({
   if (!starters.length && !extra) return null;
   const lead = starters.slice(0, 2);
   const rest = starters.slice(2);
-  const row = (item: Starter) => (
-    <EntryRow
-      key={item.label}
-      name={item.label}
-      icon={STARTER_ICONS[item.group]}
-      disabled={item.disabled}
-      onPress={item.onPress}
-    />
-  );
+  const shown = more ? starters : lead;
   return (
     <View style={{ gap: 12 }}>
-      <EntryGroup>
-        {lead.map(row)}
-        {extra}
-      </EntryGroup>
+      {shown.length ? (
+        // Bleeds past the block's side margin so pills scroll edge to edge.
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={{ marginHorizontal: -16 }}
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+        >
+          {shown.map((item) => (
+            <SuggestionPill key={item.label} item={item} />
+          ))}
+        </ScrollView>
+      ) : null}
+      {extra ? <EntryGroup>{extra}</EntryGroup> : null}
       {rest.length ? (
         <ActionPressable
           accessibilityRole="button"
@@ -430,7 +485,6 @@ function StarterSuggestions({
           <DisclosureChevron expanded={more} color={theme.colors.accent} />
         </ActionPressable>
       ) : null}
-      {more && rest.length ? <EntryGroup>{rest.map(row)}</EntryGroup> : null}
     </View>
   );
 }
@@ -2413,11 +2467,8 @@ function AssistantConversation({
                 borderWidth: StyleSheet.hairlineWidth,
                 borderColor: aiTokens.border,
                 backgroundColor: pressed ? aiTokens.panel : aiTokens.surface,
-                shadowColor: '#000000',
-                shadowOpacity: 0.12,
-                shadowRadius: 8,
-                shadowOffset: { width: 0, height: 2 },
-                elevation: 3,
+                ...continuousCorners,
+                ...assistantShadow('raised'),
               })}
             >
               <Ionicons name="arrow-down" size={16} color={aiTokens.text} />
@@ -2433,12 +2484,13 @@ function AssistantConversation({
           <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, backgroundColor: aiTokens.bg }}>
             <View
               style={{
-                gap: 12,
-                padding: 16,
-                borderRadius: 20,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: theme.colors.border,
-                backgroundColor: theme.colors.surface,
+                flexDirection: 'row',
+                alignItems: 'flex-end',
+                gap: 8,
+                paddingVertical: 8,
+                paddingLeft: 16,
+                paddingRight: 8,
+                ...assistantCardStyle(26),
               }}
             >
               <TextInput
@@ -2453,15 +2505,21 @@ function AssistantConversation({
                 placeholderTextColor={theme.colors.muted}
                 style={{
                   ...kitType.label,
+                  flex: 1,
+                  fontSize: 17,
+                  lineHeight: 24,
                   fontWeight: '400',
-                  minHeight: 48,
-                  maxHeight: 120,
-                  padding: 0,
+                  // Grows to about five lines, then scrolls.
+                  minHeight: 44,
+                  maxHeight: 140,
+                  paddingTop: 10,
+                  paddingBottom: 10,
+                  paddingHorizontal: 0,
                   color: theme.colors.text,
                   textAlignVertical: 'top',
                 }}
               />
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' }}>
+              <View style={{ justifyContent: 'flex-end' }}>
                 {/* Attachments and voice input are not available in the app yet, so no dead controls. */}
                 {stopLabel ? (
                   // While a device answer runs, the action becomes stop, named for what it stops.
@@ -2482,10 +2540,10 @@ function AssistantConversation({
                     accessibilityLabel={waitingLabel}
                     accessibilityState={{ disabled: true, busy: true }}
                     style={{
-                      minWidth: 80,
-                      height: 52,
-                      paddingHorizontal: 20,
-                      borderRadius: 16,
+                      minWidth: 72,
+                      height: 44,
+                      paddingHorizontal: 16,
+                      borderRadius: 22,
                       alignItems: 'center',
                       justifyContent: 'center',
                       backgroundColor: theme.colors.disabledBg,
@@ -2502,10 +2560,12 @@ function AssistantConversation({
                     disabled={!canSend}
                     onPress={() => void send()}
                     style={({ pressed }) => ({
-                      minWidth: 80,
-                      height: 52,
-                      paddingHorizontal: 20,
-                      borderRadius: 16,
+                      minWidth: 72,
+                      height: 44,
+                      paddingHorizontal: 16,
+                      borderRadius: 22,
+                      flexDirection: 'row',
+                      gap: 4,
                       alignItems: 'center',
                       justifyContent: 'center',
                       backgroundColor: !canSend
@@ -2515,6 +2575,12 @@ function AssistantConversation({
                           : theme.colors.accent,
                     })}
                   >
+                    <Ionicons
+                      name={retrying ? 'refresh' : 'arrow-up'}
+                      size={18}
+                      color={canSend ? theme.colors.onAccent : theme.colors.disabledText}
+                      accessible={false}
+                    />
                     <Text
                       style={{
                         ...kitType.label,
@@ -2973,7 +3039,7 @@ function AssistantConversation({
               ) : (
                 <Text
                   selectable
-                  style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}
+                  style={{ color: aiTokens.text, fontSize: 17, lineHeight: 26 }}
                   // A reply about an application or payment never submits it; say so to screen readers.
                   accessibilityHint={
                     message.requiresService && !message.proposals?.length
@@ -3032,25 +3098,31 @@ function AssistantConversation({
                 />
               ) : null}
               {message.calendarTask ? (
-                <AssistantCalendarAction
-                  task={message.calendarTask}
-                  context={calendarContext}
-                  navigation={navigation}
-                  disabled={busy || syncBusy || calendarBusy}
-                  onChange={(next) =>
-                    changeCalendarTask(next, message.calendarTask!.proposal.mutationId)
-                  }
-                />
+                <ConfirmationSurface
+                  resolved={message.calendarTask.state === 'verified' ? 'done' : null}
+                >
+                  <AssistantCalendarAction
+                    task={message.calendarTask}
+                    context={calendarContext}
+                    navigation={navigation}
+                    disabled={busy || syncBusy || calendarBusy}
+                    onChange={(next) =>
+                      changeCalendarTask(next, message.calendarTask!.proposal.mutationId)
+                    }
+                  />
+                </ConfirmationSurface>
               ) : null}
               {message.calendarBatch ? (
-                <AssistantCalendarBatchAction
-                  batch={message.calendarBatch}
-                  context={calendarContext}
-                  sourceChecks={courseworkBatchChecks}
-                  navigation={navigation}
-                  disabled={busy || syncBusy || calendarBusy}
-                  onChange={(next) => changeCalendarBatch(next, message.calendarBatch!.plan.id)}
-                />
+                <ConfirmationSurface>
+                  <AssistantCalendarBatchAction
+                    batch={message.calendarBatch}
+                    context={calendarContext}
+                    sourceChecks={courseworkBatchChecks}
+                    navigation={navigation}
+                    disabled={busy || syncBusy || calendarBusy}
+                    onChange={(next) => changeCalendarBatch(next, message.calendarBatch!.plan.id)}
+                  />
+                </ConfirmationSurface>
               ) : null}
               {platformTimetable &&
               index === messages.length - 1 &&

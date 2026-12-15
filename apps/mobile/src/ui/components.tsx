@@ -26,7 +26,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { useTabBarContentBottomPadding } from './navigationTheme';
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { pageTitleFont } from './styles';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { ActionPressable } from './interactive/ActionPressable';
@@ -41,6 +41,11 @@ import { theme, shadowStyle, softShadowStyle, getThemeVersion, subscribeToTheme 
 
 function useVisualTheme() {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+}
+
+/** Pressed fill that stays visible in dark mode, where surfaceMuted is darker than surface. */
+function pressedSurface() {
+  return theme.mode === 'dark' ? theme.colors.surface2 : theme.colors.surfaceMuted;
 }
 
 /** 本地 ComfyUI／Flux 極簡留白 master，供 EmptyState 等復用（單檔、不重複匯入多圖） */
@@ -169,7 +174,10 @@ export function Screen(props: {
 }) {
   useVisualTheme();
   const insets = useSafeInsetsOrDefault();
-  const tabBarBottomPad = useTabBarContentBottomPadding();
+  // The tab bar sits in normal layout flow, so inside tabs only breathing room is added.
+  // Outside tabs the home indicator inset is added instead.
+  const tabBarHeight = React.useContext(BottomTabBarHeightContext);
+  const bottomPad = tabBarHeight === undefined ? insets.bottom + theme.space.lg : theme.space.lg;
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       {(props.title || props.headerRight) && (
@@ -223,7 +231,7 @@ export function Screen(props: {
           flex: 1,
           paddingHorizontal: props.noPadding ? 0 : theme.layout.screenHorizontalPadding,
           paddingTop: props.noPadding ? 0 : theme.layout.contentPaddingTop,
-          paddingBottom: props.noPadding ? 0 : tabBarBottomPad,
+          paddingBottom: props.noPadding ? 0 : bottomPad,
         }}
       >
         {props.children}
@@ -1297,9 +1305,22 @@ export function RatingStars(props: {
   return (
     <View
       style={{ flexDirection: 'row', gap: theme.space.xs, alignItems: 'center' }}
+      accessible={!!props.interactive}
       accessibilityRole={props.interactive ? 'adjustable' : 'text'}
       accessibilityLabel={`評分 ${props.rating.toFixed(1)} 星，滿分 ${maxRating} 星`}
       accessibilityValue={{ min: 0, max: maxRating, now: Math.round(props.rating) }}
+      accessibilityActions={
+        props.interactive ? [{ name: 'increment' }, { name: 'decrement' }] : undefined
+      }
+      onAccessibilityAction={(event) => {
+        if (!props.interactive) return;
+        const current = Math.round(props.rating);
+        if (event.nativeEvent.actionName === 'increment') {
+          props.onChange?.(Math.min(maxRating, current + 1));
+        } else if (event.nativeEvent.actionName === 'decrement') {
+          props.onChange?.(Math.max(1, current - 1));
+        }
+      }}
     >
       {Array.from({ length: maxRating }).map((_, i) => {
         const filled = i < Math.floor(props.rating);
@@ -1420,7 +1441,7 @@ export function QuickAction(props: {
         paddingVertical: 14,
         paddingHorizontal: 12,
         borderRadius: theme.radius.lg,
-        backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.surface,
+        backgroundColor: pressed ? pressedSurface() : theme.colors.surface,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
         minWidth: 80,
@@ -1711,6 +1732,7 @@ export function SortButton(props: {
     <View>
       <Pressable
         onPress={() => setVisible(!visible)}
+        hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
@@ -2110,7 +2132,7 @@ export function ListItem(props: {
         accessibilityHint={props.accessibilityHint}
         accessibilityState={{ disabled: props.disabled }}
         style={({ pressed }) => ({
-          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
+          backgroundColor: pressed ? pressedSurface() : 'transparent',
           borderRadius: theme.radius.sm,
         })}
       >
@@ -2146,7 +2168,7 @@ export function SectionHeader(props: { title: string; action?: string; onAction?
       {props.action && props.onAction && (
         <Pressable
           onPress={props.onAction}
-          hitSlop={8}
+          hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
           accessibilityRole="button"
           accessibilityLabel={props.action}
         >

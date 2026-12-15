@@ -131,6 +131,25 @@ describe('assistant service destinations', () => {
     }
   });
 
+  test('keeps the teaching workspace and course appeal review on distinct scoped pages', () => {
+    for (const [id, href, questions] of [
+      ['teacher', '/teacher', ['打開授課工作台', '開啟老師工作台', '開啟教師工作台', 'open teacher workspace']],
+      ['teacher-appeals', '/teacher/appeals', ['打開課務申訴審核', '開啟教師申訴審核', 'open teacher review']],
+    ]) {
+      assert.equal(getAssistantService(id).href, href);
+      assert.equal(getAssistantService(id).access, 'school');
+      assert.equal(getAssistantService(id).mobileRoute, undefined);
+      for (const question of questions) {
+        const intent = resolveAssistantServiceIntent(question);
+        assert.equal(intent?.kind, 'open', question);
+        assert.equal(intent.service.id, id, question);
+      }
+      for (const audience of [undefined, 'school', 'platform']) {
+        assert.equal(assistantServiceHref(id, 'pu', audience), `${href}?schoolId=pu`);
+      }
+    }
+  });
+
   test('preserves the public merchant entry and authorized location view with their exact school scope', () => {
     assert.equal(getAssistantService('merchant-start').label, '在 nuni 開店');
     assert.equal(getAssistantService('merchant-start').access, 'public');

@@ -65,7 +65,7 @@ function model(events: Obj[], tool = 'propose_personal_event', rounds = [events]
     usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } };
   });
 }
-async function preview(events: Obj[], options: { original?: EventArgs[]; indices?: number[]; instruction?: string; revision?: boolean; tool?: string; rounds?: Obj[][]; providerFault?: 'unauthorized' | 'abort' } = {}) {
+async function preview(events: Obj[], options: { original?: EventArgs[]; indices?: number[]; instruction?: string; question?: string; revision?: boolean; tool?: string; rounds?: Obj[][]; providerFault?: 'unauthorized' | 'abort' } = {}) {
   const original = options.original ?? [first, second], indices = options.indices ?? [0];
   const old = originalCards(original);
   internallySigned = [];
@@ -74,9 +74,9 @@ async function preview(events: Obj[], options: { original?: EventArgs[]; indices
     if (options.providerFault === 'abort') controller.abort();
     throw new V2Error(401, 'SESSION_EXPIRED');
   } : undefined);
-  const question = options.revision === false ? '請提供個人事件預覽' : buildPlanRevisionQuestion({
+  const question = options.question ?? (options.revision === false ? '請提供個人事件預覽' : buildPlanRevisionQuestion({
     question: '固定 fixture 原提議', reply: { answer: '固定 fixture 原提議', steps: [], cards: old },
-  }, options.instruction ?? '調整第二項的開始與結束時間，保留已選項目。', indices);
+  }, options.instruction ?? '調整第二項的開始與結束時間，保留已選項目。', indices));
   const response = await handleV2(request('ask', {
     schoolId: binding.schoolId, conversationId: binding.conversationId,
     question, history: [], consent: true, routeToken: actions.issueRoute(binding, FIXTURE_SECRET),
@@ -254,9 +254,10 @@ it('never releases a preserved prefix from a study-tool revision that cannot com
   await assertRetired([...result.old, ...result.signed]);
 });
 
-it('retains proposal tools for a second model round instead of stopping after the first protected card', async () => {
+it.each([undefined, '第二項改成19:00到20:00，保留第一項'])(
+  'retains proposal tools across model rounds for protected revisions with question %s', async question => {
   const next = { ...second, startTime: '19:00', endTime: '20:00' };
-  const result = await preview([first, next], { rounds: [[first], [next]] });
+  const result = await preview([first, next], { question, rounds: [[first], [next]] });
   expect(result.response.status).toBe(200);
   expect(result.body.cards.map((card: Card) => card.args)).toEqual([first, next]);
   expect(providerCall).toHaveBeenCalledTimes(3);
