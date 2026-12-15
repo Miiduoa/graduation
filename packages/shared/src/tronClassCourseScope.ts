@@ -88,3 +88,58 @@ export function classifyTronClassCourse(
 ): TronClassCourseScope {
   return tronClassCourseScopeSignals(course, now).scope;
 }
+
+function nestedCode(value: unknown): string | number | null {
+  if (typeof value === 'string' || typeof value === 'number') return value;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const code = (value as Record<string, unknown>).code;
+  return typeof code === 'string' || typeof code === 'number' ? code : null;
+}
+
+function labelledText(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value === 'string') return value;
+  return undefined;
+}
+
+/** Map a school object or flattened snapshot row onto `TronClassCourseScopeInput`. */
+export function tronClassCourseScopeInputFromUnknown(row: unknown): TronClassCourseScopeInput {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return { name: '' };
+  const record = row as Record<string, unknown>;
+  const semester = record.semester;
+  let semesterText: string | null | undefined;
+  let semesterCode = typeof record.semesterCode === 'string' ? record.semesterCode : null;
+  if (semester === null || typeof semester === 'string') {
+    semesterText = semester;
+  } else if (semester && typeof semester === 'object' && !Array.isArray(semester)) {
+    const nested = semester as Record<string, unknown>;
+    semesterText = typeof nested.name === 'string' ? nested.name : typeof nested.code === 'string' ? nested.code : null;
+    if (!semesterCode && typeof nested.code === 'string') semesterCode = nested.code;
+  }
+  const academicYearRaw = record.academicYear ?? record.academic_year;
+  const academicYear =
+    typeof academicYearRaw === 'string' || typeof academicYearRaw === 'number' || academicYearRaw === null
+      ? academicYearRaw
+      : nestedCode(academicYearRaw);
+  const startDate = labelledText(record.startDate) ?? labelledText(record.start_date);
+  const endDate = labelledText(record.endDate) ?? labelledText(record.end_date);
+  const courseType = record.courseType ?? record.course_type;
+  const credit = record.credit ?? record.credits;
+  const scopedCourseType =
+    typeof courseType === 'number' || typeof courseType === 'string' || courseType === null ? courseType : undefined;
+  const scopedCredit =
+    typeof credit === 'number' || typeof credit === 'string' || credit === null ? credit : undefined;
+  return {
+    name: typeof record.name === 'string' ? record.name : '',
+    ...(typeof record.code === 'string' ? { code: record.code } : {}),
+    ...(semesterText !== undefined ? { semester: semesterText } : {}),
+    ...(semesterCode ? { semesterCode } : {}),
+    ...(academicYear !== undefined ? { academicYear } : {}),
+    ...(startDate ? { startDate } : {}),
+    ...(endDate ? { endDate } : {}),
+    ...(scopedCourseType !== undefined ? { courseType: scopedCourseType } : {}),
+    ...(typeof record.status === 'string' ? { status: record.status } : {}),
+    ...(scopedCredit !== undefined ? { credit: scopedCredit } : {}),
+  };
+}

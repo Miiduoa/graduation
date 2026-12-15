@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyTronClassCourse,
+  tronClassCourseScopeInputFromUnknown,
   tronClassCourseScopeSignals,
 } from '@campus/shared/src/tronClassCourseScope';
 
@@ -338,5 +339,42 @@ describe('classifyTronClassCourse', () => {
     expect(classifyTronClassCourse(course1152, JAN_31)).toBe('current');
     expect(classifyTronClassCourse(course1152, FEB_1)).toBe('current');
     expect(classifyTronClassCourse(course1151, FEB_1)).toBe('past');
+  });
+});
+
+describe('tronClassCourseScopeInputFromUnknown', () => {
+  it('maps nested school semester and academic_year objects onto the shared input', () => {
+    expect(
+      classifyTronClassCourse(
+        tronClassCourseScopeInputFromUnknown({
+          name: '資料庫系統實作',
+          semester: { id: 68, name: '1151', code: '115-1' },
+          credit: '3.0',
+          academic_year: { code: 115, id: 17 },
+        }),
+        DEC_2026,
+      ),
+    ).toBe('current');
+    expect(
+      classifyTronClassCourse(
+        tronClassCourseScopeInputFromUnknown({
+          name: '舊課',
+          semester: { id: 1, name: '1142', code: '114-2' },
+          credit: '3.0',
+          academic_year: { code: 114, id: 16 },
+        }),
+        DEC_2026,
+      ),
+    ).toBe('past');
+    expect(
+      classifyTronClassCourse(
+        tronClassCourseScopeInputFromUnknown({
+          name: '115(1) 學生學習社群',
+          semester: null,
+          academic_year: null,
+        }),
+        DEC_2026,
+      ),
+    ).toBe('non_course');
   });
 });

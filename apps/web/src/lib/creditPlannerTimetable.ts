@@ -3,8 +3,12 @@ import {
   samePlannerSemester,
   type TimetablePlannerSource,
 } from '@campus/shared/src/creditPlannerTimetable';
+import { readCourseCredit } from '@campus/shared/src/courseCredits';
 import { parseTronClassSemester } from '@campus/shared/src/imports/tronClassTimetable';
-import { isTronClassCurrentCourse } from '@campus/shared/src/tronClassCourseClassification';
+import {
+  classifyTronClassCourse,
+  tronClassCourseScopeInputFromUnknown,
+} from '@campus/shared/src/tronClassCourseScope';
 import { creditPlanStorageKey, emptyCreditPlan, restoreCreditPlan, type CreditPlan } from './creditPlanner';
 import type { StoredTimetable } from './timetable/store';
 import type { SavedTronClassTimetable } from './tronClassTimetableSnapshot';
@@ -89,7 +93,8 @@ export function personalTimetablePlannerSources(
   }
   const snapshotCourses = Array.isArray(tronclass) ? tronclass : tronclass?.courses ?? [];
   for (const course of snapshotCourses) {
-    if (!isTronClassCurrentCourse(course, now)) continue;
+    const input = tronClassCourseScopeInputFromUnknown(course);
+    if (classifyTronClassCourse(input, now) !== 'current' || readCourseCredit(input.credit) === null) continue;
     const term = parseTronClassSemester(course.semester);
     const source: TimetablePlannerSource = {
       name: course.name,
