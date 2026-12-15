@@ -15,6 +15,7 @@ const STUDENT = '410000111';
 const NOW = Date.parse('2026-12-15T02:00:00.000Z');
 const REVISION = 'a'.repeat(32);
 const REF = `_puSessions/timetable-${createHash('sha256').update(UID).digest('hex')}`;
+const LEGACY_REF = '_puSessions/synthetic-legacy';
 const auth = { uid: UID, token: { schoolId: 'pu', role: 'student' } };
 const section = (title: string) => ({ availability: 'available' as const, title, text: '', tables: [
   { caption: title, columns: ['項目', '狀態'], rows: [[`${title}合成項目`, '已通過']] },
@@ -49,22 +50,33 @@ function fixture(connected = true, signal?: AbortSignal) {
   ]);
   if (connected) docs.set(REF, { ownerUid: UID, studentId: STUDENT, purpose: 'timetable',
     timetableRevision: REVISION, cookies: { ALCAT: 'private-session' }, expiresAt: new Date(NOW + 60_000) });
-  const ref = (path: string) => ({ path, get: async () => snapshot(path) });
+  const afterRead = new Map<string, () => void>();
+  const transactionReads: string[] = [];
+  const transactionWrite = vi.fn();
+  const ref = (path: string) => ({ path, get: async () => initialSnapshot(path) });
   function snapshot(path: string) {
-    const data = docs.get(path);
+    const stored = docs.get(path);
+    const data = stored ? copyStoredRecord(stored) : undefined;
     return { exists: !!data, data: () => data ? copyStoredRecord(data) : undefined, ref: ref(path) };
+  }
+  function initialSnapshot(path: string) {
+    const captured = snapshot(path);
+    const change = afterRead.get(path);
+    afterRead.delete(path);
+    change?.();
+    return captured;
   }
   const db: PuTimetableFirestore = {
     doc: ref,
     collection: path => ({ where: (field, _op, value) => ({ orderBy: () => ({ limit: count => ({
       get: async () => ({ docs: [...docs].filter(([key, data]) => key.startsWith(path + '/') && data[field] === value)
-        .slice(0, count).map(([key]) => snapshot(key)) }),
+        .slice(0, count).map(([key]) => initialSnapshot(key)) }),
     }) }) }) }),
     async runTransaction(work) {
       const writes: Array<() => void> = [];
-      const result = await work({ get: async document => snapshot(document.path),
-        set: (document, data) => { writes.push(() => { docs.set(document.path, copyStoredRecord(data)); }); },
-        delete: document => { writes.push(() => { docs.delete(document.path); }); } });
+      const result = await work({ get: async document => { transactionReads.push(document.path); return snapshot(document.path); },
+        set: (document, data) => { transactionWrite('set', document.path); writes.push(() => { docs.set(document.path, copyStoredRecord(data)); }); },
+        delete: document => { transactionWrite('delete', document.path); writes.push(() => { docs.delete(document.path); }); } });
       writes.forEach(write => write());
       return result;
     },
@@ -74,8 +86,191 @@ function fixture(connected = true, signal?: AbortSignal) {
   const handler = createPuOfficialCreditAuditHandler({ db, source, now: () => NOW, signal });
   const call = (data: unknown) => handler({ auth, data });
   const refresh = async () => call({ action: 'refresh', expectedRevision: (await call({ action: 'saved' })).revision });
-  return { docs, db, source, read, handler, call, refresh };
+  return { docs, db, source, read, handler, call, refresh, afterRead, transactionReads, transactionWrite };
 }
+
+async function savedFixture(path = REF, signal?: AbortSignal) {
+  const f = fixture(true, signal);
+  if (path !== REF) {
+    f.docs.set(path, f.docs.get(REF)!);
+    f.docs.delete(REF);
+  }
+  const state = await f.call({ action: 'saved' });
+  Object.assign(f.docs.get(path)!, {
+    officialCreditAudit: encodePuOfficialCreditAuditStorage(report()), officialCreditAuditRevision: state.revision,
+  });
+  f.transactionReads.length = 0;
+  f.transactionWrite.mockClear();
+  return { ...f, previousRevision: state.revision };
+}
+
+describe('official school credit audit saved-read races', () => {
+  it.each(['delete', 'pending', 'expire', 'replace', 'newer-report'] as const)(
+    'uses the current canonical session after %s follows the initial snapshot', async change => {
+      const f = await savedFixture();
+      const newerReport = { ...report(), earnedCreditsSubtotal: 96 };
+      f.afterRead.set(REF, () => {
+        const stored = f.docs.get(REF)!;
+        if (change === 'delete') f.docs.delete(REF);
+        if (change === 'pending') f.docs.set(REF, { ...stored, pendingTimetableRevision: 'b'.repeat(32) });
+        if (change === 'expire') f.docs.set(REF, { ...stored, expiresAt: new Date(NOW) });
+        if (change === 'replace') f.docs.set(REF, { ...stored, timetableRevision: 'b'.repeat(32) });
+        if (change === 'newer-report') f.docs.set(REF, { ...stored, officialCreditAudit: encodePuOfficialCreditAuditStorage(newerReport) });
+      });
+      const result = await f.call({ action: 'saved' });
+      if (change === 'replace') {
+        expect(result).toMatchObject({ connected: true, snapshot: null });
+        expect(result.revision).not.toBe(f.previousRevision);
+      } else if (change === 'newer-report') {
+        expect(result).toMatchObject({ connected: true, revision: f.previousRevision, snapshot: newerReport });
+      } else expect(result).toMatchObject({ connected: false, revision: null, snapshot: null, expiresAt: null });
+      expect(f.transactionReads).toEqual(expect.arrayContaining([REF, `users/${UID}`, `schools/pu/members/${UID}`]));
+      expect(f.read).not.toHaveBeenCalled();
+      expect(f.transactionWrite).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['unchanged', 'delete', 'pending', 'expire', 'replace'] as const)(
+    'revalidates the selected legacy session after %s follows the query snapshot', async change => {
+      const f = await savedFixture(LEGACY_REF);
+      f.afterRead.set(LEGACY_REF, () => {
+        const stored = f.docs.get(LEGACY_REF)!;
+        if (change === 'delete') f.docs.delete(LEGACY_REF);
+        if (change === 'pending') f.docs.set(LEGACY_REF, { ...stored, pendingTimetableRevision: 'b'.repeat(32) });
+        if (change === 'expire') f.docs.set(LEGACY_REF, { ...stored, expiresAt: new Date(NOW) });
+        if (change === 'replace') f.docs.set(LEGACY_REF, { ...stored, timetableRevision: 'b'.repeat(32) });
+      });
+      const result = await f.call({ action: 'saved' });
+      if (change === 'unchanged') expect(result).toMatchObject({ connected: true, revision: f.previousRevision, snapshot: report() });
+      else if (change === 'replace') {
+        expect(result).toMatchObject({ connected: true, snapshot: null });
+        expect(result.revision).not.toBe(f.previousRevision);
+      } else expect(result).toMatchObject({ connected: false, revision: null, snapshot: null, expiresAt: null });
+      expect(f.transactionReads).toEqual(expect.arrayContaining([REF, LEGACY_REF, `users/${UID}`, `schools/pu/members/${UID}`]));
+      expect(f.read).not.toHaveBeenCalled();
+      expect(f.transactionWrite).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['connected', 'pending', 'expired'] as const)(
+    'prefers a newly %s canonical session over the captured legacy snapshot', async state => {
+      const f = await savedFixture(LEGACY_REF);
+      f.afterRead.set(LEGACY_REF, () => {
+        f.docs.set(REF, { ...f.docs.get(LEGACY_REF), timetableRevision: 'b'.repeat(32),
+          ...(state === 'pending' ? { pendingTimetableRevision: 'c'.repeat(32) } : {}),
+          ...(state === 'expired' ? { expiresAt: new Date(NOW) } : {}),
+        });
+      });
+      const result = await f.call({ action: 'saved' });
+      if (state === 'connected') {
+        expect(result).toMatchObject({ connected: true, snapshot: null });
+        expect(result.revision).not.toBe(f.previousRevision);
+      } else expect(result).toMatchObject({ connected: false, revision: null, snapshot: null, expiresAt: null });
+      expect(f.transactionReads).toContain(REF);
+      expect(f.transactionReads).not.toContain(LEGACY_REF);
+      expect(f.read).not.toHaveBeenCalled();
+      expect(f.transactionWrite).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['pending', 'expired'] as const)('rereads the selected legacy ref when its initial %s snapshot becomes valid', async state => {
+    const f = await savedFixture(LEGACY_REF);
+    const stored = f.docs.get(LEGACY_REF)!;
+    f.docs.set(LEGACY_REF, { ...stored, ...(state === 'pending'
+      ? { pendingTimetableRevision: 'b'.repeat(32) } : { expiresAt: new Date(NOW) }) });
+    f.afterRead.set(LEGACY_REF, () => { f.docs.set(LEGACY_REF, stored); });
+    expect(await f.call({ action: 'saved' })).toMatchObject({ connected: true,
+      revision: f.previousRevision, snapshot: report() });
+    expect(f.transactionReads).toEqual(expect.arrayContaining([REF, LEGACY_REF]));
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.transactionWrite).not.toHaveBeenCalled();
+  });
+
+  it('does not revive an unselected legacy connection after the initial canonical session is deleted', async () => {
+    const f = await savedFixture();
+    f.docs.set(LEGACY_REF, copyStoredRecord(f.docs.get(REF)!));
+    f.afterRead.set(REF, () => { f.docs.delete(REF); });
+    expect(await f.call({ action: 'saved' })).toMatchObject({ connected: false,
+      revision: null, snapshot: null, expiresAt: null });
+    expect(f.transactionReads).toContain(REF);
+    expect(f.transactionReads).not.toContain(LEGACY_REF);
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.transactionWrite).not.toHaveBeenCalled();
+  });
+
+  it.each(['revoked', 'changed'] as const)('rejects a saved read after its owner membership is %s', async change => {
+    const f = await savedFixture();
+    f.afterRead.set(REF, () => {
+      if (change === 'revoked') f.docs.get(`schools/pu/members/${UID}`)!.status = 'inactive';
+      else {
+        f.docs.get(`schools/pu/members/${UID}`)!.studentId = '499999999';
+        f.docs.get(`users/${UID}`)!.studentId = '499999999';
+      }
+    });
+    await expect(f.call({ action: 'saved' })).rejects.toMatchObject({
+      code: 'permission-denied', details: { code: 'PU_CREDIT_AUDIT_IDENTITY_MISMATCH' },
+    });
+    expect(f.transactionReads).toEqual(expect.arrayContaining([`users/${UID}`, `schools/pu/members/${UID}`]));
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.transactionWrite).not.toHaveBeenCalled();
+  });
+
+  it.each(['grant-revoked', 'binding-replaced'] as const)('revalidates signed school authority after %s during a saved read', async change => {
+    const f = await savedFixture();
+    const ownerKey = `firebase:${UID}`;
+    const grantId = createHash('sha256').update(ownerKey).digest('hex');
+    const grantPath = `_tronClassSchoolGrants/${grantId}`;
+    const bindingPath = `_tronClassBindings/${grantId}`;
+    const identity = { ...auth.token, uid: UID, firebase: { sign_in_provider: 'custom' },
+      schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2',
+      tronClassOwnerKey: ownerKey, tronClassGrantId: grantId, bindingRevision: REVISION,
+      schoolIdentityExpiresAt: String(NOW + 600_000), campusCardStudentId: STUDENT };
+    f.docs.set(grantPath, { uid: UID, ownerKey, schoolId: 'pu', role: 'student', studentId: STUDENT,
+      authorityVersion: '2', bindingRevision: REVISION, sourceUserId: 12, state: 'active',
+      verifiedAt: new Date(NOW - 1_000), expiresAt: new Date(NOW + 600_000) });
+    f.docs.set(bindingPath, { state: 'connected', schoolId: 'pu', ownerKey, revision: REVISION, userId: 12 });
+    f.afterRead.set(REF, () => {
+      if (change === 'grant-revoked') f.docs.get(grantPath)!.state = 'revoked';
+      else f.docs.get(bindingPath)!.revision = 'b'.repeat(32);
+    });
+    await expect(f.handler({ auth: { uid: UID, token: identity }, data: { action: 'saved' } })).rejects.toMatchObject({
+      code: 'unauthenticated', details: { code: 'PU_CREDIT_AUDIT_SESSION_EXPIRED' },
+    });
+    expect(f.transactionReads).toContain(grantPath);
+    if (change === 'binding-replaced') expect(f.transactionReads).toContain(bindingPath);
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.transactionWrite).not.toHaveBeenCalled();
+  });
+
+  it.each(['unavailable', 'permission-denied'])('keeps a raw %s transaction failure unavailable without exposing database details', async code => {
+    const f = await savedFixture();
+    vi.spyOn(f.db, 'runTransaction').mockRejectedValueOnce(Object.assign(new Error('private-database-details'), { code }));
+    const error = await f.call({ action: 'saved' }).catch(value => value);
+    expect(error).toMatchObject({ code: 'unavailable', details: { code: 'PU_CREDIT_AUDIT_UNAVAILABLE' } });
+    expect(JSON.stringify(error)).not.toContain('private-database-details');
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.transactionWrite).not.toHaveBeenCalled();
+  });
+
+  it.each(['initial-snapshot', 'transaction-result'] as const)('does not return a saved snapshot after cancellation at %s', async stage => {
+    const controller = new AbortController();
+    const f = await savedFixture(REF, controller.signal);
+    if (stage === 'initial-snapshot') f.afterRead.set(REF, () => { controller.abort(); });
+    else {
+      const runTransaction = f.db.runTransaction.bind(f.db);
+      f.db.runTransaction = async work => {
+        const result = await runTransaction(work);
+        controller.abort();
+        return result;
+      };
+    }
+    await expect(f.call({ action: 'saved' })).rejects.toMatchObject({
+      code: 'unavailable', details: { code: 'PU_CREDIT_AUDIT_UNAVAILABLE' },
+    });
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.transactionWrite).not.toHaveBeenCalled();
+  });
+});
 
 describe('official school credit audit ownership and saved reads', () => {
   it('opens saved state without contacting school, then persists an explicit refresh under the existing private session', async () => {
