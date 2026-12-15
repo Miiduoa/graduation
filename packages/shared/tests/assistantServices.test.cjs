@@ -133,8 +133,8 @@ describe('assistant service destinations', () => {
 
   test('keeps the teaching workspace and course appeal review on distinct scoped pages', () => {
     for (const [id, href, questions] of [
-      ['teacher-workspace', '/teacher', ['打開授課工作台', '開啟老師工作台', 'open teacher workspace']],
-      ['teacher', '/teacher/appeals', ['打開課務申訴審核', '開啟教師申訴審核', 'open teacher review']],
+      ['teacher', '/teacher', ['打開授課工作台', '開啟老師工作台', '開啟教師工作台', 'open teacher workspace']],
+      ['teacher-appeals', '/teacher/appeals', ['打開課務申訴審核', '開啟教師申訴審核', 'open teacher review']],
     ]) {
       assert.equal(getAssistantService(id).href, href);
       assert.equal(getAssistantService(id).access, 'school');
@@ -487,7 +487,8 @@ describe('assistant service command routing', () => {
     ['打開玩課雲作業', 'school-lms'],
     ['開啟請假核閱', 'leave-review'],
     ['打開課程申訴', 'appeals'],
-    ['打開課務申訴審核', 'teacher'],
+    ['打開授課工作台', 'teacher'],
+    ['打開課務申訴審核', 'teacher-appeals'],
     ['開啟點餐與取餐', 'food'],
     ['打開學校資格', 'school-account'],
     ['打開校園助理', 'assistant'],

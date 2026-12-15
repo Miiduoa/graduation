@@ -172,8 +172,8 @@ it.each(['打開開店頁', '開啟開店流程'])(
 );
 
 it.each([
-  ['打開授課工作台', 'teacher-workspace', '/teacher'],
-  ['打開課務申訴審核', 'teacher', '/teacher/appeals'],
+  ['打開授課工作台', 'teacher', '/teacher'],
+  ['打開課務申訴審核', 'teacher-appeals', '/teacher/appeals'],
 ])('opens the exact school workspace for %s', (utterance, serviceId, href) => {
   expect(getQuickCampusActions(utterance)).toEqual([
     expect.objectContaining({ href, serviceId, access: 'school' }),

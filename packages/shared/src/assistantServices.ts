@@ -153,11 +153,11 @@ const services = [
     summary: '使用 TronClass 查看自己的課程申訴與處理進度，提出或撤回前需核對內容。',
   },
   {
-    id: 'teacher-workspace', label: '授課工作台', href: '/teacher', category: 'study', access: 'school',
-    summary: '需該校教師資格，查看已授權授課課程、待批作業與教學工作入口。',
+    id: 'teacher', label: '授課工作台', href: '/teacher', category: 'study', access: 'school',
+    summary: '需該校教師資格，依已指派課程查看授課課程與批閱工作；操作需於頁面確認。',
   },
   {
-    id: 'teacher', label: '課務申訴審核', href: '/teacher/appeals', category: 'study', access: 'school',
+    id: 'teacher-appeals', label: '課務申訴審核', href: '/teacher/appeals', category: 'study', access: 'school',
     summary: '需該校教師資格，依已指派課程查看學生申訴；審核結果需於頁面確認。',
   },
   {
@@ -388,8 +388,8 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'leave-review': ['請假核閱', '請假審核', '教師請假核閱', 'leave review'],
   requests: ['申請進度', '我的申請進度', '申請狀態', 'application status', 'my requests'],
   appeals: ['課程申訴', '我的申訴', '課務申訴', 'appeals', 'course appeals'],
-  'teacher-workspace': ['授課工作台', '老師工作台', 'teacher workspace'],
-  teacher: ['課務申訴審核', '申訴審核', '教師申訴審核', 'teacher review'],
+  teacher: ['授課工作台', '老師工作台', '教師工作台', 'teacher workspace'],
+  'teacher-appeals': ['課務申訴審核', '申訴審核', '教師申訴審核', 'teacher review'],
   'lost-found': ['失物招領', '遺失物', 'lost and found', 'lost-found'],
   'public-social': ['跨校公開交流', '公開交流', '跨校交流', '公開看板', 'public social', 'public exchange'],
   community: ['社群', '校園社群', '校園交流', '校園動態', '動態牆', '看板', 'community', 'feed'],

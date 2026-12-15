@@ -246,8 +246,8 @@ describe('assistant connected service capabilities', () => {
 
   test('keeps teaching workspace and appeal review handoffs on their exact pages', () => {
     for (const [serviceId, href, otherHref] of [
-      ['teacher-workspace', '/teacher?schoolId=pu', '/teacher/appeals?schoolId=pu'],
-      ['teacher', '/teacher/appeals?schoolId=pu', '/teacher?schoolId=pu'],
+      ['teacher', '/teacher?schoolId=pu', '/teacher/appeals?schoolId=pu'],
+      ['teacher-appeals', '/teacher/appeals?schoolId=pu', '/teacher?schoolId=pu'],
     ]) {
       const handoff = step({ serviceId, status: 'handoff', summary: '可前往原頁核對。', href });
       assert.deepEqual(parseAssistantTaskPlan(plan(handoff)), plan(handoff));
@@ -258,7 +258,7 @@ describe('assistant connected service capabilities', () => {
   test('does not label source links, unconnected private services or school writers as data or execution', () => {
     for (const id of ['notifications', 'messages', 'community',
       'school-lms', 'attendance', 'tronclass-attendance', 'dormitory', 'leave', 'grades', 'app-orders', 'admin', 'career',
-      'teacher-workspace', 'teacher']) {
+      'teacher', 'teacher-appeals']) {
       const capability = getAssistantServiceCapability(id);
       assert.deepEqual(capability.modes, ['handoff'], id);
       assert.deepEqual(capability.tools, ['list_campus_services', 'propose_open_page'], id);
