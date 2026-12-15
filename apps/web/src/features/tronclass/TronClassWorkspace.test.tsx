@@ -402,7 +402,7 @@ describe('TronClass exact assignment landing', () => {
     // The prepare request awaits the sign-in token after the editor renders.
     await waitFor(() => expect(calls('prepare')).toHaveLength(1));
     expect(calls('sync').map(([, init]) => body(init))).toEqual([
-      { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
+      { action: 'sync', courseId: 12, revision, courseContextVersion: 1, creditContextVersion: 1 },
     ]);
     expect(calls('prepare').map(([, init]) => body(init))).toEqual([
       { action: 'prepare', courseId: 12, homeworkId: 51, revision },
@@ -4099,7 +4099,7 @@ describe('TronClass bound course-tab landing', () => {
       render(<TronClassWorkspace workLanding={{ campus: 'pu', courseId: 12, revision, tab }} />);
       await waitFor(() => expect(calls('sync')).toHaveLength(1));
       await screen.findByLabelText('課程');
-      expect(body(calls('sync')[0][1])).toEqual({ action: 'sync', courseId: 12, revision, courseContextVersion: 1 });
+      expect(body(calls('sync')[0][1])).toEqual({ action: 'sync', courseId: 12, revision, courseContextVersion: 1, creditContextVersion: 1 });
       expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true');
       expect(calls('prepare')).toHaveLength(0);
       expect(calls('submit')).toHaveLength(0);
