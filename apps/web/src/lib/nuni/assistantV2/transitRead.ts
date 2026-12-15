@@ -1,8 +1,9 @@
 import {
-  arrivalKind, arrivalLabel, isCity, isStopId, liveMinutesTrusted,
+  arrivalKind, arrivalLabel, isCity, isStopId, liveMinutesTrusted, normalizeTransitRouteName,
   type TransitArrival, type TransitFailure, type TransitResult, type TransitStop,
 } from '../../transit';
 import { bytes, fail, isSessionInvalidation, type Adapter, type Obj } from './contracts';
+import { parseAssistantTransitRequest } from './transitRequest';
 
 export const TRANSIT_COMPACT_MAX_BYTES = 2500;
 export const TRANSIT_TOOL_TIMEOUT_MS = 20_000;
@@ -50,7 +51,11 @@ export function parseAssistantTransitArguments(raw: Obj): Obj {
   const only = (allowed: string[]) => keys.every(key => allowed.includes(key));
   const field = (value: unknown, min = 1, max = 40) => typeof value === 'string' &&
     value.trim().length >= min && value.length <= max && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
-  if (raw.route !== undefined && !field(raw.route, 1, 24)) return fail();
+  if (raw.route !== undefined) {
+    const route = normalizeTransitRouteName(raw.route);
+    if (!route) return fail();
+    raw = { ...raw, route };
+  }
   if ((raw.action === 'campus' || raw.action === 'campus-next') && only(['action', 'route'])) return { ...raw };
   if (raw.action === 'arrivals' && isCity(raw.city) && isStopId(raw.stopId) && only(['action', 'city', 'stopId', 'route'])) return { ...raw };
   if (raw.action === 'search' && isCity(raw.city) && field(raw.text, 2) && only(['action', 'city', 'text']))
@@ -162,9 +167,18 @@ export function createAssistantTransitReader(adapter: Pick<Adapter, 'transit'>, 
     if (args.action === 'direct' && schoolId !== 'pu') return { href: '/bus', status: 'unavailable', reason: 'invalid-query' };
     if (args.action === 'direct' && (!question || !sameText(question).includes(sameText(String(args.destination)))))
       return fail('TRANSIT_DESTINATION_REQUIRED');
-    if (args.route && (!question || !sameText(question).includes(sameText(String(args.route))))) return fail('TRANSIT_ROUTE_REQUIRED');
+    if (args.route) {
+      const requestedRoute = parseAssistantTransitRequest(question, schoolId)?.route;
+      // Free-form model requests must preserve the complete mentioned branch,
+      // just like whole transit clauses; 353區 and 310區2 are not their base routes.
+      const mentioned = [...question.normalize('NFKC').toUpperCase().matchAll(
+        /(?<![A-Z0-9區副繞延快支左右間])(?:小黃|[A-Z紅綠藍橘棕黃小])?\d{1,4}(?:[A-Z]|(?:區間|區|副|繞|延|快|支|左|右)\d{0,2})?(?![A-Z0-9區副繞延快支左右間])/gu,
+      )].map(match => normalizeTransitRouteName(match[0]));
+      if (requestedRoute ? requestedRoute !== args.route : !mentioned.includes(String(args.route))) return fail('TRANSIT_ROUTE_REQUIRED');
+    }
     const { route, ...query } = args;
     const response = { ...record(await adapter.transit({ ...query,
+      ...(args.action === 'campus-next' && route ? { route } : {}),
       ...(['campus', 'campus-next', 'direct'].includes(String(args.action)) ? { schoolId } : {}),
     })) };
     if (route && Array.isArray(response.arrivals)) response.arrivals = response.arrivals.filter(item =>

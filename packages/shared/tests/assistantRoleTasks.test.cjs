@@ -95,6 +95,7 @@ test('explicit service requests retain their precise destination instead of a br
   const requests = [
     ['打開校園公告', 'announcements'], ['打開校園活動', 'events'],
     ['打開課程與作業', 'classroom'], ['打開請假核閱', 'leave-review'],
+    ['打開授課工作台', 'teacher'], ['打開課務申訴審核', 'teacher-appeals'],
     ['打開店家工作區', 'merchant'], ['打開平台管理', 'admin'],
   ];
   for (const profileId of ['teacher', 'merchant', 'club', 'school', 'platform']) {
