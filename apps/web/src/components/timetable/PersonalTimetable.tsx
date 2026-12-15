@@ -55,7 +55,6 @@ import { isFunctionsUnconfiguredError } from '@/lib/functionsUrl';
 import { loginHref } from '@/lib/navigation';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { listAcceptedFriends } from '@/lib/timetable/friends';
-import { PuEcampusTimetableConnect } from './PuEcampusTimetableConnect';
 import { Modal } from '@/components/ui/Modal';
 import { TIMETABLE_COURSE_WORK_LABEL } from '@/lib/todayScreen';
 import { CourseEditor as EditableCourseDialog } from './CourseEditor';
@@ -975,7 +974,6 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       {schoolTimetable.loading && <p role="status">正在讀取校方課表…</p>}
       {schoolTimetable.updating && <p role="status">正在更新校方課表…</p>}
       {schoolTimetable.error && <p role="alert">{schoolTimetable.error}</p>}
-      {schoolTimetable.ecampus && <PuEcampusTimetableConnect timetable={schoolTimetable.ecampus} />}
       {schoolTimetable.fetchedAt && <time dateTime={schoolTimetable.fetchedAt}>
         最後更新：{formatTaipeiDateTime(schoolTimetable.fetchedAt)}
       </time>}
@@ -1047,7 +1045,7 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
               const clock = actualClockLabel(record.startTime, record.endTime);
               return <li key={record.id}>
                 <Link href={courseId ? schoolCourseHref(courseId, { revision: schoolTimetable.revision })
-                  : isAutomaticSchoolTimetableRecord(record.id) ? '/timetable?campus=pu#ecampus-timetable' : importHref}>
+                  : isAutomaticSchoolTimetableRecord(record.id) ? '/timetable?campus=pu' : importHref}>
                   {record.title}
                 </Link>
                 <p>{record.date ? <><time dateTime={record.date}>{record.date}</time>{' '}</> : null}

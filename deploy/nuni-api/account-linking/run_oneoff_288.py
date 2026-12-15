@@ -20,15 +20,20 @@ Modes:
   readonly290 — candidate-image machine running readonly-290.mjs (BEGIN READ ONLY):
                288/290 registration and checksums, plus the image's
                dist/migrations files compared with every schema_migrations row
-               (pending, unexpected records, checksum drift). Read-only.
+               (pending, unexpected records, checksum drift). 001_initial
+               must be registered with sha256(utf8(dist/schema.sql)); it is
+               not unexpected and not a pending runtime file. Missing,
+               unreadable, or drifted baseline fails closed. Read-only.
   migrate290 — apply only 290 when 288 is already registered. Sequence is
                readonly290, gate, Neon restore point (neonctl branches create
                pre-290-prod-<Taipei time>), timeout-preflight, migrate,
                readonly290 again. The gate refuses unless 288 is registered with
                ee03d488…, 290 is unregistered, the image's 290 file is 0f920ad8…,
                290 is the only pending migration (no 289 or other), no
-               registered migration is missing from the image and no registered
-               checksum drifted. No restore point, no migrate. Needs a probe-root
+               registered migration is missing from the image (except the
+               API's known 001_initial baseline, which must match the image
+               schema.sql checksum), and no registered checksum drifted.
+               No restore point, no migrate. Needs a probe-root
                record for the same image and --confirm=run-290-oneoff. Success
                needs 290 registered with 0f920ad8… afterwards. Never switches
                images or sets env: those stay manual (README).
@@ -39,7 +44,15 @@ Modes:
                time>, timeout-preflight, migrate, readonly290 again. The gate
                refuses unless 288 and 290 are registered with ee03d488… /
                0f920ad8…, pending is exactly 287 then 289 (no 286 or other),
-               unexpected and checksumDrift are empty. Needs a probe-root
+               unexpected is empty after dropping the API's known 001_initial
+               baseline, that baseline matches dist/schema.sql,
+               checksumDrift is empty, and the image's 287 / 289 files hash to
+               b3b2b66d… / dfdbf4c6…. After apply, both registered rows and
+               image hashes must still equal those constants (image==registered
+               of a different hash is not enough). platform_assistant_permissions must be
+               owned by nuni_migrator and neondb_owner must already have SET
+               privilege on that role; the migrate transaction then SET LOCAL
+               ROLE nuni_migrator. Needs a probe-root
                record and --confirm=run-287289-oneoff. --mode=migrate and
                --mode=migrate290 both refuse this pending set.
 
@@ -143,6 +156,15 @@ ASSIGNMENT_MIGRATION_CHECKSUM = 'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b
 TRONCLASS_PERMISSION_ID = '289_platform_assistant_tronclass_permission'
 TRONCLASS_PERMISSION_CHECKSUM = 'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75'
 PENDING_287_289 = (ASSIGNMENT_MIGRATION_ID, TRONCLASS_PERMISSION_ID)
+SET_OBJECT_OWNER_ENV = 'NUNI_287289_SET_OBJECT_OWNER'
+ALTER_TABLES_287289 = ('platform_assistant_permissions',)
+MANIFEST_TABLE = 'schema_migrations'
+# apps/api database.ts initialSchemaMigrationId. schema.sql bootstrap, not a
+# file under dist/migrations. Boot verify expects this one id with
+# schemaMigrationChecksum(utf8(dist/schema.sql)); any other registered id
+# without a matching file still fails.
+INITIAL_SCHEMA_MIGRATION_ID = '001_initial'
+CHECKSUM_HEX_RE = re.compile(r'^[0-9a-f]{64}$')
 RESTORE_POINT_290_PREFIX = 'pre-290-prod'
 RESTORE_POINT_290_RECORD = 'restore-point-290.json'
 RESTORE_POINT_287289_PREFIX = 'pre-287289-prod'
@@ -388,7 +410,7 @@ def load_serving_tls_env(runner):
     return serving_tls_env(parse_machines_list(stdout + '\n' + stderr))
 
 
-def machine_env(mode, tls_env=None):
+def machine_env(mode, tls_env=None, parent_mode=None):
     if mode == 'probe-root':
         return {}
     name = {
@@ -417,6 +439,8 @@ def machine_env(mode, tls_env=None):
     if mode in ('migrate', 'timeout-preflight'):
         env['NUNI_288_REQUIRED_ROLE'] = REQUIRED_ROLE
         env['NUNI_288_FORBIDDEN_ROLE'] = FORBIDDEN_ROLE
+    if parent_mode == 'migrate287289' and mode == 'migrate':
+        env[SET_OBJECT_OWNER_ENV] = '1'
     assert_tls_enforced(env)
     return env
 
@@ -724,7 +748,7 @@ def validate_owner_files(mode, files, inherited_migration_url=APP_HAS_MIGRATION_
     return 'neon-api'
 
 
-def file_locals(mode, files=None):
+def file_locals(mode, files=None, parent_mode=None):
     grants = HERE / 'apply-288-grants.mjs'
     sql = HERE / '288_runtime_grants.review-only.sql'
     readonly = HERE / 'readonly-288.mjs'
@@ -736,6 +760,7 @@ def file_locals(mode, files=None):
     fly_migrate = COMPOSED / 'fly-migrate.mjs'
     verifier = COMPOSED / 'verify-migration-session.mjs'
     timeout_preflight = HERE / 'timeout-preflight-288.mjs'
+    object_owner = HERE / 'object-owner-287289.mjs'
     files = files or {'url': None, 'token': None, 'request': None}
     inject = bool(files['url'] or files['token'] or files['request'])
     if mode == 'precheck':
@@ -749,6 +774,7 @@ def file_locals(mode, files=None):
         rows = [
             ('/opt/release/readonly-290.mjs', readonly290),
             ('/opt/release/apply-288-grants.mjs', grants),
+            ('/opt/release/object-owner-287289.mjs', object_owner),
         ]
         # readonly-290.mjs imports inject-owner-url.mjs for its TLS options.
         if not inject:
@@ -770,6 +796,8 @@ def file_locals(mode, files=None):
             ('/opt/release/verify-migration-session.mjs', verifier),
             ('/opt/release/fly-migrate.mjs', fly_migrate),
         ]
+        if parent_mode == 'migrate287289':
+            rows.append(('/opt/release/object-owner-287289.mjs', object_owner))
     elif mode == 'grantsB':
         rows = [
             ('/opt/release/apply-288-grants.mjs', grants),
@@ -810,9 +838,9 @@ def root_exec_config(cmd, env, *, ignore_app_secrets=False):
     return config
 
 
-def machine_config(mode, inject=True, tls_env=None):
+def machine_config(mode, inject=True, tls_env=None, parent_mode=None):
     cmd = machine_cmd(mode, inject=inject)
-    env = machine_env(mode, tls_env=tls_env)
+    env = machine_env(mode, tls_env=tls_env, parent_mode=parent_mode)
     if mode in ('migrate', 'timeout-preflight', 'probe-root'):
         # flyctl v0.4.118 MachineInit has no user field. processes[].user must
         # sit on the same process that has the full exec override. Empty
@@ -839,7 +867,7 @@ def machine_config(mode, inject=True, tls_env=None):
     return config
 
 
-def fly_run_argv(mode, image, name, files):
+def fly_run_argv(mode, image, name, files, parent_mode=None):
     argv = [
         'fly', 'machine', 'run', image,
         '-a', APP, '--region', REGION,
@@ -847,7 +875,7 @@ def fly_run_argv(mode, image, name, files):
         '--skip-dns-registration', '--detach',
         '--machine-config', f'/tmp/nuni-288-{mode}-machine.json',
     ]
-    for remote, local in file_locals(mode, files):
+    for remote, local in file_locals(mode, files, parent_mode=parent_mode):
         argv.extend(['--file-local', f'{remote}={local_file_arg(local)}'])
     refuse_forbidden_target(' '.join(argv))
     if URL_RE.search(' '.join(argv)):
@@ -883,8 +911,12 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file', tls_en
             'mode': step,
             'name': step_name,
             'image': step_image,
-            'argv': fly_run_argv(step, step_image, step_name, step_files),
-            'config': machine_config(step, inject=inject, tls_env=tls_env),
+            'argv': fly_run_argv(
+                step, step_image, step_name, step_files, parent_mode=mode,
+            ),
+            'config': machine_config(
+                step, inject=inject, tls_env=tls_env, parent_mode=mode,
+            ),
             'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
                      '--wait-timeout', WAIT_SLICE_DEFAULT],
             'status': ['fly', 'machines', 'list', '-a', APP, '--json'],
@@ -1108,6 +1140,18 @@ def _migration_entry(value):
     }
 
 
+def _baseline_entry(value):
+    value = value if isinstance(value, dict) else {}
+    expected = value.get('expectedChecksum')
+    checksum = value.get('checksum')
+    return {
+        'registered': bool(value.get('registered')),
+        'checksum': checksum if isinstance(checksum, str) else None,
+        'expectedChecksum': expected if isinstance(expected, str) else None,
+        'matchesExpected': bool(value.get('matchesExpected')),
+    }
+
+
 def parse_readonly290_logs(text, machine_id=None):
     report = None
     failed = False
@@ -1117,17 +1161,41 @@ def parse_readonly290_logs(text, machine_id=None):
             pending = _string_list(event.get('pending'))
             unexpected = _string_list(event.get('unexpected'))
             drift = _string_list(event.get('checksumDrift'))
-            if pending is None or unexpected is None or drift is None:
+            baseline = _baseline_entry(event.get('baseline'))
+            if (
+                pending is None
+                or unexpected is None
+                or drift is None
+                or not isinstance(baseline.get('expectedChecksum'), str)
+            ):
                 raise ValueError('readonly290-incomplete')
             report = {
                 'role': event.get('role'),
+                'migration287': _migration_entry(event.get('migration287')),
+                'migration289': _migration_entry(event.get('migration289')),
                 'migration288': _migration_entry(event.get('migration288')),
                 'migration290': _migration_entry(event.get('migration290')),
+                'baseline': baseline,
                 'pending': pending,
                 'unexpected': unexpected,
                 'checksumDrift': drift,
                 'imageCount': event.get('imageCount'),
                 'registeredCount': event.get('registeredCount'),
+                'objectOwners': _object_owner_rows(event.get('objectOwners')),
+                'objectOwnerRole': (
+                    event.get('objectOwnerRole')
+                    if isinstance(event.get('objectOwnerRole'), str) else None
+                ),
+                'objectOwnerSettable': event.get('objectOwnerSettable') is True,
+                'manifestOwner': (
+                    event.get('manifestOwner')
+                    if isinstance(event.get('manifestOwner'), str) else None
+                ),
+                'manifestInsertHeld': event.get('manifestInsertHeld') is True,
+                'objectOwnerGate': (
+                    event.get('objectOwnerGate')
+                    if isinstance(event.get('objectOwnerGate'), str) else None
+                ),
             }
         if name == 'migration.290.readonly_failed':
             failed = True
@@ -1136,6 +1204,78 @@ def parse_readonly290_logs(text, machine_id=None):
     if report is None:
         raise ValueError('readonly290-unconfirmed')
     return report
+
+
+def _object_owner_rows(value):
+    if not isinstance(value, list):
+        return None
+    rows = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        name = item.get('name')
+        owner = item.get('owner')
+        rows.append({
+            'schema': item.get('schema') if isinstance(item.get('schema'), str) else None,
+            'name': name if isinstance(name, str) else None,
+            'kind': item.get('kind') if isinstance(item.get('kind'), str) else None,
+            'owner': owner if isinstance(owner, str) else None,
+        })
+    return rows
+
+
+def object_owner_gate_reason(report):
+    """Refuse 287/289 unless the ALTER target is nuni_migrator and SET-able."""
+    objects = report.get('objectOwners')
+    if not isinstance(objects, list) or not objects:
+        return 'object-owner-unreported'
+    by_name = {row.get('name'): row for row in objects if isinstance(row, dict)}
+    for name in ALTER_TABLES_287289:
+        row = by_name.get(name)
+        if not row or not row.get('owner'):
+            return 'object-missing'
+        if row.get('owner') != FORBIDDEN_ROLE:
+            return 'object-owner-mismatch'
+    if report.get('objectOwnerSettable') is not True:
+        return 'owner-role-not-settable'
+    manifest = by_name.get(MANIFEST_TABLE)
+    if not manifest or not manifest.get('owner'):
+        return 'object-missing'
+    if manifest.get('owner') != FORBIDDEN_ROLE and report.get('manifestInsertHeld') is not True:
+        return 'schema-migrations-insert-not-held'
+    return None
+
+
+def blocking_unexpected(report):
+    """Registered ids missing from the image, excluding the API's known baseline.
+
+    dist/migrate.js / database.ts boot verify expects 001_initial from
+    schema.sql. Any other id without a matching dist/migrations file still
+    blocks. probe-root does not read schema_migrations. Checksum of
+    001_initial is a separate fail-closed gate (baseline_gate_reason).
+    """
+    return [
+        item for item in (report.get('unexpected') or [])
+        if item != INITIAL_SCHEMA_MIGRATION_ID
+    ]
+
+
+def baseline_gate_reason(report):
+    """Refuse unless 001_initial is registered with the image schema.sql hash.
+
+    Missing, non-hex, or drifted checksum blocks. Does not treat the
+    baseline as a pending runtime migration.
+    """
+    baseline = report.get('baseline') if isinstance(report.get('baseline'), dict) else {}
+    expected = baseline.get('expectedChecksum')
+    actual = baseline.get('checksum')
+    if not isinstance(expected, str) or CHECKSUM_HEX_RE.fullmatch(expected) is None:
+        return 'initial-schema-checksum-unverified'
+    if not baseline.get('registered'):
+        return 'initial-schema-missing'
+    if not isinstance(actual, str) or actual != expected or not baseline.get('matchesExpected'):
+        return 'initial-schema-checksum-mismatch'
+    return None
 
 
 def migrate290_refusals(report):
@@ -1157,11 +1297,37 @@ def migrate290_refusals(report):
         reasons.append('image-290-checksum-mismatch')
     if list(report.get('pending') or []) != [SCHOOLS_MIGRATION_ID]:
         reasons.append('other-pending-migrations')
-    if report.get('unexpected'):
+    if blocking_unexpected(report):
         reasons.append('unexpected-migration-records')
     if report.get('checksumDrift'):
         reasons.append('registered-checksum-drift')
+    baseline_reason = baseline_gate_reason(report)
+    if baseline_reason:
+        reasons.append(baseline_reason)
     return reasons
+
+
+def _hex64(value):
+    return isinstance(value, str) and bool(CHECKSUM_HEX_RE.fullmatch(value))
+
+
+def pinned_image_checksum_reason(entry, expected, *, unreported, mismatch):
+    checksum = entry.get('imageChecksum') if isinstance(entry, dict) else None
+    if not _hex64(checksum):
+        return unreported
+    if checksum != expected:
+        return mismatch
+    return None
+
+
+def pinned_registered_checksum(entry, expected):
+    if not isinstance(entry, dict):
+        return False
+    return (
+        bool(entry.get('registered'))
+        and entry.get('checksum') == expected
+        and entry.get('imageChecksum') == expected
+    )
 
 
 def migrate287289_refusals(report):
@@ -1169,6 +1335,8 @@ def migrate287289_refusals(report):
     reasons = []
     m288 = report.get('migration288') or {}
     m290 = report.get('migration290') or {}
+    m287 = report.get('migration287') or {}
+    m289 = report.get('migration289') or {}
     pending = list(report.get('pending') or [])
     if report.get('role') != REQUIRED_ROLE:
         reasons.append('role-not-owner')
@@ -1184,19 +1352,46 @@ def migrate287289_refusals(report):
         reasons.append('290-checksum-mismatch')
     if m290.get('imageChecksum') != SCHOOLS_MIGRATION_CHECKSUM:
         reasons.append('image-290-checksum-mismatch')
+    reason287 = pinned_image_checksum_reason(
+        m287, ASSIGNMENT_MIGRATION_CHECKSUM,
+        unreported='287-checksum-unreported',
+        mismatch='image-287-checksum-mismatch',
+    )
+    if reason287:
+        reasons.append(reason287)
+    reason289 = pinned_image_checksum_reason(
+        m289, TRONCLASS_PERMISSION_CHECKSUM,
+        unreported='289-checksum-unreported',
+        mismatch='image-289-checksum-mismatch',
+    )
+    if reason289:
+        reasons.append(reason289)
     if any(item.startswith('286_') for item in pending):
         reasons.append('includes-286')
     if pending != list(PENDING_287_289):
         reasons.append('pending-not-287-289')
-    if report.get('unexpected'):
+    if blocking_unexpected(report):
         reasons.append('unexpected-migration-records')
     if report.get('checksumDrift'):
         reasons.append('registered-checksum-drift')
+    baseline_reason = baseline_gate_reason(report)
+    if baseline_reason:
+        reasons.append(baseline_reason)
+    owner_reason = object_owner_gate_reason(report)
+    if owner_reason:
+        reasons.append(owner_reason)
     return reasons
 
 
 def migrate287289_verified(report):
-    return migrate290_verified(report)
+    if not migrate290_verified(report):
+        return False
+    return (
+        pinned_registered_checksum(
+            report.get('migration287') or {}, ASSIGNMENT_MIGRATION_CHECKSUM)
+        and pinned_registered_checksum(
+            report.get('migration289') or {}, TRONCLASS_PERMISSION_CHECKSUM)
+    )
 
 
 def migrate290_verified(report):
@@ -1210,14 +1405,18 @@ def migrate290_verified(report):
         and bool(m288.get('registered'))
         and m288.get('checksum') == MIGRATION_CHECKSUM
         and not report.get('pending')
-        and not report.get('unexpected')
+        and not blocking_unexpected(report)
         and not report.get('checksumDrift')
+        and baseline_gate_reason(report) is None
     )
 
 
 def readonly290_summary(report):
     m288 = report.get('migration288') or {}
     m290 = report.get('migration290') or {}
+    m287 = report.get('migration287') or {}
+    m289 = report.get('migration289') or {}
+    baseline = report.get('baseline') if isinstance(report.get('baseline'), dict) else {}
     return {
         'role': report.get('role'),
         'registered288': bool(m288.get('registered')),
@@ -1225,11 +1424,28 @@ def readonly290_summary(report):
         'registered290': bool(m290.get('registered')),
         'checksum290': m290.get('checksum'),
         'image290Checksum': m290.get('imageChecksum'),
+        'registered287': bool(m287.get('registered')),
+        'checksum287': m287.get('checksum'),
+        'image287Checksum': m287.get('imageChecksum'),
+        'registered289': bool(m289.get('registered')),
+        'checksum289': m289.get('checksum'),
+        'image289Checksum': m289.get('imageChecksum'),
+        'baselineRegistered': bool(baseline.get('registered')),
+        'checksumInitial': baseline.get('checksum'),
+        'expectedChecksumInitial': baseline.get('expectedChecksum'),
         'pending': list(report.get('pending') or []),
         'unexpected': list(report.get('unexpected') or []),
         'checksumDrift': list(report.get('checksumDrift') or []),
+        'expectedChecksum287': ASSIGNMENT_MIGRATION_CHECKSUM,
+        'expectedChecksum289': TRONCLASS_PERMISSION_CHECKSUM,
         'expectedChecksum288': MIGRATION_CHECKSUM,
         'expectedChecksum290': SCHOOLS_MIGRATION_CHECKSUM,
+        'objectOwners': list(report.get('objectOwners') or []),
+        'objectOwnerRole': report.get('objectOwnerRole'),
+        'objectOwnerSettable': report.get('objectOwnerSettable'),
+        'manifestOwner': report.get('manifestOwner'),
+        'manifestInsertHeld': report.get('manifestInsertHeld'),
+        'objectOwnerGate': report.get('objectOwnerGate'),
     }
 
 
@@ -2208,13 +2424,17 @@ def run_migrate287289(args, image, jobs, files, owner_source, tls_env, runner, r
     if not migrate287289_verified(after):
         emit_unknown(OneoffUnknown('287289-unverified-after-migrate'))
         return EXIT_UNKNOWN
+    m287 = after.get('migration287') or {}
+    m289 = after.get('migration289') or {}
     log_event('oneoff.287289.migrate_completed', {
         'requiredRole': REQUIRED_ROLE,
         'jobExit': migrated['evaluation']['jobExit'],
         'machineExit': migrated['exit'],
         'verified': True,
-        'checksum287': ASSIGNMENT_MIGRATION_CHECKSUM,
-        'checksum289': TRONCLASS_PERMISSION_CHECKSUM,
+        'checksum287': m287.get('checksum'),
+        'checksum289': m289.get('checksum'),
+        'imageChecksum287': m287.get('imageChecksum'),
+        'imageChecksum289': m289.get('imageChecksum'),
         'restorePoint': restore['name'],
         'restorePointId': restore['id'],
         'recordDir': record_dir,

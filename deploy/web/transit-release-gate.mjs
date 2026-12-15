@@ -118,10 +118,12 @@ function stopsFrom(rows, provider) {
     }).slice(0, 16).map((row) => ({id: row.id, name: text(row.name), city: CITY, lat: row.lat, lon: row.lon}));
 }
 
-async function collect(stops, queryArrivals, provider, now) {
+async function collect(stops, queryArrivals, provider, now, {sleep = defaultSleep, retryDelays = []} = {}) {
   if (!stops.length) fail('no-verified-campus-station');
+  // Retained stale arrivals never certify; re-ask, still requiring FRESH_MS.
+  for (let attempt = 0; ; attempt++) {
   const checked = [];
-  for (const stop of stops.slice(0, 3)) {
+  for (const stop of stops.slice(0, 8)) {
     const rows = await queryArrivals(stop.id);
     if (!Array.isArray(rows)) fail('invalid-arrival-response');
     const valid = rows.filter((row) => !provider || row?.StopUID === stop.id).map((row) => provider ? {
@@ -134,7 +136,9 @@ async function collect(stops, queryArrivals, provider, now) {
       stationCount: stops.length, stops, checked, directionVerified: true, sourceFreshnessVerified: true,
       countdownVerified: valid.some((row) => row.status === 0), physicalDeviceVerified: false};
   }
-  fail('no-fresh-directional-arrival');
+  if (attempt >= retryDelays.length) fail('no-fresh-directional-arrival');
+  await sleep(retryDelays[attempt]);
+  }
 }
 
 export async function probeTdx({ credentials = {clientId: process.env.TDX_CLIENT_ID, clientSecret: process.env.TDX_CLIENT_SECRET},
@@ -204,7 +208,8 @@ export async function probePublic(expectedRevision, {fetcher = fetch, now = Date
     return result[kind];
   };
   const stops = stopsFrom(await query({action:'campus',schoolId:'pu'},'stops'), false);
-  const report = await collect(stops, (stopId) => query({action:'arrivals',city:CITY,stopId},'arrivals'), false, now);
+  const report = await collect(stops, (stopId) => query({action:'arrivals',city:CITY,stopId},'arrivals'), false, now,
+    {sleep, retryDelays: [30_000, 60_000, 60_000]});
   return {...report, profile, transitReady:true, browserControlsVerified:false, origin:ORIGIN, revision:expectedRevision};
 }
 

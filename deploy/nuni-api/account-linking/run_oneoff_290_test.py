@@ -32,21 +32,81 @@ fly_run_name = fixtures.fly_run_name
 
 CHECKSUM_288 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
 CHECKSUM_290 = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
+CHECKSUM_287 = 'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf'
+CHECKSUM_289 = 'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75'
+BASELINE_CHECKSUM = 'f' * 64
 ID_288 = '288_platform_tronclass_entry_and_google_link'
 ID_290 = '290_platform_tronclass_login_schools'
+ID_287 = '287_platform_assistant_assignment_permission'
 ID_289 = '289_platform_assistant_tronclass_permission'
 OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_database'
 RESTORE_ID = 'br-quiet-lake-a1b2c3d4'
 
 
+def default_object_owners(owner='nuni_migrator'):
+    return [
+        {
+            'schema': 'public',
+            'name': 'platform_assistant_permissions',
+            'kind': 'table',
+            'owner': owner,
+        },
+        {
+            'schema': 'public',
+            'name': 'schema_migrations',
+            'kind': 'table',
+            'owner': owner,
+        },
+    ]
+
+
 def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290=False,
                      checksum290=None, image288=CHECKSUM_288, image290=CHECKSUM_290,
-                     pending=None, unexpected=None, drift=None, role='neondb_owner'):
+                     registered287=False, checksum287=None, image287=CHECKSUM_287,
+                     registered289=False, checksum289=None, image289=CHECKSUM_289,
+                     pending=None, unexpected=None, drift=None, role='neondb_owner',
+                     baseline_registered=True, baseline_checksum=BASELINE_CHECKSUM,
+                     baseline_expected=BASELINE_CHECKSUM,
+                     object_owners=None, object_owner_settable=True,
+                     manifest_insert_held=True, object_owner_gate=None,
+                     object_owner_role=None, manifest_owner=None):
     if pending is None:
         pending = [] if registered290 else [ID_290]
+    owners = default_object_owners() if object_owners is None else object_owners
+    alter_owner = None
+    for row in owners:
+        if row.get('name') == 'platform_assistant_permissions':
+            alter_owner = row.get('owner')
+            break
+    if object_owner_role is None:
+        object_owner_role = alter_owner
+    if manifest_owner is None:
+        for row in owners:
+            if row.get('name') == 'schema_migrations':
+                manifest_owner = row.get('owner')
+                break
+    if object_owner_gate is None:
+        if alter_owner != 'nuni_migrator':
+            object_owner_gate = 'object-owner-mismatch'
+        elif object_owner_settable is not True:
+            object_owner_gate = 'owner-role-not-settable'
     event = {
         'event': 'migration.290.readonly_completed',
         'role': role,
+        'migration287': {
+            'registered': registered287,
+            'checksum': checksum287 if registered287 else None,
+            'matchesExpected': registered287 and checksum287 == CHECKSUM_287,
+            'imageChecksum': image287,
+            'imageMatchesExpected': image287 == CHECKSUM_287,
+        },
+        'migration289': {
+            'registered': registered289,
+            'checksum': checksum289 if registered289 else None,
+            'matchesExpected': registered289 and checksum289 == CHECKSUM_289,
+            'imageChecksum': image289,
+            'imageMatchesExpected': image289 == CHECKSUM_289,
+        },
         'migration288': {
             'registered': registered288,
             'checksum': checksum288 if registered288 else None,
@@ -61,11 +121,26 @@ def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290
             'imageChecksum': image290,
             'imageMatchesExpected': image290 == CHECKSUM_290,
         },
+        'baseline': {
+            'registered': baseline_registered,
+            'checksum': baseline_checksum if baseline_registered else None,
+            'expectedChecksum': baseline_expected,
+            'matchesExpected': (
+                baseline_registered
+                and baseline_checksum == baseline_expected
+            ),
+        },
         'pending': pending,
         'unexpected': unexpected or [],
         'checksumDrift': drift or [],
         'imageCount': 290,
         'registeredCount': 289,
+        'objectOwners': owners,
+        'objectOwnerRole': object_owner_role,
+        'objectOwnerSettable': object_owner_settable,
+        'manifestOwner': manifest_owner,
+        'manifestInsertHeld': manifest_insert_held,
+        'objectOwnerGate': object_owner_gate,
     }
     return json.dumps(event) + '\n'
 
@@ -241,6 +316,10 @@ class Oneoff290Tests(unittest.TestCase):
         self.assertEqual(
             dry['restorePointArgv'][dry['restorePointArgv'].index('--parent') + 1],
             oneoff.NEON_PRODUCTION_BRANCH)
+        migrate_plan = next(plan for plan in plans if plan['mode'] == 'migrate')
+        self.assertNotIn(oneoff.SET_OBJECT_OWNER_ENV, migrate_plan['envKeys'])
+        self.assertNotIn('object-owner-287289.mjs', ' '.join(migrate_plan['argv']))
+        self.assertIn('object-owner-287289.mjs', ' '.join(plans[0]['argv']))
         self.assertNotIn('placeholder', output)
         self.assertNotIn('postgresql://', output)
         for machine in oneoff.FORBIDDEN_MACHINES:
@@ -271,6 +350,11 @@ class Oneoff290Tests(unittest.TestCase):
             'unexpected-migration-records': readonly290_logs(unexpected=[ID_289]),
             'registered-checksum-drift': readonly290_logs(drift=['287_platform_x']),
             'role-not-owner': readonly290_logs(role='nuni_migrator'),
+            'initial-schema-missing': readonly290_logs(baseline_registered=False),
+            'initial-schema-checksum-mismatch': readonly290_logs(
+                baseline_checksum='0' * 64),
+            'initial-schema-checksum-unverified': readonly290_logs(
+                baseline_expected='not-a-hash'),
         }
         for reason, logs in cases.items():
             with self.subTest(reason=reason):
@@ -289,6 +373,67 @@ class Oneoff290Tests(unittest.TestCase):
         self.assertEqual(oneoff.migrate290_refusals(report), ['other-pending-migrations'])
         ready = oneoff.parse_readonly290_logs(readonly290_logs())
         self.assertEqual(oneoff.migrate290_refusals(ready), [])
+
+    def test_gate_allows_the_api_schema_sql_baseline_and_refuses_any_other_unexpected(self):
+        self.assertEqual(oneoff.INITIAL_SCHEMA_MIGRATION_ID, '001_initial')
+        baseline = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_initial']))
+        self.assertEqual(oneoff.migrate290_refusals(baseline), [])
+        other = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_initial', ID_289]))
+        self.assertEqual(oneoff.migrate290_refusals(other), ['unexpected-migration-records'])
+        unknown = oneoff.parse_readonly290_logs(
+            readonly290_logs(unexpected=['001_not_the_baseline']))
+        self.assertEqual(oneoff.migrate290_refusals(unknown), ['unexpected-migration-records'])
+        applied = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            unexpected=['001_initial']))
+        self.assertTrue(oneoff.migrate290_verified(applied))
+        drifted = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            unexpected=['001_initial', ID_289]))
+        self.assertFalse(oneoff.migrate290_verified(drifted))
+        missing = oneoff.parse_readonly290_logs(readonly290_logs(baseline_registered=False))
+        self.assertEqual(oneoff.migrate290_refusals(missing), ['initial-schema-missing'])
+        wrong = oneoff.parse_readonly290_logs(readonly290_logs(baseline_checksum='0' * 64))
+        self.assertEqual(oneoff.migrate290_refusals(wrong), ['initial-schema-checksum-mismatch'])
+        null = oneoff.parse_readonly290_logs(readonly290_logs(baseline_checksum=None))
+        self.assertEqual(oneoff.migrate290_refusals(null), ['initial-schema-checksum-mismatch'])
+        unverified = oneoff.parse_readonly290_logs(readonly290_logs(baseline_expected='not-a-hash'))
+        self.assertEqual(
+            oneoff.migrate290_refusals(unverified), ['initial-schema-checksum-unverified'])
+        applied_missing = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            baseline_registered=False))
+        self.assertFalse(oneoff.migrate290_verified(applied_missing))
+        applied_wrong = oneoff.parse_readonly290_logs(readonly290_logs(
+            registered290=True, checksum290=CHECKSUM_290, pending=[],
+            baseline_checksum='0' * 64))
+        self.assertFalse(oneoff.migrate290_verified(applied_wrong))
+
+    def test_live_migrate290_allows_001_initial(self):
+        runner = Runner(FakeFly(sequence_logs(readonly=[
+            readonly290_logs(unexpected=['001_initial']),
+            readonly290_logs(
+                registered290=True, checksum290=CHECKSUM_290, pending=[],
+                unexpected=['001_initial']),
+        ])))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate290(runner, directory)
+            self.assertEqual(code, oneoff.EXIT_OK, output)
+            self.assertTrue((record / oneoff.RESTORE_POINT_290_RECORD).exists())
+
+    def test_live_migrate290_refuses_baseline_checksum_drift_before_restore(self):
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=readonly290_logs(baseline_checksum='0' * 64))))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate290(runner, directory)
+            self.assertFalse((record / oneoff.RESTORE_POINT_290_RECORD).exists())
+        self.assert_no_write(runner, code, output)
+        refused = next(event for event in self.events(output)
+                       if event['event'] == 'oneoff.290.migrate_refused')
+        self.assertIn('initial-schema-checksum-mismatch', refused['reasons'])
+        self.assertFalse(refused['restorePointCreated'])
 
     def test_live_migrate290_runs_restore_point_then_preflight_then_migrate_then_verifies(self):
         runner = Runner(FakeFly(sequence_logs()))
@@ -429,7 +574,11 @@ class Oneoff290Tests(unittest.TestCase):
     def test_live_readonly290_reports_the_gate_without_writing(self):
         for logs, gate_open in (
             (readonly290_logs(), True),
+            (readonly290_logs(unexpected=['001_initial']), True),
             (readonly290_logs(pending=[ID_289, ID_290]), False),
+            (readonly290_logs(unexpected=['001_not_the_baseline']), False),
+            (readonly290_logs(baseline_registered=False), False),
+            (readonly290_logs(baseline_checksum='0' * 64), False),
         ):
             with self.subTest(gate_open=gate_open):
                 runner = Runner(FakeFly({'readonly': logs}))
@@ -459,6 +608,16 @@ class Oneoff290Tests(unittest.TestCase):
             oneoff.parse_readonly290_logs(
                 json.dumps({'event': 'migration.290.readonly_completed', 'role': 'neondb_owner'})
                 + '\n')
+        with self.assertRaisesRegex(ValueError, 'readonly290-incomplete'):
+            oneoff.parse_readonly290_logs(json.dumps({
+                'event': 'migration.290.readonly_completed',
+                'role': 'neondb_owner',
+                'migration288': {},
+                'migration290': {},
+                'pending': [ID_290],
+                'unexpected': [],
+                'checksumDrift': [],
+            }) + '\n')
 
 
 if __name__ == '__main__':
