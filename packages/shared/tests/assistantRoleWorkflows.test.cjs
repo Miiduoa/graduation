@@ -10,7 +10,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, filename);
 const { ASSISTANT_ROLE_WORKFLOWS, assistantWorkContextFromQuestion, getAssistantRoleWorkflow, CLUB_PREPARATION_PLAN_PROMPT } = require('../src/assistantRoleWorkflows.ts');
-const { getAssistantService } = require('../src/assistantServices.ts');
+const { assistantServiceHref } = require('../src/assistantServices.ts');
 require.extensions['.ts'] = original;
 
 test('prefilled teacher and merchant tasks choose examples without interpreting a role claim as authority', () => {
@@ -31,7 +31,9 @@ test('management tasks use existing workspace links and never invent approval or
   assert.match(operator.purpose, /管理操作請到管理工作區/);
   const staff = getAssistantRoleWorkflow('staff');
   assert.deepEqual(staff.services.map(service => service.id), ['leave-review', 'teacher-appeals']);
-  assert.equal(getAssistantService(staff.services[1].id).href, '/teacher/appeals');
+  const appeals = staff.services.find(service => service.label === '開啟課務申訴審核');
+  assert.equal(appeals.id, 'teacher-appeals');
+  assert.equal(assistantServiceHref(appeals.id, 'pu', 'platform'), '/teacher/appeals?schoolId=pu');
   assert.match(staff.purpose, /原工作區的指派資格/);
 });
 
