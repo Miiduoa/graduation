@@ -228,6 +228,42 @@ describe('independent TronClass source', () => {
     expect(peak).toBe(3);
   });
 
+  it('does not release a budget-limited snapshot after the bound identity is replaced', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchHomeworkPage).mockImplementation((_cookies, _course, _page, _size, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(new Error('private transport cancellation')), { once: true });
+      }));
+    bindings.assertCurrent.mockImplementation(async () => {
+      if (Date.now() >= 100) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })(
+      'platform:pa_fixture',
+      { revision: binding.revision },
+    );
+    const result = expect(pending).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    await vi.advanceTimersByTimeAsync(100);
+    await result;
+  });
+
+  it('bounds a stalled identity check after the course directory is ready', async () => {
+    vi.useFakeTimers();
+    const { source, bindings } = setup();
+    let directoryReady = false;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => {
+      directoryReady = true;
+      return options.status === 'ongoing' ? [course] : [];
+    });
+    bindings.assertCurrent.mockImplementation(async () => {
+      if (directoryReady) return new Promise(() => {});
+    });
+    const pending = createTronClassIntegrationReader({ source, bindings, budgetMs: 100 })('platform:pa_fixture');
+    const result = expect(pending).rejects.toMatchObject({ code: 'TRONCLASS_READ_TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(101);
+    await result;
+  });
+
   it('preserves the other verified coursework when only the school-wide announcement feed fails', async () => {
     const { reader, source } = setup();
     vi.mocked(source.fetchSiteAnnouncements).mockResolvedValue({ ok: false, status: 503 });

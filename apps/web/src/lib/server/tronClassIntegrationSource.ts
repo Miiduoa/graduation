@@ -477,32 +477,52 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         throw stop(timeout());
       }
     };
+    const raceUntilDeadline = async <T>(work: Promise<T>): Promise<T> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const remaining = Math.max(1, deadline - now());
+      const expired = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(timeout()), remaining);
+      });
+      try {
+        return await Promise.race([work, expired]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    };
     // Recheck the captured LMS user on every school call. A legacy snapshot
     // without userId keeps boundUserId unset so assertCurrent skips that
     // comparison and an already-connected owner is not kicked off.
     let boundUserId: number | undefined;
     let boundRevision: string;
-    const checkBinding = async (revision: string) => {
-      active();
+    const verifyBinding = async (revision: string) => {
       try {
-        await bindings.assertCurrent(ownerKey, revision, boundUserId);
+        await raceUntilDeadline(bindings.assertCurrent(ownerKey, revision, boundUserId));
       } catch (error) {
+        if (error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT') throw error;
         // A failed binding check is never an ordinary partial school-feed error.
         // Abort siblings even when the session expires or its store is unavailable.
         // Revoke sibling reads before any stale identity can publish a partial result.
         throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'));
       }
-      active();
     };
-    const checkGrant = async (grant: TronClassSnapshotAuthorization) => {
-      active();
+    const verifyGrant = async (grant: TronClassSnapshotAuthorization) => {
       try {
-        await grant.assertGrant();
+        await raceUntilDeadline(grant.assertGrant());
       } catch (error) {
+        if (error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT') throw error;
         // A revoked or unverifiable Agent grant is not a partial school-feed
         // failure. Cancel siblings before another request can use that grant.
         throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_AGENT_UNAVAILABLE'));
       }
+    };
+    const checkBinding = async (revision: string) => {
+      active();
+      await verifyBinding(revision);
+      active();
+    };
+    const checkGrant = async (grant: TronClassSnapshotAuthorization) => {
+      active();
+      await verifyGrant(grant);
       active();
     };
     const read: ReadStep = async request => {
@@ -578,14 +598,10 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
           deadline, keepPartialOnBudget: () => { keepPartialOnBudget = true; },
         });
         // Consent can change while the last school response is in flight.
-        // Do not release the assembled snapshot without rechecking the grant.
-        try {
-          if (authorization) await checkGrant(authorization);
-          await check();
-        } catch (error) {
-          if (!(keepPartialOnBudget && !failure && error instanceof NuniError && error.code === 'TRONCLASS_READ_TIMEOUT'))
-            throw error;
-        }
+        // Recheck identity even after the school-read budget is exhausted;
+        // a timeout here is a hung store, not a partial school feed.
+        if (authorization) await verifyGrant(authorization);
+        await verifyBinding(boundRevision);
         return result;
       } catch (error) {
         let reason = error;
