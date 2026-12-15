@@ -936,9 +936,14 @@ export function AdminSchoolDetail({
                   >
                     管理校園公告
                   </Link>
-                  <span className={styles.muted}>
-                    公告由校方帳號發布，開啟後會確認你在該校的身分。
-                  </span>
+                </li>
+                <li>
+                  <Link
+                    className={styles.link}
+                    href={`/admin/course-verifications?schoolId=${encodeURIComponent(tenantId)}&campus=${encodeURIComponent(tenantId)}`}
+                  >
+                    課程認證
+                  </Link>
                 </li>
               </ul>
             </section>

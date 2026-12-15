@@ -75,6 +75,22 @@ it.each([
   expect(event?.appRegistrationConfigured).toBe(false);
 });
 
+it('omits events marked hidden from public pages and detail reads', async () => {
+  vi.mocked(getDocsFromServer).mockResolvedValueOnce(
+    snapshot([
+      eventDocument('open', 'schools/pu/clubEvents'),
+      eventDocument('hidden', 'schools/pu/clubEvents', { visible: false }),
+    ]) as never,
+  );
+  await expect(loadCampusEventPage('pu')).resolves.toMatchObject({
+    items: [{ id: 'open' }],
+  });
+  vi.mocked(getDocFromServer).mockResolvedValueOnce(
+    eventDocument('hidden', 'schools/pu/clubEvents', { visible: false }) as never,
+  );
+  await expect(loadCampusEvent('pu', 'hidden', 'school-club-events')).resolves.toBeNull();
+});
+
 it.each([true, false])('keeps club registration in the app and reflects enabled=%s', async (enabled) => {
   const closesAt = '2026-12-16T15:59:00.000Z';
   vi.mocked(getDocFromServer).mockResolvedValueOnce(eventDocument('e1', 'schools/pu/clubEvents', {

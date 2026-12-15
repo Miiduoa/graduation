@@ -3,12 +3,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { CourseVerificationItem } from '@campus/shared/src/courseVerification';
 import { CourseVerificationAdmin } from './CourseVerificationAdmin';
+import { listOperatorCourseVerifications } from '@/lib/platformOversightClient';
 
 const env = vi.hoisted(() => ({
   uid: 'admin',
   school: 'pu',
   role: 'admin',
   status: 'ready',
+  operator: false,
   call: vi.fn(),
   people: vi.fn(),
 }));
@@ -21,6 +23,22 @@ vi.mock('@/components/SiteShell', () => ({
 vi.mock('@/lib/useSchoolRole', () => ({
   useSchoolRoleState: () => ({ role: env.role, status: env.status, retry: vi.fn() }),
 }));
+vi.mock('@/features/nuni/Session', () => ({
+  useNuniSession: () => ({
+    session: env.operator
+      ? {
+          isPlatformOperator: true,
+          platformAccountId: 'pa_1',
+          context: 'c'.repeat(43),
+        }
+      : null,
+    loading: false,
+    error: '',
+    pendingLogout: false,
+    refresh: vi.fn(),
+    logout: vi.fn(),
+  }),
+}));
 vi.mock('@/lib/useCampusBrowseContext', () => ({
   useCampusBrowseContext: () => ({
     schoolId: env.school,
@@ -30,6 +48,10 @@ vi.mock('@/lib/useCampusBrowseContext', () => ({
   }),
 }));
 vi.mock('@/lib/callableFallback', () => ({ callWithHostedFallback: env.call }));
+vi.mock('@/lib/platformOversightClient', () => ({
+  listOperatorCourseVerifications: vi.fn(),
+  decideOperatorCourseVerification: vi.fn(),
+}));
 vi.mock('@/lib/community/firestore', () => ({ fetchSchoolDirectoryProfiles: env.people }));
 
 function course(
@@ -68,6 +90,7 @@ beforeEach(() => {
   env.school = 'pu';
   env.role = 'admin';
   env.status = 'ready';
+  env.operator = false;
   env.people.mockResolvedValue([{ uid: 'owner-A', displayName: '陳老師', department: '資管系' }]);
 });
 
@@ -248,4 +271,18 @@ it('stops a prior campus batch when the account or school changes', async () => 
   await act(async () => finish(receipt('A')));
   expect(decisionCalls()).toHaveLength(1);
   expect(screen.queryByText('課程 A')).toBeNull();
+});
+
+it('lets a platform operator list course verifications without a school-admin role', async () => {
+  env.operator = true;
+  env.uid = '';
+  env.role = 'student';
+  vi.mocked(listOperatorCourseVerifications).mockResolvedValue({
+    courses: [course('A')],
+    truncated: false,
+  });
+  render(<CourseVerificationAdmin />);
+  expect(await screen.findByRole('button', { name: /課程 A/ })).toBeTruthy();
+  expect(env.call).not.toHaveBeenCalled();
+  expect(screen.queryByRole('heading', { name: '沒有課程認證權限' })).toBeNull();
 });

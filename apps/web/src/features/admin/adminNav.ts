@@ -11,7 +11,13 @@ export type AdminSection =
   | 'merchant-directory'
   | 'store-staff'
   | 'boards'
-  | 'audit';
+  | 'audit'
+  | 'lost-found'
+  | 'clubs'
+  | 'events'
+  | 'data-sources'
+  | 'campus-announcements'
+  | 'course-verifications';
 
 export type ReportStateFilter = 'open' | 'hidden' | 'dismissed';
 
@@ -51,7 +57,28 @@ export const sectionMeta: Record<AdminSection, { label: string; heading: string 
   'store-staff': { label: '店員', heading: '店員' },
   boards: { label: '公開看板', heading: '公開看板' },
   audit: { label: '稽核紀錄', heading: '稽核紀錄' },
+  'lost-found': { label: '失物', heading: '失物' },
+  clubs: { label: '社團', heading: '社團' },
+  events: { label: '活動', heading: '活動' },
+  'data-sources': { label: '學校資料來源', heading: '學校資料來源' },
+  'campus-announcements': { label: '校園公告', heading: '校園公告' },
+  'course-verifications': { label: '課程認證', heading: '課程認證' },
 };
+
+export const schoolScopedSections: AdminSection[] = [
+  'schools',
+  'data-sources',
+  'campus-announcements',
+  'course-verifications',
+];
+const reviewScopedSections: AdminSection[] = [
+  'school-review',
+  'merchants',
+  'affiliation',
+  'lost-found',
+  'clubs',
+  'events',
+];
 
 /**
  * The flat sidebar (Figma D09). A group with more than one section shows its
@@ -60,8 +87,18 @@ export const sectionMeta: Record<AdminSection, { label: string; heading: string 
 export const navGroups: Array<{ label: string; sections: AdminSection[] }> = [
   { label: '營運總覽', sections: ['overview'] },
   { label: '資格審核', sections: ['school-review', 'merchants', 'affiliation'] },
-  { label: '學校與成員', sections: ['schools', 'merchant-directory', 'store-staff'] },
-  { label: '內容與檢舉', sections: ['reports', 'boards'] },
+  {
+    label: '學校與成員',
+    sections: [
+      'schools',
+      'merchant-directory',
+      'store-staff',
+      'data-sources',
+      'campus-announcements',
+      'course-verifications',
+    ],
+  },
+  { label: '內容與檢舉', sections: ['reports', 'boards', 'lost-found', 'clubs', 'events'] },
   { label: '稽核紀錄', sections: ['audit'] },
 ];
 
@@ -160,12 +197,9 @@ export function parseAdminHash(hash: string): AdminLocation {
   return {
     section,
     overviewCompleted: section === 'overview' && readParam(params, 'queue') === 'completed',
-    schoolId: section === 'schools' ? selected : null,
+    schoolId: schoolScopedSections.includes(section) ? selected : null,
     reportId: section === 'reports' ? selected : null,
-    reviewId:
-      section === 'school-review' || section === 'merchants' || section === 'affiliation'
-        ? selected
-        : null,
+    reviewId: reviewScopedSections.includes(section) ? selected : null,
     reportState,
     schoolQuery: section === 'schools' ? readParam(params, 'q') : '',
     schoolLifecycle: section === 'schools' ? schoolLifecycle : 'all',
@@ -182,19 +216,17 @@ export function serializeAdminHash(location: AdminLocation): string {
   let path: string = location.section;
   if (location.section === 'overview') {
     if (location.overviewCompleted) params.set('queue', 'completed');
-  } else if (location.section === 'schools') {
+  } else if (schoolScopedSections.includes(location.section)) {
     if (location.schoolId) path += `/${encodeURIComponent(location.schoolId)}`;
-    if (location.schoolQuery) params.set('q', location.schoolQuery);
-    if (location.schoolLifecycle !== 'all') params.set('lifecycle', location.schoolLifecycle);
-    if (location.schoolsCreate && !location.schoolId) params.set('create', '1');
+    if (location.section === 'schools') {
+      if (location.schoolQuery) params.set('q', location.schoolQuery);
+      if (location.schoolLifecycle !== 'all') params.set('lifecycle', location.schoolLifecycle);
+      if (location.schoolsCreate && !location.schoolId) params.set('create', '1');
+    }
   } else if (location.section === 'reports') {
     if (location.reportId) path += `/${encodeURIComponent(location.reportId)}`;
     if (location.reportState !== 'open') params.set('state', location.reportState);
-  } else if (
-    location.section === 'school-review' ||
-    location.section === 'merchants' ||
-    location.section === 'affiliation'
-  ) {
+  } else if (reviewScopedSections.includes(location.section)) {
     if (location.reviewId) path += `/${encodeURIComponent(location.reviewId)}`;
   } else if (location.section === 'boards') {
     if (location.boardsCreate) params.set('create', '1');

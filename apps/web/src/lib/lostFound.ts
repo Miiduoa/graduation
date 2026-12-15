@@ -288,6 +288,7 @@ function readItem(
 ): LostFoundItem | null {
   if (!snapshot.exists()) return null;
   const row = snapshot.data();
+  if (row.visible === false) return null;
   if ((!canonical && row.schoolId !== schoolId) || (row.schoolId && row.schoolId !== schoolId)) {
     return null;
   }

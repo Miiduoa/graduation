@@ -21,6 +21,7 @@ import {
   sessionContext,
   setCookie,
 } from './nuni/server';
+import { handlePlatformOversight, isPlatformOversightPath } from './platformOversightGateway';
 
 const tenant = '[a-z0-9][a-z0-9-]{0,78}[a-z0-9]';
 const identifier = '[A-Za-z0-9_-]{1,120}';
@@ -136,6 +137,11 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
     if (!principal.isPlatformOperator) throw new NuniError(403, 'OPERATOR_REQUIRED');
     if (segments[0] === 'store-staff')
       return await handleFoodCounterAdmin(request, path, principal.platformAccountId);
+    if (isPlatformOversightPath(path)) {
+      return await handlePlatformOversight(request, path, {
+        platformAccountId: principal.platformAccountId,
+      });
+    }
     if (request.method === 'GET') {
       if (path === 'capabilities') {
         query(request, {});

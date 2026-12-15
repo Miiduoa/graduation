@@ -10,6 +10,11 @@ import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
 import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { Button } from '@/components/ui/Button';
+import { useNuniSession } from '@/features/nuni/Session';
+import {
+  decideOperatorCourseVerification,
+  listOperatorCourseVerifications,
+} from '@/lib/platformOversightClient';
 import {
   fetchSchoolDirectoryProfiles,
   type SchoolDirectoryProfile,
@@ -56,14 +61,16 @@ function formatDate(value: string | null) {
 
 export function CourseVerificationAdmin() {
   const { user, loading, error } = useAuth();
+  const nuni = useNuniSession();
+  const operator = !nuni.loading && nuni.session?.isPlatformOperator === true;
   const campus = useCampusBrowseContext();
   const uid = !loading && !error && !user?.isAnonymous ? user?.uid : null;
   const schoolId = campus.status === 'ready' ? campus.schoolId : null;
-  const role = useSchoolRoleState(uid, schoolId);
+  const role = useSchoolRoleState(operator ? null : uid, schoolId);
   let content;
-  if (loading || campus.status === 'loading' || role.status === 'loading') {
+  if (nuni.loading || loading || campus.status === 'loading' || (!operator && role.status === 'loading')) {
     content = <p role="status">正在確認本校管理員資格…</p>;
-  } else if (!uid) {
+  } else if (!uid && !operator) {
     const path = '/admin/course-verifications' + campus.schoolSearch;
     content = (
       <SignInPrompt>
@@ -78,7 +85,7 @@ export function CourseVerificationAdmin() {
         <Link href="/">返回今天並選擇學校</Link>
       </>
     );
-  } else if (role.status === 'error' || role.role !== 'admin') {
+  } else if (!operator && (role.status === 'error' || role.role !== 'admin')) {
     content = (
       <>
         <h2>{role.status === 'error' ? '無法確認課程認證權限' : '沒有課程認證權限'}</h2>
@@ -89,10 +96,11 @@ export function CourseVerificationAdmin() {
   } else {
     content = (
       <VerificationWorkspace
-        key={JSON.stringify([uid, schoolId])}
-        uid={uid}
+        key={JSON.stringify([operator ? nuni.session?.platformAccountId : uid, schoolId])}
+        uid={uid ?? ''}
         schoolId={schoolId}
         schoolName={campus.schoolName}
+        operatorContext={operator ? nuni.session?.context : null}
       />
     );
   }
@@ -111,10 +119,12 @@ function VerificationWorkspace({
   uid,
   schoolId,
   schoolName,
+  operatorContext,
 }: {
   uid: string;
   schoolId: string;
   schoolName: string;
+  operatorContext: string | null | undefined;
 }) {
   const [list, setList] = useState<CourseVerificationList | null>(null);
   const [loadFailure, setLoadFailure] = useState('');
@@ -144,7 +154,9 @@ function VerificationWorkspace({
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    void readVerificationList(uid, schoolId, AbortSignal.any([signal, AbortSignal.timeout(25000)]))
+    void (operatorContext
+      ? listOperatorCourseVerifications(operatorContext, schoolId)
+      : readVerificationList(uid, schoolId, AbortSignal.any([signal, AbortSignal.timeout(25000)])))
       .then((data) => {
         if (signal.aborted) return;
         setList(data);
@@ -169,7 +181,7 @@ function VerificationWorkspace({
           );
       });
     return () => controller.abort();
-  }, [revision, schoolId, uid]);
+  }, [revision, schoolId, uid, operatorContext]);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [mode, list, loadFailure]);
@@ -233,19 +245,22 @@ function VerificationWorkspace({
         rows[index] = { course, state: '處理中' };
         publish();
         try {
-          const result = await sendVerification(
-            uid,
-            {
-              schoolId,
-              groupId: course.id,
-              expectedStatus: course.verification.status,
-              decision,
-              ...(decision === 'reject'
-                ? { reason: note.trim() || null }
-                : { note: batch ? '批量認證' : note.trim() || null }),
-            },
-            AbortSignal.any([signal, AbortSignal.timeout(25000)]),
-          );
+          const payload = {
+            schoolId,
+            groupId: course.id,
+            expectedStatus: course.verification.status,
+            decision,
+            ...(decision === 'reject'
+              ? { reason: note.trim() || null }
+              : { note: batch ? '批量認證' : note.trim() || null }),
+          };
+          const result = operatorContext
+            ? await decideOperatorCourseVerification(operatorContext, payload)
+            : await sendVerification(
+                uid,
+                payload,
+                AbortSignal.any([signal, AbortSignal.timeout(25000)]),
+              );
           rows[index] = {
             course,
             state: result.alreadyDecided
@@ -395,7 +410,7 @@ function VerificationWorkspace({
         </>
       );
     const status = focus.verification.status;
-    const block = approvalBlock(focus, uid);
+    const block = approvalBlock(focus, operatorContext ? '' : uid);
     if (mode === 'reject')
       return (
         <>
@@ -555,7 +570,7 @@ function VerificationWorkspace({
       </div>
       <section className={styles.items} aria-label="課程清單">
         {visible.map((course) => {
-          const block = approvalBlock(course, uid);
+          const block = approvalBlock(course, operatorContext ? '' : uid);
           const action = mode === 'batch' && !block && course.memberCount !== null;
           const label =
             course.verification.status === 'unverified' && block

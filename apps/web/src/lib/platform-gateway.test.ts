@@ -849,3 +849,27 @@ it.each([
   expect(response.status).toBe(status);
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it('rejects oversight routes before operator lookup when the session is missing', async () => {
+  expect(
+    (await handlePlatformAdmin(req('platform-admin/oversight/lost-found'), ['oversight', 'lost-found']))
+      .status,
+  ).toBe(401);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('never fetches oversight data for a signed-in account that is not a platform operator', async () => {
+  fetcher.mockResolvedValue(
+    json({ authenticated: true, platformAccountId: account, isPlatformOperator: false }),
+  );
+  expect(
+    (
+      await handlePlatformAdmin(req('platform-admin/oversight/lost-found', { auth: true }), [
+        'oversight',
+        'lost-found',
+      ])
+    ).status,
+  ).toBe(403);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0][0]).toMatch(/sessions\/current$/);
+});

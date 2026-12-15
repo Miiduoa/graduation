@@ -14,9 +14,14 @@ import {
   sectionMeta,
   tryParseAdminHash,
   writeAdminLocation,
+  schoolScopedSections,
   type AdminLocation,
   type SchoolLifecycleFilter,
 } from './adminNav';
+import { AdminContentModeration } from './AdminContentModeration';
+import { AdminDataSources } from './AdminDataSources';
+import { AdminCampusAnnouncements } from './AdminCampusAnnouncements';
+import { AdminCourseVerifications } from './AdminCourseVerifications';
 import { AdminAudit } from './AdminAudit';
 import { AdminBoards } from './AdminBoards';
 import { AdminOverview } from './AdminOverview';
@@ -212,7 +217,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
       schoolId:
         patch.schoolId !== undefined
           ? patch.schoolId
-          : patch.section && patch.section !== 'schools'
+          : patch.section && !schoolScopedSections.includes(patch.section)
             ? null
             : previous.schoolId,
       schoolsCreate:
@@ -487,6 +492,41 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 onState={(reportState) =>
                   go({ section: 'reports', reportState, reportId: null }, 'replace')
                 }
+              />
+            ) : location.section === 'lost-found' ||
+              location.section === 'clubs' ||
+              location.section === 'events' ? (
+              <AdminContentModeration
+                kind={location.section}
+                context={context}
+                suspended={suspended}
+                selectedId={location.reviewId}
+                onDraftChange={onContentDraftChange}
+                onSelect={(reviewId) => go({ section: location.section, reviewId })}
+              />
+            ) : location.section === 'data-sources' ? (
+              <AdminDataSources
+                context={context}
+                suspended={suspended}
+                selectedId={location.schoolId}
+                onDraftChange={onContentDraftChange}
+                onSelect={(schoolId) => go({ section: 'data-sources', schoolId })}
+              />
+            ) : location.section === 'campus-announcements' ? (
+              <AdminCampusAnnouncements
+                context={context}
+                suspended={suspended}
+                selectedId={location.schoolId}
+                onDraftChange={onContentDraftChange}
+                onSelect={(schoolId) => go({ section: 'campus-announcements', schoolId })}
+              />
+            ) : location.section === 'course-verifications' ? (
+              <AdminCourseVerifications
+                context={context}
+                suspended={suspended}
+                selectedId={location.schoolId}
+                onDraftChange={onContentDraftChange}
+                onSelect={(schoolId) => go({ section: 'course-verifications', schoolId })}
               />
             ) : (
               <AdminAudit

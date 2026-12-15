@@ -475,6 +475,28 @@ it('lists the complete collection without a silent 100-row cap', async () => {
   expect(rows.some((row) => row.id === 'item-100' && row.userId === 'alice')).toBe(true);
 });
 
+it('omits items marked hidden from the public school list and detail', async () => {
+  const hidden = {
+    id: 'hidden-1',
+    exists: () => true,
+    data: () => openItem({ title: '已下架', visible: false }),
+    ref: 'schools/pu/lostFound/hidden-1',
+  };
+  const open = {
+    id: 'open-1',
+    exists: () => true,
+    data: () => openItem({ title: '尋找中' }),
+    ref: 'schools/pu/lostFound/open-1',
+  };
+  vi.mocked(getDocsFromServer)
+    .mockResolvedValueOnce({ docs: [hidden, open] } as never)
+    .mockResolvedValueOnce({ docs: [] } as never);
+  const rows = await listLostFoundItems('pu');
+  expect(rows.map((row) => row.id)).toEqual(['open-1']);
+  records['schools/pu/lostFound/hidden-1'] = openItem({ visible: false });
+  await expect(getLostFoundItem('hidden-1', 'pu')).resolves.toBeNull();
+});
+
 it('formats calendar dates in Taipei without inventing a clock time', () => {
   expect(formatLostFoundCalendarDate('2026-10-24')).toBe('2026/10/24');
   expect(formatLostFoundCalendarDate('2026-10-24T00:00:00.000Z')).toBe('2026/10/24');

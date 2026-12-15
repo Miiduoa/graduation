@@ -317,7 +317,11 @@ export async function loadCampusEventPage(
     const snapshot = await getDocsFromServer(query(collection(db, ...path), ...constraints));
     if (snapshot.empty && !cursor && source !== EVENT_SOURCES[EVENT_SOURCES.length - 1]) continue;
     const documents = snapshot.docs.slice(0, EVENT_PAGE_SIZE);
-    const items = documents.map((document) => ({ ...event(document, schoolId), source }));
+    const items = documents.flatMap((document) =>
+      document.data()?.visible === false
+        ? []
+        : [{ ...event(document, schoolId), source }],
+    );
     return {
       items,
       source,
@@ -344,6 +348,7 @@ export async function loadCampusEvent(
     if (!snapshot.exists()) continue;
     const data = snapshot.data()!;
     if (candidate === 'legacy-events' && data.schoolId !== schoolId) return null;
+    if (data.visible === false) return null;
     return {
       ...event({ id: snapshot.id, data: () => data }, schoolId),
       source: candidate,
