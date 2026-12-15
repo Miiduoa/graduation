@@ -519,7 +519,7 @@ export function AdminOverview({
           <SectionHeading id="admin-overview-manage" title="營運管理" />
           <EntryGroup label="營運管理">
             <EntryRow
-              name="管理者權限"
+              name="切換管理員帳號"
               icon={<CampusIcon name="profile" />}
               href={adminLoginHref('/admin')}
             />
