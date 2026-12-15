@@ -76,6 +76,14 @@ returns boolean language sql stable set search_path = pg_catalog, public as $$
   );
 $$;
 
+-- 同一帳號的下單與未取餐計數不能並行讀到過期的進行中張數。
+create or replace function public.food_counter_lock_account(p_account text)
+returns void language plpgsql set search_path = pg_catalog as $$
+begin
+  if p_account is null or p_account = '' then return; end if;
+  perform pg_advisory_xact_lock(881001, hashtext(p_account));
+end $$;
+
 create or replace function public.food_counter_place_order(
   p_tenant text, p_location text, p_account text, p_key uuid, p_items jsonb, p_note text
 ) returns public.food_counter_orders language plpgsql set search_path = pg_catalog, public as $$
@@ -99,6 +107,7 @@ begin
     end if;
     return v_order;
   end if;
+  perform public.food_counter_lock_account(p_account);
   if public.food_counter_account_is_paused(p_account) then
     perform public.food_counter_fail('ORDERING_PAUSED');
   end if;
@@ -179,6 +188,9 @@ begin
   end case;
   if v_order.state = v_to then return v_order; end if;
   if not (v_order.state = any (v_from)) then perform public.food_counter_fail('ORDER_STATE_CHANGED'); end if;
+  if v_to = 'no_show' then
+    perform public.food_counter_lock_account(v_order.platform_account_id);
+  end if;
   update public.food_counter_orders
      set state = v_to, handled_by = p_account, updated_at = now(),
          accepted_at = case when v_to = 'accepted' then now() else accepted_at end,
@@ -247,6 +259,7 @@ create or replace function public.food_counter_restore_ordering(
   p_account text, p_by text, p_tenant text, p_location text
 ) returns boolean language plpgsql set search_path = pg_catalog, public as $$
 begin
+  perform public.food_counter_lock_account(p_account);
   if p_tenant is not null then
     if p_location is null or not public.food_counter_is_staff(p_tenant, p_location, p_by) then
       perform public.food_counter_fail('STORE_NOT_FOUND');
@@ -277,6 +290,7 @@ end $$;
 revoke all on function
   public.food_counter_write_audit(text, text, text, text, text, uuid, jsonb),
   public.food_counter_account_is_paused(text),
+  public.food_counter_lock_account(text),
   public.food_counter_set_store_settings(text, text, text, integer, integer),
   public.food_counter_restore_ordering(text, text, text, text),
   public.food_counter_restore_order_account(uuid, text)
@@ -284,6 +298,7 @@ from public, anon, authenticated;
 grant execute on function
   public.food_counter_write_audit(text, text, text, text, text, uuid, jsonb),
   public.food_counter_account_is_paused(text),
+  public.food_counter_lock_account(text),
   public.food_counter_place_order(text, text, text, uuid, jsonb, text),
   public.food_counter_staff_transition(uuid, text, text),
   public.food_counter_set_store_settings(text, text, text, integer, integer),

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CounterMerchantDesk } from './CounterMerchantDesk';
 
 const state = vi.hoisted(() => ({
@@ -95,4 +95,25 @@ it('lets staff pause a no-show and change the pending-order cap', async () => {
       estimatedPickupMinutes: 15,
     }),
   );
+});
+
+it('keeps unsaved pickup settings while the order list refreshes', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    render(<CounterMerchantDesk />);
+    const cap = (await screen.findByLabelText('進行中上限')) as HTMLInputElement;
+    fireEvent.change(cap, { target: { value: '8' } });
+    const before = state.request.mock.calls.filter((call) => call[0] === 'food-counter/merchant/pu/pu-yami').length;
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    await waitFor(() =>
+      expect(
+        state.request.mock.calls.filter((call) => call[0] === 'food-counter/merchant/pu/pu-yami').length,
+      ).toBeGreaterThan(before),
+    );
+    expect((screen.getByLabelText('進行中上限') as HTMLInputElement).value).toBe('8');
+  } finally {
+    vi.useRealTimers();
+  }
 });

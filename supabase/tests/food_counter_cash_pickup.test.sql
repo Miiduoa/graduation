@@ -10,6 +10,7 @@ exception when others then
   if sqlerrm <> p_code then raise exception 'expected %, got %', p_code, sqlerrm; end if;
 end $$;
 
+select public.food_counter_lock_account('pa_33333333-3333-3333-3333-333333333333');
 select public.food_counter_invite_staff('pu', 'pu-cash', '現金便當', 'staff@example.com', 'op');
 select public.food_counter_bind_email('pa_11111111-1111-1111-1111-111111111111', 'staff@example.com');
 select public.food_counter_set_accepting('pu', 'pu-cash', 'pa_11111111-1111-1111-1111-111111111111', true);

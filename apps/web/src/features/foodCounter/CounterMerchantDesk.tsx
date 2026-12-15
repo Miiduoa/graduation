@@ -122,13 +122,19 @@ function StoreDesk({
     initial.estimatedPickupMinutes == null ? '' : String(initial.estimatedPickupMinutes),
   );
   const known = useRef<Set<string> | null>(null);
+  const draftsDirty = useRef(false);
+
+  const applyServerSettings = (next: FoodCounterStore) => {
+    setCap(String(next.maxActiveOrders ?? 30));
+    setMinutes(next.estimatedPickupMinutes == null ? '' : String(next.estimatedPickupMinutes));
+    draftsDirty.current = false;
+  };
 
   const load = useCallback(async () => {
     try {
       const value = await readStaffStore(context, initial.tenantId, initial.locationId);
       setStore(value.store);
-      setCap(String(value.store.maxActiveOrders ?? 30));
-      setMinutes(value.store.estimatedPickupMinutes == null ? '' : String(value.store.estimatedPickupMinutes));
+      if (!draftsDirty.current) applyServerSettings(value.store);
       setItems(value.items);
       setOrders(value.orders);
       const placed = value.orders.filter((order) => order.state === 'placed');
@@ -204,6 +210,7 @@ function StoreDesk({
         estimatedPickupMinutes,
       });
       setStore(next);
+      applyServerSettings(next);
       onStore(next);
       setError('');
     } catch (failure) {
@@ -260,13 +267,19 @@ function StoreDesk({
           label="進行中上限"
           inputMode="numeric"
           value={cap}
-          onChange={(event) => setCap(event.target.value.replace(/[^0-9]/g, ''))}
+          onChange={(event) => {
+            draftsDirty.current = true;
+            setCap(event.target.value.replace(/[^0-9]/g, ''));
+          }}
         />
         <Input
           label="預估分鐘"
           inputMode="numeric"
           value={minutes}
-          onChange={(event) => setMinutes(event.target.value.replace(/[^0-9]/g, ''))}
+          onChange={(event) => {
+            draftsDirty.current = true;
+            setMinutes(event.target.value.replace(/[^0-9]/g, ''));
+          }}
         />
         <Button type="submit" loading={busy === 'settings'}>
           儲存
