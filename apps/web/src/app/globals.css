@@ -306,6 +306,151 @@ textarea::placeholder {
   }
 }
 
+/* ── Spring motion tokens (batch 2) ──
+   Each curve is a CSS linear() sample of a damped spring (mass 1, damping
+   ratio ζ, response = period in seconds). Without linear() support they fall
+   back to the cubic-bezier curves above.
+     snap  ζ 0.9  / 0.28s  toggles and small controls
+     move  ζ 0.8  / 0.32s  selection indicators
+     sheet ζ 0.85 / 0.40s  panels settling
+     lift  ζ 0.7  / 0.24s  press release (scale only; the overshoot is tiny) */
+:root {
+  --spring-snap: var(--ease-standard);
+  --spring-move: var(--ease-enter);
+  --spring-sheet: var(--ease-sheet);
+  --spring-lift: var(--ease-enter);
+  --spring-snap-duration: 250ms;
+  --spring-move-duration: 320ms;
+  --spring-sheet-duration: 400ms;
+  --spring-lift-duration: 280ms;
+
+  --motion-distance-sm: 8px;
+  --motion-distance-md: 16px;
+  --motion-distance-lg: 60px;
+  --motion-press-scale: 0.97;
+  --motion-lift-scale: 1.02;
+  --motion-stagger: 40ms;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring-snap: linear(
+      0,
+      0.083,
+      0.251,
+      0.433,
+      0.593,
+      0.722,
+      0.817,
+      0.885,
+      0.931,
+      0.961,
+      0.979,
+      0.99,
+      1
+    );
+    --spring-move: linear(
+      0,
+      0.104,
+      0.311,
+      0.526,
+      0.705,
+      0.836,
+      0.922,
+      0.974,
+      1.001,
+      1.012,
+      1.015,
+      1.014,
+      1
+    );
+    --spring-sheet: linear(
+      0,
+      0.102,
+      0.303,
+      0.509,
+      0.681,
+      0.808,
+      0.895,
+      0.949,
+      0.98,
+      0.996,
+      1.004,
+      1.006,
+      1
+    );
+    --spring-lift: linear(
+      0,
+      0.139,
+      0.407,
+      0.666,
+      0.857,
+      0.973,
+      1.029,
+      1.046,
+      1.042,
+      1.03,
+      1.018,
+      1.008,
+      1
+    );
+  }
+}
+
+/* Reduced motion (OS setting and account setting): every duration, distance
+   and stagger is zero, and the scales are 1 so nothing moves or resizes. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 0ms;
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --duration-enter: 0ms;
+    --duration-exit: 0ms;
+    --duration-move: 0ms;
+    --duration-sheet: 0ms;
+    --duration-press-in: 0ms;
+    --duration-press-out: 0ms;
+    --duration-sheet-in: 0ms;
+    --duration-sheet-out: 0ms;
+    --duration-stream: 0ms;
+    --spring-snap-duration: 0ms;
+    --spring-move-duration: 0ms;
+    --spring-sheet-duration: 0ms;
+    --spring-lift-duration: 0ms;
+    --motion-distance-sm: 0px;
+    --motion-distance-md: 0px;
+    --motion-distance-lg: 0px;
+    --motion-press-scale: 1;
+    --motion-lift-scale: 1;
+    --motion-stagger: 0ms;
+  }
+}
+
+:root[data-reduced-motion='true'] {
+  --duration-instant: 0ms;
+  --duration-fast: 0ms;
+  --duration-normal: 0ms;
+  --duration-enter: 0ms;
+  --duration-exit: 0ms;
+  --duration-move: 0ms;
+  --duration-sheet: 0ms;
+  --duration-press-in: 0ms;
+  --duration-press-out: 0ms;
+  --duration-sheet-in: 0ms;
+  --duration-sheet-out: 0ms;
+  --duration-stream: 0ms;
+  --spring-snap-duration: 0ms;
+  --spring-move-duration: 0ms;
+  --spring-sheet-duration: 0ms;
+  --spring-lift-duration: 0ms;
+  --motion-distance-sm: 0px;
+  --motion-distance-md: 0px;
+  --motion-distance-lg: 0px;
+  --motion-press-scale: 1;
+  --motion-lift-scale: 1;
+  --motion-stagger: 0ms;
+}
+
 /* The account theme only changes color-scheme; light-dark() does the rest. */
 :root[data-theme='light'] {
   color-scheme: light;

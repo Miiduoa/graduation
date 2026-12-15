@@ -1,14 +1,27 @@
-/* Placeholders keep the final layout's shape. They pulse 0.55 ↔ 1 and stay
-   still when motion is reduced. Decorative only: the surrounding region owns
-   the loading announcement. */
+/* Placeholders keep the final layout's shape. One low-contrast band sweeps
+   across each bone (transform only); reduced motion shows the plain fill.
+   Decorative only: the surrounding region owns the loading announcement. */
 .skeleton {
+  position: relative;
   display: block;
   flex-shrink: 0;
+  overflow: hidden;
   /* Fixed rem bones double with 200% text; never wider than their slot. */
   max-inline-size: 100%;
-  background: var(--panel);
+  background: var(--fill-3, var(--panel));
   border-radius: var(--radius-xs);
-  animation: pulse 1200ms var(--ease-move) infinite alternate;
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  background: var(--surface-tint);
+  transform: translateX(-100%);
+  animation: sweep 1600ms var(--ease-move) infinite;
 }
 
 .stack {
@@ -61,27 +74,35 @@
   background: var(--panel2);
 }
 
-@keyframes pulse {
+@keyframes sweep {
   from {
-    opacity: 1;
+    transform: translateX(-100%);
   }
   to {
-    opacity: 0.55;
+    transform: translateX(200%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .skeleton::after {
     animation: none;
+    display: none;
   }
 }
 
-:global(:root[data-reduced-motion='true']) .skeleton {
+:global(:root[data-reduced-motion='true']) .skeleton::after {
   animation: none;
+  display: none;
 }
 
 @media (forced-colors: active) {
   .skeleton {
-    background: GrayText;
+    background: Canvas;
+    outline: 1px solid GrayText;
+    outline-offset: -1px;
+  }
+
+  .skeleton::after {
+    display: none;
   }
 }

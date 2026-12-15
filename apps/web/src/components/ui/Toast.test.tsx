@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { motion } from '../motion/reducedMotion';
 import { ToastProvider, useToast } from './Toast';
 
 function ToastControls() {
@@ -26,6 +27,25 @@ function renderToasts(maxToasts?: number) {
       <ToastControls />
     </ToastProvider>,
   );
+}
+
+const EXIT = motion.duration.exit + 100;
+
+function settleExit() {
+  act(() => {
+    vi.advanceTimersByTime(EXIT);
+  });
+}
+
+// A notification whose time is up starts leaving; it is removed once the exit ends.
+function expectActive(role: 'status' | 'alert') {
+  expect(screen.getByRole(role).closest('[data-leaving]')).toBeNull();
+}
+
+function expectLeavingThenRemoved(role: 'status' | 'alert') {
+  expect(screen.getByRole(role).closest('[data-leaving]')).not.toBeNull();
+  settleExit();
+  expect(screen.queryByRole(role)).toBeNull();
 }
 
 let visible = true;
@@ -65,8 +85,8 @@ describe('ToastProvider', () => {
     expect(screen.getByRole('alert').textContent).toContain('同步失敗');
     expect(screen.getByRole('alert').getAttribute('aria-atomic')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: '關閉通知：已儲存' }));
-    expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByRole('alert')).toBeTruthy();
+    expectLeavingThenRemoved('status');
+    expectActive('alert');
   });
 
   it('keeps each notification on its original deadline when another notification appears', () => {
@@ -76,12 +96,14 @@ describe('ToastProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: '同步' }));
 
     act(() => vi.advanceTimersByTime(1500));
+    expect(screen.getByText('已儲存').closest('[data-leaving]')).not.toBeNull();
+    settleExit();
     expect(screen.queryByText('已儲存')).toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('同步失敗');
-    act(() => vi.advanceTimersByTime(4499));
-    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(4499 - EXIT));
+    expectActive('alert');
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole('alert')).toBeNull();
+    expectLeavingThenRemoved('alert');
   });
 
   it('pauses while hovered or focused and resumes only the remaining time after both leave', () => {
@@ -93,17 +115,17 @@ describe('ToastProvider', () => {
 
     fireEvent.mouseEnter(notice);
     act(() => vi.advanceTimersByTime(10000));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
     fireEvent.focus(close);
     fireEvent.mouseLeave(notice);
     act(() => vi.advanceTimersByTime(10000));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
 
     fireEvent.blur(close, { relatedTarget: screen.getByRole('button', { name: '儲存' }) });
     act(() => vi.advanceTimersByTime(2499));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole('status')).toBeNull();
+    expectLeavingThenRemoved('status');
   });
 
   it('preserves unread time while the window is unfocused', () => {
@@ -114,13 +136,14 @@ describe('ToastProvider', () => {
     setWindowFocused(false);
     act(() => vi.advanceTimersByTime(60000));
     expect(screen.getByRole('status').textContent).toContain('已儲存');
+    expectActive('status');
     expect(vi.getTimerCount()).toBe(0);
 
     setWindowFocused(true);
     act(() => vi.advanceTimersByTime(2499));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole('status')).toBeNull();
+    expectLeavingThenRemoved('status');
   });
 
   it('waits for both tab visibility and window focus before resuming', () => {
@@ -133,17 +156,17 @@ describe('ToastProvider', () => {
     act(() => vi.advanceTimersByTime(10000));
     setWindowFocused(true);
     act(() => vi.advanceTimersByTime(10000));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
 
     setWindowFocused(false);
     setVisible(true);
     act(() => vi.advanceTimersByTime(10000));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
     setWindowFocused(true);
     act(() => vi.advanceTimersByTime(2999));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole('status')).toBeNull();
+    expectLeavingThenRemoved('status');
   });
 
   it('gives notifications created in a background tab their full reading time on return', () => {
@@ -158,9 +181,9 @@ describe('ToastProvider', () => {
     setVisible(true);
     setWindowFocused(true);
     act(() => vi.advanceTimersByTime(5999));
-    expect(screen.getByRole('alert')).toBeTruthy();
+    expectActive('alert');
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole('alert')).toBeNull();
+    expectLeavingThenRemoved('alert');
   });
 
   it('keeps hover and keyboard reading pauses when the page becomes active again', () => {
@@ -179,12 +202,12 @@ describe('ToastProvider', () => {
     setVisible(true);
     setWindowFocused(true);
     act(() => vi.advanceTimersByTime(10000));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
     fireEvent.blur(close, { relatedTarget: screen.getByRole('button', { name: '儲存' }) });
     act(() => vi.advanceTimersByTime(3499));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expectActive('status');
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole('status')).toBeNull();
+    expectLeavingThenRemoved('status');
   });
 
   it('preserves independent remaining times when several notifications pause together', () => {
@@ -198,12 +221,14 @@ describe('ToastProvider', () => {
     setVisible(true);
 
     act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByRole('status').closest('[data-leaving]')).not.toBeNull();
+    settleExit();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('同步失敗');
-    act(() => vi.advanceTimersByTime(2999));
-    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(2999 - EXIT));
+    expectActive('alert');
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole('alert')).toBeNull();
+    expectLeavingThenRemoved('alert');
   });
 
   it.each([
@@ -221,7 +246,7 @@ describe('ToastProvider', () => {
     expect(screen.getByRole('status').textContent).toContain(title);
     expect(vi.getTimerCount()).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: `關閉通知：${title}` }));
-    expect(screen.queryByRole('status')).toBeNull();
+    expectLeavingThenRemoved('status');
   });
 
   it('cancels removed notification timers when the limit is reached or the list is cleared', () => {
@@ -261,57 +286,76 @@ describe('ToastProvider', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('fades a dismissed notification out before removing it, unless motion is reduced', async () => {
-    let finish: () => void = () => {};
-    const animate = vi.fn(() => ({
-      finished: new Promise<void>((resolve) => {
-        finish = resolve;
-      }),
-    }));
-    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+  it('fades a dismissed notification out before removing it, unless motion is reduced', () => {
     try {
       renderToasts();
       fireEvent.click(screen.getByRole('button', { name: '儲存' }));
       fireEvent.click(screen.getByRole('button', { name: '關閉通知：已儲存' }));
-      expect(animate).toHaveBeenCalledTimes(1);
       const leaving = screen.getByText('已儲存').closest('[data-leaving]');
       expect(leaving).not.toBeNull();
       expect(leaving?.hasAttribute('inert')).toBe(true);
-      // A second dismissal while leaving does not start another exit.
+      // Only the exit fallback is pending; a second dismissal does not start another exit.
+      expect(vi.getTimerCount()).toBe(1);
       fireEvent.click(screen.getByRole('button', { name: '關閉通知：已儲存' }));
-      expect(animate).toHaveBeenCalledTimes(1);
-      await act(async () => finish());
+      expect(vi.getTimerCount()).toBe(1);
+      // A transition ending on a child does not remove the toast; its own does.
+      fireEvent.transitionEnd(screen.getByRole('button', { name: '關閉通知：已儲存' }));
+      expect(screen.getByText('已儲存')).toBeTruthy();
+      fireEvent.transitionEnd(leaving as Element);
       expect(screen.queryByText('已儲存')).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
 
       document.documentElement.dataset.reducedMotion = 'true';
       fireEvent.click(screen.getByRole('button', { name: '儲存' }));
       fireEvent.click(screen.getByRole('button', { name: '關閉通知：已儲存' }));
-      expect(animate).toHaveBeenCalledTimes(1);
       expect(screen.queryByText('已儲存')).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       delete document.documentElement.dataset.reducedMotion;
-      Reflect.deleteProperty(HTMLElement.prototype, 'animate');
     }
   });
 
-  it('removes an expired notification after its exit and stops counting while it leaves', async () => {
-    let finish: () => void = () => {};
-    const animate = vi.fn(() => ({
-      finished: new Promise<void>((resolve) => {
-        finish = resolve;
-      }),
-    }));
+  it('stops counting once an expired notification starts leaving, and removes it when the exit ends', () => {
+    renderToasts();
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+    act(() => vi.advanceTimersByTime(4000));
+    expect(screen.getByText('已儲存').closest('[data-leaving]')).not.toBeNull();
+    // The reading countdown is gone; only the exit fallback remains.
+    expect(vi.getTimerCount()).toBe(1);
+    settleExit();
+    expect(screen.queryByText('已儲存')).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('slides the remaining notifications into place with a transform when the list changes', () => {
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    const originalOffsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop');
     Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+      configurable: true,
+      get(this: HTMLElement) {
+        const siblings = this.parentElement ? Array.from(this.parentElement.children) : [];
+        return Math.max(0, siblings.indexOf(this)) * 60;
+      },
+    });
     try {
       renderToasts();
       fireEvent.click(screen.getByRole('button', { name: '儲存' }));
-      act(() => vi.advanceTimersByTime(4000));
+      expect(animate).not.toHaveBeenCalled();
+      // The new notification enters on top and pushes the first one down a row.
+      fireEvent.click(screen.getByRole('button', { name: '同步' }));
       expect(animate).toHaveBeenCalledTimes(1);
-      expect(vi.getTimerCount()).toBe(0);
-      await act(async () => finish());
-      expect(screen.queryByText('已儲存')).toBeNull();
+      expect(animate).toHaveBeenCalledWith(
+        [{ transform: 'translateY(-60px)' }, { transform: 'translateY(0px)' }],
+        expect.objectContaining({ duration: expect.any(Number) }),
+      );
     } finally {
       Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+      if (originalOffsetTop) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetTop', originalOffsetTop);
+      } else {
+        Reflect.deleteProperty(HTMLElement.prototype, 'offsetTop');
+      }
     }
   });
 });
