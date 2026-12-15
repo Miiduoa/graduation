@@ -173,8 +173,8 @@ function MerchantReviewContent({
         decision === 'reject'
           ? '已拒絕這筆店家申請。'
           : expectedVersion === undefined
-            ? '已核准合作意向。請通知聯絡人：用 Google 帳號登入 nuni，到「店家進駐」頁（/merchant/apply）送出正式申請。'
-            : '已核准這家店。請通知店家：用申請時的 Google 帳號登入 nuni，到「店家」頁（/merchant）完成門市設定後就能開始營業。',
+            ? '已核准合作意向。請通知聯絡人：登入 nuni，到「店家進駐」頁（/merchant/apply）送出正式申請。'
+            : '已核准這家店。請通知店家：用申請時使用的帳號登入 nuni，到「我的門市」頁（/merchant/workspace?view=locations）繼續開店設定。',
       );
       resource.reload();
       return true;

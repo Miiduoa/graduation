@@ -170,7 +170,7 @@ it('shows only what still needs a decision and explains how a store signs in', a
   expect(screen.queryByRole('button', { name: '開啟申請詳情' })).toBeNull();
   const guide = within(screen.getByRole('complementary', { name: '店家怎麼加入與登入' }));
   expect(guide.getByText('/merchant/apply')).toBeTruthy();
-  expect(guide.getByText('/merchant')).toBeTruthy();
+  expect(guide.getByText('/merchant/workspace?view=locations')).toBeTruthy();
   fireEvent.click(guide.getByRole('button', { name: '查看已登錄的店家' }));
   expect(onDirectory).toHaveBeenCalledOnce();
   expect(fetcher).toHaveBeenCalledTimes(1);
@@ -266,7 +266,7 @@ it.each(['submitted', 'under-review', 'needs-information'])(
     await screen.findByText('正式申請 · 已核准');
     // The operator is told what to pass on to the store about signing in.
     expect(
-      screen.getByText(/請通知店家：用申請時的 Google 帳號登入 nuni，到「店家」頁（\/merchant）/),
+      screen.getByText(/請通知店家：用申請時使用的帳號登入 nuni，到「我的門市」頁（\/merchant\/workspace\?view=locations）/),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: '核准這家店' })).toBeNull();
     const posts = fetcher.mock.calls.filter(([, options]) => options?.method === 'POST');

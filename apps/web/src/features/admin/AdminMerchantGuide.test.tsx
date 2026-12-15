@@ -14,6 +14,10 @@ it('explains how a store joins and signs in without reading anything by default'
   vi.stubGlobal('fetch', fetcher);
   render(<AdminMerchantGuide />);
   expect(screen.getByRole('complementary', { name: '店家怎麼加入與登入' })).toBeTruthy();
+  expect(screen.getByText(/店家使用自己的 nuni 帳號/)).toBeTruthy();
+  expect(screen.getByText(/店家用申請時使用的帳號回到「我的門市」頁/)).toBeTruthy();
+  expect(screen.getByText('/merchant/workspace?view=locations')).toBeTruthy();
+  expect(screen.queryByText(/Google 帳號/)).toBeNull();
   expect(screen.getByText(/平台不需要、也不能替店家建立帳號/)).toBeTruthy();
   expect(screen.queryByText('店家現在可以向哪些學校申請')).toBeNull();
   expect(screen.queryByRole('button', { name: '查看已登錄的店家' })).toBeNull();
@@ -133,4 +137,6 @@ it('sends the operator to the school page when schools can be opened for stores 
   );
   expect(await screen.findByText(/其他學校要開放，請到該校頁面的「店家進駐」設定。/)).toBeTruthy();
   expect(screen.getByText(/你可以用這一頁的「代店家送出申請」替他填/)).toBeTruthy();
+  expect(screen.getByText(/店家仍要先登入自己的 nuni 帳號/)).toBeTruthy();
+  expect(screen.queryByText(/Google 帳號/)).toBeNull();
 });

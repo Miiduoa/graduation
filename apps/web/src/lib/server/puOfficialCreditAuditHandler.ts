@@ -5,6 +5,7 @@ import type { CallableRequest } from './groupInviteHandlers';
 import { HttpsError } from './httpsError';
 import { schoolSessionCookies } from './academicRecordsHandlers';
 import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
+import { fitsPuSchoolDocument } from './puSchoolDocumentBudget';
 import { puSchoolSessionUid, requirePuSchoolSessionOwner, readOwnedPuSchoolSession,
   type OwnedPuSchoolSession, type PuTimetableFirestore } from './puTimetableHandler';
 
@@ -129,6 +130,9 @@ export function createPuOfficialCreditAuditHandler({ db, source, now = Date.now,
         if (saved && Date.parse(saved.fetchedAt) > Date.parse(report.fetchedAt)) return publicState(current);
         const updated = { ...current.data, mypuCookies, officialCreditAudit: encodePuOfficialCreditAuditStorage(report),
           officialCreditAuditRevision: scopeRevision(current) };
+        // The report's own limit does not cover the existing session fields.
+        // Reject before writing so an unavailable refresh preserves its snapshot.
+        if (!fitsPuSchoolDocument(current.ref.path, updated)) fail('UNAVAILABLE');
         tx.set(current.ref, updated);
         return publicState({ ...current, data: updated });
       });

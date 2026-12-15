@@ -16,6 +16,7 @@ import { merchantWorkspaceStateLabel, type NuniMerchantWorkspace } from '@campus
 import {
   isMerchantWorkspaceOperational,
 } from '@campus/shared/src/merchantJourney';
+import { getMerchantOpeningPlan, type MerchantOpeningStageId } from '@campus/shared/src/merchantOpening';
 import {
   createMerchantOperations,
   type NuniMerchantWorkspaceDetail,
@@ -38,6 +39,8 @@ import {
 import styles from './MerchantWorkspace.module.css';
 import { MerchantOrderDesk } from './MerchantOrderDesk';
 import { MerchantMenuWorkspace } from './MerchantMenuWorkspace';
+import { MerchantOpeningChecklist } from './MerchantOpeningChecklist';
+import openingStyles from './MerchantOpeningChecklist.module.css';
 import type { FoodDraftCache } from '@/features/food/foodState';
 import {
   merchantWorkspaceHref,
@@ -259,6 +262,11 @@ export function MerchantOperations({
       : null;
   const [menuBlocked, setMenuBlocked] = useState(saved?.menuBlocked ?? false);
   const [activationConfirmed, setActivationConfirmed] = useState(false);
+  const [selectedOpeningStage, setSelectedOpeningStage] = useState<MerchantOpeningStageId | null>(null);
+  const openingSettingsHeading = useRef<HTMLHeadingElement>(null);
+  const openingMenuHeading = useRef<HTMLHeadingElement>(null);
+  const openingReviewHeading = useRef<HTMLHeadingElement>(null);
+  const focusOpeningStage = useRef(false);
   // 暫停接單先核對（R127/R128）；開放／暫停／恢復送出後記下動作，失敗時顯示「…未完成」。
   const [pauseReview, setPauseReview] = useState(false);
   const [availabilityFlow, setAvailabilityFlow] = useState<MerchantAvailabilityChange | null>(null);
@@ -637,7 +645,8 @@ export function MerchantOperations({
     // A background GET can fail before React commits the updated controls.
     if (
       !active.current || lock.current || loading || uncertain || !detail ||
-      !hasCurrentAccess()
+      !hasCurrentAccess() ||
+      ((action === 'menu' || (action === 'settings' && !detail.activated)) && !openingPlan?.preparing)
     ) return;
     const isSameSession = captureReadSession();
     if (!isSameSession()) return;
@@ -736,6 +745,44 @@ export function MerchantOperations({
     });
   }
 
+  const activationRequirements = detail?.missingRequirements ??
+    (detail && confirmedListRow?.readinessVersion === detail.readinessVersion
+      ? confirmedListRow.missingRequirements
+      : undefined);
+  const openingPlan = detail ? getMerchantOpeningPlan(detail, {
+    missingRequirements: activationRequirements,
+    unsavedSettings: !!settings,
+  }) : null;
+  const openingRequirements = [...new Set([
+    ...(activationRequirements ?? []),
+    ...(openingPlan?.stages.filter((stage) => stage.id !== 'review' && !stage.complete).map((stage) => stage.id) ?? []),
+  ])];
+  const openingStage = selectedOpeningStage ?? openingPlan?.nextStage ?? 'review';
+  function selectOpeningStage(stage: MerchantOpeningStageId) {
+    if (stage === openingStage) {
+      ({ settings: openingSettingsHeading, menu: openingMenuHeading, review: openingReviewHeading })[stage].current?.focus();
+      return;
+    }
+    focusOpeningStage.current = true;
+    setSelectedOpeningStage(stage);
+  }
+  function continueOpening() {
+    // A step changes only after a confirmed write updates the saved workspace.
+    focusOpeningStage.current = true;
+    setSelectedOpeningStage(null);
+  }
+  useLayoutEffect(() => {
+    if (!focusOpeningStage.current || !visible || suspended || !overviewOpen || busy || loading) return;
+    const heading = {
+      settings: openingSettingsHeading,
+      menu: openingMenuHeading,
+      review: openingReviewHeading,
+    }[openingStage].current;
+    if (!heading) return;
+    focusOpeningStage.current = false;
+    heading.focus();
+  }, [openingStage, visible, suspended, overviewOpen, busy, loading]);
+
   if (!visible) return null;
   if (suspended) return <p role="status">正在重新確認帳號，門市資料暫時隱藏。</p>;
   const summary = detail ?? (!loading && (entryVerified || readUnavailable) ? confirmedListRow : null);
@@ -751,7 +798,8 @@ export function MerchantOperations({
   const menuExists = menuReceipt !== null || !!detail?.publishedMenuItems;
   const menuProblems = menu.map((item) => ({
     name: item.name.trim() ? undefined : '請填寫品項名稱',
-    price: /^\d+$/.test(item.price.trim()) && Number(item.price) >= 1 ? undefined : '請填整數元',
+    price: /^\d+$/.test(item.price.trim()) && Number(item.price) >= 1 && Number(item.price) <= 10000000
+      ? undefined : '請填 1–10,000,000 的整數元',
     stock:
       /^\d+$/.test(item.stock.trim()) && Number(item.stock) >= 1 && Number(item.stock) <= 100000
         ? undefined
@@ -764,12 +812,9 @@ export function MerchantOperations({
   const ordersSuspended = !ordersOpen || !operational || !canReadOrders;
   const readOrdersInOverview = !ordersOpen && orderDataPending && !blocked && access === 'confirmed';
   const writesLocked = locked || orderDataPending || orderReadPending;
+  const preparationLocked = writesLocked || !openingPlan?.preparing;
   // A same-version list can report an activation blocker while a legacy detail
   // still needs its own stock count to determine whether to show the menu form.
-  const activationRequirements = detail?.missingRequirements ??
-    (detail && confirmedListRow?.readinessVersion === detail.readinessVersion
-      ? confirmedListRow.missingRequirements
-      : undefined);
   const canActivate =
     detail &&
     !detail.activated &&
@@ -778,7 +823,9 @@ export function MerchantOperations({
     (activationRequirements?.length ?? 0) === 0 &&
     detail.merchantStatus === 'suspended' &&
     detail.locationStatus === 'suspended' &&
-    !detail.publicAccess;
+    !detail.publicAccess &&
+    openingPlan?.readyToActivate;
+  const orderingEnabled = isWebOnlineOrderingEnabled();
   const canDowngrade =
     detail?.activated &&
     !detail.onlinePaymentAvailable &&
@@ -833,7 +880,7 @@ export function MerchantOperations({
           <p>已建立 {menuReceipt} 項首次菜單。啟用前請再確認門市資料。</p>
           <SummaryList
             items={[
-              { label: '建立後', value: '品項立即上架；首次菜單只能建立一次' },
+              { label: '建立後', value: '首次菜單已儲存' },
               { label: '處理狀態', value: '首次菜單已建立' },
             ]}
           />
@@ -844,7 +891,8 @@ export function MerchantOperations({
         // 錯誤原因已由上方的 alert 朗讀；這裡只補上「…未完成」與下一步，不再重複 alert。
         <section className={styles.panel} aria-labelledby="merchant-availability-failed">
           <h3 id="merchant-availability-failed">
-            {writeFlowFailedTitle(MERCHANT_AVAILABILITY_COPY[availabilityFlow].action)}
+            {writeFlowFailedTitle(availabilityFlow === 'activate' && !orderingEnabled
+              ? '公開門市' : MERCHANT_AVAILABILITY_COPY[availabilityFlow].action)}
           </h3>
           <SummaryList
             items={[
@@ -907,6 +955,20 @@ export function MerchantOperations({
                 <Link href={sectionHref('menu')} aria-current={menuOpen ? 'page' : undefined} onClick={navigation.onNavigate}>菜單與庫存</Link>
               )}
             </nav>
+          )}
+
+          {overviewOpen && !detail.activated && openingPlan && (
+            <>
+              <MerchantOpeningChecklist
+                plan={openingPlan}
+                selected={openingStage}
+                disabled={!!busy || loading}
+                onSelect={selectOpeningStage}
+              />
+              {!openingPlan.preparing && (
+                <p role="alert">門市狀態需要確認，請重新讀取門市狀態；仍無法繼續時，請聯絡場域管理者。</p>
+              )}
+            </>
           )}
 
           {operational && overviewOpen && (
@@ -974,13 +1036,13 @@ export function MerchantOperations({
             ))}
 
           {overviewOpen && !detail.activated && (
-            <section className={styles.panel} aria-labelledby="merchant-settings-title">
-              <h3 id="merchant-settings-title">1. 確認營運方式</h3>
+            <section className={styles.panel} aria-labelledby="merchant-settings-title" hidden={openingStage !== 'settings'}>
+              <h3 id="merchant-settings-title" ref={openingSettingsHeading} tabIndex={-1}>1. 確認營運方式</h3>
               <form
                 className={styles.form}
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (!draft.agreed || !draft.serviceModes.length || settingsChanged) return;
+                  if (preparationLocked || !draft.agreed || !draft.serviceModes.length || settingsChanged) return;
                   void mutate('settings', async (current, revision) => {
                     const next = await operations.updateSettings(tenantId, locationId, {
                       serviceModes: draft.serviceModes,
@@ -990,6 +1052,7 @@ export function MerchantOperations({
                     });
                     if (!current() || !accept(next, revision)) return;
                     setSettings(null);
+                    continueOpening();
                     setNotice({
                       value: '營運設定已儲存。',
                       revision,
@@ -1027,7 +1090,7 @@ export function MerchantOperations({
                     </div>
                   </div>
                 )}
-                <fieldset disabled={writesLocked}>
+                <fieldset disabled={preparationLocked}>
                   <legend>提供哪些服務</legend>
                   <div className={styles.checks}>
                     {modes.map(([mode, label]) => (
@@ -1082,7 +1145,7 @@ export function MerchantOperations({
                   type="submit"
                   variant="primary"
                   disabled={
-                    writesLocked || settingsChanged || !draft.agreed || !draft.serviceModes.length
+                    preparationLocked || settingsChanged || !draft.agreed || !draft.serviceModes.length
                   }
                 >
                   儲存營運設定
@@ -1122,11 +1185,14 @@ export function MerchantOperations({
           )}
 
           {overviewOpen && !detail.activated && (
-            <section className={styles.panel} aria-labelledby="merchant-menu-title">
-              <h3 id="merchant-menu-title">2. 建立首次菜單</h3>
+            <section className={styles.panel} aria-labelledby="merchant-menu-title" hidden={openingStage !== 'menu'}>
+              <h3 id="merchant-menu-title" ref={openingMenuHeading} tabIndex={-1}>2. 建立首次菜單</h3>
               {menuExists ? (
                 <>
                   <p>目前有 {detail.publishedMenuItems} 項有庫存的上架品項。首次菜單只能建立一次。</p>
+                  {detail.publishedMenuItems === 0 && (
+                    <p role="status">菜單已儲存，目前沒有可售品項。請重新讀取門市狀態；仍未恢復時，請聯絡場域管理者確認菜單與庫存。</p>
+                  )}
                 </>
               ) : (
                 <>
@@ -1161,7 +1227,7 @@ export function MerchantOperations({
                     onSubmit={(event) => {
                       event.preventDefault();
                       setMenuTouched(true);
-                      if (!menuConfirmed || menuBlocked || menuHasProblems) return;
+                      if (preparationLocked || !menuConfirmed || menuBlocked || menuHasProblems) return;
                       void mutate('menu', async (current, revision) => {
                         const receipt = await operations.createInitialMenu(tenantId, locationId, {
                           items: menu.map((item) => ({
@@ -1182,6 +1248,7 @@ export function MerchantOperations({
                               draftKey, revision, receipt.createdItems, detail.readinessVersion,
                             );
                         setMenuConfirmed(false);
+                        if (accepted) continueOpening();
                         const visible = visibleRef.current;
                         // Re-entered views refresh when the mutation settles.
                         if (!readAfterWrite.current && (visible || accepted)) {
@@ -1190,7 +1257,7 @@ export function MerchantOperations({
                       });
                     }}
                   >
-                    <fieldset disabled={writesLocked || menuBlocked}>
+                    <fieldset disabled={preparationLocked || menuBlocked}>
                       {menu.map((item, index) => {
                         const change = (field: keyof MenuDraft, value: string) => {
                           setMenu((items) =>
@@ -1271,6 +1338,29 @@ export function MerchantOperations({
                       >
                         新增一個品項
                       </Button>
+                      {menu.some((item) => item.name.trim() || item.price.trim() || item.stock.trim()) && (
+                        <section className={openingStyles.review} aria-labelledby="merchant-draft-menu-title">
+                          <h4 id="merchant-draft-menu-title">核對菜單草稿</h4>
+                          <p className={openingStyles.reviewState} role="status">尚未送出</p>
+                          <ul className={openingStyles.previewList}>
+                            {menu.map((item, index) => (
+                              <li key={index}>
+                                <h5>{item.name.trim() || `品項 ${index + 1} 尚未命名`}</h5>
+                                <dl>
+                                  <div><dt>售價</dt><dd>{menuProblems[index]?.price
+                                    ? '尚未填妥'
+                                    : `NT$${Number(item.price).toLocaleString('zh-TW')}`}</dd></div>
+                                  <div><dt>初始庫存</dt><dd>{menuProblems[index]?.stock
+                                    ? '尚未填妥'
+                                    : `${Number(item.stock).toLocaleString('zh-TW')} 份`}</dd></div>
+                                  <div><dt>過敏原</dt><dd>{item.allergens.split(/[、,，]/).map((value) => value.trim()).filter(Boolean).join('、') || '未填寫'}</dd></div>
+                                  {item.description.trim() && <div><dt>餐點內容</dt><dd>{item.description.trim()}</dd></div>}
+                                </dl>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      )}
                       <label className={styles.confirmation}>
                         <input
                           type="checkbox"
@@ -1283,9 +1373,9 @@ export function MerchantOperations({
                     <Button
                       type="submit"
                       variant="primary"
-                      disabled={writesLocked || menuBlocked || !menuConfirmed}
+                      disabled={preparationLocked || menuBlocked || !menuConfirmed}
                     >
-                      確認建立並上架菜單
+                      確認建立菜單
                     </Button>
                   </form>
                 </>
@@ -1294,11 +1384,17 @@ export function MerchantOperations({
           )}
 
           {overviewOpen && (
-            <section className={styles.panel} aria-labelledby="merchant-activate-title">
-              <h3 id="merchant-activate-title">
+            <section className={styles.panel} aria-labelledby="merchant-activate-title" hidden={!detail.activated && openingStage !== 'review'}>
+              <h3 id="merchant-activate-title" ref={openingReviewHeading} tabIndex={-1}>
                 {detail.activated ? '接單狀態' : '3. 確認後啟用門市'}
               </h3>
-              <dl className={styles.summary}>
+              <dl className={styles.summary} aria-label="已儲存的門市資料">
+                {!detail.activated && <>
+                  <div><dt>品牌</dt><dd>{detail.merchantName}</dd></div>
+                  <div><dt>門市</dt><dd>{detail.locationName}</dd></div>
+                  <div><dt>營運場域</dt><dd>{detail.tenantName}</dd></div>
+                  <div><dt>營運區域</dt><dd>{detail.campusName}</dd></div>
+                </>}
                 <div>
                   <dt>服務方式</dt>
                   <dd>
@@ -1326,14 +1422,14 @@ export function MerchantOperations({
                       {PLATFORM_ORDERING_UNAVAILABLE_TEXT}。啟用後學生可以看菜單，但不能在這裡下單。
                     </p>
                   ) : null}
-                  {(!!settings || (activationRequirements?.length ?? 0) > 0) && (
+                  {(!!settings || openingRequirements.length > 0) && (
                     <StatusView
                       kind="unavailable"
                       size="compact"
                       headingLevel={4}
                       title={MERCHANT_BLOCKED_TITLE}
                       details={merchantPrerequisiteRows({
-                        missingRequirements: activationRequirements,
+                        missingRequirements: openingRequirements,
                         unsavedSettings: !!settings,
                       }).map((row) => ({
                         label: row.label,
@@ -1350,7 +1446,9 @@ export function MerchantOperations({
                       checked={activationConfirmed}
                       onChange={(event) => setActivationConfirmed(event.target.checked)}
                     />
-                    我已確認門市、營運方式及菜單，現在開放接單
+                    {orderingEnabled
+                      ? '我已確認門市、營運方式及菜單，現在開店接單'
+                      : '我已確認門市、營運方式及菜單，現在公開門市'}
                   </label>
                   <Button
                     disabled={writesLocked || !canActivate || !!settings || !activationConfirmed}
@@ -1372,7 +1470,7 @@ export function MerchantOperations({
                       })
                     }
                   >
-                    確認啟用門市
+                    {orderingEnabled ? '確認啟用門市' : '確認公開門市'}
                   </Button>
                 </>
               ) : operational && detail.locationStatus === 'open' && pauseReview ? (
@@ -1480,6 +1578,8 @@ export function MerchantOperations({
  * 其他結果照實寫出伺服器回傳的狀態。
  */
 function availabilityNotice(change: MerchantAvailabilityChange, confirmed: Detail): string {
+  if (change === 'activate' && !isWebOnlineOrderingEnabled() && merchantAvailabilityConfirmed(change, confirmed))
+    return '門市已公開';
   if (merchantAvailabilityConfirmed(change, confirmed))
     return MERCHANT_AVAILABILITY_COPY[change].doneTitle;
   return `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`;

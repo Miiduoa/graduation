@@ -107,7 +107,19 @@ const view = (context = 'account-a', locationId = 'location-1', suspended = fals
     onExpired={onExpired}
   />
 );
-const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+function openingStep(label: string) {
+  const step = screen.queryByRole<HTMLButtonElement>('button', { name: `前往${label}` });
+  if (step && !step.disabled) fireEvent.click(step);
+}
+function button(name: string): HTMLButtonElement {
+  if (name === '確認啟用門市') {
+    openingStep('確認開店');
+    return screen.getByRole<HTMLButtonElement>('button', { name: /確認(?:啟用|公開)門市/ });
+  }
+  if (name === '確認建立菜單') openingStep('建立菜單');
+  if (['儲存營運設定', '改用目前設定', '保留草稿，儲存時取代'].includes(name)) openingStep('營運設定');
+  return screen.getByRole<HTMLButtonElement>('button', { name });
+}
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -127,12 +139,14 @@ async function open() {
   return mounted;
 }
 function fillMenu() {
+  openingStep('建立菜單');
   fireEvent.change(screen.getByLabelText('品項 1 名稱'), { target: { value: '蔬菜便當' } });
   fireEvent.change(screen.getByLabelText('品項 1 售價（元）'), { target: { value: '85' } });
   fireEvent.change(screen.getByLabelText('品項 1 初始庫存'), { target: { value: '20' } });
   fireEvent.change(screen.getByLabelText('品項 1 過敏原'), { target: { value: '大豆，芝麻' } });
 }
 function confirmMenu() {
+  openingStep('建立菜單');
   fireEvent.click(screen.getByLabelText(/我已確認品項、元售價/));
 }
 
@@ -207,7 +221,7 @@ it('keeps a confirmed missing menu after a legacy list and an unavailable detail
     missingRequirements: ['menu'],
     publishedMenuItems: 0,
   });
-  expect(screen.getByRole('button', { name: '確認建立並上架菜單' })).toBeTruthy();
+  expect(button('確認建立菜單')).toBeTruthy();
   expect(screen.queryByText(/目前有 \d+ 項有庫存的上架品項/)).toBeNull();
   expect(activation.disabled).toBe(true);
   expect(button('確認啟用門市').disabled).toBe(true);
@@ -247,7 +261,7 @@ it('clears the initial menu success when a delayed versioned list confirms a mis
       ? response(path, context, input)
       : Promise.reject(new NuniError(503, 'UNAVAILABLE')),
   );
-  fireEvent.click(button('確認建立並上架菜單'));
+  fireEvent.click(button('確認建立菜單'));
   const success = '已建立 1 項首次菜單。啟用前請再確認門市資料。';
   await screen.findByText(success);
   await screen.findByRole('alert');
@@ -506,9 +520,9 @@ it('completes settings, one-time menu, confirmed activation and pause/resume wit
     'PUT',
   );
   fillMenu();
-  expect(button('確認建立並上架菜單').disabled).toBe(true);
+  expect(button('確認建立菜單').disabled).toBe(true);
   confirmMenu();
-  fireEvent.click(button('確認建立並上架菜單'));
+  fireEvent.click(button('確認建立菜單'));
   await screen.findByText('已建立 1 項首次菜單。啟用前請再確認門市資料。');
   expect(request).toHaveBeenCalledWith(
     `${base}/initial-menu`,
@@ -530,9 +544,9 @@ it('completes settings, one-time menu, confirmed activation and pause/resume wit
   fireEvent.click(screen.getByLabelText(/我已確認門市、營運方式及菜單/));
   expect(screen.getByText(/目前還不能線上點餐。啟用後學生可以看菜單/)).toBeTruthy();
   fireEvent.click(button('確認啟用門市'));
-  await screen.findByText('門市已開放接單');
+  await screen.findByText('門市已公開');
   expect(screen.getByText(/目前還不能線上點餐。門市已啟用，學生目前只能看菜單/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '儲存營運設定' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '儲存營運設定', hidden: true })).toBeNull();
   const daily = screen.getByRole('region', { name: '門市工作台' });
   const availability = screen.getByRole('region', { name: '接單狀態' });
   expect(
@@ -645,7 +659,7 @@ it('never blindly resends an uncertain one-time menu, even when a reload reports
     if (path.endsWith('/initial-menu')) throw new NuniError(0, 'NETWORK_ERROR');
     return response(path, context, input);
   });
-  fireEvent.click(button('確認建立並上架菜單'));
+  fireEvent.click(button('確認建立菜單'));
   await screen.findByText(/尚未確認這次操作的結果/);
   // R120: an unknown result is its own state and blocks a second send.
   expect(screen.getByRole('heading', { name: '確認首次菜單建立結果' })).toBeTruthy();
@@ -653,13 +667,13 @@ it('never blindly resends an uncertain one-time menu, even when a reload reports
   expect((screen.getByLabelText('品項 1 名稱') as HTMLInputElement).value).toBe('蔬菜便當');
   fireEvent.click(button('重新讀取門市狀態'));
   await waitFor(() => expect(screen.queryByText('正在確認門市資料…')).toBeNull());
-  expect(button('確認建立並上架菜單').disabled).toBe(true);
-  fireEvent.click(button('確認建立並上架菜單'));
+  expect(button('確認建立菜單').disabled).toBe(true);
+  fireEvent.click(button('確認建立菜單'));
   expect(request.mock.calls.filter(([path]) => path.endsWith('/initial-menu'))).toHaveLength(1);
   current = { ...current, publishedMenuItems: 1, missingRequirements: ['settings'] };
   fireEvent.click(button('重新讀取門市狀態'));
   await screen.findByText(/目前有 1 項有庫存的上架品項/);
-  expect(screen.queryByRole('button', { name: '確認建立並上架菜單' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認建立菜單', hidden: true })).toBeNull();
   // No standing "menu changes unavailable" disclaimer under an existing menu.
   expect(screen.queryByRole('heading', { name: '菜單與庫存管理' })).toBeNull();
 });
@@ -672,7 +686,7 @@ it('says a refused first menu was not created and keeps the draft (R118)', async
     if (path.endsWith('/initial-menu')) throw new NuniError(400, 'VALIDATION_FAILED');
     return response(path, context, input);
   });
-  fireEvent.click(button('確認建立並上架菜單'));
+  fireEvent.click(button('確認建立菜單'));
   expect(await screen.findByRole('heading', { name: '建立首次菜單未完成' })).toBeTruthy();
   expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '首次菜單已建立' })).toBeNull();
@@ -688,12 +702,12 @@ it('restores operations after a confirmed menu receipt is followed by an older d
     if (path === base) return { ...initial(), readinessVersion: 7 };
     return response(path, context, input);
   });
-  fireEvent.click(button('確認建立並上架菜單'));
+  fireEvent.click(button('確認建立菜單'));
   await screen.findByText('已建立 1 項首次菜單。啟用前請再確認門市資料。');
   await waitFor(() => expect(button('重新讀取門市狀態').disabled).toBe(false));
   expect(request.mock.calls.filter(([path]) => path === base)).toHaveLength(2);
   expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.queryByRole('button', { name: '確認建立並上架菜單' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認建立菜單', hidden: true })).toBeNull();
 
   fireEvent.click(screen.getByLabelText(/我確認營運資訊正確/));
   expect(button('儲存營運設定').disabled).toBe(false);
@@ -718,16 +732,16 @@ it('keeps a confirmed menu receipt when its following detail read fails', async 
     if (path.endsWith('/initial-menu')) created = true;
     return result;
   });
-  fireEvent.click(button('確認建立並上架菜單'));
+  fireEvent.click(button('確認建立菜單'));
   await screen.findByText('已建立 1 項首次菜單。啟用前請再確認門市資料。');
   await screen.findByRole('alert');
-  expect(screen.queryByRole('button', { name: '確認建立並上架菜單' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認建立菜單', hidden: true })).toBeNull();
   expect(button('確認啟用門市').disabled).toBe(true);
 
   current = { ...current, publishedMenuItems: 0 }; // A published menu can be sold out.
   fireEvent.click(button('重新讀取門市狀態'));
   await screen.findByText(/目前有 0 項有庫存的上架品項/);
-  expect(screen.queryByRole('button', { name: '確認建立並上架菜單' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認建立菜單', hidden: true })).toBeNull();
 });
 
 it('keeps one-time menu intent and drafts across returning, changing locations and renewing the session', async () => {
@@ -738,7 +752,7 @@ it('keeps one-time menu intent and drafts across returning, changing locations a
     if (path.endsWith('/initial-menu')) throw new NuniError(0, 'NETWORK_ERROR');
     return response(path, context, input);
   });
-  fireEvent.click(button('確認建立並上架菜單'));
+  fireEvent.click(button('確認建立菜單'));
   await screen.findByText(/尚未確認這次操作的結果/);
   mounted.unmount();
   current = { ...initial(), locationId: 'location-2', merchantName: '另一家店' };
@@ -749,7 +763,7 @@ it('keeps one-time menu intent and drafts across returning, changing locations a
   other.rerender(view('renewed-context'));
   await screen.findByText('米飯店／一樓門市');
   expect((screen.getByLabelText('品項 1 名稱') as HTMLInputElement).value).toBe('蔬菜便當');
-  expect(button('確認建立並上架菜單').disabled).toBe(true);
+  expect(button('確認建立菜單').disabled).toBe(true);
   fireEvent.submit(screen.getByLabelText('品項 1 名稱').closest('form')!);
   expect(request.mock.calls.filter(([path]) => path.endsWith('/initial-menu'))).toHaveLength(1);
 });
@@ -787,7 +801,7 @@ it('rejects fractional money before sending without discarding the menu draft', 
   fireEvent.change(screen.getByLabelText('品項 1 售價（元）'), { target: { value: '85.5' } });
   confirmMenu();
   fireEvent.submit(screen.getByLabelText('品項 1 名稱').closest('form')!);
-  expect((await screen.findByRole('alert')).textContent).toBe('請填整數元');
+  expect((await screen.findByRole('alert')).textContent).toBe('請填 1–10,000,000 的整數元');
   // R119: the fields to fix are named before anything is sent.
   expect(screen.getByRole('heading', { name: '修正菜單欄位' })).toBeTruthy();
   expect(request.mock.calls.some(([path]) => path.endsWith('/initial-menu'))).toBe(false);
@@ -1071,6 +1085,7 @@ it.each(['list', 'detail'] as const)('requires a current workspace GET after a %
 
 it('lists the unmet activation prerequisites before activation (R126D)', async () => {
   await open();
+  openingStep('確認開店');
   expect(screen.getByRole('heading', { name: '尚有啟用條件未完成' })).toBeTruthy();
   expect(screen.getByText('待完成・尚未建立')).toBeTruthy();
   expect(button('確認啟用門市').disabled).toBe(true);

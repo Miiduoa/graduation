@@ -215,7 +215,7 @@ it('retains all existing services and search while adding a separate classroom e
   expect(screen.getByRole('link', { name: '餐廳' }).getAttribute('href')).toBe('/cafeteria');
   expect(screen.queryByRole('link', { name: '跨校交流' })).toBeNull();
   expect(screen.getByRole('link', { name: '職涯' }).getAttribute('href')).toBe('/career');
-  expect(screen.getByRole('link', { name: '店家合作' }).getAttribute('href')).toBe('/merchant');
+  expect(screen.getByRole('link', { name: '在 nuni 開店' }).getAttribute('href')).toBe('/merchant/start');
   expect(screen.getByRole('link', { name: '點餐與取餐' }).getAttribute('href')).toBe('/food');
   expect(screen.getByRole('link', { name: '學校資訊' }).getAttribute('href')).toBe('/school-info');
   const food = screen.getByRole('link', { name: '點餐與取餐' });
