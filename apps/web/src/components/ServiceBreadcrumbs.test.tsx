@@ -193,10 +193,13 @@ it('returns a native course to the course overview without repeating the same de
   expect(screen.getAllByRole('link')).toHaveLength(1);
 });
 
-it('keeps the separate teacher appeals desk in its original place', () => {
-  navigation.pathname = '/teacher';
+it.each([
+  ['/teacher', '授課工作台'],
+  ['/teacher/appeals', '課務申訴審核'],
+])('keeps the teacher destination %s in its original place', (pathname, label) => {
+  navigation.pathname = pathname;
   render(<ServiceBreadcrumbs />);
-  expect(screen.getByText('課務申訴審核').getAttribute('aria-current')).toBe('page');
+  expect(screen.getByText(label).getAttribute('aria-current')).toBe('page');
   expect(screen.queryByRole('link', { name: '課程工作台' })).toBeNull();
 });
 

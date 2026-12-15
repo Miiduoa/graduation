@@ -263,7 +263,7 @@ test('school administration and generic groups are not substituted for platform 
   });
   expect(mobileAssistantServiceDestination('merchant', 'campus', nav)).toEqual({
     kind: 'web',
-    url: 'https://nuni.tw/merchant',
+    url: 'https://nuni.tw/merchant/workspace?view=locations',
   });
 });
 
@@ -271,7 +271,8 @@ test.each([
   ['grade-feedback', '/grades?tab=feedback'],
   ['leave-review', '/leave/review'],
   ['appeals', '/appeals'],
-  ['teacher', '/teacher'],
+  ['teacher', '/teacher/appeals'],
+  ['teacher-workspace', '/teacher'],
   ['school-lms', '/school-lms'],
   ['assistant', '/ai-assistant'],
   ['account-deletion', '/account-deletion'],

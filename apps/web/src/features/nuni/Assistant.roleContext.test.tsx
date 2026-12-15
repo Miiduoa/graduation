@@ -71,7 +71,7 @@ afterEach(() => {
 describe('Assistant role task interaction', () => {
   it.each([
     ['teacher', '查學生待繳作業', '課程與作業', '/classroom?schoolId=pu'],
-    ['merchant', '查門市訂單與營收', '店家工作區', '/merchant?schoolId=pu'],
+    ['merchant', '查門市訂單與營收', '店家工作區', '/merchant/workspace?view=locations&schoolId=pu'],
     ['platform', '我想管理平台帳號', '平台管理', '/admin?schoolId=pu'],
   ])('%s guidance works offline from the model without consent or private data reads', async (profile, question, label, href) => {
     const fetcher = vi.fn(async () => json({ enabled: true, ready: false, planning: true, version: 2 }));

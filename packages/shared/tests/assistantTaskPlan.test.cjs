@@ -163,7 +163,7 @@ describe('assistant task evidence contract', () => {
   });
 
   test('keeps merchant operational results separate from the public opening handoff', () => {
-    const merchantHref = '/merchant?schoolId=pu';
+    const merchantHref = '/merchant/workspace?view=locations&schoolId=pu';
     const workspaceHref = '/merchant/workspace?view=locations&schoolId=pu';
     const startHref = '/merchant/start?schoolId=pu';
     assert.equal(assistantServiceHref('merchant', 'pu'), merchantHref);
@@ -173,7 +173,7 @@ describe('assistant task evidence contract', () => {
     assert.ok(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant-workspace', href: workspaceHref }))));
     assert.ok(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant-start', status: 'handoff', href: startHref }))));
     assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant', href: startHref }))), null);
-    assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant', href: workspaceHref }))), null);
+    assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant', href: '/merchant?schoolId=pu' }))), null);
     assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'merchant-start', status: 'handoff', href: workspaceHref }))), null);
   });
 
@@ -244,9 +244,21 @@ describe('assistant connected service capabilities', () => {
     }
   });
 
+  test('keeps teaching workspace and appeal review handoffs on their exact pages', () => {
+    for (const [serviceId, href, otherHref] of [
+      ['teacher-workspace', '/teacher?schoolId=pu', '/teacher/appeals?schoolId=pu'],
+      ['teacher', '/teacher/appeals?schoolId=pu', '/teacher?schoolId=pu'],
+    ]) {
+      const handoff = step({ serviceId, status: 'handoff', summary: '可前往原頁核對。', href });
+      assert.deepEqual(parseAssistantTaskPlan(plan(handoff)), plan(handoff));
+      assert.equal(parseAssistantTaskPlan(plan({ ...handoff, href: otherHref })), null);
+    }
+  });
+
   test('does not label source links, unconnected private services or school writers as data or execution', () => {
     for (const id of ['notifications', 'messages', 'community',
-      'school-lms', 'attendance', 'tronclass-attendance', 'dormitory', 'leave', 'grades', 'app-orders', 'admin', 'career']) {
+      'school-lms', 'attendance', 'tronclass-attendance', 'dormitory', 'leave', 'grades', 'app-orders', 'admin', 'career',
+      'teacher-workspace', 'teacher']) {
       const capability = getAssistantServiceCapability(id);
       assert.deepEqual(capability.modes, ['handoff'], id);
       assert.deepEqual(capability.tools, ['list_campus_services', 'propose_open_page'], id);

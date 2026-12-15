@@ -115,7 +115,7 @@ it.each(['school', 'platform'] as const)(
       expect.objectContaining({ href: '/merchant/start', serviceId: 'merchant-start', access: 'public' }),
     ]);
     expect(getQuickCampusActions('打開店家工作區', false, audience)).toEqual([
-      expect.objectContaining({ href: '/merchant', serviceId: 'merchant', access: 'account' }),
+      expect.objectContaining({ href: '/merchant/workspace?view=locations', serviceId: 'merchant', access: 'platform' }),
     ]);
     expect(getQuickCampusActions('打開門市工作區', false, audience)).toEqual([
       expect.objectContaining({ href: '/merchant/workspace?view=locations', serviceId: 'merchant-workspace', access: 'platform' }),
@@ -142,19 +142,19 @@ it.each(['門市管理', '門市管理？', '商家後台', '店家後台'])(
   (utterance) => {
     expect(getQuickCampusActions(utterance, false, 'platform')).toEqual([
       expect.objectContaining({
-        href: '/merchant',
-        destination: '/merchant',
+        href: '/merchant/workspace?view=locations',
+        destination: '/merchant/workspace?view=locations',
         serviceId: 'merchant',
-        access: 'account',
+        access: 'platform',
       }),
     ]);
   },
 );
 
 it.each([
-  ['打開店家後台', 'merchant', '/merchant', 'account'],
-  ['打開商家後台', 'merchant', '/merchant', 'account'],
-  ['開啟門市管理', 'merchant', '/merchant', 'account'],
+  ['打開店家後台', 'merchant', '/merchant/workspace?view=locations', 'platform'],
+  ['打開商家後台', 'merchant', '/merchant/workspace?view=locations', 'platform'],
+  ['開啟門市管理', 'merchant', '/merchant/workspace?view=locations', 'platform'],
   ['開啟門市工作區', 'merchant-workspace', '/merchant/workspace?view=locations', 'platform'],
 ])('opens merchant operations for the explicit request %s', (utterance, serviceId, href, access) => {
   expect(getQuickCampusActions(utterance, false, 'platform')).toEqual([
@@ -170,6 +170,15 @@ it.each(['打開開店頁', '開啟開店流程'])(
     ]);
   },
 );
+
+it.each([
+  ['打開授課工作台', 'teacher-workspace', '/teacher'],
+  ['打開課務申訴審核', 'teacher', '/teacher/appeals'],
+])('opens the exact school workspace for %s', (utterance, serviceId, href) => {
+  expect(getQuickCampusActions(utterance)).toEqual([
+    expect.objectContaining({ href, serviceId, access: 'school' }),
+  ]);
+});
 
 it.each(['school', 'platform'] as const)(
   'opens the career service from an explicit request for a %s account',
