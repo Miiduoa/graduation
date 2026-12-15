@@ -55,6 +55,8 @@ function sourceFieldsForExistingAnnouncement(sourceFields, existing) {
   delete update.pinned;
   for (const field of overrides) delete update[field];
   if (overrides.has('body')) delete update.summary;
+  const decision = existing?.moderationDecision;
+  if (decision === 'hide' || decision === 'reject') delete update.visible;
   return update;
 }
 

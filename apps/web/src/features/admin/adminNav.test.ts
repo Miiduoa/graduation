@@ -75,7 +75,7 @@ it('keeps a valid legacy query tab and selected school ahead of a stacked fragme
   );
 });
 
-it.each(['school-review', 'merchants', 'affiliation'] as const)(
+it.each(['school-review', 'merchants', 'affiliation', 'lost-found', 'clubs', 'events'] as const)(
   'round-trips a selected %s review without confusing it with a school',
   (section) => {
     const location = {
@@ -114,6 +114,18 @@ it.each(['people', 'announcements'])(
   },
 );
 
+it.each(['data-sources', 'campus-announcements', 'course-verifications'] as const)(
+  'round-trips a selected school on %s',
+  (section) => {
+    const location = {
+      ...defaultAdminLocation(),
+      section,
+      schoolId: 'school-one',
+    };
+    expect(parseAdminHash(serializeAdminHash(location))).toEqual(location);
+  },
+);
+
 it('round-trips the add-a-school form and drops it once a school is selected', () => {
   const creating = { ...defaultAdminLocation(), section: 'schools' as const, schoolsCreate: true };
   expect(serializeAdminHash(creating)).toBe('#schools?create=1');
@@ -131,6 +143,10 @@ it('lists every section exactly once in the sidebar groups', () => {
   expect(sectionGroupLabel('merchants')).toBe('資格審核');
   expect(sectionGroupLabel('schools')).toBe('學校與成員');
   expect(sectionGroupLabel('boards')).toBe('內容與檢舉');
+  expect(sectionGroupLabel('lost-found')).toBe('內容與檢舉');
+  expect(sectionGroupLabel('data-sources')).toBe('學校與成員');
+  expect(sectionGroupLabel('campus-announcements')).toBe('學校與成員');
+  expect(sectionGroupLabel('course-verifications')).toBe('學校與成員');
   expect(navGroups.map((group) => group.label)).toEqual([
     '營運總覽',
     '資格審核',
@@ -145,6 +161,16 @@ it('lists every section exactly once in the sidebar groups', () => {
 it('hides store-staff from the sidebar while the food counter is off', () => {
   expect(visibleNavGroups(true).flatMap((group) => group.sections)).toContain('store-staff');
   expect(visibleNavGroups(false).flatMap((group) => group.sections)).not.toContain('store-staff');
+  expect(visibleNavGroups(false).flatMap((group) => group.sections)).toEqual(
+    expect.arrayContaining([
+      'lost-found',
+      'clubs',
+      'events',
+      'data-sources',
+      'campus-announcements',
+      'course-verifications',
+    ]),
+  );
 });
 
 it('round-trips the audit school scope separately from free-text search', () => {

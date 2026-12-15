@@ -18,4 +18,5 @@ it('shows the entry only for existing school admin or editor role flags', () => 
   expect(canSeeSchoolAnnouncementAdmin('student')).toBe(false);
   expect(canSeeSchoolAnnouncementAdmin(null)).toBe(false);
   expect(canSeeSchoolAnnouncementAdmin(undefined)).toBe(false);
+  expect(canSeeSchoolAnnouncementAdmin('platform_operator')).toBe(false);
 });

@@ -353,6 +353,13 @@ const failureCopy: Record<string, string> = {
   MERCHANT_APPLICANT_EMAIL_INVALID: '請填寫店家的 Google 登入信箱。',
   FOOD_LOCATION_NOT_FOUND: '找不到這家店，請重新讀取店家目錄。',
   FOOD_LOCATION_PUBLISH_STATE_INVALID: '這家店目前的狀態不能公開或下架，請重新讀取。',
+  COURSE_NOT_FOUND: '找不到這門課，可能已刪除或不屬於本校。',
+  COURSE_STATE_CHANGED: '這門課的認證狀態已被更新，請重新整理後再處理。',
+  COURSE_ALREADY_VERIFIED: '這門課已經通過認證，不能在這裡拒絕或改判。',
+  COURSE_OWNER_CHANGED: '建立者已不是這門課的擁有者，不能認證。',
+  COURSE_OWNER_INACTIVE: '建立者已不是本校的有效成員，或帳號已停用，不能認證。',
+  COURSE_MEMBERS_JOINED: '這門課已有其他成員加入，不能直接認證。',
+  COURSE_SELF_REVIEW_FORBIDDEN: '不能認證自己建立的課程，請由另一位本校管理員處理。',
 };
 
 export function adminError(error: unknown): string {

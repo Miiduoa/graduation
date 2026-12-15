@@ -29,6 +29,7 @@ export type AnnouncementAdminFormProps = {
   onSaved: (announcementId: string, mode: 'create' | 'update') => void;
   /** Re-reads the current records after an unconfirmed write. */
   onReread?: () => void;
+  save?: typeof upsertSchoolAnnouncement;
 };
 
 function draftFromAnnouncement(
@@ -72,6 +73,7 @@ function AnnouncementAdminFormFields({
   onCancelEdit,
   onSaved,
   onReread,
+  save = upsertSchoolAnnouncement,
 }: AnnouncementAdminFormProps) {
   const fallbackSource = schoolName.trim();
   const [draft, setDraft] = useState<SchoolAnnouncementDraft>(() =>
@@ -131,7 +133,7 @@ function AnnouncementAdminFormFields({
     if (saveUnknown) return;
     dispatch({ type: 'submit' });
     try {
-      const result = await upsertSchoolAnnouncement(input);
+      const result = await save(input);
       // Only a returned id counts as the server's receipt.
       const receipt = result?.announcementId ? { announcementId: result.announcementId, mode } : null;
       dispatch({ type: 'receipt', receipt });

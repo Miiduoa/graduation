@@ -136,7 +136,8 @@ export function createMemoryGroupStore(seed: Array<[string, DocData]> = []) {
       orderBy: (field: string, direction = 'asc') =>
         collection(path, filters, maximum, { field, direction }, after, group),
       limit: (count: number) => collection(path, filters, count, order, after, group),
-      startAfter: (id: string) => collection(path, filters, maximum, order, id, group),
+      startAfter: (cursor: string | { id: string }) =>
+        collection(path, filters, maximum, order, typeof cursor === 'string' ? cursor : cursor.id, group),
       async get(): Promise<{ docs: ReturnType<typeof snap>[]; size: number; empty: boolean }> {
         const all = queryDocs(path, filters, Infinity, order, docs, group);
         if (order?.field === '__name__') all.sort((a, b) => a.id.localeCompare(b.id));

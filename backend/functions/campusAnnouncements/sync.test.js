@@ -392,6 +392,23 @@ describe('re-sync keeps what school admins changed', () => {
     expect(db.docs.get(path)).toMatchObject({ pinned: true, title: '選課公告（更新）' });
   });
 
+  test('an operator-hidden announcement stays hidden after the next sync', async () => {
+    const db = memoryDb();
+    await sync(db, page('選課公告'));
+    db.docs.set(path, {
+      ...db.docs.get(path),
+      visible: false,
+      moderationDecision: 'hide',
+      moderationActor: 'operator:pa_1',
+    });
+    await sync(db, page('選課公告（更新）', '2026-10-02'));
+    expect(db.docs.get(path)).toMatchObject({
+      visible: false,
+      moderationDecision: 'hide',
+      title: '選課公告（更新）',
+    });
+  });
+
   test('an announcement deleted by an admin is not recreated by the next sync', async () => {
     const db = memoryDb();
     await sync(db, page('選課公告'));

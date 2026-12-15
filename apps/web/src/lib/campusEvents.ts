@@ -218,6 +218,7 @@ export async function loadCampusEventPage(
     const items: CampusEvent[] = [];
     const skipped: CampusEventSkippedRow[] = [];
     for (const document of documents) {
+      if (document.data()?.visible === false) continue;
       try {
         items.push(
           parseEventDocument({ id: document.id, data: () => document.data() }, schoolId, source),
@@ -264,6 +265,7 @@ export async function loadCampusEvent(
     if (snapshot.id !== id || (guard && snapshot.ref.parent.path !== path.join('/'))) {
       throw new Error('Invalid campus content');
     }
+    if (snapshot.data()?.visible === false) return null;
     return parseEventDocument(
       { id: snapshot.id, data: () => snapshot.data() as Record<string, unknown> },
       schoolId,

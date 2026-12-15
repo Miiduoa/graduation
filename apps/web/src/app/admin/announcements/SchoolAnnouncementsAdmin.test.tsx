@@ -9,10 +9,12 @@ import {
   listSchoolAnnouncementsForAdmin,
   upsertSchoolAnnouncement,
 } from '@/lib/schoolAnnouncementsAdmin';
+import { listOperatorAnnouncements } from '@/lib/platformOversightClient';
 
 const mocks = vi.hoisted(() => ({
   user: null as null | { uid: string },
   loading: false,
+  operator: false,
   role: null as string | null,
   roleStatus: 'ready' as 'loading' | 'ready' | 'error',
   retry: vi.fn(),
@@ -35,6 +37,27 @@ vi.mock('@/lib/useCampusBrowseContext', () => ({
 }));
 vi.mock('@/lib/useSchoolRole', () => ({
   useSchoolRoleState: () => ({ status: mocks.roleStatus, role: mocks.role, retry: mocks.retry }),
+}));
+vi.mock('@/features/nuni/Session', () => ({
+  useNuniSession: () => ({
+    session: mocks.operator
+      ? {
+          isPlatformOperator: true,
+          platformAccountId: 'pa_1',
+          context: 'c'.repeat(43),
+        }
+      : null,
+    loading: false,
+    error: '',
+    pendingLogout: false,
+    refresh: vi.fn(),
+    logout: vi.fn(),
+  }),
+}));
+vi.mock('@/lib/platformOversightClient', () => ({
+  listOperatorAnnouncements: vi.fn(),
+  upsertOperatorAnnouncement: vi.fn(),
+  hideOperatorAnnouncement: vi.fn(),
 }));
 vi.mock('@/lib/schoolAnnouncementsAdmin', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/schoolAnnouncementsAdmin')>();
@@ -79,6 +102,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.user = { uid: 'admin-1' };
   mocks.loading = false;
+  mocks.operator = false;
   mocks.role = 'admin';
   mocks.roleStatus = 'ready';
   mocks.retry.mockReset();
@@ -388,4 +412,23 @@ it('a list reload during a delete keeps the delete receipt', async () => {
   await act(async () => removal.resolve());
   expect(await screen.findByText('公告已刪除')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '確認刪除' })).toBeNull();
+});
+
+it('lets a platform operator open campus announcements without a school-admin role', async () => {
+  mocks.operator = true;
+  mocks.user = null;
+  mocks.role = 'student';
+  vi.mocked(listOperatorAnnouncements).mockResolvedValue([
+    {
+      id: 'ann-op',
+      title: '平台公告',
+      body: '內容',
+      publishedAt: '2026-11-01T08:00:00.000Z',
+      schoolId: 'pu',
+    },
+  ]);
+  render(<SchoolAnnouncementsAdmin />);
+  expect(await screen.findByText('平台公告')).toBeTruthy();
+  expect(listSchoolAnnouncementsForAdmin).not.toHaveBeenCalled();
+  expect(screen.queryByText('目前帳號無法管理公告')).toBeNull();
 });

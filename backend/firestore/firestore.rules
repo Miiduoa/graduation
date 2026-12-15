@@ -178,6 +178,38 @@ service cloud.firestore {
           : ((school != null && school != '') ? school == schoolId : true));
     }
 
+    // Platform-operator moderation is server-only. Owners may still edit title
+    // and other item fields; they cannot set or flip visibility / decision.
+    function lostFoundModerationKeys() {
+      return [
+        'visible',
+        'moderationDecision',
+        'moderationReason',
+        'moderationActor',
+        'moderationAt',
+        'moderationVersion',
+        'moderatedAt',
+        'moderatedBy',
+      ];
+    }
+
+    function lostFoundClientCreateClean() {
+      return !request.resource.data.keys().hasAny([
+        'moderationDecision',
+        'moderationReason',
+        'moderationActor',
+        'moderationAt',
+        'moderationVersion',
+        'moderatedAt',
+        'moderatedBy',
+      ]) && request.resource.data.get('visible', true) != false;
+    }
+
+    function lostFoundModerationUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(lostFoundModerationKeys());
+    }
+
     function isConversationMember(conversationId) {
       // get() on a missing conversation denies. Existing chats stay at
       // signed-in identity + membership, matching main.
@@ -634,13 +666,15 @@ service cloud.firestore {
         allow create: if isCurrentLostFoundMember(schoolId)
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.get('schoolId', schoolId) == schoolId
-          && request.resource.data.get('reporterId', request.auth.uid) == request.auth.uid;
+          && request.resource.data.get('reporterId', request.auth.uid) == request.auth.uid
+          && lostFoundClientCreateClean();
         allow update: if isCurrentLostFoundMember(schoolId)
           && resource.data.userId == request.auth.uid
           && request.resource.data.userId == resource.data.userId
           && request.resource.data.get('schoolId', schoolId) == resource.data.get('schoolId', schoolId)
           && request.resource.data.get('reporterId', request.auth.uid)
-            == resource.data.get('reporterId', request.auth.uid);
+            == resource.data.get('reporterId', request.auth.uid)
+          && lostFoundModerationUnchanged();
         allow delete: if isCurrentLostFoundMember(schoolId)
           && resource.data.userId == request.auth.uid;
       }
@@ -2632,13 +2666,15 @@ service cloud.firestore {
       allow read: if isCurrentLostFoundMember(resource.data.schoolId);
       allow create: if isCurrentLostFoundMember(request.resource.data.schoolId)
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.get('reporterId', request.auth.uid) == request.auth.uid;
+        && request.resource.data.get('reporterId', request.auth.uid) == request.auth.uid
+        && lostFoundClientCreateClean();
       allow update: if isCurrentLostFoundMember(resource.data.schoolId)
         && resource.data.userId == request.auth.uid
         && request.resource.data.userId == resource.data.userId
         && request.resource.data.schoolId == resource.data.schoolId
         && request.resource.data.get('reporterId', request.auth.uid)
-          == resource.data.get('reporterId', request.auth.uid);
+          == resource.data.get('reporterId', request.auth.uid)
+        && lostFoundModerationUnchanged();
       allow delete: if isCurrentLostFoundMember(resource.data.schoolId)
         && resource.data.userId == request.auth.uid;
     }

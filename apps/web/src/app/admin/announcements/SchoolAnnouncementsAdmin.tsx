@@ -6,7 +6,13 @@ import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
 import { SignInPrompt } from '@/components/TronClassSignedIn';
 import { Button } from '@/components/ui/Button';
+import { useNuniSession } from '@/features/nuni/Session';
 import { adminAnnouncementsSection, canSeeSchoolAnnouncementAdmin } from '@/lib/adminNav';
+import {
+  hideOperatorAnnouncement,
+  listOperatorAnnouncements,
+  upsertOperatorAnnouncement,
+} from '@/lib/platformOversightClient';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
 import type { Announcement } from '@/lib/firebase';
 import {
@@ -65,11 +71,17 @@ function formatPublishedAt(value: string): string {
 
 export function SchoolAnnouncementsAdmin() {
   const { user, loading: authLoading } = useAuth();
+  const nuni = useNuniSession();
+  const operator = !nuni.loading && nuni.session?.isPlatformOperator === true;
   const campus = useCampusBrowseContext();
   const schoolId = campus.schoolId;
   const readySchool = campus.status === 'ready' && Boolean(schoolId);
-  const membership = useSchoolRoleState(!authLoading && readySchool ? user?.uid : null, schoolId);
-  const allowed = membership.status === 'ready' && canSeeSchoolAnnouncementAdmin(membership.role);
+  const membership = useSchoolRoleState(
+    !operator && !authLoading && readySchool ? user?.uid : null,
+    schoolId,
+  );
+  const allowed =
+    operator || (membership.status === 'ready' && canSeeSchoolAnnouncementAdmin(membership.role));
   const publicHref = `/announcements${campus.schoolSearch}`;
   const recovery = (
     <div className={styles.actions}>
@@ -90,11 +102,11 @@ export function SchoolAnnouncementsAdmin() {
           <h1>{adminAnnouncementsSection.heading}</h1>
         </header>
 
-        {authLoading ? (
+        {nuni.loading || authLoading ? (
           <p className={styles.status} role="status">
             正在確認登入狀態…
           </p>
-        ) : !user ? (
+        ) : !user && !operator ? (
           <SignInPrompt>
             <section className={styles.gate}>
               <h2>請先登入</h2>
@@ -122,7 +134,7 @@ export function SchoolAnnouncementsAdmin() {
             <p>校園公告會寫入目前所選學校。請先選擇學校後再回來發布。</p>
             <Link href="/">返回今天並選擇學校</Link>
           </section>
-        ) : membership.status === 'loading' ? (
+        ) : !operator && membership.status === 'loading' ? (
           <section className={styles.gate}>
             <p className={styles.status} role="status">
               正在確認校管權限…
@@ -130,7 +142,7 @@ export function SchoolAnnouncementsAdmin() {
             <p>取得目前學校的確認前，暫停編輯。也可以先查看公開公告。</p>
             {recovery}
           </section>
-        ) : membership.status === 'error' ? (
+        ) : !operator && membership.status === 'error' ? (
           <section className={styles.gate}>
             <h2>暫時無法確認校管權限</h2>
             <p role="alert">目前無法讀取你的校內資格，請重新確認。</p>
@@ -144,9 +156,10 @@ export function SchoolAnnouncementsAdmin() {
           </section>
         ) : (
           <AuthorizedAnnouncementsWorkspace
-            key={JSON.stringify([user.uid, schoolId])}
+            key={JSON.stringify([operator ? nuni.session?.platformAccountId : user?.uid, schoolId])}
             schoolId={schoolId!}
             schoolName={campus.schoolName}
+            operatorContext={operator ? nuni.session?.context : null}
           />
         )}
       </div>
@@ -158,9 +171,11 @@ export function SchoolAnnouncementsAdmin() {
 function AuthorizedAnnouncementsWorkspace({
   schoolId,
   schoolName,
+  operatorContext,
 }: {
   schoolId: string;
   schoolName: string;
+  operatorContext: string | null | undefined;
 }) {
   const [list, setList] = useState<ListState | null>(null);
   const [editing, setEditing] = useState<Announcement | null>(null);
@@ -177,7 +192,9 @@ function AuthorizedAnnouncementsWorkspace({
     const request = ++generation.current;
     setList({ status: 'loading', schoolId });
     try {
-      const items = await listSchoolAnnouncementsForAdmin(schoolId);
+      const items = operatorContext
+        ? await listOperatorAnnouncements(operatorContext, schoolId)
+        : await listSchoolAnnouncementsForAdmin(schoolId);
       if (!mounted.current || request !== generation.current) return;
       setList({ status: 'ready', schoolId, items });
     } catch (failure) {
@@ -239,7 +256,16 @@ function AuthorizedAnnouncementsWorkspace({
     setBusy(true);
     try {
       if (target.kind === 'delete') {
-        await deleteSchoolAnnouncement({ schoolId, announcementId: target.item.id });
+        if (operatorContext) {
+          await hideOperatorAnnouncement(operatorContext, {
+            schoolId,
+            announcementId: target.item.id,
+          });
+        } else {
+          await deleteSchoolAnnouncement({ schoolId, announcementId: target.item.id });
+        }
+      } else if (operatorContext) {
+        throw new Error('平台管理員請逐則處理公告');
       } else {
         await bulkUpdateSchoolAnnouncements({
           schoolId,
@@ -314,6 +340,11 @@ function AuthorizedAnnouncementsWorkspace({
         schoolId={schoolId}
         schoolName={schoolName}
         editing={editing}
+        save={
+          operatorContext
+            ? (input) => upsertOperatorAnnouncement(operatorContext, input)
+            : undefined
+        }
         onCancelEdit={() => setEditing(null)}
         onSaved={() => {
           // Keep the receipt on screen; the operator leaves it with 完成 / 發布另一則.
@@ -494,6 +525,7 @@ function AuthorizedAnnouncementsWorkspace({
               className={styles.batch}
               role="group"
               aria-labelledby="announcement-batch-heading"
+              hidden={!!operatorContext}
             >
               <h3 id="announcement-batch-heading">處理目前篩選的公告</h3>
               <div className={styles.actions}>

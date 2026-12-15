@@ -533,6 +533,36 @@ export function AdminOverview({
               icon={<CampusIcon name="announcements" />}
               onClick={() => onNavigate('reports', { reportState: 'open', reportId: null })}
             />
+            <EntryRow
+              name="失物"
+              icon={<CampusIcon name="support" />}
+              onClick={() => onNavigate('lost-found')}
+            />
+            <EntryRow
+              name="社團"
+              icon={<CampusIcon name="people" />}
+              onClick={() => onNavigate('clubs')}
+            />
+            <EntryRow
+              name="活動"
+              icon={<CampusIcon name="announcements" />}
+              onClick={() => onNavigate('events')}
+            />
+            <EntryRow
+              name="學校資料來源"
+              icon={<CampusIcon name="import" />}
+              onClick={() => onNavigate('data-sources')}
+            />
+            <EntryRow
+              name="校園公告"
+              icon={<CampusIcon name="announcements" />}
+              onClick={() => onNavigate('campus-announcements')}
+            />
+            <EntryRow
+              name="課程認證"
+              icon={<CampusIcon name="course" />}
+              onClick={() => onNavigate('course-verifications')}
+            />
             <EntryRow name="操作稽核" icon={<CampusIcon name="import" />} onClick={openAudit} />
           </EntryGroup>
         </WorkbenchCard>
