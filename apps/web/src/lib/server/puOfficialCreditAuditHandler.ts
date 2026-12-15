@@ -4,6 +4,7 @@ import type { PuOfficialCreditAuditState } from '../puOfficialCreditAudit';
 import type { CallableRequest } from './groupInviteHandlers';
 import { HttpsError } from './httpsError';
 import { schoolSessionCookies } from './academicRecordsHandlers';
+import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 import { puSchoolSessionUid, requirePuSchoolSessionOwner, readOwnedPuSchoolSession,
   type OwnedPuSchoolSession, type PuTimetableFirestore } from './puTimetableHandler';
 
@@ -73,7 +74,7 @@ export function createPuOfficialCreditAuditHandler({ db, source, now = Date.now,
     const publicState = (session: OwnedPuSchoolSession | null): PuOfficialCreditAuditState => {
       const revision = session ? scopeRevision(session) : null;
       const saved = session?.data.officialCreditAuditRevision === revision
-        ? decodePuOfficialCreditAudit(session?.data.officialCreditAudit) : null;
+        ? decodePuOfficialCreditAuditStorage(session?.data.officialCreditAudit) : null;
       const snapshot = saved && saved.studentId === studentId &&
         Date.parse(saved.fetchedAt) <= now() + 60_000 ? saved : null;
       return { kind: 'pu-official-credit-audit-state', ownerUid: uid, schoolId: 'pu', connected: !!session,
@@ -126,7 +127,7 @@ export function createPuOfficialCreditAuditHandler({ db, source, now = Date.now,
         stop();
         const saved = publicState(current).snapshot;
         if (saved && Date.parse(saved.fetchedAt) > Date.parse(report.fetchedAt)) return publicState(current);
-        const updated = { ...current.data, mypuCookies, officialCreditAudit: report,
+        const updated = { ...current.data, mypuCookies, officialCreditAudit: encodePuOfficialCreditAuditStorage(report),
           officialCreditAuditRevision: scopeRevision(current) };
         tx.set(current.ref, updated);
         return publicState({ ...current, data: updated });

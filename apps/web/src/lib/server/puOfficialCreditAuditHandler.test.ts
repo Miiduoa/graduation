@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
+import { decodePuOfficialCreditAudit, type PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
 import { createPuOfficialCreditAuditHandler, type PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
 import type { PuTimetableFirestore } from './puTimetableHandler';
 import { decodePuOfficialCreditAuditState } from '../puOfficialCreditAudit';
 import { dispatchFnRequest } from './fnDispatch';
+import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 
 const UID = 'pu-410000111';
 const STUDENT = '410000111';
@@ -13,7 +14,9 @@ const NOW = Date.parse('2026-12-15T02:00:00.000Z');
 const REVISION = 'a'.repeat(32);
 const REF = `_puSessions/timetable-${createHash('sha256').update(UID).digest('hex')}`;
 const auth = { uid: UID, token: { schoolId: 'pu', role: 'student' } };
-const empty = (title: string) => ({ availability: 'empty' as const, title, text: '尚無紀錄', tables: [] });
+const section = (title: string) => ({ availability: 'available' as const, title, text: '', tables: [
+  { caption: title, columns: ['項目', '狀態'], rows: [[`${title}合成項目`, '已通過']] },
+] });
 function report(): PuOfficialCreditAudit {
   return { kind: 'pu-official-credit-audit', version: 1, source: 'pu_mypu_grade_review', officialAudit: true,
     studentId: STUDENT, cohortYear: '113', fetchedAt: new Date(NOW).toISOString(), partial: true,
@@ -21,8 +24,12 @@ function report(): PuOfficialCreditAudit {
     categories: [{ key: 'required', label: '必修', credits: 52 }],
     requiredCourses: { availability: 'available', title: '必修', rows: [{ grade: '4', semester: '1',
       name: '合成專題課程', termAttribute: '上', credits: 2, status: 'in_progress', statusText: '修習中' }] },
-    generalEducation: [], graduationConditions: { availability: 'empty', title: '畢業條件', rows: [] },
-    minorDoubleMajor: empty('輔系、雙主修'), programs: empty('學程') };
+    generalEducation: [{ id: 'gradeGenNew', ...section('通識') }],
+    graduationConditions: { availability: 'available', title: '畢業條件', rows: [{
+      number: '1', name: '外語能力', description: '合成檢核項目', status: 'passed', statusText: '已通過',
+      reviewUnit: '語言中心', tables: section('外語能力').tables,
+    }] },
+    minorDoubleMajor: section('輔系、雙主修'), programs: section('學程') };
 }
 function fixture(connected = true, signal?: AbortSignal) {
   const docs = new Map<string, Record<string, unknown>>([
@@ -72,8 +79,18 @@ describe('official school credit audit ownership and saved reads', () => {
       { signal: undefined, mypuCookies: null });
     expect(await f.call({ action: 'saved' })).toEqual(updated);
     expect(f.read).toHaveBeenCalledTimes(1);
-    expect(f.docs.get(REF)).toMatchObject({ officialCreditAudit: report(), mypuCookies: { MYPU: 'private-mypu' } });
-    expect(JSON.stringify(updated)).not.toMatch(/private-session|private-mypu|cookies|password|identity/i);
+    const stored = f.docs.get(REF)?.officialCreditAudit;
+    expect(f.docs.get(REF)).toMatchObject({
+      officialCreditAudit: encodePuOfficialCreditAuditStorage(report()), mypuCookies: { MYPU: 'private-mypu' },
+    });
+    expect(stored).toMatchObject({ kind: 'pu-official-credit-audit-storage', version: 1, report: {
+      generalEducation: [{ tables: [{ rows: [{ cells: ['通識合成項目', '已通過'] }] }] }],
+      graduationConditions: { rows: [{ tables: [{ rows: [{ cells: ['外語能力合成項目', '已通過'] }] }] }] },
+      minorDoubleMajor: { tables: [{ rows: [{ cells: ['輔系、雙主修合成項目', '已通過'] }] }] },
+      programs: { tables: [{ rows: [{ cells: ['學程合成項目', '已通過'] }] }] },
+    } });
+    expect(decodePuOfficialCreditAuditStorage(stored)).toEqual(report());
+    expect(JSON.stringify(updated)).not.toMatch(/private-session|private-mypu|cookies|password|identity|pu-official-credit-audit-storage|"cells"/i);
   });
 
   it('does not invent a connection or read another owner when none exists', async () => {
@@ -97,8 +114,23 @@ describe('official school credit audit ownership and saved reads', () => {
   it('retains the previous snapshot on temporary upstream failure without reporting refresh success', async () => {
     const f = fixture();
     const previous = await f.refresh();
+    const saved = structuredClone(f.docs.get(REF));
     f.read.mockRejectedValueOnce(new Error('untrusted school response containing secrets'));
     await expect(f.refresh()).rejects.toMatchObject({ details: { code: 'PU_CREDIT_AUDIT_UNAVAILABLE' } });
+    expect(await f.call({ action: 'saved' })).toEqual(previous);
+    expect(f.docs.get(REF)).toEqual(saved);
+  });
+
+  it('preserves the saved report when a valid source report exceeds the private storage budget', async () => {
+    const f = fixture();
+    const previous = await f.refresh();
+    const stored = structuredClone(f.docs.get(REF));
+    const oversized = report();
+    oversized.generalEducation[0].tables[0].rows = Array.from({ length: 100 }, () => ['x'.repeat(7_999)]);
+    expect(decodePuOfficialCreditAudit(oversized)).not.toBeNull();
+    f.read.mockResolvedValueOnce({ report: oversized, mypuCookies: { MYPU: 'oversized-private-mypu' } });
+    await expect(f.refresh()).rejects.toMatchObject({ details: { code: 'PU_CREDIT_AUDIT_UNAVAILABLE' } });
+    expect(f.docs.get(REF)).toEqual(stored);
     expect(await f.call({ action: 'saved' })).toEqual(previous);
   });
 
@@ -122,7 +154,8 @@ describe('official school credit audit ownership and saved reads', () => {
     });
     await expect(f.call({ action: 'refresh', expectedRevision: previous.revision })).rejects.toThrow();
     expect(JSON.stringify(f.docs.get(REF)) ?? '').not.toContain('late');
-    expect(f.docs.get(REF)?.officialCreditAudit).not.toEqual(expect.objectContaining({ earnedCreditsSubtotal: 100 }));
+    expect(decodePuOfficialCreditAuditStorage(f.docs.get(REF)?.officialCreditAudit))
+      .not.toEqual(expect.objectContaining({ earnedCreditsSubtotal: 100 }));
   });
 
   it('clears a saved report when the connection revision changes and rejects the stale refresh', async () => {

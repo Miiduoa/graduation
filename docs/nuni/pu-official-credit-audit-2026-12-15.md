@@ -45,16 +45,27 @@ TronClass 登入時，在既有 E 校園課表讀取的 15 秒總期限內嘗試
 - 手機長表格可橫向捲動並以鍵盤操作；空值明確表示校方未提供。
 - 兩份 Docker 設定與 context 白名單加入新解析器，避免本機有檔、正式映像缺檔。
 
+## 審查後修正：正式保存格式
+
+#1304 的審查指出，顯示契約中的 `string[][]` 表格列不能直接保存到 Firestore Standard。初版已於 2026-12-15 10:05:32（台灣時間）合入 main；後續修正另行提交，不把初版合併視為已完成驗收。
+
+新增獨立的私有 storage envelope，把通識、畢業條件、輔雙及學程表格的每列編成 `{ cells: string[] }`。手動更新、登入 handoff、claim 與重連失敗保留路徑都使用此格式，讀回後還原公開顯示契約。各層未知欄位仍拒絕；storage 另限 UTF-8 750,000 bytes，預留文件其餘欄位空間。過大的選用試算不能丟掉已驗證課表，手動更新失敗則保留同一範圍的舊報告。
+
+新增測試確認原始報告含直接巢狀陣列、編碼後完全沒有，並用真實 Firestore SDK 分別驗證 handoff 與 session 的離線 `batch().set()` 序列化，沒有送出 commit 或網路請求。目前 SDK 的普通 set 不會同步拒絕原始巢狀陣列，因此不將離線測試誇稱為真實資料庫寫入驗收。限制依據為 [Firestore 官方資料型別文件](https://firebase.google.com/docs/firestore/manage-data/data-types)。
+
+同一輪 Security Gates 也抓到來源指紋說明過期：`tronClassCampusSignIn.ts` 新增兩行私有交接後，blob 從 `dae036adfc8d49bfdf9b6ee3bc6af624da85185e` 變為 `29e893fe2e3eb0541430e49298695624ddacc86b`。文件與兩份測試改用實際已核對的來源 blob，保留原本精確雜湊及環境、TLS、角色、回復流程檢查；沒有更換正式映像或放寬檢查。
+
 ## 本機驗證
 
 環境為 Node 22.23.5、pnpm 10.28.2，依 lockfile 安裝。
 
 | 驗證 | 結果 |
 | --- | --- |
-| Web、登入交接、來源、UI、兩種 relay、最新 TronClass 同步及既有回歸測試 | 18 suites，800 tests 通過 |
+| Web、登入交接、來源、storage codec、UI、兩種 relay、最新 TronClass 同步及既有回歸測試 | 19 suites，832 tests 通過 |
 | 正式試算純解析器及共享 decoder | 46 tests 通過 |
 | 正式映像打包／發布安全檢查 | 16 tests 通過 |
-| 合計 | 862 tests 通過 |
+| 上述測試合計 | 894 tests 通過 |
+| account-linking 包裝與來源指紋測試 | 另 22 tests 通過，含 one-off 288 巢狀 suite |
 | Web 全範圍 TypeScript、修改範圍 ESLint | 通過 |
 | Next.js 16.4.5 Webpack 正式建置 | 通過，含 production TypeScript、16 個靜態頁與路由輸出 |
 | 新 UI 檔案設計 gate、`git diff --check` | 通過 |

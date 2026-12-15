@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
+import type { PuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 
 /** Pure protocol helpers; importing the callable must not initialize the writer. */
 export const PU_TIMETABLE_LOGIN_TTL_MS = 10 * 60_000;
@@ -12,6 +13,10 @@ export type PuTimetableLoginCapture = {
   officialCreditAudit?: PuOfficialCreditAudit;
   mypuCookies?: Record<string, string>;
 };
+/** Private Firestore shape; the source/display report remains a separate contract. */
+export type PuTimetableStoredLoginCapture = Omit<PuTimetableLoginCapture, 'officialCreditAudit'> & {
+  officialCreditAudit?: PuOfficialCreditAuditStorage;
+};
 export type PuTimetableLoginHandoffRecord = {
   version: 1;
   purpose: 'timetable-login';
@@ -21,7 +26,7 @@ export type PuTimetableLoginHandoffRecord = {
   createdAt: Date;
   expiresAt: Date;
   timetableRevision: string;
-  result: PuTimetableLoginCapture | null;
+  result: PuTimetableStoredLoginCapture | null;
   claimedUid?: string;
 };
 
