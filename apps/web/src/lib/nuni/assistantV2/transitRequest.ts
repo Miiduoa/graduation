@@ -1,4 +1,4 @@
-import { hasCampusNext } from '../../transit';
+import { hasCampusNext, normalizeTransitRouteName } from '../../transit';
 import type { Obj } from './contracts';
 
 // Conjunctions inside a place name (和平路) are valid. A conjunction followed
@@ -30,7 +30,7 @@ export function parseAssistantTransitRequest(question: string, schoolId: string)
   text = text.replace(/^(?:(?:現在|目前|今天|校園|學校|校門口|我們學校|靜宜大學|靜宜)(?:附近|的)?\s*)+/, '');
   text = text.replace(/\s+/g, '');
   if (/靜宜/.test(original) && schoolId !== 'pu') return null;
-  const route = text.match(/^(?:公車|巴士)?\s*([\p{L}]?\d{1,4}[A-Za-z]?)(?:路)?(?:公車|巴士)?(?:的)?(?:到站(?:時間|資訊)?|(?:還要|還有|大概|要)?(?:多久|幾分鐘|何時|什麼時候)(?:會|才會|才)?(?:到站|到|來)?|來了沒|到了沒)(?:了|嗎|呢)?$/u)?.[1];
+  const route = normalizeTransitRouteName(text.match(/^(?:公車|巴士)?\s*([\p{L}]?\d{1,4}(?:[A-Za-z]|區\d?|副|繞|延|快|支|左|右)?)(?:路)?(?:公車|巴士)?(?:的)?(?:到站(?:時間|資訊)?|(?:還要|還有|大概|要)?(?:多久|幾分鐘|何時|什麼時候)(?:會|才會|才)?(?:到站|到|來)?|來了沒|到了沒)(?:了|嗎|呢)?$/u)?.[1]);
   if (route) return { action: hasCampusNext(schoolId) ? 'campus-next' : 'campus', route };
   if (/^(?:公車站牌|公車站點|公車站名|公車站)(?:清單|有哪些|有什麼|在哪裡|資訊|資料|嗎|呢)?$/.test(text))
     return { action: 'campus' };

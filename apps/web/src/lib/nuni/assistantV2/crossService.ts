@@ -28,9 +28,11 @@ import type { AssistantCampusEventTarget } from '../../assistantCampusEvent';
 import { publicCampusEventTargets } from './publicCampusSelection';
 import { parsePublicEventTarget, type PublicEventTarget } from './publicEvent';
 import { assistantCourseworkKey, type AssistantCourseworkTarget } from '../../assistantCoursework';
+import { parseAssistantCourseworkIdentity } from '@campus/shared/src/assistantCourseworkFollowup';
 import type { createTools } from './tools';
 import type { CrossServiceOperation, CrossServiceRequest } from './crossServiceRequest';
 import { readAssistantTransit, formatAssistantTransitRead, TRANSIT_TOOL_TIMEOUT_MS } from './transitRead';
+import { TRONCLASS_ASSISTANT_READ_TIMEOUT_MS } from './tronClassDueWork';
 
 type Tools = ReturnType<typeof createTools>;
 /** Server-held identities selected from a verified event reader, keyed by map step. */
@@ -46,6 +48,27 @@ const label = (value: unknown, fallback = '未提供') => typeof value === 'stri
   ? clip(value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim(), 240) : fallback;
 const partial = (value: Obj) => value.partial === true || value.truncated === true ||
   value.incomplete === true || Boolean(value.nextCursor) || Number(value.unplaced || 0) > 0;
+const schoolReadTools = new Set(['get_due_work', 'get_tronclass', 'get_day_overview', 'get_today_context', 'propose_study_plan']);
+type MaterialCourse = { source: 'native'; workspaceId: string } |
+  { source: 'tronclass'; courseId: number; revision: string };
+
+/** Display IDs never identify an authorized native workspace. Preserve the
+ * school pointer and let the school reader verify its current binding/access. */
+function materialCourse(task: Obj): MaterialCourse | null {
+  const schoolMarked = task.source !== undefined || task.courseworkSource !== undefined ||
+    typeof task.courseId === 'string' && /^tronclass_/.test(task.courseId);
+  try {
+    if (schoolMarked) {
+      const target = parseAssistantCourseworkIdentity(task.courseworkSource);
+      if (task.source !== 'tronclass' || target.source !== 'tronclass' ||
+          task.courseId !== `tronclass_${target.courseId}` || task.id !== `tronclass_${target.courseId}_${target.homeworkId}`)
+        return null;
+      return { source: 'tronclass', courseId: target.courseId, revision: target.revision };
+    }
+    const target = parseAssistantCourseworkIdentity({ workspaceId: task.courseId, taskId: task.id, kind: task.kind || 'assignment' });
+    return target.source === 'tronclass' ? null : { source: 'native', workspaceId: target.workspaceId };
+  } catch { return null; }
+}
 
 /** Select from the verified free-time result, then reserve only the requested
  * duration. Pending cards also occupy time without being treated as saved. */
@@ -318,10 +341,11 @@ export async function runCrossService(input: {
         if (task.submitted !== false || task.state !== 'open' || typeof task.id !== 'string' ||
             typeof task.courseId !== 'string' || (taskKind && task.kind !== taskKind)) continue;
         if (!includeUndated && (typeof task.dueAt !== 'string' || Date.parse(task.dueAt) <= now)) continue;
-        selected.set(task.courseId + ':' + task.kind + ':' + task.id, task);
+        selected.set(String(task.source || 'native') + ':' + task.courseId + ':' + task.kind + ':' + task.id, task);
       }
     }
-    return [...selected.values()].sort((a, b) => String(a.dueAt || '9999').localeCompare(String(b.dueAt || '9999')));
+    return [...selected.values()].sort((a, b) => (typeof a.dueAt === 'string' ? Date.parse(a.dueAt) : Infinity) -
+      (typeof b.dueAt === 'string' ? Date.parse(b.dueAt) : Infinity));
   };
   let calls = 0;
   const call = async (name: string, args: Obj, question?: string, gradingGuard?: GradingGuard) => {
@@ -330,6 +354,7 @@ export async function runCrossService(input: {
     try {
       const result = await bounded(child => tools.withSignal(child, () => tools.call(name, args, question, gradingGuard)), signal,
         name === 'get_public_courses' ? PUBLIC_COURSE_TOOL_TIMEOUT_MS : name === 'get_transit' ? TRANSIT_TOOL_TIMEOUT_MS
+          : schoolReadTools.has(name) ? TRONCLASS_ASSISTANT_READ_TIMEOUT_MS
           : isRoleWorkspaceTool(name) ? ROLE_WORKSPACE_TIMEOUT_MS : 4000);
       signal.throwIfAborted();
       steps.push({ name, status: result.cached ? 'cached' : 'ok', summary: '已核對此步驟的資料' });
@@ -544,22 +569,49 @@ export async function runCrossService(input: {
           step.summary = '公開開課資料尚未對應到可存取的私人課程，無法核對相關教材；請先選擇原課程。';
           continue;
         }
-        let courseIds = [...new Set(pendingTasks(operation, true).map(row => String(row.courseId)))];
+        const coursesBySource = new Map<string, MaterialCourse>();
+        const invalidSources = new Set<string>();
+        let unverifiedSource = false;
+        for (const task of pendingTasks(operation, true)) {
+          const source = materialCourse(task);
+          if (!source) { unverifiedSource = true; continue; }
+          const key = source.source === 'tronclass' ? 'tronclass:' + source.courseId : 'native:' + source.workspaceId;
+          const previous = coursesBySource.get(key);
+          if (invalidSources.has(key)) continue;
+          if (previous?.source === 'tronclass' && source.source === 'tronclass' && previous.revision !== source.revision) {
+            coursesBySource.delete(key);
+            invalidSources.add(key);
+            unverifiedSource = true;
+            continue;
+          }
+          coursesBySource.set(key, source);
+        }
         if (!sources.length) {
           const courses = unwrap(await call('list_courses', {}));
-          courseIds = rows(courses.courses).map(row => row.id).filter((id): id is string => typeof id === 'string');
+          for (const row of rows(courses.courses))
+            if (typeof row.id === 'string' && !/^tronclass_/.test(row.id))
+              coursesBySource.set('native:' + row.id, { source: 'native', workspaceId: row.id });
           if (courses.truncated) step.status = 'partial';
         }
-        if (!courseIds.length) { step.summary = '尚未讀到可存取的對應課程，沒有猜測教材來源。'; continue; }
+        const courses = [...coursesBySource.values()];
+        if (!courses.length) { step.summary = '尚未讀到可存取的對應課程，沒有猜測教材來源。'; continue; }
         const titles: string[] = [];
         let readCourses = 0;
-        let incomplete = courseIds.length > 3 || sources.some(source => source.partial === true) || step.status === 'partial';
-        for (const workspaceId of courseIds.slice(0, 3)) {
+        let incomplete = unverifiedSource || courses.length > 3 || sources.some(source => source.partial === true) || step.status === 'partial';
+        for (const course of courses.slice(0, 3)) {
           try {
-            const value = unwrap(await call('get_materials', { workspaceId }));
+            const value = unwrap(await (course.source === 'tronclass'
+              ? call('get_tronclass', { area: 'materials', courseId: course.courseId, revision: course.revision })
+              : call('get_materials', { workspaceId: course.workspaceId })));
+            if (value.unavailable) { incomplete = true; continue; }
+            if (!Array.isArray(value.materials) || (course.source === 'tronclass' &&
+                (value.source !== 'tronclass' || value.area !== 'materials' ||
+                 value.courseId !== course.courseId || value.revision !== course.revision)))
+              throw new V2Error(502, 'INVALID_MATERIAL_SOURCE');
             readCourses++;
-            incomplete ||= partial(value);
-            titles.push(...rows(value.materials).map(row => label(row.title)));
+            incomplete ||= partial(value) || Number(value.more || 0) > 0;
+            titles.push(...rows(value.materials).map(row => course.source === 'tronclass'
+              ? `${label(row.course, '校方課程')}｜${label(row.title)}（TronClass）` : label(row.title)));
           } catch (error) {
             if (isSessionInvalidation(error) || signal.aborted) throw error;
             incomplete = true;

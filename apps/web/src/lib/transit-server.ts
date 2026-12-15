@@ -1,6 +1,6 @@
 import {
   CAMPUS_NEXT, CAMPUS_TRANSIT, compactCampusRouteStops, distanceMetres, hasCampusNext, headingAfterBoarding, isCampusStopName,
-  isCity, isPosition, isRecord, isStopId, publicPlaceName, type RouteStopSequence, type TransitArrival,
+  isCity, isPosition, isRecord, isStopId, normalizeTransitRouteName, publicPlaceName, type RouteStopSequence, type TransitArrival,
   type TransitCity, type TransitFailure, type TransitQuery, type TransitResult, type TransitRoute, type TransitStop,
 } from './transit';
 import { catalogProvidenceLaneDestination, searchTaichungCatalog } from './transit-catalog';
@@ -26,8 +26,11 @@ export function validateTransitQuery(value: unknown): TransitQuery {
   if (!isRecord(value)) throw new TransitError('invalid-query');
   if (value.action === 'campus' && typeof value.schoolId === 'string' && Object.hasOwn(CAMPUS_TRANSIT, value.schoolId))
     return { action: 'campus', schoolId: value.schoolId };
-  if (value.action === 'campus-next' && typeof value.schoolId === 'string' && Object.hasOwn(CAMPUS_NEXT, value.schoolId))
-    return { action: 'campus-next', schoolId: value.schoolId };
+  if (value.action === 'campus-next' && typeof value.schoolId === 'string' && Object.hasOwn(CAMPUS_NEXT, value.schoolId)) {
+    const route = value.route === undefined ? undefined : normalizeTransitRouteName(value.route);
+    if (route === null) throw new TransitError('invalid-query');
+    return { action: 'campus-next', schoolId: value.schoolId, ...(route ? { route } : {}) };
+  }
   if (value.action === 'direct' && value.schoolId === 'pu' && typeof value.destination === 'string' && isDirectQueryText(value.destination)) {
     const origin = isPosition(value) ? { lat: value.lat, lon: value.lon } : null;
     return origin
@@ -243,8 +246,14 @@ function routeStopsQuery(city: TransitCity, routeUid: string): [string, URLSearc
   params.set('$filter', `RouteUID eq ${literal(routeUid)}`);
   return [`StopOfRoute/City/${city}`, params];
 }
-function campusNextArrivalQuery(spec: (typeof CAMPUS_NEXT)[keyof typeof CAMPUS_NEXT]): [string, URLSearchParams] {
+function campusNextArrivalQuery(spec: (typeof CAMPUS_NEXT)[keyof typeof CAMPUS_NEXT], route?: string): [string, URLSearchParams] {
   const params = new URLSearchParams({ '$format': 'JSON', '$top': '200' });
+  if (route) {
+    // The fixed dashboard routes do not cover every campus stop. A named route
+    // is matched exactly at this campus, without synthesizing a TDX RouteUID.
+    params.set('$filter', "contains(StopName/Zh_tw," + literal(spec.stopName) + ") and RouteName/Zh_tw eq " + literal(route));
+    return ["EstimatedTimeOfArrival/City/" + spec.city, params];
+  }
   const routeFilter = spec.routes.map((route) => `RouteUID eq ${literal(route.routeUid)}`).join(' or ');
   // 專用道只查靜宜大學(專用道)，不可用全市 contains「專用道」（會抓到市政府、秋紅谷、科博館）。
   params.set('$filter', `contains(StopName/Zh_tw,${literal(spec.stopName)}) and ((${routeFilter}) or contains(StopName/Zh_tw,'專用道'))`);
@@ -474,17 +483,24 @@ export function createTransitService(options: {
     return work;
   }
 
-  async function loadCampusLive(spec: (typeof CAMPUS_NEXT)[keyof typeof CAMPUS_NEXT]) {
-    const [path, params] = campusNextArrivalQuery(spec);
+  async function loadCampusLive(spec: (typeof CAMPUS_NEXT)[keyof typeof CAMPUS_NEXT], route?: string) {
+    const [path, params] = campusNextArrivalQuery(spec, route);
     const eta = await query(path, params, 15_000);
-    const fetchUids = new Set(spec.routes.map((route) => route.routeUid));
+    // Recheck the returned scope before using source IDs to request sequences.
+    const rows = route ? eta.rows.filter(row => isRecord(row) && isStopId(row.StopUID) &&
+      isCampusStopName(localName(row.StopName)) && normalizeTransitRouteName(localName(row.RouteName)) === route) : eta.rows;
+    const fetchUids = new Set<string>(route ? [] : spec.routes.map((route) => route.routeUid));
+    if (route) for (const row of rows) {
+      if (isRecord(row) && isStopId(row.RouteUID)) fetchUids.add(row.RouteUID);
+      if (fetchUids.size >= 8) break;
+    }
     const cachedUids = spec.city === PROVIDENCE_PRELOAD_ROUTES.city ? PROVIDENCE_PRELOAD_ROUTES.routeUids : [];
     const fetched = await loadRouteSequences(spec.city, fetchUids, true);
     const cached = await loadRouteSequences(spec.city, cachedUids, false);
     const destinations = new Map([...cached.destinations, ...fetched.destinations]);
     const sequences = [...cached.sequences, ...fetched.sequences];
     return {
-      arrivals: normalizeTransitArrivals(eta.rows, null, destinations, sequences),
+      arrivals: normalizeTransitArrivals(rows, null, destinations, sequences),
       sequences,
       fetchedAt: eta.stale ? eta.fetchedAt : now(),
       stale: eta.stale,
@@ -613,7 +629,7 @@ export function createTransitService(options: {
         const stopId = input.action === 'arrivals' ? input.stopId : null;
         if (input.action === 'campus-next') {
           if (!campusNext) throw new TransitError('invalid-query');
-          const live = await loadCampusLive(campusNext);
+          const live = await loadCampusLive(campusNext, input.route);
           const routeStops = compactCampusRouteStops(live.sequences);
           return { status: 'ready', kind: 'arrivals', arrivals: live.arrivals,
             fetchedAt: new Date(live.fetchedAt).toISOString(), ...(live.stale ? { stale: true as const } : {}),

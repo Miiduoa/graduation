@@ -226,6 +226,8 @@ const definitions: Record<string, [Obj, string[]]> = {
       area: { enum: ['courses', 'homework', 'announcements', 'materials'] },
       pendingOnly: { type: 'boolean' },
       course: { type: 'string', maxLength: 60 },
+      courseId: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+      revision: { type: 'string', minLength: 32, maxLength: 32, pattern: '^[a-f0-9]{32}$' },
     },
     ['area'],
   ],

@@ -7,7 +7,14 @@ export const TRONCLASS_WORDS = /(玩課雲|tron ?class|wow ?class|創課)/iu;
 
 export const TRONCLASS_AREAS = ['courses', 'homework', 'announcements', 'materials'] as const;
 export type TronClassArea = (typeof TRONCLASS_AREAS)[number];
-export type TronClassOverviewArgs = { area: TronClassArea; pendingOnly?: boolean; course?: string };
+export type TronClassOverviewArgs = {
+  area: TronClassArea;
+  pendingOnly?: boolean;
+  course?: string;
+  /** An observed school source identity; the school service still rechecks access. */
+  courseId?: number;
+  revision?: string;
+};
 
 /**
  * The school agent's own command parser accepts only these fixed sentences.
@@ -24,14 +31,18 @@ export function tronClassAgentQuestion(args: TronClassOverviewArgs): string {
 
 export function parseTronClassOverviewArgs(raw: unknown): TronClassOverviewArgs {
   const a = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
-  if (Object.keys(a).some(key => !['area', 'pendingOnly', 'course'].includes(key))) return fail();
+  if (Object.keys(a).some(key => !['area', 'pendingOnly', 'course', 'courseId', 'revision'].includes(key))) return fail();
   if (!TRONCLASS_AREAS.includes(a.area as TronClassArea)) return fail();
   if (a.pendingOnly !== undefined && typeof a.pendingOnly !== 'boolean') return fail();
   if (a.course !== undefined && (typeof a.course !== 'string' || !a.course.trim() || a.course.length > 60)) return fail();
+  if ((a.courseId === undefined) !== (a.revision === undefined)) return fail();
+  if (a.courseId !== undefined && (typeof a.courseId !== 'number' || !Number.isSafeInteger(a.courseId) || a.courseId <= 0 ||
+      typeof a.revision !== 'string' || !/^[a-f0-9]{32}$/.test(a.revision) || a.course !== undefined)) return fail();
   return {
     area: a.area as TronClassArea,
     ...(a.pendingOnly === true && a.area === 'homework' ? { pendingOnly: true } : {}),
     ...(typeof a.course === 'string' ? { course: a.course.trim() } : {}),
+    ...(typeof a.courseId === 'number' ? { courseId: a.courseId, revision: a.revision as string } : {}),
   };
 }
 
@@ -44,6 +55,9 @@ export type TronClassOverview = {
   area: TronClassArea;
   href: string;
   partial: boolean;
+  /** Echoed only after an exact school source has been revalidated. */
+  courseId?: number;
+  revision?: string;
   courses?: { id: number; name: string }[];
   homework?: { id: number; title: string; course: string; deadline: string; status: '已繳交' | '尚未繳交' | '未確認'; href: string }[];
   announcements?: { id: string | number; title: string; course: string; href: string }[];
@@ -59,33 +73,42 @@ const courseHref = (courseId: number | null, tab: 'homework' | 'announcements' |
 /** Compact, bounded data for the model; school text stays data. */
 export function compactTronClassReply(reply: TronClassAgentReply, args: TronClassOverviewArgs): TronClassOverview {
   const snapshot = reply.snapshot;
+  if (args.courseId !== undefined) {
+    if (reply.revision !== args.revision || (snapshot && snapshot.revision !== args.revision))
+      return fail('TRONCLASS_BINDING_CHANGED', 409);
+    if (snapshot && !snapshot.courses.some(course => course.id === args.courseId))
+      return fail('TRONCLASS_COURSE_NOT_FOUND', 403);
+  }
   const base: TronClassOverview = { source: 'tronclass', area: args.area, href: '/tronclass',
-    partial: !snapshot || snapshot.partial || snapshot.errors.length > 0 || reply.selection !== null };
+    partial: !snapshot || snapshot.partial || snapshot.errors.length > 0 || reply.selection !== null,
+    ...(args.courseId !== undefined ? { courseId: args.courseId, revision: reply.revision } : {}) };
   // A picker is not a successful empty homework feed. Retain its incomplete
   // state so the model cannot report "no pending work" when nothing was read.
   if (reply.selection !== null) base.unavailable = 'selection_required';
   if (!snapshot) return base;
   const wanted = args.course ? fold(args.course) : '';
-  const matches = (name: string) => !wanted || fold(name).includes(wanted) || wanted.includes(fold(name));
+  const matches = (courseId: number | null, name: string) =>
+    (args.courseId === undefined || courseId === args.courseId) &&
+    (!wanted || fold(name).includes(wanted) || wanted.includes(fold(name)));
   const take = <T,>(items: T[]) => {
     if (items.length > LIMIT) base.more = items.length - LIMIT;
     return items.slice(0, LIMIT);
   };
   if (args.area === 'courses')
-    base.courses = take(snapshot.courses.filter(course => matches(course.name))
+    base.courses = take(snapshot.courses.filter(course => matches(course.id, course.name))
       .map(course => ({ id: course.id, name: clip(course.name, 60) })));
   if (args.area === 'homework')
     base.homework = take(snapshot.homework
-      .filter(item => matches(item.courseName) && (!args.pendingOnly || item.submitted !== true))
+      .filter(item => matches(item.courseId, item.courseName) && (!args.pendingOnly || item.submitted !== true))
       .map(item => ({ id: item.id, title: clip(item.title), course: clip(item.courseName, 60), deadline: clip(item.deadlineLabel, 40),
         status: item.submitted === true ? '已繳交' as const : item.submitted === false ? '尚未繳交' as const : '未確認' as const,
         href: courseHref(item.courseId, 'homework', item.id) })));
   if (args.area === 'announcements')
-    base.announcements = take(snapshot.announcements.filter(item => matches(item.courseName))
+    base.announcements = take(snapshot.announcements.filter(item => matches(item.courseId, item.courseName))
       .map(item => ({ id: item.id, title: clip(item.title), course: clip(item.courseName, 60),
         href: courseHref(item.courseId, 'announcements') })));
   if (args.area === 'materials')
-    base.materials = take(snapshot.materials.filter(item => matches(item.courseName))
+    base.materials = take(snapshot.materials.filter(item => matches(item.courseId, item.courseName))
       .map(item => ({ id: item.id, title: clip(item.title), course: clip(item.courseName, 60),
         href: courseHref(item.courseId, 'materials') })));
   return base;
