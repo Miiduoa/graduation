@@ -29,3 +29,11 @@ it('treats the public service directories as public without opening academic rou
   expect(isPublicCampusPath('/grades')).toBe(false);
   expect(isPublicCampusPath('/course/cs101')).toBe(false);
 });
+
+it('makes only the merchant start page public', () => {
+  expect(isPublicCampusPath('/merchant/start')).toBe(true);
+  expect(isPublicCampusPath('/merchant')).toBe(false);
+  expect(isPublicCampusPath('/merchant/workspace')).toBe(false);
+  expect(isPublicCampusPath('/merchant/start/private')).toBe(false);
+  expect(isPublicCampusPath('/merchant/start-other')).toBe(false);
+});

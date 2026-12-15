@@ -15,7 +15,7 @@ import {
 } from './searchResultNavigation';
 import { DIRECTORY_SEARCH_STORAGE_KEY } from '@/lib/campusDirectorySearch';
 
-const ROLE_ONLY_HREFS = ['/leave/review', '/teacher', '/admin', '/school/admin'] as const;
+const ROLE_ONLY_HREFS = ['/leave/review', '/teacher', '/teacher/appeals', '/admin', '/school/admin'] as const;
 
 // jsdom exposes descendants of closed <details> in role queries; check native disclosure state.
 function expandedLinks() {
@@ -166,7 +166,10 @@ it('keeps every service discoverable without inventing a school selection', () =
     '/leave/review',
   );
   fireEvent.change(search, { target: { value: '課務申訴審核' } });
-  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain('/teacher');
+  expect(screen.getByRole('link', { name: '課務申訴審核' }).getAttribute('href')).toBe(
+    '/teacher/appeals',
+  );
+  expect(screen.getByRole('link', { name: '授課工作台' }).getAttribute('href')).toBe('/teacher');
   fireEvent.change(search, { target: { value: '管理員' } });
   expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toContain('/admin');
   fireEvent.change(search, { target: { value: '校方管理' } });

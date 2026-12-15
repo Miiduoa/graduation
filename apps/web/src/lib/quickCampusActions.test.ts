@@ -84,6 +84,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/social',
     '/staff/dorm',
     '/student-card',
+    '/teacher/appeals',
     '/tronclass',
     '/tronclass?tab=attendance',
     '/unsubscribe',
