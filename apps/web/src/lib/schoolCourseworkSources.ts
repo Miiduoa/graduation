@@ -25,7 +25,7 @@ function withStop(message: string): string {
 export function schoolCourseworkGapCopy(errors: readonly TronClassSyncError[]): string {
   const messages = [...new Set(errors.map(error => error.message.trim()).filter(Boolean))];
   if (messages.length === 1) return withStop(messages[0]);
-  if (messages.length > 1) return messages.map(withStop).join('');
+   if (messages.length > 1) return messages.length + ' 項學校課務尚未完整讀取，請重新整理。';
   const areas = [...new Set(errors.map(error => areaLabel(error.area)))];
   if (areas.length === 1) return `${areas[0]}尚未完整取得。`;
   if (areas.length > 1) return `${areas.join('、')}尚未完整取得。`;
