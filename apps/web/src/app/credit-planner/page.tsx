@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
+import { ContextActions } from '@/components/ContextActions';
 import { CreditPlannerTimetable } from '@/components/academic/CreditPlannerTimetable';
 import { CreditPlannerWorkspace } from '@/components/academic/CreditPlannerWorkspace';
 import { GradesTabs } from '@/components/academic/GradesTabs';
@@ -29,6 +30,7 @@ export default function CreditPlannerPage() {
   return (
     <SiteShell title="學分規劃">
       <GradesTabs active="credits" />
+      <ContextActions screen="credits" />
       {browse.status === 'loading' ? <p role="status">正在確認所選校園…</p>
         : browse.status === 'error' ? <p role="alert">暫時無法確認所選校園，請重新整理。</p>
           : !selected ? <p role="status">請先選擇學校以查看學分試算。</p>

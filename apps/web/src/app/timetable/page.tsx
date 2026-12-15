@@ -4,6 +4,7 @@ import { useOptionalNuniSession } from '@/features/nuni/Session';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
+import { ContextActions } from '@/components/ContextActions';
 import { AcademicWorkspaceTabs } from '@/components/academic/AcademicWorkspace';
 import { PersonalTimetable } from '@/components/timetable/PersonalTimetable';
 import {
@@ -22,6 +23,7 @@ export default function TimetablePage() {
     // Figma M08：課表是課務的第三格，跟 /classroom 用同一組「課程／待辦／課表」切換。
     <SiteShell title="課務" compactHeading showAcademicNavigation={false}>
       <AcademicWorkspaceTabs current="timetable" />
+      <ContextActions screen="timetable" />
       {tronClassConnectEnabled && (
         <>
           <TimetablePersonalActions
