@@ -9,6 +9,7 @@ if (typeof window !== 'undefined') throw new Error('Server only');
  * a proposal still needs the person's own confirmation before anything is written.
  */
 export const ROUTABLE_TOOLS: Readonly<Record<string, string>> = Object.freeze({
+  get_my_profile: '本人經校方核對的姓名、學號、系所、年級與班級',
   get_schedule: '本人課表（某天或某段日期的上課時間與教室）',
   get_calendar: '本人行事曆',
   get_day_overview: '今天整體：課、待辦、行程',
@@ -26,7 +27,7 @@ export const ROUTABLE_TOOLS: Readonly<Record<string, string>> = Object.freeze({
   get_campus_map: '校園地圖、路線、建築位置',
   get_library_catalog: '圖書館館藏、借書',
   get_lost_found: '失物招領',
-  get_transit: '公車、YouBike、交通',
+  get_transit: '公車到站、站牌、從校園到目的地的公車路線與轉乘',
   get_dining: '校內餐廳與今天可以吃什麼',
   get_food_locations: '可訂餐的店家',
   get_food_menu: '店家菜單',

@@ -392,6 +392,27 @@ describe('re-sync keeps what school admins changed', () => {
     expect(db.docs.get(path)).toMatchObject({ pinned: true, title: '選課公告（更新）' });
   });
 
+  test('an operator edit of title and body survives the next sync', async () => {
+    const db = memoryDb();
+    await sync(db, page('選課公告'));
+    const original = db.docs.get(path);
+    db.docs.set(path, {
+      ...original,
+      title: '【平台】選課公告',
+      body: '作業帳號改寫的內文',
+      adminOverrides: ['title', 'body'],
+      updatedBy: 'operator:pa_1',
+    });
+    await sync(db, page('選課公告（更新）', '2026-10-02'));
+    expect(db.docs.get(path)).toMatchObject({
+      title: '【平台】選課公告',
+      body: '作業帳號改寫的內文',
+      updatedBy: 'operator:pa_1',
+      source: original.source,
+    });
+    expect(db.docs.get(path).publishedAt.toDate().toISOString()).toBe('2026-10-02T00:00:00.000Z');
+  });
+
   test('an operator-hidden announcement stays hidden after the next sync', async () => {
     const db = memoryDb();
     await sync(db, page('選課公告'));

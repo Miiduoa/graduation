@@ -17,6 +17,13 @@ test('rewrites AR navigation to MapV2 with the destination id', () => {
   );
 });
 
+test('rewrites map/accessibility onto AccessibleRoute and keeps an optional destination', () => {
+  expect(rewriteDeprecatedCampusPath('map/accessibility')).toBe('accessible-route');
+  expect(rewriteDeprecatedCampusPath('/map/accessibility?destination=圖書館')).toBe(
+    `/accessible-route/${encodeURIComponent('圖書館')}`,
+  );
+});
+
 test.each([
   ['campus-garden', 'achievements'],
   ['/companion', '/achievements'],

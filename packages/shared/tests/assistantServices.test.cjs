@@ -22,6 +22,7 @@ const {
   assistantServiceHref,
   resolveAssistantServiceIntent,
 } = require('../src/assistantServices.ts');
+const { getAssistantServiceCapability } = require('../src/assistantTaskPlan.ts');
 const { announcementTopicsDocId, readAnnouncementTopics, editAnnouncementTopics, matchesAnnouncementTopics } =
   require('../src/announcementWatch.ts');
 const { ROUTE_NEST, ROUTE_TO_TAB } = require('../../../apps/mobile/src/utils/routeRegistry.ts');
@@ -130,6 +131,57 @@ describe('assistant service destinations', () => {
     }
   });
 
+  test('preserves the public merchant entry and authorized location view with their exact school scope', () => {
+    assert.equal(getAssistantService('merchant-start').label, '在 nuni 開店');
+    assert.equal(getAssistantService('merchant-start').access, 'public');
+    assert.equal(getAssistantService('merchant').label, '店家工作區');
+    assert.equal(getAssistantService('merchant').access, 'merchant');
+    assert.equal(getAssistantService('merchant-workspace').access, 'merchant');
+    for (const [id, href] of [
+      ['merchant-start', '/merchant/start'],
+      ['merchant', '/merchant'],
+      ['merchant-apply', '/merchant/apply'],
+      ['merchant-workspace', '/merchant/workspace?view=locations'],
+    ]) {
+      assert.equal(getAssistantService(id).href, href);
+      assert.equal(assistantServiceHref(id), href);
+      for (const audience of [undefined, 'school', 'platform']) {
+        const expected = `${href}${href.includes('?') ? '&' : '?'}schoolId=tw-pu`;
+        assert.equal(assistantServiceHref(id, 'tw-pu', audience), expected);
+        assert.equal(assistantServiceHref({ id, href: '/admin', view: 'applications' }, 'tw-pu', audience), expected);
+      }
+    }
+  });
+
+  test('opens the new merchant label and existing aliases without submitting or activating a shop', () => {
+    for (const question of [
+      '打開在 nuni 開店頁', '開啟在 NUNI 開店', '打開開店頁', '打開開店流程',
+      '打開店家合作', 'open merchant start', 'open merchant onboarding',
+    ]) {
+      const intent = resolveAssistantServiceIntent(question);
+      assert.equal(intent?.kind, 'open', question);
+      assert.equal(intent.service.id, 'merchant-start', question);
+      assert.equal(intent.service.href, '/merchant/start', question);
+    }
+    for (const question of ['打開店家工作區', '打開店家後台', '打開商家工作區', 'open merchant page']) {
+      const intent = resolveAssistantServiceIntent(question);
+      assert.equal(intent?.kind, 'open', question);
+      assert.equal(intent.service.id, 'merchant', question);
+      assert.equal(intent.service.href, '/merchant', question);
+    }
+    for (const question of ['打開門市工作區', '打開門市後台', '打開授權門市', 'open merchant workspace']) {
+      const intent = resolveAssistantServiceIntent(question);
+      assert.equal(intent?.service.id, 'merchant-workspace', question);
+      assert.equal(intent.service.href, '/merchant/workspace?view=locations', question);
+    }
+    for (const question of [
+      '幫我送出店家申請', '幫我啟用門市', '打開在 nuni 開店並送出申請',
+      '打開門市工作區並啟用門市', '打開開店頁並幫我啟用門市', 'open merchant and activate my shop',
+    ]) {
+      assert.equal(resolveAssistantServiceIntent(question), null, question);
+    }
+  });
+
   test('opens explicit school attendance without selecting a course or changing generic nuni attendance', () => {
     for (const audience of [undefined, 'school', 'platform']) {
       assert.equal(
@@ -185,6 +237,51 @@ describe('assistant service destinations', () => {
     }
   });
 
+  test('opens the public merchant introduction while keeping application and operating workspaces distinct', () => {
+    const service = getAssistantService('merchant-start');
+    assert.equal(service.href, '/merchant/start');
+    assert.equal(service.label, '在 nuni 開店');
+    assert.equal(service.access, 'public');
+    assert.equal(service.category, 'account');
+    assert.equal(service.mobileRoute, undefined);
+    for (const question of ['打開在 nuni 開店頁', '開啟在 ｎｕｎｉ 開店', '打開開店說明', '打開店家進駐說明', 'open merchant start page']) {
+      const intent = resolveAssistantServiceIntent(question);
+      assert.equal(intent?.kind, 'open', question);
+      assert.equal(intent.service.id, service.id, question);
+      for (const audience of [undefined, 'school', 'platform']) {
+        assert.equal(assistantServiceHref(intent.service, 'pu', audience), '/merchant/start?schoolId=pu');
+      }
+    }
+    assert.equal(getAssistantService('merchant').href, '/merchant');
+    assert.equal(getAssistantService('merchant').access, 'merchant');
+    assert.equal(resolveAssistantServiceIntent('打開店家合作')?.service.id, 'merchant-start');
+    assert.equal(resolveAssistantServiceIntent('打開店家申請')?.service.id, 'merchant-apply');
+    assert.equal(resolveAssistantServiceIntent('打開門市工作區')?.service.id, 'merchant-workspace');
+    for (const audience of [undefined, 'school', 'platform']) {
+      assert.equal(assistantServiceHref('merchant', 'pu', audience), '/merchant?schoolId=pu');
+      assert.equal(assistantServiceHref('merchant-apply', 'pu', audience), '/merchant/apply?schoolId=pu');
+      assert.equal(assistantServiceHref('merchant-workspace', 'pu', audience), '/merchant/workspace?view=locations&schoolId=pu');
+    }
+    assert.equal(getAssistantService('merchant-workspace').access, 'merchant');
+    assert.equal(getAssistantService('merchant-workspace').mobileRoute, undefined);
+  });
+
+  test('merchant introduction navigation neither submits an application nor adds store operation capabilities', () => {
+    const capability = getAssistantServiceCapability('merchant-start');
+    assert.deepEqual(capability.modes, ['handoff']);
+    assert.deepEqual(capability.tools, ['list_campus_services', 'propose_open_page']);
+    for (const summary of [getAssistantService('merchant-start').summary, capability.summary]) {
+      assert.doesNotMatch(summary, /已(?:完成|送出|建立|開店)|申請成功/);
+    }
+    assert.deepEqual(getAssistantServiceCapability('merchant').modes, ['read']);
+    assert.deepEqual(getAssistantServiceCapability('merchant').tools, ['get_merchant_overview']);
+    for (const question of [
+      '幫我在 nuni 開店', '幫我送出店家申請', '建立我的門市', '幫我確認開店',
+      '打開在 nuni 開店並送出申請', '開啟開店說明並幫我建立門市',
+      'open merchant start and submit an application',
+    ]) assert.equal(resolveAssistantServiceIntent(question), null, question);
+  });
+
   test('keeps career public and school-scoped while requiring sign-in for authorized applications', () => {
     const service = getAssistantService('career');
     assert.equal(service.href, '/career');
@@ -203,7 +300,7 @@ describe('assistant service destinations', () => {
 
   test('missing features do not get invented native screens or completed-action promises', () => {
     for (const id of [
-      'leave', 'clubs', 'school-courses', 'merchant', 'admin', 'attendance',
+      'leave', 'clubs', 'school-courses', 'merchant-start', 'merchant', 'admin', 'attendance',
       'grade-feedback', 'leave-review', 'appeals', 'teacher', 'school-lms',
       'food', 'assistant', 'account-deletion', 'school-account', 'material-bookmarks', 'tronclass',
     ]) {
@@ -380,7 +477,7 @@ describe('assistant service command routing', () => {
     ['打開刪除帳號說明', 'account-deletion'],
     ['open account deletion page', 'account-deletion'],
     ['open account deletion guide', 'account-deletion'],
-    ['打開店家合作', 'merchant'],
+    ['打開店家合作', 'merchant-start'],
     ['打開管理員入口', 'admin'],
     ['打開私訊', 'messages'],
     ['打開通知', 'notifications'],

@@ -1,3 +1,4 @@
+import { isMerchantWorkspacePreparing } from './merchantJourney';
 import {
   NUNI_MERCHANT_TERMS_VERSION,
   type NuniMerchantWorkspaceDetail,
@@ -43,11 +44,7 @@ export function getMerchantOpeningPlan(
     ...(detail.missingRequirements ?? []),
     ...(options.missingRequirements ?? []),
   ]);
-  const preparing =
-    !detail.activated &&
-    detail.merchantStatus === 'suspended' &&
-    detail.locationStatus === 'suspended' &&
-    !detail.publicAccess;
+  const preparing = isMerchantWorkspacePreparing(detail);
   const servicesReady =
     detail.serviceModes.length > 0 &&
     detail.serviceModes.every((mode) => supportedServiceModes.has(mode)) &&

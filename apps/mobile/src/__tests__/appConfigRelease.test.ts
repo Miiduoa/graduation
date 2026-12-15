@@ -240,12 +240,21 @@ describe('Android activity recognition and versionCode', () => {
   });
 
   it('keeps campus navigation motion sensors without Pedometer', () => {
-    const source = fs.readFileSync(
-      path.join(__dirname, '../screens/ARNavigationScreen.tsx'),
+    const map = fs.readFileSync(
+      path.join(__dirname, '../screens/GoogleMapsLikeScreen.tsx'),
       'utf8',
     );
-    expect(source).toMatch(/import \{ Magnetometer, Accelerometer \} from 'expo-sensors'/);
-    expect(source).not.toMatch(/\bPedometer\b/);
-    expect(source).not.toMatch(/\bDeviceMotion\b/);
+    expect(map).not.toMatch(/\bPedometer\b/);
+    expect(map).not.toMatch(/\bDeviceMotion\b/);
+    const redirect = fs.readFileSync(
+      path.join(__dirname, '../app/deprecatedRouteRedirect.ts'),
+      'utf8',
+    );
+    expect(redirect).toMatch(/ARNavigation:/);
+    const rewrite = fs.readFileSync(
+      path.join(__dirname, '../app/deprecatedCampusPath.ts'),
+      'utf8',
+    );
+    expect(rewrite).toMatch(/ar-nav/);
   });
 });

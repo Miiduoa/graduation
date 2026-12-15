@@ -284,6 +284,57 @@ test('已封鎖對象是我的分頁內的現行畫面', () => {
   expect(leafName(state)).toBe('BlockedUsers');
 });
 
+test('orders?source=campus 開 StudentOrders 並保留 source', () => {
+  const state = schoolLinking.getStateFromPath?.('orders?source=campus', schoolLinking.config);
+  expect(state?.routes[0].name).toBe('校園');
+  expect(leafName(state)).toBe('StudentOrders');
+  expect(state?.routes[0].state?.routes.at(-1)).toMatchObject({
+    name: 'StudentOrders',
+    params: { source: 'campus' },
+  });
+});
+
+test('map/accessibility 開 AccessibleRoute，可選目的地', () => {
+  const bare = schoolLinking.getStateFromPath?.('map/accessibility', schoolLinking.config);
+  expect(bare?.routes[0].name).toBe('校園');
+  expect(leafName(bare)).toBe('AccessibleRoute');
+  const withDest = schoolLinking.getStateFromPath?.(
+    'map/accessibility?destination=圖書館',
+    schoolLinking.config,
+  );
+  expect(leafName(withDest)).toBe('AccessibleRoute');
+  expect(withDest?.routes[0].state?.routes.at(-1)?.params).toEqual(
+    expect.objectContaining({ destination: '圖書館' }),
+  );
+});
+
+test.each([
+  ['trip-planner', 'TripPlanner'],
+  ['transport', 'TransportHub'],
+] as const)('%s 開 %s', (path, screen) => {
+  const state = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
+  expect(state?.routes[0].name).toBe('校園');
+  expect(leafName(state)).toBe(screen);
+});
+
+test('assistant 與 personal-timetable 對上小工具深連結', () => {
+  expect(leafName(schoolLinking.getStateFromPath?.('assistant', schoolLinking.config))).toBe(
+    'AIChat',
+  );
+  expect(
+    leafName(schoolLinking.getStateFromPath?.('personal-timetable', schoolLinking.config)),
+  ).toBe('PersonalTimetable');
+});
+
+test('grades?tab=feedback 保留 tab', () => {
+  const state = schoolLinking.getStateFromPath?.('grades?tab=feedback', schoolLinking.config);
+  expect(state?.routes[0].name).toBe('學習');
+  expect(leafName(state)).toBe('Grades');
+  expect(state?.routes[0].state?.routes.at(-1)?.params).toEqual(
+    expect.objectContaining({ tab: 'feedback' }),
+  );
+});
+
 test('訪客容器的舊 AR 路徑也改開地圖並帶上目的地', () => {
   const guest = preAuthLinking.getStateFromPath?.('ar-nav/lib-east', preAuthLinking.config);
   expect(guest).toMatchObject({

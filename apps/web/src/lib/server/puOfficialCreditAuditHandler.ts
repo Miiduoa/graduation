@@ -82,6 +82,7 @@ export function createPuOfficialCreditAuditHandler({ db, source, now = Date.now,
         revision, expiresAt: session ? new Date(session.expiresAt).toISOString() : null, snapshot };
     };
     let session: OwnedPuSchoolSession | null;
+    let legacyRef: OwnedPuSchoolSession['ref'] | null = null;
     try {
       const current = await canonicalRef.get();
       if (current.exists) session = readSession(canonicalRef, current.data());
@@ -89,13 +90,28 @@ export function createPuOfficialCreditAuditHandler({ db, source, now = Date.now,
         const legacy = await db.collection('_puSessions').where('ownerUid', '==', uid)
           .orderBy('expiresAt', 'desc').limit(1).get();
         const candidate = legacy.docs[0];
+        legacyRef = candidate && candidate.ref.path !== canonicalRef.path ? candidate.ref : null;
         session = candidate ? readSession(candidate.ref, candidate.data()) : null;
       }
     } catch { fail('UNAVAILABLE'); }
     if (data.action === 'saved') {
-      if (await owner() !== studentId) fail('IDENTITY_MISMATCH');
-      stop();
-      return publicState(session);
+      try {
+        // Read the owner and winning session together; the initial legacy
+        // snapshot may already have been replaced by a canonical connection.
+        const state = await db.runTransaction(async tx => {
+          const [currentOwner, canonical] = await Promise.all([owner(tx), tx.get(canonicalRef)]);
+          if (currentOwner !== studentId) fail('IDENTITY_MISMATCH');
+          let current = canonical.exists ? readSession(canonicalRef, canonical.data()) : null;
+          if (!canonical.exists && legacyRef) {
+            const legacy = await tx.get(legacyRef);
+            current = legacy.exists ? readSession(legacyRef, legacy.data()) : null;
+          }
+          stop();
+          return publicState(current);
+        });
+        stop();
+        return state;
+      } catch (error) { sourceFailure(error instanceof HttpsError ? error : undefined); }
     }
     if (!session) fail('CONNECT_REQUIRED');
     if (scopeRevision(session) !== data.expectedRevision) fail('REVISION_MISMATCH');

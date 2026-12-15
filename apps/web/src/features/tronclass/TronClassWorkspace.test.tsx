@@ -271,6 +271,10 @@ afterEach(() => {
 });
 
 describe('canonical school account connection', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
   it('keeps an unsigned deep course grade tab through the first campus sign-in', () => {
     state.platform.session = null;
     render(<TronClassWorkspace campusLoginAvailable fixedDestination courseTab="grades"
@@ -312,20 +316,131 @@ describe('canonical school account connection', () => {
     expect(await screen.findByText('平台管理帳號無法連結學校身分，請使用個人帳號處理課務。')).toBeTruthy();
     expect(screen.getByRole('link', { name: '返回工作區' }).getAttribute('href')).toBe('/profile/work');
     expect(screen.queryByRole('link', { name: '連結學校身分' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /重新連接學校帳號/ })).toBeNull();
     expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
     expect(screen.queryByRole('button', { name: '連接 TronClass' })).toBeNull();
     expect(screen.queryByRole('button', { name: '重新連接／更換帳號' })).toBeNull();
     expect(calls('connect')).toHaveLength(0);
   });
 
-  it.each(['campus-session', 'current-bridge'] as const)('keeps same-owner reconnection in place after %s verification', async proof => {
+  it.each(['campus-session', 'current-bridge'] as const)('renews an expired PU connection through canonical sign-in after %s verification', async proof => {
     if (proof === 'campus-session') state.platform.session!.courseworkRevision = revision;
     else state.schoolBridge = { status: 'ready', scopeKey: JSON.stringify(['account-a', 'context-a']), busy: false };
     fetchMock.mockImplementation((url, init) => body(init).action === 'status'
       ? Promise.resolve(json({ ...unconnected, revision, account: connection.account })) : defaultResponse(url, init));
     render(<TronClassWorkspace campusLoginAvailable />);
-    expect(await screen.findByLabelText('TronClass 密碼')).toBeTruthy();
+    const link = await screen.findByRole('link', { name: '重新連接學校帳號' });
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.pathname).toBe('/auth/platform/campus');
+    expect(href.searchParams.get('mode')).toBe('link-existing');
+    expect(href.searchParams.get('school')).toBe('pu');
+    expect(href.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu');
+    expect(link.getAttribute('target')).toBeNull();
+    expect(screen.getByText('TronClass 登入已失效，請重新連接後繼續。')).toBeTruthy();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(screen.queryByRole('button', { name: '連接 TronClass' })).toBeNull();
     expect(screen.queryByRole('link', { name: '連結學校身分' })).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it.each(['campus-session', 'current-bridge'] as const)('uses canonical reconnection from connected settings after %s verification', async proof => {
+    if (proof === 'campus-session') state.platform.session!.courseworkRevision = revision;
+    else state.schoolBridge = { status: 'ready', scopeKey: JSON.stringify(['account-a', 'context-a']), busy: false };
+    render(<TronClassWorkspace campusLoginAvailable />);
+    fireEvent.click(await screen.findByText('連線設定'));
+    const link = screen.getByRole('link', { name: '重新連接學校帳號' });
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.pathname).toBe('/auth/platform/campus');
+    expect(href.searchParams.get('mode')).toBe('link-existing');
+    expect(href.searchParams.get('school')).toBe('pu');
+    expect(href.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu');
+    expect(link.getAttribute('target')).toBeNull();
+    expect(screen.getByText('已連接')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '重新連接／更換帳號' })).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(screen.queryByRole('link', { name: '連結學校身分' })).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('uses canonical reconnection for a verified platform account without a current LMS binding', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json(unconnected)) : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable initialTab="attendance" fromStudentCard />);
+    const link = await screen.findByRole('link', { name: '重新連接學校帳號' });
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu&tab=attendance&from=student-card');
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it.each(['campus-login-unavailable', 'firebase-only'] as const)('retains the existing credential path for %s', async fallback => {
+    const token = vi.fn(async () => 'synthetic-firebase-token');
+    if (fallback === 'firebase-only') {
+      state.platform.session = null;
+      state.firebase.user = { uid: 'firebase-owner', getIdToken: token };
+    } else state.platform.session!.courseworkRevision = revision;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json(unconnected)) : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable={fallback === 'firebase-only'} />);
+    fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: 'student-a' } });
+    fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'synthetic-password' } });
+    expect(screen.queryByRole('link', { name: /重新連接學校帳號/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    await waitFor(() => expect(calls('connect')).toHaveLength(1));
+    const headers = new Headers(calls('connect')[0][1]?.headers);
+    expect(headers.get(fallback === 'firebase-only' ? 'Authorization' : 'X-Campus-Session'))
+      .toBe(fallback === 'firebase-only' ? 'Bearer synthetic-firebase-token' : 'context-a');
+    await screen.findByLabelText('課程');
+  });
+
+  it('does not add a canonical reconnect route for a linked platform operator', async () => {
+    state.platform.session!.isPlatformOperator = true;
+    state.platform.session!.courseworkRevision = revision;
+    render(<TronClassWorkspace campusLoginAvailable />);
+    await screen.findByText('已連接');
+    expect(screen.queryByRole('link', { name: /重新連接學校帳號/ })).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it.each(['loading', 'pendingLogout', 'error'] as const)('retires canonical reconnect controls during platform %s', async flag => {
+    state.platform.session!.courseworkRevision = revision;
+    const view = render(<TronClassWorkspace campusLoginAvailable />);
+    await screen.findByRole('link', { name: '重新連接學校帳號' });
+    if (flag === 'error') state.platform.error = '請重新登入';
+    else state.platform[flag] = true;
+    view.rerender(<TronClassWorkspace campusLoginAvailable />);
+    expect(screen.queryByRole('link', { name: /重新連接學校帳號/ })).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('retires an open legacy credential form when canonical campus reconnection becomes available', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...unconnected, revision, account: connection.account })) : defaultResponse(url, init));
+    const view = render(<TronClassWorkspace />);
+    const password = await screen.findByLabelText('TronClass 密碼');
+    fireEvent.change(password, { target: { value: 'synthetic-password' } });
+    const form = password.closest('form')!;
+    view.rerender(<TronClassWorkspace campusLoginAvailable />);
+    expect(screen.getByRole('link', { name: '重新連接學校帳號' })).toBeTruthy();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
+    fireEvent.submit(form);
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('keeps the validated homework destination, binding revision and first fragment on reconnection', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    window.history.replaceState(null, '', '/classroom/school/12?campus=pu&tab=homework#submission#stale');
+    render(<TronClassWorkspace campusLoginAvailable fixedDestination courseTab="homework"
+      destination={{ courseId: 12, homeworkId: 51 }}
+      workLanding={{ campus: 'pu', courseId: 12, homeworkId: 51, revision }} />);
+    const link = await screen.findByRole('link', { name: '重新連接學校帳號' });
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.searchParams.get('returnUrl')).toBe(`/classroom/school/12?campus=pu&tab=homework&homework=51&revision=${revision}#submission`);
+    expect(link.getAttribute('href')?.endsWith('#')).toBe(true);
+    expect(calls('connect')).toHaveLength(0);
   });
 
   it('does not treat another platform account’s completed bridge as current ownership', async () => {
@@ -373,6 +488,64 @@ describe('canonical school account connection', () => {
     expect(draftHandoffs.readTronClassDraftHandoff(incoming.id, incoming.scope)).not.toBeNull();
     expect(acknowledge).not.toHaveBeenCalled();
     expect(calls('submit')).toHaveLength(0);
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('opens canonical reconnection separately while preserving this tab’s exact draft and File', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    render(<TronClassWorkspace campusLoginAvailable />);
+    fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
+    fireEvent.change(await screen.findByLabelText('作業內容'), { target: { value: '重新連線時保留的原稿' } });
+    const file = new File(['original draft attachment'], '重新連線附件.txt', { type: 'text/plain' });
+    fireEvent.change(screen.getByLabelText('作業附件'), { target: { files: [file] } });
+    const link = screen.getByRole('link', { name: '重新連接學校帳號（另開分頁，保留此頁作業草稿）' });
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByDisplayValue('重新連線時保留的原稿')).toBeTruthy();
+    expect(screen.getByText(file.name)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('作業附件').files?.[0]).toBe(file);
+    expect(calls('connect')).toHaveLength(0);
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it('keeps a pending draft handoff and its return URL in the original tab during canonical reconnection', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    const incoming = createHandoff();
+    const pending = deferred<Response>();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    fetchMock.mockImplementation((url, init) => body(init).action === 'prepare'
+      ? pending.promise : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable workLanding={incoming.landing} />);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    const link = screen.getByRole('link', { name: '重新連接學校帳號（另開分頁，保留此頁作業草稿）' });
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.searchParams.get('returnUrl')).toBe(buildTronClassWorkHref(incoming.landing));
+    expect(draftHandoffs.readTronClassDraftHandoff(incoming.id, incoming.scope)).toEqual(incoming.draft);
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(calls('submit')).toHaveLength(0);
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('withholds canonical reconnection while a homework submission is in flight', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    const pending = deferred<Response>();
+    fetchMock.mockImplementation((url, init) => body(init).action === 'submit'
+      ? pending.promise : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable />);
+    fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
+    fireEvent.change(await screen.findByLabelText('作業內容'), { target: { value: '我的心得' } });
+    await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
+    fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+    await waitFor(() => expect(calls('submit')).toHaveLength(1));
+    expect(screen.queryByRole('link', { name: /重新連接學校帳號/ })).toBeNull();
+    const input = body(calls('submit')[0][1]);
+    await act(async () => pending.resolve(json({ status: 'submitted', operationId: input.operationId, receipt })));
+    await screen.findByText('TronClass 已確認收到');
+    expect(screen.getByRole('link', { name: /重新連接學校帳號/ })).toBeTruthy();
     expect(calls('connect')).toHaveLength(0);
   });
 });
@@ -4130,6 +4303,41 @@ describe('TronClass bound course-tab landing', () => {
 });
 
 describe('TronClass connection from another listed school', () => {
+  it('uses the bound PU school for canonical reconnection despite another page school', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...connection, connected: false, studentKey: null })) : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable workspaceSchoolId="thu" tronClassLoginSchoolIds={['pu', 'thu']} />);
+    const link = await screen.findByRole('link', { name: '重新連接學校帳號' });
+    const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+    expect(href.searchParams.get('school')).toBe('pu');
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('keeps the enabled bound non-PU connection on its existing path despite a PU page hint', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...connection, schoolId: 'thu', connected: false, studentKey: null }))
+      : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable workspaceSchoolId="pu" tronClassLoginSchoolIds={['pu', 'thu']} />);
+    await screen.findByLabelText('TronClass 密碼');
+    expect(screen.getByText(/使用東海大學的 TronClass 帳號與密碼連接/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /重新連接學校帳號/ })).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
+  it('does not offer PU canonical reconnection when that school is disabled', async () => {
+    state.platform.session!.courseworkRevision = revision;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...connection, connected: false, studentKey: null })) : defaultResponse(url, init));
+    render(<TronClassWorkspace campusLoginAvailable tronClassLoginSchoolIds={['thu']} />);
+    await screen.findByText(/這個連接來自靜宜大學的 TronClass 登入/);
+    expect(screen.queryByRole('link', { name: /重新連接學校帳號/ })).toBeNull();
+    expect(screen.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(calls('connect')).toHaveLength(0);
+  });
+
   it('asks for a fresh TronClass sign-in instead of a Providence password form', async () => {
     fetchMock.mockImplementation((url, init) => body(init).action === 'status'
       ? Promise.resolve(json({ ...connection, schoolId: 'thu', connected: false, studentKey: null }))
@@ -4166,7 +4374,8 @@ describe('TronClass connection from another listed school', () => {
     await screen.findByLabelText('課程');
   });
 
-  it('names the enabled school and sends its schoolId instead of Providence', async () => {
+  it.each([false, true])('names the enabled school and sends its schoolId instead of Providence (campus login: %s)', async campusLoginAvailable => {
+    state.platform.session!.courseworkRevision = revision;
     fetchMock.mockImplementation((url, init) =>
       String(url) === '/api/tronclass' && body(init).action === 'status'
         ? Promise.resolve(json(unconnected))
@@ -4174,10 +4383,11 @@ describe('TronClass connection from another listed school', () => {
           ? Promise.resolve(json({ ...connection, schoolId: 'thu' }))
           : defaultResponse(url, init),
     );
-    render(<TronClassWorkspace workspaceSchoolId="thu" tronClassLoginSchoolIds={['pu', 'thu']} />);
+    render(<TronClassWorkspace campusLoginAvailable={campusLoginAvailable} workspaceSchoolId="thu" tronClassLoginSchoolIds={['pu', 'thu']} />);
     fireEvent.change(await screen.findByLabelText('TronClass 帳號'), { target: { value: 'thu-student' } });
     expect(screen.getByText(/使用東海大學的 TronClass 帳號與密碼連接/)).toBeTruthy();
     expect(screen.queryByText(/使用靜宜大學的 TronClass 帳號與密碼連接/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /重新連接學校帳號/ })).toBeNull();
     fireEvent.change(screen.getByLabelText('TronClass 密碼'), { target: { value: 'thu-password' } });
     fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
     await waitFor(() => expect(calls('connect')).toHaveLength(1));

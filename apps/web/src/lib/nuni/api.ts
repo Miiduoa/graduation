@@ -25,7 +25,9 @@ import {
 import {
   createMerchantOperations,
   validateMerchantAvailabilityInput,
+  validateMerchantInitialMenuInput,
 } from '@campus/shared/src/nuniMerchantOperations';
+import { getMerchantOpeningPlan } from '@campus/shared/src/merchantOpening';
 import { createMerchantMenuClient } from '@campus/shared/src/nuniMerchantMenu';
 import {
   parseNuniMemberships,
@@ -450,15 +452,17 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
             await boundedJson(request, 4096),
           ),
         );
-      if (method === 'POST' && action === 'initial-menu')
+      if (method === 'POST' && action === 'initial-menu') {
+        const input = validateMerchantInitialMenuInput(await boundedJson(request, 512 * 1024));
+        const detail = await operations.get(identity.tenantId, identity.locationId);
+        if (getMerchantOpeningPlan(detail).stages.some((stage) => stage.id === 'menu' && stage.blocked)) {
+          throw new NuniError(422, 'FOOD_MERCHANT_MENU_NOT_READY');
+        }
         return jsonResponse(
-          await operations.createInitialMenu(
-            identity.tenantId,
-            identity.locationId,
-            await boundedJson(request, 512 * 1024),
-          ),
+          await operations.createInitialMenu(identity.tenantId, identity.locationId, input),
           201,
         );
+      }
       if (method === 'POST' && action === 'activate') {
         const body = nuniRecord(await boundedJson(request, 1024));
         if (Object.keys(body).length) throw new NuniError(422, 'INVALID_INPUT');

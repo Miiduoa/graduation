@@ -107,6 +107,17 @@ test.each([
   expect(nav.navigate).toHaveBeenCalledWith('NuniWorkspace', { tab });
 });
 
+test.each(['campus', 'platform', 'guest'] as const)(
+  'the public merchant opening entry stays separate from the native operating workspace for %s', (audience) => {
+    const nav = navigator(['NuniWorkspace']);
+    expect(mobileAssistantServiceDestination('merchant-start', audience, nav, undefined, 'pu')).toEqual({
+      kind: 'web', url: 'https://nuni.tw/merchant/start?schoolId=pu',
+    });
+    expect(navigateMobileAssistantService('merchant-start', audience, nav, undefined, 'pu')).toBe(false);
+    expect(nav.navigate).not.toHaveBeenCalled();
+  },
+);
+
 test.each([
   ['community', '訊息', 'CampusSocialScreen'],
   ['career', '校園', 'Career'],

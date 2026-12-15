@@ -74,7 +74,9 @@ describe('merchant exact intent and source projection', () => {
 
   it.each([
     { source: 'public-food' }, { sourcePath: 'realms/school-one/food/orders' }, { schoolId: 'nthu' },
-    { href: 'https://other.test' }, { query: { tenantId: 'another-school', locationId: 'another-location' } },
+    { href: 'https://other.test' }, { href: '/merchant/start?schoolId=pu' },
+    { href: '/merchant/workspace?view=locations&schoolId=pu' },
+    { query: { tenantId: 'another-school', locationId: 'another-location' } },
     { checkedAt: '2026-02-30T08:00:00.000Z' }, { workspaceCount: 2 }, { partial: true },
     { selected: { ...workspace, locationId: 'someone-else' } }, { selected: null },
     { customer: 'private-id' }, { orders: { ...emptyMerchantOrders('ready'), total: 9 } },

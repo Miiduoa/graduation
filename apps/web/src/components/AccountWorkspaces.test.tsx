@@ -48,7 +48,7 @@ describe('AccountWorkspaces', () => {
 
   it('gives an assigned teacher appeals review without announcement management', () => {
     view({ schoolRole: 'member', appealsAssigned: true });
-    expect(screen.getByRole('link', { name: /課務申訴審核/ }).getAttribute('href')).toBe('/teacher');
+    expect(screen.getByRole('link', { name: /課務申訴審核/ }).getAttribute('href')).toBe('/teacher/appeals');
     expect(screen.queryByRole('link', { name: /校園公告管理/ })).toBeNull();
   });
 

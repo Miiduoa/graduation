@@ -23,7 +23,7 @@ export function campusRecommendationDestination(
   if (parsed.origin !== 'https://nuni.tw' || parsed.hash) return null;
   if (
     Array.from(parsed.searchParams.keys()).some(
-      (key) => !['campus', 'schoolId', 'kind'].includes(key),
+      (key) => !['campus', 'schoolId', 'kind', 'source', 'tab'].includes(key),
     )
   )
     return null;
@@ -40,9 +40,13 @@ export function campusRecommendationDestination(
   );
   if (!destination) return null;
   if (destination.kind === 'native') {
-    return service.id === 'import' && kind && destination.route === 'PersonalImport'
-      ? { ...destination, params: { ...destination.params, kind } }
-      : destination;
+    const source = parsed.searchParams.get('source');
+    const tab = parsed.searchParams.get('tab');
+    const extra: Record<string, unknown> = { ...destination.params };
+    if (service.id === 'import' && kind && destination.route === 'PersonalImport') extra.kind = kind;
+    if (source && (service.id === 'orders' || service.id === 'app-orders')) extra.source = source;
+    if (tab && (service.id === 'grades' || service.id === 'grade-feedback')) extra.tab = tab;
+    return Object.keys(extra).length ? { ...destination, params: extra } : destination;
   }
   const campus = parsed.searchParams.get('campus');
   const schoolId = parsed.searchParams.get('schoolId');

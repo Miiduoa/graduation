@@ -101,7 +101,9 @@ it.each(profiles.flatMap(profile => ['今天先做什麼？', '查我的待辦',
     send(question);
     await screen.findByText(/也可以給我明確日期、起訖時間與名稱/);
     const links = screen.getAllByRole('link').map(link => link.getAttribute('href'));
-    expect(links).toContain('/' + destination[profile] + '?schoolId=pu');
+    expect(links).toContain(profile === 'merchant'
+      ? '/merchant/workspace?view=locations&schoolId=pu'
+      : '/' + destination[profile] + '?schoolId=pu');
     expect(screen.queryByText(/學生匯入成績來源/)).toBeNull();
     expect(answerAssistantLocally).not.toHaveBeenCalled();
     expect(answerAssistantPersonalQuestion).not.toHaveBeenCalled();

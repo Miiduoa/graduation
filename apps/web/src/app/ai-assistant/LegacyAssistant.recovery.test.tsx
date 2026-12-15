@@ -77,7 +77,7 @@ it('keeps a guest deep-link draft visible during a catalog failure and retries o
   expect(draft.readOnly).toBe(true);
   expect(screen.getByText(/雲端助理尚未啟用/)).toBeTruthy();
   expect(screen.getByRole('link', { name: '返回探索' }).getAttribute('href')).toBe('/explore?campus=nthu');
-  expect(screen.getByRole('link', { name: '店家工作區' }).getAttribute('href')).toBe('/merchant?campus=nthu');
+  expect(screen.getByRole('link', { name: '店家工作區' }).getAttribute('href')).toBe('/merchant/workspace?view=locations&campus=nthu');
   expect(screen.getByRole('link', { name: '校園地圖' }).getAttribute('href')).toBe('/map?campus=nthu');
   expect(screen.queryByRole('form', { name: '傳送問題' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校園' }));

@@ -91,6 +91,7 @@ describe('Assistant role task interaction', () => {
   it.each([
     ['school', '打開校園公告', '校園公告', '/announcements?schoolId=pu'],
     ['club', '打開校園活動', '校園活動', '/events?schoolId=pu'],
+    ['merchant', '打開開店頁', '在 nuni 開店', '/merchant/start?schoolId=pu'],
   ])('%s public navigation retains the requested destination without a private reader', async (profile, question, label, href) => {
     const fetcher = vi.fn(async () => json({ enabled: true, ready: false, planning: true, version: 2 }));
     vi.stubGlobal('fetch', fetcher);

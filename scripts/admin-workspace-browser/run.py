@@ -328,6 +328,24 @@ class Fixture:
                 return await route.fulfill(json={"records": []})
             if endpoint == "boards":
                 return await route.fulfill(json={"items": []})
+            if endpoint in ("oversight/lost-found", "oversight/clubs", "oversight/events"):
+                state = parse_qs(url.query).get("state", ["pending"])[0]
+                assert state in ("pending", "approved", "rejected", "hidden", "all"), url.query
+                return await route.fulfill(json={"items": []})
+            if endpoint == "oversight/data-sources":
+                tenant_id = parse_qs(url.query).get("tenantId", [None])[0]
+                source = next((row for row in self.schools if row["tenantId"] == tenant_id), None)
+                assert source, url.query
+                return await route.fulfill(json=dict(
+                    schoolId=tenant_id, schoolName=source["displayName"], version=1, rows=[]))
+            if endpoint == "oversight/announcements":
+                tenant_id = parse_qs(url.query).get("tenantId", [None])[0]
+                assert tenant_id in [row["tenantId"] for row in self.schools], url.query
+                return await route.fulfill(json={"items": []})
+            if endpoint == "oversight/course-verifications":
+                tenant_id = parse_qs(url.query).get("tenantId", [None])[0]
+                assert tenant_id in [row["tenantId"] for row in self.schools], url.query
+                return await route.fulfill(json={"courses": [], "truncated": False})
         assert method == "POST", f"Unknown endpoint: {method} {endpoint}"
         body = request.post_data_json
         status = 200
@@ -546,14 +564,17 @@ class Fixture:
         await route.fulfill(status=status, json=result)
 
 
-# Five areas in navigation; the sections inside an area are tabs under the page heading.
+# Five areas in the site rail; sections inside an area are in-page tabs from 1140px,
+# and individual sidebar buttons below that. Oversight destinations live in the
+# existing school and content groups.
 NAV_GROUPS = {
     "營運總覽": ["營運總覽"],
     "資格審核": ["學校申請", "店家申請", "課班掛靠"],
-    "學校與成員": ["學校", "店家目錄"],
-    "內容與檢舉": ["社群檢舉", "公開看板"],
+    "學校與成員": ["學校", "店家目錄", "學校資料來源", "校園公告", "課程認證"],
+    "內容與檢舉": ["社群檢舉", "公開看板", "失物", "社團", "活動"],
     "稽核紀錄": ["稽核紀錄"],
 }
+NAV_SECTIONS = [title for sections in NAV_GROUPS.values() for title in sections]
 
 
 async def navigation_items(page):
@@ -572,10 +593,12 @@ async def navigation_items(page):
 async def check_layout(page, report, label):
     navigation, role = await navigation_items(page)
     if navigation is None:
-        await expect(page.get_by_role("button", name=re.compile(r"^管理選單"))).to_be_visible()
+        await expect(page.get_by_role("button", name="管理選單", exact=True)).to_be_visible()
         navigation, role = page.get_by_role("navigation", name="平台管理項目", include_hidden=True), "button"
-    else:
+    elif role == "link":
         await expect(navigation.get_by_role(role)).to_have_count(len(NAV_GROUPS))
+    else:
+        await expect(navigation.get_by_role("button")).to_have_count(len(NAV_SECTIONS))
     overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
     assert not overflow, f"{label}: horizontal overflow"
     undersized = await navigation.locator("button, a").evaluate_all("""nodes => nodes.filter(node => {
@@ -591,18 +614,24 @@ async def nav(page, title):
     group = next(name for name, sections in NAV_GROUPS.items() if title in sections)
     navigation, role = await navigation_items(page)
     if navigation is None:
-        await page.get_by_role("button", name=re.compile(r"^管理選單")).click()
+        await page.get_by_role("button", name="管理選單", exact=True).click()
         navigation, role = await navigation_items(page)
         assert navigation is not None, "管理選單 did not open the navigation"
-    item = navigation.get_by_role(role, name=group, exact=True, include_hidden=True)
-    assert await item.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Navigation control below 44px"
-    await item.click()
-    await expect(item).to_have_attribute("aria-current", "page")
-    if NAV_GROUPS[group][0] != title:
-        tab = page.get_by_role("group", name=group, exact=True).get_by_role("button", name=title, exact=True)
-        assert await tab.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Section tab below 44px"
-        await tab.click()
-        await expect(tab).to_have_attribute("aria-pressed", "true")
+    if role == "button":
+        item = navigation.get_by_role("button", name=title, exact=True, include_hidden=True)
+        assert await item.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Navigation control below 44px"
+        await item.click()
+        await expect(item).to_have_attribute("aria-current", "page")
+    else:
+        item = navigation.get_by_role("link", name=group, exact=True, include_hidden=True)
+        assert await item.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Navigation control below 44px"
+        await item.click()
+        await expect(item).to_have_attribute("aria-current", "page")
+        if NAV_GROUPS[group][0] != title:
+            tab = page.get_by_role("group", name=group, exact=True).get_by_role("button", name=title, exact=True)
+            assert await tab.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Section tab below 44px"
+            await tab.click()
+            await expect(tab).to_have_attribute("aria-pressed", "true")
     await expect(page.locator("h1")).to_be_focused()
 
 
@@ -639,7 +668,10 @@ async def scenarios(browser, report):
             for title, section in (("學校申請", "school-review"), ("店家申請", "merchants"),
                                    ("課班掛靠", "affiliation"), ("社群檢舉", "reports"),
                                    ("學校", "schools"), ("店家目錄", "merchant-directory"),
-                                   ("公開看板", "boards"), ("稽核紀錄", "audit")):
+                                   ("學校資料來源", "data-sources"), ("校園公告", "campus-announcements"),
+                                   ("課程認證", "course-verifications"), ("公開看板", "boards"),
+                                   ("失物", "lost-found"), ("社團", "clubs"), ("活動", "events"),
+                                   ("稽核紀錄", "audit")):
                 await nav(page, title)
                 await expect(page).to_have_url(re.compile(r"/admin#" + section))
                 await check_layout(page, report, f"{width}-{theme}/{section}")
@@ -943,7 +975,8 @@ async def scenarios(browser, report):
     await check_layout(page, report, "320-dark/merchant-confirmation")
     await capture(page, report, "merchant-confirm-320-dark.png")
     await merchant.get_by_role("button", name="確認核准", exact=True).click()
-    await expect(page.get_by_role("status").filter(has_text="用申請時的 Google 帳號登入")).to_be_visible()
+    await expect(page.get_by_role("status").filter(has_text="用申請時使用的帳號登入")).to_be_visible()
+    await expect(page.get_by_role("status").filter(has_text="我的門市")).to_be_visible()
     await expect(page.get_by_role("heading", name="店家怎麼加入與登入", exact=True)).to_be_visible()
     await expect(page.get_by_text("目前開放店家申請的學校：青禾科技大學")).to_be_visible()
     await expect(page.get_by_role("button", name="複製店家申請頁網址", exact=True)).to_be_visible()

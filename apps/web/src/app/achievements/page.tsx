@@ -16,7 +16,7 @@ type View =
   | { status: 'no-school' }
   | { status: 'ready'; schoolId: string; rows: AchievementRecord[]; partial: boolean };
 
-const COURSES_HREF = '/today';
+const COURSES_HREF = '/';
 const PROFILE_HREF = '/profile';
 
 /** LA1161D–LA1165D: 我的成就紀錄 with distinct loading, empty, failed and signed-out states. */

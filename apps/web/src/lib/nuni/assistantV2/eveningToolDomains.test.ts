@@ -17,7 +17,7 @@ async function ask(question: string, model: Model = prose) {
     writes: true, signal: new AbortController().signal, log: () => {} });
   return { ...result, writes: f.writes };
 }
-const notice = (labels: string) => `本輪尚未查詢：${labels}。請下一輪分別詢問這些領域。`;
+const notice = (labels: string) => `本輪尚未完成查詢：${labels}。這些項目的內容仍待確認。`;
 
 describe('an evening word alone does not request a personal event', () => {
   it.each([
@@ -32,7 +32,7 @@ describe('an evening word alone does not request a personal event', () => {
     const result = await ask(question);
     expect(result.answer).not.toContain('個人事件');
     if (expected) expect(result.answer.endsWith('\n\n' + expected)).toBe(true);
-    else expect(result.answer).not.toContain('本輪尚未查詢');
+    else expect(result.answer).not.toContain('本輪尚未完成查詢');
     expect(result.cards).toEqual([]);
     expect(toolSelectionNotice(question, false, [])).not.toContain('個人事件');
     expect(selectTools(question, false)).not.toContain('propose_personal_event');
@@ -73,7 +73,7 @@ describe('an evening word alone does not request a personal event', () => {
     expect(result.cards).toEqual([]);
     expect(result.steps.map((step) => step.name)).not.toContain('propose_personal_event');
     expect(result.answer).not.toContain('寫作業');
-    expect(result.answer).toContain('本輪尚未查詢：餐廳');
+    expect(result.answer).toContain('本輪尚未完成查詢：餐廳');
     expect(result.writes).toHaveLength(0);
   });
 });
@@ -121,7 +121,7 @@ describe('genuine evening calendar requests keep the personal-event domain', () 
       .toContain('propose_personal_event');
     expect(result.cards.map((card) => card.tool)).toEqual(['propose_personal_event']);
     expect(result.cards[0].args).toMatchObject(event);
-    expect(result.answer).not.toContain('本輪尚未查詢');
+    expect(result.answer).not.toContain('本輪尚未完成查詢');
     expect(result.writes).toHaveLength(0);
   });
 });

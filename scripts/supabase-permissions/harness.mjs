@@ -77,6 +77,10 @@ export function runSqlAssertions(url) {
   sql(url, { file: `${repo}/supabase/tests/profile_role_authority.sql`, display: true });
   sql(url, { file: `${repo}/supabase/tests/food_counter_ordering.test.sql`, display: true });
   sql(url, { file: `${repo}/supabase/tests/food_counter_cash_pickup.test.sql`, display: true });
+  execute(process.execPath, [`${here}/food-counter-lock.mjs`], {
+    env: cleanEnvironment({ CAMPUS_TEST_DATABASE_URL: url }),
+    display: true,
+  });
   sql(url, { file: `${here}/storage.sql`, display: true });
 }
 

@@ -66,14 +66,16 @@ it('authenticates and reauthenticates the same actor, returning private no-store
   expect(await response.json()).toMatchObject({ source: 'tronclass', revision, grantVersion: grant.version, intent: 'courses' });
 });
 
-it('returns course selection for an unqualified homework question', async () => {
+it('reads the authenticated account’s homework without requiring a course choice', async () => {
   const f = fixture();
   const response = await f.request({ action: 'ask', question: '查 TronClass 作業' });
   expect(response.status).toBe(200);
   expect(f.read).toHaveBeenCalledExactlyOnceWith(actor.ownerKey, {
-    include: { homework: false, announcements: false, materials: false },
+    include: { homework: true, announcements: false, materials: false },
   });
-  expect(await response.json()).toMatchObject({ source: 'tronclass', intent: 'homework', selection: 'course' });
+  expect(await response.json()).toMatchObject({ source: 'tronclass', intent: 'homework', selection: null,
+    snapshot: { homework: [], partial: false } });
+  expect(f.authenticate).toHaveBeenCalledTimes(2);
 });
 
 it('rejects unauthenticated requests before grants or school access', async () => {

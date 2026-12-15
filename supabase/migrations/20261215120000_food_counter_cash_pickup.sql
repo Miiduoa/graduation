@@ -52,7 +52,7 @@ create table if not exists public.food_counter_no_shows (
   location_id text not null,
   platform_account_id text not null check (platform_account_id ~ '^pa_[0-9a-f-]{36}$'),
   marked_by text not null,
-  marked_at timestamptz not null default now()
+  marked_at timestamptz not null default clock_timestamp()
 );
 create unique index if not exists food_counter_no_shows_order
   on public.food_counter_no_shows (order_id);
@@ -77,8 +77,9 @@ alter table public.food_counter_account_limits enable row level security;
 alter table public.food_counter_no_shows enable row level security;
 alter table public.food_counter_audit enable row level security;
 
+-- 平台預設會把新表的所有權限給 service_role（含 TRUNCATE）；先收回再只給實際需要的。
 revoke all on table public.food_counter_account_limits, public.food_counter_no_shows, public.food_counter_audit
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant select, insert, update on table public.food_counter_account_limits to service_role;
 grant select, insert on table public.food_counter_no_shows to service_role;
 grant select, insert on table public.food_counter_audit to service_role;
@@ -92,10 +93,10 @@ begin
 end $$;
 
 create or replace function public.food_counter_account_is_paused(p_account text)
-returns boolean language sql stable set search_path = pg_catalog, public as $$
+returns boolean language sql volatile set search_path = pg_catalog, public as $$
   select exists (
     select 1 from public.food_counter_account_limits
-     where platform_account_id = p_account and paused_until is not null and paused_until > now()
+     where platform_account_id = p_account and paused_until is not null and paused_until > clock_timestamp()
   );
 $$;
 
@@ -240,10 +241,10 @@ begin
       p_account, 'no_show', v_order.tenant_id, v_order.location_id, v_order.platform_account_id, v_order.id, '{}'::jsonb
     );
     select greatest(
-             now() - interval '30 days',
+             clock_timestamp() - interval '30 days',
              coalesce(restored_at, '-infinity'::timestamptz),
              case
-               when paused_until is not null and paused_until <= now() then paused_until
+               when paused_until is not null and paused_until <= clock_timestamp() then paused_until
                else '-infinity'::timestamptz
              end
            )
@@ -251,7 +252,7 @@ begin
       from public.food_counter_account_limits
      where platform_account_id = v_order.platform_account_id;
     if v_since is null then
-      v_since := now() - interval '30 days';
+      v_since := clock_timestamp() - interval '30 days';
     end if;
     select count(*) into v_recent from public.food_counter_no_shows
      where platform_account_id = v_order.platform_account_id
@@ -260,7 +261,7 @@ begin
       insert into public.food_counter_account_limits (
         platform_account_id, paused_until, paused_at, paused_by, restored_at, restored_by
       ) values (
-        v_order.platform_account_id, now() + interval '7 days', now(), p_account, null, null
+        v_order.platform_account_id, clock_timestamp() + interval '7 days', clock_timestamp(), p_account, null, null
       )
       on conflict (platform_account_id) do update
         set paused_until = excluded.paused_until, paused_at = excluded.paused_at,
@@ -312,8 +313,8 @@ begin
     end if;
   end if;
   update public.food_counter_account_limits
-     set paused_until = null, restored_at = now(), restored_by = p_by
-   where platform_account_id = p_account and paused_until is not null and paused_until > now();
+     set paused_until = null, restored_at = clock_timestamp(), restored_by = p_by
+   where platform_account_id = p_account and paused_until is not null and paused_until > clock_timestamp();
   if not found then return false; end if;
   perform public.food_counter_write_audit(
     p_by, 'restore_ordering', p_tenant, p_location, p_account, null, '{}'::jsonb

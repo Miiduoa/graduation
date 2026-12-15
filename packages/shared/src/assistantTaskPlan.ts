@@ -56,10 +56,14 @@ const capabilityDescriptions = {
   },
   assignments: {
     modes: ['read'],
-    summary: '可依截止時間查本人有權限的 nuni 課程作業；不會代替繳交或修改作業。',
+    summary: '可依截止時間查本人有權限的 nuni 與已授權 TronClass 作業，區分已交、未交與未確認；選定作業後可準備內容並依開放能力確認繳交。',
     tools: ['get_due_work', 'get_course_work'],
   },
-  tronclass: handoff('可開啟玩課雲課程；連接、選課與同步仍在原頁完成。'),
+  tronclass: {
+    modes: ['read'],
+    summary: '可依本人已開啟的 TronClass 讀取權限查詢靜宜課程、跨課作業、公告與教材，保留各來源的未讀取或不完整狀態。',
+    tools: ['get_tronclass', 'get_due_work'],
+  },
   'tronclass-attendance': handoff('可開啟 TronClass 點名頁；課程選擇、狀態查詢與簽到仍由本人在原頁完成，本助理不會代查或代送。'),
   'material-bookmarks': handoff('可開啟教材收藏；本助理尚未讀取裝置收藏或代替收藏。'),
   calendar: {
@@ -160,7 +164,11 @@ const capabilityDescriptions = {
     summary: '可查可見社團目錄、本人加入的社團與動態。在社團幹部情境可查本人實際管理的社團，並接續安排個人籌備時間。',
     tools: ['list_clubs', 'get_club_feed'],
   },
-  account: handoff('可開啟我的帳號；本助理不會變更個人資料或登入身分。'),
+  account: {
+    modes: ['read'],
+    summary: '可依本人已授權的靜宜學校連線核對姓名、學號、系所、年級與班級；缺少的欄位保留未提供狀態。',
+    tools: ['get_my_profile'],
+  },
   'school-account': handoff('可開啟學校資格頁；本助理不會核發或變更學校資格。'),
   'account-deletion': handoff('可開啟刪除帳號說明；此入口不會提出或執行刪帳。'),
   settings: handoff('可開啟設定；本助理不會自行更改設定。'),
@@ -171,6 +179,7 @@ const capabilityDescriptions = {
   'library-due-watch': handoff('可開啟 TronClass 帳號的站內借閱提醒設定，由本人決定是否追蹤到期日。'),
   'assistant-permissions': handoff('可開啟助理權限設定；授權變更由本人確認。'),
   assistant: handoff('可開啟校園助理；每項資料查詢與提議仍依原功能權限執行。'),
+  'merchant-start': handoff('可開啟店家進駐流程與申請資料說明；申請送出與開店確認仍由本人在原頁完成。'),
   merchant: {
     modes: ['read'],
     summary: '可讀取本人有權限且已核對校園的門市、訂單狀態及當班摘要；多門市需先選擇，不會授予門市資格、接單、退款或交班。',

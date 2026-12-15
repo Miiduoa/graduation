@@ -16,6 +16,7 @@ import { createTronClassAgentGrantService } from './tronClassAgentGrants';
 import { createTronClassIntegrationReader, type TronClassSnapshotReadOptions, type TronClassSnapshotAuthorization } from './tronClassIntegrationSource';
 import { createTronClassBindingService, type TronClassBindingService } from './tronClassBinding';
 import { getDefaultTronClassSubmissionService } from './tronClassSubmission';
+import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
 
 export type TronClassAgentGrants = Pick<ReturnType<typeof createTronClassAgentGrantService>, 'get' | 'require' | 'assertCurrent'>;
 export type TronClassAgentDependencies = {
@@ -27,6 +28,8 @@ export type TronClassAgentDependencies = {
   requestId?: () => string;
   /** Reauthenticate the nuni actor before the final grant check and response. */
   beforeResult?: () => Promise<void>;
+  /** Cancel school reads when the caller stops or leaves this request. */
+  signal?: AbortSignal;
 };
 
 const AGENT_PREPARATION_ONLY = 'Agent 已開啟作業準備區；目前不會代為上傳附件或送交作業。';
@@ -88,13 +91,13 @@ function selectedSnapshot(snapshot: TronClassSnapshot, options: {
   };
 }
 
-function homeworkAnswer(snapshot: TronClassSnapshot, pendingOnly: boolean): string {
+function homeworkAnswer(snapshot: TronClassSnapshot, pendingOnly: boolean, allCourses = false): string {
   const prefix = snapshot.partial ? '這次只讀到部分課程資料。' : '';
-  const course = snapshot.courses[0];
+  const course = allCourses ? undefined : snapshot.courses[0];
   if (course?.courseRole === 'teacher') return `${prefix}${pendingOnly
     ? '這門課是你的授課課程，不列入個人待繳作業。可開啟課程查看已發布的作業。'
     : `已讀取授課課程的 ${snapshot.homework.length} 份作業，這些內容不列入你的個人待繳清單。`}`;
-  if (course?.courseRole !== 'student') return `${prefix}已讀取 ${snapshot.homework.length} 份課程作業，但尚未確認你在這門課的修課身分；個人繳交狀態仍待核對，不能據此判定已繳或未繳。`;
+  if (!allCourses && course?.courseRole !== 'student') return `${prefix}已讀取 ${snapshot.homework.length} 份課程作業，但尚未確認你在這門課的修課身分；個人繳交狀態仍待核對，不能據此判定已繳或未繳。`;
   const pending = snapshot.homework.filter((item) => item.submitted === false).length;
   const unknown = snapshot.homework.filter((item) => item.submitted === null).length;
   const submitted = snapshot.homework.filter((item) => item.submitted === true).length;
@@ -199,6 +202,7 @@ export function createTronClassAgentService(dependencies: TronClassAgentDependen
       return result;
     },
     async ask(ownerKey: string, input: TronClassAgentAskInput): Promise<TronClassAgentReply> {
+      dependencies.signal?.throwIfAborted();
       const unsupportedReason = hasTronClassReadTargetConflict(input.question) ? 'read_target_conflict'
         : isTronClassCompoundDownloadAndPrepare(input.question) ? 'multiple_actions' : null;
       const query = unsupportedReason ? { intent: 'unsupported', pendingOnly: false, unsupportedReason } as const
@@ -217,8 +221,10 @@ export function createTronClassAgentService(dependencies: TronClassAgentDependen
         revision: grant.revision, grantVersion: grant.version, fetchedAt: new Date(now()).toISOString(),
         capabilities, steps, preparation: null, actions: [], selection: null, snapshot: null };
       const finish = async (result: TronClassAgentReply): Promise<TronClassAgentReply> => {
+        dependencies.signal?.throwIfAborted();
         await dependencies.beforeResult?.();
         await assertScopes(ownerKey, grant, scope);
+        dependencies.signal?.throwIfAborted();
         if (result.actions.length > TRONCLASS_AGENT_MAX_ACTIONS) {
           const message = `目前列出前 ${TRONCLASS_AGENT_MAX_ACTIONS} 個操作選項，共有 ${result.actions.length} 個；可指定課程、作業名稱或教材檔名繼續操作。`;
           return { ...result, actions: result.actions.slice(0, TRONCLASS_AGENT_MAX_ACTIONS), answer: `${result.answer}${message}`,
@@ -237,23 +243,30 @@ export function createTronClassAgentService(dependencies: TronClassAgentDependen
         steps: [{ id: 'capability', tool: 'select_target', status: query.intent === 'unsupported' ? 'blocked' : 'completed', message: '已核對 Agent 可用功能與授權範圍。' }] });
       }
       const readsHomework = query.intent === 'homework' || query.intent === 'prepare';
+      // An unqualified read asks for the student's courses as a whole. Named
+      // or conflicting course ranges still use the existing selection flow;
+      // preparing and downloading always retain their target checks.
+      const allCourses = input.courseId === undefined && courseScope.unqualified &&
+        ['homework', 'announcements', 'materials'].includes(query.intent);
       const snapshotRead = (courseId?: number, acceptCourseIndex?: TronClassSnapshotReadOptions['acceptCourseIndex']) => ({
         ...(acceptCourseIndex ? { requireCompleteCourses: true, acceptCourseIndex } : {}),
         ...(courseId !== undefined ? { courseId } : {}),
         include: {
-          homework: readsHomework && courseId !== undefined,
-          announcements: query.intent === 'announcements' && courseId !== undefined,
-          materials: (query.intent === 'materials' || query.intent === 'download') && courseId !== undefined,
+          homework: readsHomework && (courseId !== undefined || allCourses),
+          announcements: query.intent === 'announcements' && (courseId !== undefined || allCourses),
+          materials: (query.intent === 'materials' || query.intent === 'download') && (courseId !== undefined || allCourses),
         },
       });
       let authorization: TronClassSnapshotAuthorization | undefined;
       const guardedRead = async (courseId?: number, acceptCourseIndex?: TronClassSnapshotReadOptions['acceptCourseIndex']) => {
+        dependencies.signal?.throwIfAborted();
         await assertScopes(ownerKey, grant, scope);
         if (!authorization) {
           const binding = await bindingForGrant(ownerKey, grant);
           authorization = { binding, assertGrant: () => assertScopes(ownerKey, grant, scope) };
         }
-        const result = await read(ownerKey, snapshotRead(courseId, acceptCourseIndex), undefined, authorization);
+        const result = await read(ownerKey, snapshotRead(courseId, acceptCourseIndex), dependencies.signal, authorization);
+        dependencies.signal?.throwIfAborted();
         if (result.revision !== grant.revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
         if (courseId && !acceptCourseIndex &&
           !result.courses.some((course) => course.id === courseId)) throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
@@ -267,7 +280,7 @@ export function createTronClassAgentService(dependencies: TronClassAgentDependen
         snapshot: selectedSnapshot(snapshot, { courseId: input.courseId }),
         answer: `${snapshot.partial ? '部分課程資料尚未讀完。' : ''}已讀取 ${snapshot.courses.length} 門 TronClass 課程，可在這裡選擇課程查看作業、公告與教材。` });
 
-      if (!courseId) {
+      if (!courseId && !allCourses) {
         const resolveScope = (index: Parameters<typeof resolveCourse>[0]) =>
           resolveCourse(index, courseScope, input.question, !readsHomework);
         const selected = resolveScope(snapshot);
@@ -283,7 +296,7 @@ export function createTronClassAgentService(dependencies: TronClassAgentDependen
           }
         }
       }
-      if (!courseId) {
+      if (!courseId && !allCourses) {
         steps.push({ id: 'choose-course', tool: 'select_target', status: 'blocked', message: '尚未選定唯一課程。' });
         return finish({ ...base, fetchedAt: snapshot.fetchedAt, snapshot: selectedSnapshot(snapshot), selection: 'course',
           answer: readsHomework
@@ -293,6 +306,26 @@ export function createTronClassAgentService(dependencies: TronClassAgentDependen
             : snapshot.courses.length ? '請選擇要查詢的課程，我會接著讀取這門課的公告或教材。' : '這次未取得可選的課程，請重新整理 TronClass 連線。' });
       }
       if (query.intent === 'homework') {
+        if (allCourses) {
+          const studentCourses = new Set(snapshot.courses.filter(authorizedTronClassStudentCourse).map(course => course.id));
+          const unresolved = snapshot.courses.filter(course => course.courseRole !== 'teacher' && !studentCourses.has(course.id));
+          const homework = snapshot.homework.filter(item => studentCourses.has(item.courseId) &&
+            (!query.pendingOnly || item.submitted !== true));
+          const result: TronClassSnapshot = {
+            ...selectedSnapshot(snapshot, { homework }),
+            errors: [...snapshot.errors, ...unresolved.map(course => ({ courseId: course.id,
+              area: 'homework' as const, message: `${course.name}的修課身分尚未確認，作業狀態仍待核對。` }))],
+            partial: snapshot.partial || unresolved.length > 0,
+          };
+          const actions: TronClassAgentAction[] = capabilities.prepareHomework ? homework.map(item => ({
+            kind: 'prepare_homework', id: `homework:${item.courseId}:${item.id}`, courseId: item.courseId,
+            homeworkId: item.id, title: item.title, revision: grant.revision,
+          })) : [];
+          steps.push({ id: 'homework', tool: 'read_homework', status: result.partial ? 'partial' : 'completed',
+            message: '已查詢各門修課的作業與校方繳交狀態，未取得的課程保留為待確認。' });
+          return finish({ ...base, fetchedAt: result.fetchedAt, snapshot: result, actions,
+            answer: homeworkAnswer(result, query.pendingOnly, true) });
+        }
         const courseRole = snapshot.courses.find(course => course.id === courseId)?.courseRole;
         const isStudent = courseRole === 'student';
         const homework = snapshot.homework.filter((item) => item.courseId === courseId &&
@@ -335,11 +368,13 @@ export function createTronClassAgentService(dependencies: TronClassAgentDependen
         return finish({ ...base, fetchedAt: new Date(now()).toISOString(), snapshot: result, preparation, answer: AGENT_PREPARATION_ONLY });
       }
       if (query.intent === 'announcements') {
-        steps.push({ id: 'announcements', tool: 'read_announcements', status: snapshot.partial ? 'partial' : 'completed', message: '已讀取所選課程公告；公告文字僅作為資料顯示。' });
+        steps.push({ id: 'announcements', tool: 'read_announcements', status: snapshot.partial ? 'partial' : 'completed',
+          message: allCourses ? '已查詢各門課程公告。' : '已讀取所選課程公告；公告文字僅作為資料顯示。' });
         return finish({ ...base, fetchedAt: snapshot.fetchedAt, snapshot: selectedSnapshot(snapshot, { courseId, announcements: true }),
           answer: `${snapshot.partial ? '部分資料尚未讀完。' : ''}這次讀取到 ${snapshot.announcements.length} 則課程公告。` });
       }
-      steps.push({ id: 'materials', tool: 'read_materials', status: snapshot.partial ? 'partial' : 'completed', message: '已讀取所選課程教材並核對附件是否開放下載。' });
+      steps.push({ id: 'materials', tool: 'read_materials', status: snapshot.partial ? 'partial' : 'completed',
+        message: allCourses ? '已查詢各門課程教材並核對附件是否開放下載。' : '已讀取所選課程教材並核對附件是否開放下載。' });
       const actions = capabilities.downloadMaterials ? downloadActions(snapshot, input.question, query.intent === 'download') : [];
       const automatic = actions.some((action) => action.kind === 'download_material' && action.automatic);
       return finish({ ...base, fetchedAt: snapshot.fetchedAt, snapshot: selectedSnapshot(snapshot, { courseId, materials: true }), actions,
