@@ -21,6 +21,7 @@ vi.mock('@/lib/useCampusBrowseContext', () => ({
   useCampusBrowseContext: () => ({ status: 'ready', schoolId: 'pu', schoolName: '靜宜大學', schoolSearch: '' }),
 }));
 vi.mock('@/components/academic/CreditPlannerWorkspace', () => ({ CreditPlannerWorkspace: () => null }));
+vi.mock('@/components/academic/CreditPlannerTimetable', () => ({ CreditPlannerTimetable: () => null }));
 vi.mock('@/components/academic/SchoolEnrollmentCredits', () => ({ SchoolEnrollmentCredits: () => null }));
 vi.mock('@/components/academic/SchoolOfficialCreditAudit', () => ({ SchoolOfficialCreditAudit: () => null }));
 vi.mock('@/components/imports/PersonalImportSummary', () => ({ PersonalImportSummary: () => null }));

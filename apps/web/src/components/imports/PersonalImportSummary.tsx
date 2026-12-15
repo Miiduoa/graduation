@@ -1,18 +1,57 @@
 'use client';
 
 import Link from 'next/link';
-import type { PersonalImportKind } from '@campus/shared';
+import type { PersonalImportKind, PersonalImportRecord } from '@campus/shared';
+import { isCourseCredit } from '@campus/shared/src/courseCredits';
+import { MISSING_CREDITS_LABEL, plannerCreditsLabel } from '@/lib/creditPlanner';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import styles from './PersonalImport.module.css';
+
+function summaryCopy(kind: PersonalImportKind): { title: string; label: string } {
+  switch (kind) {
+    case 'grades':
+      return { title: '自己的資料，也能先整理', label: '自行匯入的資料' };
+    case 'timetable':
+      return { title: '已匯入的課表', label: '自行匯入的課表' };
+    case 'events':
+      return { title: '自己的資料，也能先整理', label: '自行匯入的資料' };
+    default: {
+      const exhaustive: never = kind;
+      return exhaustive;
+    }
+  }
+}
+
+function importedCreditsLabel(credits: number | undefined): string {
+  return credits === undefined || !isCourseCredit(credits)
+    ? MISSING_CREDITS_LABEL
+    : plannerCreditsLabel(credits);
+}
+
+function rowDetail(row: PersonalImportRecord): string {
+  switch (row.kind) {
+    case 'grades':
+      return `${row.academicYear}／${row.semester} · ${row.credits} 學分 · ${row.grade}`;
+    case 'timetable':
+      return `${row.academicYear}／${row.semester} · ${importedCreditsLabel(row.credits)}`;
+    case 'events':
+      return row.date ?? '';
+    default: {
+      const exhaustive: never = row.kind;
+      return exhaustive;
+    }
+  }
+}
 
 export function PersonalImportSummary({ kind }: { kind: PersonalImportKind }) {
   const context = usePersonalImportScope();
   const { records, error } = usePersonalImports(context.scope, !context.loading);
   const rows = records.filter((row) => row.kind === kind);
+  const copy = summaryCopy(kind);
   return (
-    <section className={styles.panel} aria-label="自行匯入的資料">
+    <section className={styles.panel} aria-label={copy.label}>
       <div className={styles.heading}>
-        <h2>自己的資料，也能先整理</h2>
+        <h2>{copy.title}</h2>
         <Link className="btn primary" href={`/import?kind=${kind}`}>
           匯入截圖或檔案
         </Link>
@@ -38,11 +77,7 @@ export function PersonalImportSummary({ kind }: { kind: PersonalImportKind }) {
                 <li key={row.id}>
                   <strong><Link href={`/import?kind=${kind}#record-${encodeURIComponent(row.id)}`}>{row.title}</Link></strong>
                   <span>來源：個人匯入 · 匯入時間：{new Date(row.importedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</span>
-                  <span>
-                    {row.kind === 'grades'
-                      ? `${row.academicYear}／${row.semester} · ${row.credits} 學分 · ${row.grade}`
-                      : row.date}
-                  </span>
+                  <span>{rowDetail(row)}</span>
                 </li>
               ))}
           </ul>
