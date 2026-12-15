@@ -339,7 +339,8 @@ it('guides an empty nuni gradebook to courses without reading the school source'
   loaders.nuni.mockResolvedValue({ teachingCount: 0, courses: [], listError: null });
   render(<StudentGradesPage />);
   expect(await screen.findByText(GRADE_COPY.emptyCourses, { exact: false })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe(
+  expect(screen.queryByText(/目前沒有修課中的課程/)).toBeNull();
+  expect(screen.getByRole('link', { name: '查看我的課程' }).getAttribute('href')).toBe(
     '/classroom',
   );
   expect(loaders.school).not.toHaveBeenCalled();
@@ -354,7 +355,7 @@ it('retries a failed nuni gradebook instead of presenting it as empty', async ()
   expect(await screen.findByText(/課程空間名單還沒讀到/)).toBeTruthy();
   expect(screen.queryByText(GRADE_COPY.emptyCourses)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '更新成績' }));
-  expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '查看我的課程' })).toBeTruthy();
 });
 
 it.each([false, true])(

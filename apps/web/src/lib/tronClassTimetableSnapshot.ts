@@ -7,6 +7,8 @@ import {
   type TronClassCourseSummary,
 } from '@campus/shared/src/tronClassCourseIndex';
 import { authorizedTronClassStudentCourse } from '@campus/shared/src/tronClassCourseRole';
+import { isCourseCredit } from '@campus/shared/src/courseCredits';
+import { parseTronClassSemester } from '@campus/shared/src/imports/tronClassTimetable';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import {
   createTronClassClient,
@@ -120,6 +122,16 @@ function storage(): Storage | null {
   }
 }
 
+function decodePuTimetableIndex(value: unknown): TronClassCourseIndex | null {
+  const index = decodeTronClassCourseIndex(value);
+  // The shared contract supports other schools; this store and its binding are PU-only.
+  return index?.courses.every(
+    (course) => course.href === `https://tronclass.pu.edu.tw/course/${course.id}/content`,
+  )
+    ? index
+    : null;
+}
+
 /** Decode persisted input separately from the live coursework contract. */
 export function decodeSavedTronClassTimetable(
   value: unknown,
@@ -137,13 +149,13 @@ export function decodeSavedTronClassTimetable(
     )
   )
     return null;
-  const decoded = decodeTronClassCourseIndex({ ...value, kind: 'course-index' });
+  const decoded = decodePuTimetableIndex({ ...value, kind: 'course-index' });
   if (!decoded || Date.parse(decoded.fetchedAt) > now + CLOCK_SKEW_MS) return null;
   return { ...decoded, kind: 'saved-timetable' };
 }
 
 function savedFromResponse(value: unknown, revision: string, now: number): SavedTronClassTimetable {
-  const index = decodeTronClassCourseIndex(value);
+  const index = decodePuTimetableIndex(value);
   if (index && index.revision !== revision) {
     throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '連接已變更，請重新確認後再讀取。');
   }
@@ -180,7 +192,19 @@ function retainPartialMeetings(
   previous: SavedTronClassTimetable,
   incoming: SavedTronClassTimetable,
 ): SavedTronClassTimetable {
-  if (!previous.partial) return previous;
+  if (!previous.partial) {
+    const fresh = new Map(incoming.courses.map(course => [course.id, course]));
+    const courses = previous.courses.map(course => {
+      const next = fresh.get(course.id);
+      const term = parseTronClassSemester(course.semester);
+      const nextTerm = parseTronClassSemester(next?.semester);
+      if (!next || !term || !nextTerm || term.academicYear !== nextTerm.academicYear ||
+        term.semester !== nextTerm.semester || !isCourseCredit(next.credit) || next.credit === course.credit) return course;
+      // A failed timing supplement must not discard an independently confirmed course weight.
+      return { ...course, credit: next.credit };
+    });
+    return courses.some((course, index) => course !== previous.courses[index]) ? { ...previous, courses } : previous;
+  }
   const courses = new Map(previous.courses.map((course) => [course.id, course]));
   for (const course of incoming.courses) {
     const prior = courses.get(course.id);

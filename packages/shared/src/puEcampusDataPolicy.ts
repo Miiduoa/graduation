@@ -1,10 +1,10 @@
 /**
- * E校園資料擷取暫停中（2026-10-30）。恢復前須取得專案擁有者明確指示。
+ * E校園的一般資料擷取暫停中。只開放擁有者授權的課表登入與手動同步。
  * 保留已匯入資料；TronClass 與其他學校的獨立資料來源不受此政策控制。
  *
- * 例外（擁有者 2026-12-14 指示）：使用者用 TronClass 登入靜宜時，用同一組
- * 帳密讀一次 E校園課表的上課時間；另開放擁有者授權的課表登入與手動同步。
- * 不保存帳密與 E校園連線、不在背景同步；讀不到不影響 TronClass 登入。
+ * 擁有者授權：TronClass 登入靜宜時，同一組帳密只讀一次 E校園課表。
+ * 後續讀保存資料，手動更新沿用伺服器保管的課表連線；不保存密碼或背景讀取。
+ * 讀不到課表不影響 TronClass 登入，一般 E校園資料仍暫停。
  */
 export const PU_ECAMPUS_DATA_PAUSED_MESSAGE =
   'E校園資料擷取已暫停，已匯入的資料仍可使用。';
@@ -14,14 +14,14 @@ export function isPuEcampusDataFetchEnabled(): boolean {
   return false;
 }
 
-/** 見上方例外：只在 TronClass 登入時讀一次 E校園課表。關掉就改回 false。 */
-export function isPuEcampusLoginCourseReadEnabled(): boolean {
-  return true;
-}
-
 /** A separate capability; it never enables the legacy login or grade readers. */
 export function isPuEcampusTimetableFetchEnabled(): boolean {
   return true;
+}
+
+/** Login uses the same narrow timetable capability and request allowlist. */
+export function isPuEcampusLoginCourseReadEnabled(): boolean {
+  return isPuEcampusTimetableFetchEnabled();
 }
 
 export function isPuEcampusTimetableRequestAllowed(

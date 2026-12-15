@@ -7,6 +7,7 @@ import {
 import type { PersonalImportRecord } from '../imports/types';
 import { decodeTronClassDatedMeetings } from '../tronClassSchedule';
 import { classDate } from './classExceptions';
+import { isCourseCredit } from '../courseCredits';
 import { mapClockToPeriodSlots, type PeriodProfileId } from './schoolPeriods';
 
 /**
@@ -146,6 +147,7 @@ export function realCoursesToCalendarRecords(
       academicYear: term.academicYear,
       semester: term.semester,
       ...(course.code ? { courseCode: course.code } : {}),
+      ...(isCourseCredit(course.credit) ? { credits: course.credit } : {}),
       ...(course.teachers.length ? { teacher: course.teachers.join('、') } : {}),
       source: { type: 'file' as const, name: 'TronClass', line: 1, rawText: scheduleText },
       batchId: 'tronclass',

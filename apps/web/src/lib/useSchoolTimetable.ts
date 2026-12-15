@@ -129,10 +129,11 @@ export function useSchoolTimetable(schoolId: string, paused = false) {
     view: timetable.view,
     source: useEcampus ? 'pu-ecampus' as const : 'tronclass' as const,
     ecampus,
-    reload: async () => {
-      // A completed current-semester E campus schedule, or a partial one that
-      // already supplies every displayed meeting, needs no second school scrape.
-      if (useEcampus && supplemental.length === 0) await ecampus.reload();
+    reload: async (options?: { includeTronClass?: boolean }) => {
+      // Credits can use TronClass courses with no meetings. Explicit enrollment
+      // updates retry that source while the E campus selection is incomplete.
+      const refreshEnrollment = options?.includeTronClass && snapshot?.partial;
+      if (useEcampus && supplemental.length === 0 && !refreshEnrollment) await ecampus.reload();
       else await Promise.all([timetable.load(true), ecampus.reload()]);
     },
   };

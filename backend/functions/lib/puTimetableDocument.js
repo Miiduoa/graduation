@@ -3,6 +3,7 @@
 const { parseFragment } = require('parse5');
 const { canonicalizePuStudentId } = require('../puTronClassRefresh');
 const { parsePuCourseMeetings } = require('./puCourseTime');
+const { readCourseCredit } = require('../generated/shared/courseCredits');
 
 const IGNORED = new Set(['#comment', 'script', 'style', 'template', 'noscript', 'head', 'iframe', 'object', 'input', 'textarea', 'select', 'button']);
 const EMPTY = /^(?:本學期|該學期)?(?:尚未選課|(?:目前)?(?:尚無|查無|無)選課資料)[。.!！]?$/;
@@ -37,10 +38,10 @@ function failure(code) {
 }
 
 /**
- * Server-only parser. No profile, credit, teacher email, HTML or cookie is returned.
+ * Server-only parser. Returns course credits, never grades, profile, email, HTML or cookies.
  * @returns {{ success: false, code: string, error: string } | {
  *   success: true, semester: string | null, partial: boolean,
- *   courses: Array<{ code: string, name: string, meetings: Array<{
+ *   courses: Array<{ code: string, name: string, credit?: number, meetings: Array<{
  *     dayOfWeek: number, startPeriod: number, endPeriod: number,
  *     startTime: string, endTime: string, location: string
  *   }> }>
@@ -87,6 +88,7 @@ function parsePuTimetableDocument(html, { expectedStudentId } = {}) {
   if (rows === null && !empty) return failure('unavailable');
   const courses = [];
   const byCode = new Map();
+  const conflictingCredits = new Set();
   let partial = semester === null;
   let dataRows = 0;
   for (const cells of rows || []) {
@@ -101,15 +103,22 @@ function parsePuTimetableDocument(html, { expectedStudentId } = {}) {
       continue;
     }
     const meetings = parsePuCourseMeetings(cells[5]);
+    const credit = readCourseCredit(cells[4]);
     if (!meetings) partial = true;
     const previous = byCode.get(code);
     if (previous) {
       if (previous.name !== name) return failure('unavailable');
+      if (credit !== null && !conflictingCredits.has(code)) {
+        if (previous.credit !== undefined && previous.credit !== credit) {
+          delete previous.credit;
+          conflictingCredits.add(code);
+        } else previous.credit = credit;
+      }
       for (const meeting of meetings || []) {
         if (!previous.meetings.some(value => JSON.stringify(value) === JSON.stringify(meeting))) previous.meetings.push(meeting);
       }
     } else {
-      const course = { code, name, meetings: meetings || [] };
+      const course = { code, name, ...(credit === null ? {} : { credit }), meetings: meetings || [] };
       courses.push(course);
       byCode.set(code, course);
     }

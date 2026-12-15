@@ -144,6 +144,15 @@ describe('currentAcademicTerm', () => {
 describe('tronClassTimetableDrafts', () => {
   const options = { schoolId: 'pu', academicYear: '115', semester: '1' };
 
+  it('carries explicit zero and fractional credits into drafts without turning unknown weights into zero', () => {
+    const drafts = tronClassTimetableDrafts([
+      course({ credit: 2.5, schedule: '週二 第3-4節；週四 第7-8節' }),
+      course({ id: 2, credit: 0 }), course({ id: 3 }),
+    ], options);
+    expect(drafts.map(draft => draft.row.credits)).toEqual([2.5, 2.5, 0, undefined]);
+    expect(drafts[3].row).not.toHaveProperty('credits');
+  });
+
   it('creates valid personal import rows that save without issues', () => {
     const drafts = tronClassTimetableDrafts(
       [

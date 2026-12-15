@@ -59,6 +59,30 @@ describe('importedTimetableCourses', () => {
     ], { schoolId: 'pu', now });
     expect(courses.map((course) => course.name)).toEqual(['資料庫系統']);
   });
+
+  it.each(['2026-12-14T04:00:00Z', '2026-12-21T04:00:00Z'])(
+    'never turns an explicit one-off date into a weekly slot at %s', (at) => {
+      expect(importedTimetableCourses([
+        row({ title: '單次補課', date: '2026-12-14', dayOfWeek: 1, startTime: '09:10', endTime: '10:00' }),
+      ], { schoolId: 'pu', now: new Date(at) })).toEqual([]);
+    },
+  );
+
+  it('does not reinterpret an invalid explicit date as a recurring course', () => {
+    expect(importedTimetableCourses([
+      row({ title: '日期待確認', date: '', dayOfWeek: 1, startTime: '09:10', endTime: '10:00' }),
+    ], { schoolId: 'pu', now })).toEqual([]);
+  });
+
+  it('keeps source-confirmed weekend meetings but does not infer an unknown school term', () => {
+    const courses = importedTimetableCourses([
+      row({ title: '週末課程', dayOfWeek: 6, startTime: '09:10', endTime: '10:00' }),
+      row({ title: '週末課程', dayOfWeek: 7, startTime: '13:10', endTime: '14:00' }),
+      row({ id: 'auto-pu-ecampus-unknown', title: '學期待確認', academicYear: '', semester: '', dayOfWeek: 2, startTime: '08:10', endTime: '10:00' }),
+    ], { schoolId: 'pu', now });
+    expect(courses.map(course => course.name)).toEqual(['週末課程']);
+    expect(importedCourseSchedule({ name: '週末課程' }, courses)).toBe('六 09:10–10:00、日 13:10–14:00');
+  });
 });
 
 describe('importedCourseSchedule', () => {
@@ -80,4 +104,14 @@ describe('importedCourseSchedule', () => {
     expect(importedCourseSchedule({ name: '沒有匯入的課', code: '' }, timetable)).toBe('');
     expect(importedCourseSchedule({ name: '資料庫系統' }, [])).toBe('');
   });
+
+  it.each(['體育', '115-1 體育'])(
+    'does not match a known different course code through the name %s', (name) => {
+      const otherSection = importedTimetableCourses([
+        row({ title: '體育', courseCode: 'PE2', dayOfWeek: 7, startTime: '13:10', endTime: '15:00' }),
+      ], { schoolId: 'pu', now });
+      expect(importedCourseSchedule({ name, code: 'PE1' }, otherSection)).toBe('');
+      expect(importedCourseSchedule({ name, code: '' }, otherSection)).toBe('日 13:10–15:00');
+    },
+  );
 });

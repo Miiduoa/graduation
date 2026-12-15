@@ -21,6 +21,13 @@ vi.mock('next/navigation', () => ({
 vi.mock('./Session', () => ({
   browserRequest: boundary.request,
   browserUpload: vi.fn(),
+  useOptionalNuniSession: () => ({
+    session: boundary.session,
+    refresh: boundary.refresh,
+    pendingLogout: false,
+    loading: false,
+    error: '',
+  }),
   useNuniSession: () => ({
     session: boundary.session,
     refresh: boundary.refresh,

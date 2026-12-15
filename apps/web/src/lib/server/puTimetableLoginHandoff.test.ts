@@ -1,0 +1,129 @@
+// @vitest-environment node
+import { createHash } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
+import { createPuTimetableLoginHandoff, puTimetableLoginHandoffPath,
+  PU_TIMETABLE_LOGIN_TTL_MS, type PuTimetableLoginCapture } from './puTimetableLoginHandoff';
+import { decodePuTimetableLoginReceipt } from '../puTimetable';
+import type { PuTimetableFirestore } from './puTimetableHandler';
+import { CAMPUS_LOGIN_HANDOFF_COLLECTION } from './campusLoginHandoff';
+
+vi.mock('server-only', () => ({}));
+
+const NOW = Date.parse('2026-12-14T04:00:00Z');
+const ACCOUNT = 'pa_11111111-1111-4111-8111-111111111111';
+const OWNER = `platform:${ACCOUNT}`;
+const REVISION = 'b'.repeat(32);
+const STUDENT = '410000001';
+const BINDING = `_tronClassBindings/${createHash('sha256').update(OWNER).digest('hex')}`;
+
+function capture(): PuTimetableLoginCapture {
+  return {
+    cookies: { portal: 'synthetic-school-cookie' }, fetchedAt: NOW - 15_000,
+    timetable: { success: true, semester: '1151', partial: true, courses: [
+      { code: 'DB1', name: '資料庫', meetings: [
+        { dayOfWeek: 7, startPeriod: 3, endPeriod: 4, startTime: '10:10', endTime: '12:00', location: '合成教室' },
+      ] },
+      { code: 'CAP1', name: '專題', meetings: [] },
+    ], rawHtml: '<html>must not persist</html>', password: 'must-not-persist' },
+  };
+}
+
+function fixture() {
+  const docs = new Map<string, Record<string, unknown>>([
+    [BINDING, { ownerKey: OWNER, state: 'connected', schoolId: 'pu', revision: REVISION }],
+  ]);
+  const ref = (path: string) => ({ path, get: async () => snapshot(path) });
+  const snapshot = (path: string) => ({ exists: docs.has(path), data: () => docs.get(path) });
+  const db: PuTimetableFirestore = {
+    doc: ref,
+    collection: () => { throw new Error('Writer must not query unrelated owners'); },
+    async runTransaction(work) {
+      const writes: Array<() => void> = [];
+      const result = await work({
+        get: async document => snapshot(document.path),
+        set: (document, data) => { writes.push(() => { docs.set(document.path, structuredClone(data)); }); },
+        delete: () => { throw new Error('Writer must not delete an established session'); },
+      });
+      writes.forEach(write => write());
+      return result;
+    },
+  };
+  const input = { ownerKey: OWNER, bindingRevision: REVISION, studentId: STUDENT, result: capture() };
+  return { docs, db, input, write: () => createPuTimetableLoginHandoff(input, { db, now: () => NOW }) };
+}
+
+it('retains the one complete parser result server-side and returns only a scoped opaque receipt', async () => {
+  const f = fixture();
+  const receipt = await f.write();
+  expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
+  expect(receipt).toMatchObject({ accountId: ACCOUNT, bindingRevision: REVISION, kind: 'pu-timetable-login' });
+  expect(Date.parse(receipt.expiresAt)).toBe(NOW - 15_000 + PU_TIMETABLE_LOGIN_TTL_MS);
+  expect(JSON.stringify(receipt)).not.toMatch(/cookie|studentId|410000001|資料庫|password|html/i);
+  const path = puTimetableLoginHandoffPath(receipt.token)!;
+  expect(path.startsWith(`${CAMPUS_LOGIN_HANDOFF_COLLECTION}/timetable_`)).toBe(true);
+  expect(path).not.toContain(receipt.token);
+  expect(f.docs.get(path)).toMatchObject({
+    version: 1, purpose: 'timetable-login', ownerKey: OWNER, bindingRevision: REVISION, studentId: STUDENT,
+    result: { cookies: { portal: 'synthetic-school-cookie' }, fetchedAt: NOW - 15_000,
+      timetable: { success: true, semester: '1151', partial: true,
+        courses: [expect.objectContaining({ code: 'DB1' }), { code: 'CAP1', name: '專題', meetings: [] }] } },
+  });
+  expect(JSON.stringify(f.docs.get(path))).not.toMatch(/password|rawHtml|must-not-persist|must not persist/);
+  expect([...f.docs]).toHaveLength(2);
+});
+
+it.each([
+  { state: 'disconnected' }, { schoolId: 'thu' }, { ownerKey: 'platform:someone-else' },
+  { revision: 'c'.repeat(32) },
+])('cannot publish a claim after the verified binding changes: %j', async patch => {
+  const f = fixture();
+  Object.assign(f.docs.get(BINDING)!, patch);
+  const receipt = await f.write();
+  expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
+  expect(f.docs.has(puTimetableLoginHandoffPath(receipt.token)!)).toBe(false);
+});
+
+it('records an attempted failed login without inventing a school connection', async () => {
+  const f = fixture();
+  const receipt = await createPuTimetableLoginHandoff({ ...f.input, result: null }, { db: f.db, now: () => NOW });
+  const pending = f.docs.get(puTimetableLoginHandoffPath(receipt.token)!);
+  expect(pending).toMatchObject({ result: null, ownerKey: OWNER, studentId: STUDENT });
+  expect(JSON.stringify(pending)).not.toContain('synthetic-school-cookie');
+  expect(Date.parse(receipt.expiresAt)).toBe(NOW + PU_TIMETABLE_LOGIN_TTL_MS);
+});
+
+it('returns a non-redeemable attempt receipt when persistence fails, preventing a silent second read', async () => {
+  const f = fixture();
+  f.db.runTransaction = vi.fn().mockRejectedValue(new Error('database unavailable'));
+  const receipt = await f.write();
+  expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
+  expect(f.docs.has(puTimetableLoginHandoffPath(receipt.token)!)).toBe(false);
+});
+
+it.each([
+  { fetchedAt: NOW - PU_TIMETABLE_LOGIN_TTL_MS },
+  { fetchedAt: NOW + 60_001 },
+  { cookies: { portal: 'bad\nvalue' } },
+  { timetable: { success: true, semester: '1151', courses: [], partial: 'yes' } },
+])('preserves only a failed-attempt marker for invalid source data: %j', async patch => {
+  const f = fixture();
+  Object.assign(f.input.result, patch);
+  const receipt = await f.write();
+  expect(f.docs.get(puTimetableLoginHandoffPath(receipt.token)!)?.result).toBeNull();
+});
+
+it('does not write or return a delayed handoff for a cancelled login', async () => {
+  const f = fixture();
+  const stop = new AbortController();
+  stop.abort();
+  await expect(createPuTimetableLoginHandoff({ ...f.input, signal: stop.signal }, { db: f.db, now: () => NOW })).rejects.toThrow();
+  expect(f.docs.size).toBe(1);
+});
+
+it('rejects malformed platform scope before accessing persistence', async () => {
+  const f = fixture();
+  f.db.runTransaction = vi.fn();
+  await expect(createPuTimetableLoginHandoff({ ...f.input, ownerKey: 'firebase:other' }, { db: f.db, now: () => NOW })).rejects.toThrow();
+  expect(f.db.runTransaction).not.toHaveBeenCalled();
+  expect(puTimetableLoginHandoffPath('../not-a-token')).toBeNull();
+});

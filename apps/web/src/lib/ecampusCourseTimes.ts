@@ -1,81 +1,85 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
-import type { TimetableCourse } from '@campus/shared/src/courseScheduleMatch';
-import { parseEcampusCourseTimes, type EcampusCourseTimes } from '@campus/shared/src/ecampusCourseTimes';
+import { sha256 } from 'js-sha256';
+import { decodePuTimetableLoginReceipt, type PuTimetableLoginReceipt } from './puTimetable';
 
-/**
- * 登入時讀到的 E校園上課時間，只存在這個瀏覽器。
- * 登入頁還沒有帳號的工作階段，所以先放在這個分頁，連同伺服器確認讀到它的平台帳號；
- * 等帳號載入後，只有目前登入的正是那個帳號才收下，否則直接作廢。
- */
-const PENDING_KEY = 'campus.ecampus-course-times.pending.v1';
-const PENDING_TTL_MS = 10 * 60_000;
-const PLATFORM_ACCOUNT = /^pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const ECAMPUS_COURSE_TIMES_CHANGE = 'campus-ecampus-course-times-change';
+const KEY = 'nuni-pu-timetable-login:v1';
+const FALLBACK_KEY = 'nuni-pu-timetable-login:fallback:v1';
+const CHANGE = 'nuni-pu-timetable-login-change';
+type Pending = { receipt: PuTimetableLoginReceipt; context: string | null };
+let cachedRaw: string | null = null;
+let cached: Pending | null = null;
 
-export function ecampusCourseTimesStorageKey(owner: string): string {
-  return `campus.ecampus-course-times.v1:${encodeURIComponent(owner)}`;
-}
-
-/** 登入成功後呼叫；不合格的資料或沒有伺服器確認的帳號，直接不存。 */
-export function stashEcampusCourseTimes(value: unknown, account: unknown, now = Date.now()): void {
-  const courseTimes = parseEcampusCourseTimes(value);
+/** Only an opaque, short-lived receipt crosses login; no timetable or cookies. */
+export function pendingPuTimetableLogin(): Pending | null {
+  let raw: string | null = null;
+  try { raw = sessionStorage.getItem(KEY); } catch { /* The login already requires origin storage. */ }
+  if (!raw) try { raw = localStorage.getItem(FALLBACK_KEY); } catch { /* Neither store is available. */ }
+  if (raw === cachedRaw) return cached;
+  cachedRaw = raw; cached = null;
+  if (!raw || raw.length > 2048) return null;
   try {
-    if (!courseTimes || typeof account !== 'string' || !PLATFORM_ACCOUNT.test(account)) {
-      sessionStorage.removeItem(PENDING_KEY);
-      return;
-    }
-    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ savedAt: now, owner: `platform:${account}`, courseTimes }));
-  } catch { /* 存不了就沒有時間，不影響登入 */ }
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const data = value as Record<string, unknown>;
+    if (Object.keys(data).some(key => !['receipt', 'context'].includes(key)) ||
+      !(data.context === null || (typeof data.context === 'string' && /^[a-f0-9]{64}$/.test(data.context)))) return null;
+    const receipt = decodePuTimetableLoginReceipt(data.receipt);
+    if (receipt) cached = { receipt, context: data.context };
+  } catch { /* Untrusted storage never becomes school data. */ }
+  return cached;
 }
 
-/** 把這個分頁剛登入時讀到的上課時間交給讀到它的平台帳號；只交一次，帳號不同就作廢。 */
-export function claimEcampusCourseTimes(owner: string, now = Date.now()): void {
-  if (!owner.startsWith('platform:')) return;
+export function subscribePuTimetableLogin(notify: () => void): () => void {
+  const storage = (event: StorageEvent) => { if (event.key === KEY || event.key === FALLBACK_KEY || event.key === null) notify(); };
+  window.addEventListener(CHANGE, notify);
+  window.addEventListener('storage', storage);
+  return () => { window.removeEventListener(CHANGE, notify); window.removeEventListener('storage', storage); };
+}
+
+function write(value: Pending | null) {
+  const raw = value ? JSON.stringify(value) : null;
+  let stored = false;
   try {
-    const raw = sessionStorage.getItem(PENDING_KEY);
-    if (raw === null) return;
-    sessionStorage.removeItem(PENDING_KEY);
-    const pending = JSON.parse(raw) as { savedAt?: unknown; owner?: unknown; courseTimes?: unknown };
-    const courseTimes = parseEcampusCourseTimes(pending?.courseTimes);
-    if (!courseTimes || pending.owner !== owner || typeof pending.savedAt !== 'number' ||
-        now - pending.savedAt > PENDING_TTL_MS || now < pending.savedAt) return;
-    localStorage.setItem(ecampusCourseTimesStorageKey(owner), JSON.stringify(courseTimes));
-    window.dispatchEvent(new Event(ECAMPUS_COURSE_TIMES_CHANGE));
-  } catch { /* 讀不到就當沒有 */ }
-}
-
-/** 這個帳號在本學期的 E校園上課時間；別的學期的不用，避免把舊時段套到新學期的課。 */
-export function readEcampusCourseTimes(owner: string, now = new Date()): TimetableCourse[] {
+    if (raw) sessionStorage.setItem(KEY, raw);
+    else sessionStorage.removeItem(KEY);
+    stored = sessionStorage.getItem(KEY) === raw;
+  } catch { /* Only the same opaque receipt may use the fallback. */ }
+  if (!stored) try { sessionStorage.removeItem(KEY); } catch { /* Hide a stale primary when possible. */ }
   try {
-    const stored: EcampusCourseTimes | null = parseEcampusCourseTimes(
-      JSON.parse(localStorage.getItem(ecampusCourseTimesStorageKey(owner)) ?? 'null'),
-    );
-    const semester = currentSemesterStartUtc(now).getUTCMonth() === 7 ? 1 : 2;
-    return stored && stored.academicYear === rocSchoolYear(now) && stored.semester === semester
-      ? stored.courses : [];
-  } catch {
-    return [];
-  }
+    if (stored || !raw) localStorage.removeItem(FALLBACK_KEY);
+    else localStorage.setItem(FALLBACK_KEY, raw);
+  } catch { /* Both stores can be unavailable; account login must still finish. */ }
+  window.dispatchEvent(new Event(CHANGE));
 }
 
-export function useEcampusCourseTimes(owner: string, enabled: boolean): readonly TimetableCourse[] {
-  const [state, setState] = useState<{ owner: string; courses: TimetableCourse[] } | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    claimEcampusCourseTimes(owner);
-    const refresh = () => setState({ owner, courses: readEcampusCourseTimes(owner) });
-    refresh();
-    window.addEventListener('storage', refresh);
-    window.addEventListener(ECAMPUS_COURSE_TIMES_CHANGE, refresh);
-    return () => {
-      window.removeEventListener('storage', refresh);
-      window.removeEventListener(ECAMPUS_COURSE_TIMES_CHANGE, refresh);
-    };
-  }, [owner, enabled]);
-  return enabled && state?.owner === owner ? state.courses : EMPTY;
+export function stashPuTimetableLogin(value: unknown, now = Date.now()): void {
+  const receipt = decodePuTimetableLoginReceipt(value);
+  // An expired receipt still records that login already attempted a school read.
+  // The store rejects its claim and requires a manual update instead of scraping again.
+  if (!receipt || Date.parse(receipt.expiresAt) > now + 11 * 60_000) return;
+  write({ receipt, context: null });
 }
 
-const EMPTY: readonly TimetableCourse[] = [];
+export function puTimetableLoginForScope(loginScope: string): PuTimetableLoginReceipt | null {
+  const pending = pendingPuTimetableLogin();
+  if (!pending) return null;
+  try {
+    const scope: unknown = JSON.parse(loginScope);
+    return Array.isArray(scope) && scope.length === 3 && scope[0] === 'platform' &&
+      scope[1] === pending.receipt.accountId && typeof scope[2] === 'string' && scope[2].length > 0 &&
+      (pending.context === null || pending.context === sha256(loginScope)) ? pending.receipt : null;
+  } catch { return null; }
+}
+
+/** Bind to the confirmed platform login, never a possibly stale Firebase UID. */
+export function bindPuTimetableLogin(receipt: PuTimetableLoginReceipt, loginScope: string): void {
+  const pending = pendingPuTimetableLogin();
+  if (pending?.receipt.token === receipt.token && puTimetableLoginForScope(loginScope))
+    write({ receipt: pending.receipt, context: sha256(loginScope) });
+}
+
+/** Only a current successful owner-verified claim may remove its own receipt. */
+export function consumePuTimetableLogin(receipt: PuTimetableLoginReceipt, loginScope: string): void {
+  if (puTimetableLoginForScope(loginScope)?.token === receipt.token) write(null);
+}

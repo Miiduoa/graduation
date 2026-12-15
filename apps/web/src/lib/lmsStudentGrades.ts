@@ -59,7 +59,7 @@ export type StudentGradebook = {
 
 export const GRADE_COPY = {
   loading: '正在讀取各門課的成績與回饋…',
-  emptyCourses: '目前沒有修課中的課程，所以還沒有成績可看。',
+  emptyCourses: '尚未取得作業評分與回饋。',
   emptyItems: '這門課還沒有作業或測驗。',
   emptyFilter: '這個篩選目前沒有項目。可改看「全部」。',
   teacherOnly: '授課帳號請到各課作業查看繳交與批閱。這裡是學生看自己成績與回饋的頁面。',

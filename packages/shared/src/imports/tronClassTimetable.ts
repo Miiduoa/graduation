@@ -1,5 +1,6 @@
 import { tronClassCourseScheduleText, type TronClassCourseSummary } from '../tronClassCourseIndex';
 import { authorizedTronClassStudentCourse } from '../tronClassCourseRole';
+import { isCourseCredit } from '../courseCredits';
 import { parsePeriodRange, periodSlots, type PeriodProfileId } from '../timetable/schoolPeriods';
 import type { PersonalImportRow } from './types';
 
@@ -233,6 +234,7 @@ export function tronClassTimetableDrafts(
       academicYear: options.academicYear,
       semester: options.semester,
       ...(course.code ? { courseCode: course.code } : {}),
+      ...(isCourseCredit(course.credit) ? { credits: course.credit } : {}),
       ...(course.teachers.length ? { teacher: course.teachers.join('、') } : {}),
       source: { type: 'file' as const, name: 'TronClass', line: 1, rawText: scheduleText },
     };

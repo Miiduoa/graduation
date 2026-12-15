@@ -5,6 +5,7 @@ import {
   TRONCLASS_RETENTION_BATCH_SIZE, type TronClassRetentionStore,
 } from './tronClassRetention';
 import { CAMPUS_LOGIN_HANDOFF_COLLECTION } from './campusLoginHandoff';
+import { puTimetableLoginHandoffPath } from './puTimetableLoginScope';
 import { getFirebaseAdmin } from './firebaseAdmin';
 
 vi.mock('server-only', () => ({}));
@@ -139,6 +140,22 @@ it('cleans expired handoff receipts and browser intents using expiresAt, includi
     { collection: '_tronClassSubmissionOperations', field: 'purgeAt', cutoff: NOW, limit: 200 },
     { collection: CAMPUS_LOGIN_HANDOFF_COLLECTION, field: 'expiresAt', cutoff: NOW, limit: 200 },
   ]);
+});
+
+it('cleans expired timetable login captures without touching active handoffs or established sessions', async () => {
+  const expired = puTimetableLoginHandoffPath('a'.repeat(43))!;
+  const active = puTimetableLoginHandoffPath('b'.repeat(43))!;
+  const capture = { purpose: 'timetable-login', result: { cookies: { portal: 'synthetic' } } };
+  const fixture = retentionStore([
+    [expired, { ...capture, expiresAt: new Date(NOW - 1) }],
+    [active, { ...capture, expiresAt: new Date(NOW + 1) }],
+    ['_puSessions/timetable-current', { ownerUid: 'synthetic-owner', expiresAt: new Date(NOW - 1) }],
+  ]);
+  expect(await createTronClassRetentionWorker({ db: fixture.db, now: () => NOW })())
+    .toEqual({ scanned: 1, deleted: 1, skipped: false });
+  expect(fixture.deletes).toEqual([expired]);
+  expect(fixture.rows.has(active)).toBe(true);
+  expect(fixture.rows.has('_puSessions/timetable-current')).toBe(true);
 });
 
 it.each([

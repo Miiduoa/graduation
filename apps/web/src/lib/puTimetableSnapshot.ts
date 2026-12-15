@@ -2,13 +2,15 @@
 
 import { sha256 } from 'js-sha256';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
+import { isCourseCredit } from '@campus/shared/src/courseCredits';
 import {
-  decodePuTimetableConnection, decodePuTimetableRecords, decodePuTimetableSnapshot,
+  decodePuTimetableConnection, decodePuTimetableRecords, decodePuTimetableSnapshot, decodePuTimetableLoginClaimResult,
   isPuTimetableInstant, puTimetableTerm, puTimetableToRecords,
   PU_TIMETABLE_MAX_ROWS, PU_TIMETABLE_PARTIAL, PU_TIMETABLE_REVISION, PU_TIMETABLE_UNKNOWN_TERM,
   type PuTimetableConnection, type PuTimetableSnapshot,
 } from './puTimetable';
 import { createPuTimetableClient, PuTimetableRequestError, type PuTimetableAuthUser, type PuTimetableClient } from './puTimetableClient';
+import { bindPuTimetableLogin, consumePuTimetableLogin, puTimetableLoginForScope } from './ecampusCourseTimes';
 
 export type PuTimetableScope = { uid: string; schoolId: 'pu'; loginScope: string };
 export type SavedPuTimetable = Pick<PuTimetableSnapshot, 'revision' | 'expiresAt' | 'fetchedAt' | 'semester' | 'partial'> & {
@@ -24,11 +26,15 @@ export type PuTimetableView = {
 type Entry = {
   version: 1; scopeKey: string; revision: string | null; attemptedAt: number;
   snapshot: SavedPuTimetable | null; denied: boolean; message: string;
+  loginAttempt?: string;
+  loginPending?: boolean;
 };
 const PREFIX = 'nuni-pu-timetable:v1:';
 const MAX_BYTES = 1_000_000;
 const CLOCK_SKEW = 60_000;
 const MAX_RESPONSE_AGE = 5 * 60_000;
+const LOGIN_RESPONSE_AGE = 10 * 60_000;
+const LOGIN_FAILED = '登入時未完成 E 校園課表同步，請手動更新。';
 const initial: PuTimetableView = { phase: 'checking', connection: null, snapshot: null, message: '', reconnect: false };
 export const DISABLED_PU_TIMETABLE: PuTimetableView = { ...initial, phase: 'disabled' };
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -65,16 +71,20 @@ function readEntry(scope: PuTimetableScope): Entry | null {
     if (!raw) return null;
     if (raw.length > MAX_BYTES || new TextEncoder().encode(raw).length > MAX_BYTES) throw new Error();
     const value: unknown = JSON.parse(raw);
-    if (!record(value) || !only(value, ['version', 'scopeKey', 'revision', 'attemptedAt', 'snapshot', 'denied', 'message']) ||
+    if (!record(value) || !only(value, ['version', 'scopeKey', 'revision', 'attemptedAt', 'snapshot', 'denied', 'message', 'loginAttempt', 'loginPending']) ||
       value.version !== 1 || value.scopeKey !== scopeKey ||
       !(value.revision === null || (typeof value.revision === 'string' && PU_TIMETABLE_REVISION.test(value.revision))) ||
       typeof value.attemptedAt !== 'number' || !Number.isSafeInteger(value.attemptedAt) || value.attemptedAt <= 0 || value.attemptedAt > Date.now() + CLOCK_SKEW ||
       typeof value.denied !== 'boolean' || typeof value.message !== 'string' || value.message.length > 1000 ||
-      (value.revision === null && !value.denied) || (value.denied && value.snapshot !== null)) throw new Error();
+      (value.loginAttempt !== undefined && (typeof value.loginAttempt !== 'string' || !/^[a-f0-9]{64}$/.test(value.loginAttempt))) ||
+      (value.loginPending !== undefined && (typeof value.loginPending !== 'boolean' || !value.loginAttempt)) ||
+      (value.revision === null && !value.denied && !value.loginAttempt) || (value.denied && value.snapshot !== null)) throw new Error();
     const snapshot = value.snapshot === null ? null : value.revision ? decodeSavedPuTimetable(value.snapshot, value.revision) : null;
     if (value.snapshot !== null && !snapshot) throw new Error();
     return { version: 1, scopeKey, revision: value.revision, attemptedAt: value.attemptedAt,
-      snapshot, denied: value.denied, message: value.message };
+      snapshot, denied: value.denied, message: value.message,
+      ...(typeof value.loginAttempt === 'string' ? { loginAttempt: value.loginAttempt } : {}),
+      ...(typeof value.loginPending === 'boolean' ? { loginPending: value.loginPending } : {}) };
   } catch {
     try { if (raw && storage?.getItem(key) === raw) storage.removeItem(key); } catch { /* Invalid data remains hidden. */ }
     return null;
@@ -91,14 +101,14 @@ function writeEntry(value: Entry): boolean {
 function removeEntry(scope: PuTimetableScope) {
   try { local()?.removeItem(PREFIX + keyOf(scope)); } catch { /* Retirement also hides the in-memory view. */ }
 }
-function savedFromLive(value: PuTimetableSnapshot, scope: PuTimetableScope, revision?: string): SavedPuTimetable {
+function savedFromLive(value: PuTimetableSnapshot, scope: PuTimetableScope, revision?: string, maxAge = MAX_RESPONSE_AGE): SavedPuTimetable {
   const decoded = decodePuTimetableSnapshot(value);
   if (!decoded) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
   if (decoded.ownerUid !== scope.uid || (revision && decoded.revision !== revision))
     throw new PuTimetableRequestError('PU_TIMETABLE_IDENTITY_MISMATCH', true);
   if (Date.parse(decoded.expiresAt) <= Date.now()) throw new PuTimetableRequestError('PU_TIMETABLE_SESSION_EXPIRED', true);
   const age = Date.now() - Date.parse(decoded.fetchedAt);
-  if (age < -CLOCK_SKEW || age >= MAX_RESPONSE_AGE) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
+  if (age < -CLOCK_SKEW || age >= maxAge) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
   return { revision: decoded.revision, expiresAt: decoded.expiresAt, fetchedAt: decoded.fetchedAt,
     semester: decoded.semester, partial: decoded.partial, records: puTimetableToRecords(decoded) };
 }
@@ -119,9 +129,35 @@ function chooseSnapshot(previous: SavedPuTimetable | null, incoming: SavedPuTime
   if (Date.parse(incoming.fetchedAt) < Date.parse(previous.fetchedAt))
     return { snapshot: previous, retained: 'older-response' };
   if (!incoming.partial) return { snapshot: incoming };
-  if (!previous.partial || previous.semester !== incoming.semester) return { snapshot: previous };
+  if (!previous.partial || previous.semester !== incoming.semester) {
+    if (previousTerm === null || incomingTerm !== previousTerm) return { snapshot: previous };
+    const weights = new Map<string, number | null>();
+    for (const row of incoming.records) {
+      if (!row.courseCode || !isCourseCredit(row.credits)) continue;
+      const prior = weights.get(row.courseCode);
+      weights.set(row.courseCode, prior === undefined ? row.credits : prior === row.credits ? prior : null);
+    }
+    const records = previous.records.map(row => {
+      const credit = row.courseCode ? weights.get(row.courseCode) : undefined;
+      return isCourseCredit(credit) && credit !== row.credits ? { ...row, credits: credit } : row;
+    });
+    const knownCodes = new Set(previous.records.map(row => row.courseCode));
+    const additional = incoming.records.filter(row => row.courseCode && !knownCodes.has(row.courseCode));
+    if (additional.length) {
+      // A newly confirmed course invalidates the old enrollment's completeness,
+      // even if its meetings are unavailable. Keep every earlier verified meeting.
+      const rows = new Map(records.map(row => [row.id, row]));
+      for (const row of additional) if (rows.has(row.id) || rows.size < PU_TIMETABLE_MAX_ROWS) rows.set(row.id, row);
+      return { snapshot: { ...previous, records: [...rows.values()], partial: true } };
+    }
+    return { snapshot: records.some((row, index) => row !== previous.records[index]) ? { ...previous, records } : previous };
+  }
   const rows = new Map(previous.records.map(row => [row.id, row]));
-  for (const row of incoming.records) if (rows.has(row.id) || rows.size < PU_TIMETABLE_MAX_ROWS) rows.set(row.id, row);
+  for (const row of incoming.records) {
+    if (!rows.has(row.id) && rows.size >= PU_TIMETABLE_MAX_ROWS) continue;
+    const priorCredit = rows.get(row.id)?.credits;
+    rows.set(row.id, !isCourseCredit(row.credits) && isCourseCredit(priorCredit) ? { ...row, credits: priorCredit } : row);
+  }
   return { snapshot: { ...previous, records: [...rows.values()], partial: true } };
 }
 
@@ -129,7 +165,7 @@ function chooseSnapshot(previous: SavedPuTimetable | null, incoming: SavedPuTime
 export class PuTimetableStore {
   private value: PuTimetableView = initial;
   private listeners = new Set<() => void>();
-  private pending: { kind: 'load' | 'connect'; promise: Promise<boolean> } | null = null;
+  private pending: { kind: 'load' | 'connect'; promise: Promise<boolean>; receiptToken?: string } | null = null;
   private controller: AbortController | null = null;
   private generation = 0;
   private retired = false;
@@ -194,7 +230,8 @@ export class PuTimetableStore {
   private reject(message: string, revision = this.knownRevision) {
     this.invalidatePending();
     this.attempted = { version: 1, scopeKey: keyOf(this.scope), revision, attemptedAt: Date.now(),
-      snapshot: null, denied: true, message };
+      snapshot: null, denied: true, message,
+      ...(this.attempted?.loginAttempt ? { loginAttempt: this.attempted.loginAttempt, loginPending: false } : {}) };
     const newer = readEntry(this.scope);
     if (!revision || !newer?.revision || newer.revision === revision) writeEntry(this.attempted);
     this.publish({ ...initial, phase: 'disconnected', reconnect: true, message });
@@ -218,7 +255,8 @@ export class PuTimetableStore {
           : !puTimetableTerm(kept.semester) ? PU_TIMETABLE_UNKNOWN_TERM
             : snapshot.partial || kept.partial ? PU_TIMETABLE_PARTIAL : '';
     const entry: Entry = { version: 1, scopeKey: keyOf(this.scope), revision: snapshot.revision,
-      attemptedAt: Date.now(), snapshot: kept, denied: false, message };
+      attemptedAt: Date.now(), snapshot: kept, denied: false, message,
+      ...(previous?.loginAttempt ? { loginAttempt: previous.loginAttempt, loginPending: false } : {}) };
     this.knownRevision = snapshot.revision;
     this.attempted = entry;
     const saved = writeEntry(entry);
@@ -229,10 +267,45 @@ export class PuTimetableStore {
       message: message || (saved ? '' : '課表已讀取，但此瀏覽器無法保存。') });
     return true;
   }
+  private finishLoginFailure(connection: PuTimetableConnection, entry: Entry): boolean {
+    if (connection.ownerUid !== this.scope.uid) throw new PuTimetableRequestError('PU_TIMETABLE_IDENTITY_MISMATCH', true);
+    if (this.keepConcurrentResult(entry)) return false;
+    const persisted = readEntry(this.scope);
+    if (persisted?.revision === entry.revision && persisted.snapshot)
+      entry = { ...entry, snapshot: chooseSnapshot(entry.snapshot, persisted.snapshot).snapshot };
+    const active = live(connection);
+    const denied = !active || (entry.denied && (entry.revision === null || entry.revision === connection.revision));
+    const snapshot = active && !denied && entry.revision === connection.revision && entry.snapshot &&
+      Date.parse(entry.snapshot.expiresAt) > Date.now() ? entry.snapshot : null;
+    this.knownRevision = connection.revision;
+    this.attempted = { ...entry, revision: connection.revision, snapshot, denied, message: LOGIN_FAILED, loginPending: false };
+    writeEntry(this.attempted);
+    if (active && !denied) this.watchExpiry(connection);
+    this.publish({ phase: active && !denied ? 'error' : 'disconnected',
+      connection: active && !denied ? connection : null, snapshot, message: LOGIN_FAILED, reconnect: !active || denied });
+    return false;
+  }
+  private keepConcurrentResult(entry: Entry): boolean {
+    const persisted = readEntry(this.scope);
+    if (persisted?.denied && (persisted.revision === null || persisted.revision === entry.revision)) {
+      this.attempted = persisted;
+      this.reject(persisted.message, persisted.revision);
+      return true;
+    }
+    if (!persisted?.revision || persisted.revision === entry.revision) return false;
+    // A newer explicit connect wins even when this older request failed. Do not
+    // publish its rows until a current status response verifies that revision.
+    this.invalidatePending();
+    this.attempted = persisted;
+    this.knownRevision = persisted.revision;
+    this.publish({ ...initial, phase: 'error', message: 'E 校園連線已更新，請重新整理課表。' });
+    return true;
+  }
   private run(kind: 'load' | 'connect', manual = false, password?: string): Promise<boolean> {
     if (this.retired || !scopeValid(this.scope)) return Promise.resolve(false);
+    const receipt = kind === 'load' && !manual ? puTimetableLoginForScope(this.scope.loginScope) : null;
     if (this.pending) {
-      if (kind === 'load' || this.pending.kind === 'connect') return this.pending.promise;
+      if (this.pending.kind === 'connect' || (kind === 'load' && (!receipt || this.pending.receiptToken === receipt.token))) return this.pending.promise;
       this.invalidatePending();
     }
     const controller = new AbortController();
@@ -256,6 +329,39 @@ export class PuTimetableStore {
           if (entry?.denied && entry.revision === incoming.revision) throw new PuTimetableRequestError('PU_TIMETABLE_SESSION_EXPIRED', true);
           return this.commit(incoming, entry, true);
         }
+        if (receipt && (entry?.loginAttempt !== sha256(receipt.token) || entry.loginPending)) {
+          // Persist before the first await: reloads and failed claims never trigger a second school read.
+          entry = { version: 1, scopeKey: keyOf(this.scope), revision: entry?.revision ?? null,
+            attemptedAt: Date.now(), snapshot: entry?.snapshot ?? null, denied: entry?.denied ?? false,
+            message: LOGIN_FAILED, loginAttempt: sha256(receipt.token), loginPending: true };
+          this.attempted = entry; writeEntry(entry);
+          this.publish({ ...previous, phase: 'reading', message: '', snapshot: previous.snapshot });
+          let result;
+          try {
+            if (Date.parse(receipt.expiresAt) <= Date.now() || !this.client.claimLogin)
+              throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
+            result = decodePuTimetableLoginClaimResult(await this.client.claimLogin(controller.signal, receipt.token));
+          } catch (error) {
+            if (!current()) return false;
+            if (error instanceof PuTimetableRequestError && error.terminal) throw error;
+            const status = decodePuTimetableConnection(await this.client.status(controller.signal));
+            if (!current()) return false;
+            if (!status) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
+            return this.finishLoginFailure(status, entry);
+          }
+          if (!current()) return false;
+          if (Date.parse(receipt.expiresAt) <= Date.now()) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
+          if (!result) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
+          if (result.ownerUid !== this.scope.uid) throw new PuTimetableRequestError('PU_TIMETABLE_IDENTITY_MISMATCH', true);
+          const accepted = result.snapshot
+            ? this.commit(savedFromLive(result.snapshot, this.scope, result.connection.revision ?? undefined, LOGIN_RESPONSE_AGE), entry, true)
+            : this.finishLoginFailure(result.connection, entry);
+          if (current()) {
+            bindPuTimetableLogin(receipt, this.scope.loginScope);
+            consumePuTimetableLogin(receipt, this.scope.loginScope);
+          }
+          return accepted;
+        }
         const connection = decodePuTimetableConnection(await this.client.status(controller.signal));
         if (!current()) return false;
         if (!connection) throw new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
@@ -269,7 +375,8 @@ export class PuTimetableStore {
           this.publish({ ...initial, phase: 'disconnected', reconnect: true, message: entry.message });
           return false;
         }
-        if (entry?.revision !== connection.revision) entry = null;
+        if (entry?.revision !== connection.revision)
+          entry = entry?.loginAttempt ? { ...entry, revision: connection.revision, snapshot: null, denied: false } : null;
         this.knownRevision = connection.revision;
         this.watchExpiry(connection);
         if (!manual && entry) {
@@ -279,7 +386,8 @@ export class PuTimetableStore {
           return !!entry.snapshot;
         }
         entry = { version: 1, scopeKey: keyOf(this.scope), revision: connection.revision, attemptedAt: Date.now(),
-          snapshot: entry?.snapshot ?? null, denied: false, message: '課表尚未完成同步，請手動更新。' };
+          snapshot: entry?.snapshot ?? null, denied: false, message: '課表尚未完成同步，請手動更新。',
+          ...(entry?.loginAttempt ? { loginAttempt: entry.loginAttempt, loginPending: false } : {}) };
         this.attempted = entry;
         writeEntry(entry);
         this.publish({ ...initial, phase: 'reading', connection, snapshot: entry.snapshot });
@@ -288,12 +396,14 @@ export class PuTimetableStore {
         return this.commit(savedFromLive(response, this.scope, connection.revision), entry);
       } catch (error) {
         if (!current()) return false;
+        if (entry && this.keepConcurrentResult(entry)) return false;
         const issue = error instanceof PuTimetableRequestError ? error : new PuTimetableRequestError('PU_TIMETABLE_UNAVAILABLE');
         if (issue.terminal) this.reject(issue.message);
         else {
           const connection = live(this.value.connection) ? this.value.connection : live(previous.connection) ? previous.connection : null;
           const snapshot = connection?.revision === this.knownRevision ? entry?.snapshot ?? previous.snapshot : null;
-          if (entry) { this.attempted = { ...entry, message: issue.message }; writeEntry(this.attempted); }
+          if (entry) { this.attempted = { ...entry, message: issue.message,
+            ...(entry.loginAttempt ? { loginPending: false } : {}) }; writeEntry(this.attempted); }
           this.publish({ phase: 'error', connection, snapshot, message: issue.message,
             reconnect: !connection || !!entry?.denied });
         }
@@ -302,7 +412,7 @@ export class PuTimetableStore {
     }).finally(() => {
       if (this.pending?.promise === promise) { this.pending = null; this.controller = null; }
     });
-    this.pending = { kind, promise };
+    this.pending = { kind, promise, ...(receipt ? { receiptToken: receipt.token } : {}) };
     return promise;
   }
   load = (manual = false) => this.run('load', manual);

@@ -63,6 +63,17 @@ describe('各校 TronClass 連結', () => {
     expect(decodeTronClassCourseIndex(index([{ ...course(1, THU), href: `${THU}/course/2/content` }]))).toBeNull();
   });
 
+  it.each([PU, THU])('保留已開放學校 %s 的週末日期課，仍檢查日期與已讀範圍', (origin) => {
+    const meeting = { date: '2026-12-20', startTime: '09:10', endTime: '12:00', location: '教室 A' };
+    const row = { ...course(1, origin), datedMeetings: [meeting],
+      scheduleWindow: { startDate: '2026-12-14', endDate: '2026-12-27' } };
+    const valid = index([row]);
+    expect(decodeTronClassCourseIndex(valid)).toEqual(valid);
+    for (const date of ['2026-12-28', '2026-02-30']) {
+      expect(decodeTronClassCourseIndex(index([{ ...row, datedMeetings: [{ ...meeting, date }] }]))).toBeNull();
+    }
+  });
+
   const exam = (id: number, origin: string) => ({ id, courseId: 7, courseName: '資料庫', title: `小考 ${id}`, kind: 'exam',
     opensAt: null, closesAt: null, window: 'unknown', attempted: null, attempts: null, score: null,
     scoreStatus: 'unread', href: `${origin}/course/7/content` });

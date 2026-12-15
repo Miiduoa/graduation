@@ -166,7 +166,7 @@ export function StudentGradesBoard({
       {!courses.length && !nuni?.listError && !school?.listError ? (
         <p className={styles.empty} role="status">
           {GRADE_COPY.emptyCourses}
-          <Link href="/classroom">加入 nuni 課程</Link>
+          <Link href="/classroom">查看我的課程</Link>
         </p>
       ) : null}
       {visibleCourses.map((course) => (

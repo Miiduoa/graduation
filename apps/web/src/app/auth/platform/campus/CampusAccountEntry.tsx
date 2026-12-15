@@ -11,7 +11,7 @@ import { campusLoginDestination, platformDestination } from '@/lib/accountDestin
 import { publicCampusLoginCode } from '@/lib/nuni/campusLoginCodes';
 import { POLICY_VERSION } from '@/lib/legal';
 import { loginHref } from '@/lib/navigation';
-import { stashEcampusCourseTimes } from '@/lib/ecampusCourseTimes';
+import { stashPuTimetableLogin } from '@/lib/ecampusCourseTimes';
 import { ACCOUNT_LOGIN_LOCK as LOGIN_LOCK, ACCOUNT_LOGIN_FLOW_TOKEN as FLOW_TOKEN,
   BrowserCoordinationFailure, readAccountLoginBrowserFlow as readBrowserFlow } from '@/lib/accountLoginCoordination';
 import styles from '@/app/servicePages.module.css';
@@ -426,8 +426,8 @@ function CampusAccountForm({
             if (!current()) return;
             success = successfulOutcome(completed, 'complete');
           }
-          // E校園上課時間只在登入成功後存在這個分頁；回到課務時，只有同一個平台帳號才收下。
-          stashEcampusCourseTimes(start.courseTimes, start.courseTimesAccount);
+          // The matching platform login and authenticated school bridge claim the saved result.
+          stashPuTimetableLogin(start.timetableLogin);
           // Keep the origin-wide lock through response-body consumption and the navigation call.
           flushSync(() => setOutcome(success));
           if (current()) window.location.replace(success.returnUrl);

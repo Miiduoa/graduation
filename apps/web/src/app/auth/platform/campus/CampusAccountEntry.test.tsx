@@ -274,21 +274,17 @@ describe('campus account entry boundaries', () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps e-campus class times in this tab only with the account the server confirmed', async () => {
-    const account = 'pa_11111111-1111-4111-8111-111111111111';
-    const courseTimes = { academicYear: 115, semester: 1, courses: [
-      { name: '資料庫系統', slots: [{ dayOfWeek: 5, startTime: '10:10', endTime: '12:00' }] },
-    ] };
-    mocks.fetch.mockResolvedValueOnce(response(started({ courseTimes, courseTimesAccount: account })))
+  it('stores only the server timetable receipt after completing the matching login', async () => {
+    const timetableLogin = { kind: 'pu-timetable-login', token: 't'.repeat(43), accountId: accountA,
+      bindingRevision: 'a'.repeat(32), expiresAt: new Date(Date.now() + 600_000).toISOString() };
+    mocks.fetch.mockResolvedValueOnce(response(started({ timetableLogin })))
       .mockResolvedValueOnce(response(completed()));
-    render(entry());
-    fill();
+    render(entry()); fill();
     await act(async () => { fireEvent.submit(screen.getByRole('form')); });
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
-    const stored = JSON.parse(sessionStorage.getItem('campus.ecampus-course-times.pending.v1') ?? 'null');
-    expect(stored).toMatchObject({ owner: `platform:${account}`, courseTimes });
-    // The typed account is never used to decide whose times these are.
-    expect(JSON.stringify(stored)).not.toContain('synthetic.user');
+    const stored = JSON.parse(sessionStorage.getItem('nuni-pu-timetable-login:v1') ?? 'null');
+    expect(stored).toEqual({ receipt: timetableLogin, context: null });
+    expect(JSON.stringify(stored)).not.toMatch(/synthetic.user|courseTimes|cookies|password/);
   });
 
   it('keeps no class times when the server names no account for them', async () => {

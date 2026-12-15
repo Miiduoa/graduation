@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import {
+  decodeTronClassCourseIndex,
+  type TronClassCourseIndex,
+} from '@campus/shared/src/tronClassCourseIndex';
 import { createTronClassClient, TronClassRequestError } from './tronClassIntegrationClient';
 import type { TronClassConnection } from './tronClassIntegrationTypes';
 import {
@@ -112,6 +115,58 @@ it('restores the same saved timetable after reload and five minutes without refr
   });
 });
 
+it('restores explicit course credits without school refetch or action grants', async () => {
+  const first = create();
+  const source = index(); source.courses[0].credit = 0;
+  first.api.courses.mockResolvedValue(source);
+  await first.store.load(); first.store.retire();
+  const second = create(); await second.store.load();
+  expect(second.api.courses).not.toHaveBeenCalled();
+  expect(second.store.getSnapshot().snapshot?.courses[0]).toMatchObject({ credit: 0 });
+  const [row] = savedSchoolTimetableRecords(second.store.getSnapshot(), 'pu').records;
+  expect(row.credits).toBe(0);
+  expect(row).not.toHaveProperty('studentAuthorized');
+});
+
+it('rejects a listed foreign-school live index in the PU store and retries only on manual refresh', async () => {
+  const { store, api } = create();
+  const foreign = index();
+  foreign.courses[0].href = 'https://ilearn.thu.edu.tw/course/12/content';
+  expect(decodeTronClassCourseIndex(foreign)).toEqual(foreign);
+  api.courses.mockResolvedValueOnce(foreign);
+
+  await store.load();
+  expect(store.getSnapshot()).toMatchObject({ phase: 'error', snapshot: null });
+  expect(localStorage.getItem(localStorage.key(0)!)).not.toContain('ilearn.thu.edu.tw');
+  await store.load();
+  expect(api.courses).toHaveBeenCalledOnce();
+
+  await store.load(true);
+  expect(api.courses).toHaveBeenCalledTimes(2);
+  expect(store.getSnapshot()).toMatchObject({
+    phase: 'ready',
+    snapshot: { courses: [{ href: 'https://tronclass.pu.edu.tw/course/12/content' }] },
+  });
+});
+
+it('preserves the last PU timetable and success time when a refresh returns another school', async () => {
+  const { store, api } = create();
+  await store.load();
+  const before = store.getSnapshot().snapshot;
+  vi.setSystemTime(NOW + 60_000);
+  const foreign = index(14);
+  foreign.courses[0].href = 'https://ilearn.thu.edu.tw/course/14/content';
+  api.courses.mockResolvedValue(foreign);
+
+  await store.load(true);
+  expect(store.getSnapshot()).toMatchObject({ phase: 'error', snapshot: before });
+  expect(store.getSnapshot().snapshot?.fetchedAt).toBe(new Date(NOW).toISOString());
+  const reloaded = create();
+  await reloaded.store.load();
+  expect(reloaded.store.getSnapshot().snapshot).toEqual(before);
+  expect(reloaded.api.courses).not.toHaveBeenCalled();
+});
+
 it.each(['account', 'context', 'binding'] as const)(
   'does not restore another %s scope',
   async (boundary) => {
@@ -172,6 +227,19 @@ it('preserves a complete snapshot when a manual update is partial', async () => 
   await store.load(true);
   expect(store.getSnapshot().snapshot).toEqual(before);
   expect(store.getSnapshot().message).toBe('部分課表未完成');
+});
+
+it.each(['115-1', '114-2', null])('only fills newly read credits into a retained complete timetable for the same explicit term %s', async semester => {
+  const { store, api } = create(); await store.load();
+  const before = store.getSnapshot().snapshot!;
+  const incoming = index(12, A, true);
+  incoming.courses[0] = { ...incoming.courses[0], semester, credit: 3, schedule: '' };
+  vi.setSystemTime(NOW + 60_000); api.courses.mockResolvedValue(incoming);
+  await store.load(true);
+  const saved = store.getSnapshot().snapshot!;
+  expect(saved.courses[0].credit).toBe(semester === '115-1' ? 3 : undefined);
+  expect(saved.courses[0].schedule).toBe(before.courses[0].schedule);
+  expect(saved.fetchedAt).toBe(before.fetchedAt);
 });
 
 it('enriches an existing partial snapshot without losing confirmed courses or dated meetings', async () => {
@@ -324,6 +392,36 @@ it('hides an active snapshot immediately when another tab persists its exact bin
   window.dispatchEvent(new StorageEvent('storage', { key }));
   expect(store.getSnapshot()).toMatchObject({ phase: 'disconnected', snapshot: null });
   expect(api.status).toHaveBeenCalledOnce();
+  expect(api.courses).toHaveBeenCalledOnce();
+  unsubscribe();
+});
+
+it('does not restore a foreign-school timetable under the PU scope after a cold module reload', async () => {
+  const first = create();
+  await first.store.load();
+  first.store.retire();
+  const key = localStorage.key(0)!;
+  const stored = JSON.parse(localStorage.getItem(key)!);
+  stored.snapshot.courses[0].href = 'https://ilearn.thu.edu.tw/course/12/content';
+  localStorage.setItem(key, JSON.stringify(stored));
+  vi.resetModules();
+  const fresh = await import('./tronClassTimetableSnapshot');
+  const api = {
+    status: vi.fn().mockResolvedValue(live),
+    courses: vi.fn().mockRejectedValue(new Error('network')),
+  };
+  const reloaded = new fresh.TronClassTimetableStore(scope, api);
+  instances.push(reloaded);
+  const seen: unknown[] = [];
+  const unsubscribe = reloaded.subscribe(() => seen.push(reloaded.getSnapshot().snapshot));
+
+  await reloaded.load();
+  expect(reloaded.getSnapshot()).toMatchObject({ phase: 'error', snapshot: null });
+  expect(seen.every((snapshot) => snapshot === null)).toBe(true);
+  expect(fresh.decodeSavedTronClassTimetable(stored.snapshot, A)).toBeNull();
+  expect(localStorage.getItem(key)).not.toContain('ilearn.thu.edu.tw');
+  expect(api.courses).toHaveBeenCalledOnce();
+  await reloaded.load();
   expect(api.courses).toHaveBeenCalledOnce();
   unsubscribe();
 });
