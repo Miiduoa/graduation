@@ -239,3 +239,53 @@ it('says so when the list cannot be read, instead of showing an empty list', asy
   expect((await screen.findByRole('alert')).textContent).not.toBe('');
   expect(screen.queryByText('目前沒有平台管理員。')).toBeNull();
 });
+
+it('keeps the list read-only while it is read again and after that read fails', async () => {
+  let answer: () => Promise<Response> = async () => ok({ operators: [self, operator()] });
+  fetcher.mockImplementation(async (url: string, options?: RequestInit) =>
+    `${options?.method ?? 'GET'} ${url}` === LIST ? answer() : ok({}, 200),
+  );
+  render(<Page />);
+  let list = await roster();
+  fireEvent.click(list.getByRole('button', { name: '移除陳同事的平台管理員身分' }));
+  expect(screen.getByRole('form', { name: '移除陳同事的平台管理員身分？' })).toBeTruthy();
+
+  // Reading the list again: the open confirmation closes and nobody can be removed.
+  let release!: (response: Response) => void;
+  answer = () => new Promise<Response>((resolve) => (release = resolve));
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取名單' }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('form')).toBeNull();
+  list = await roster();
+  let remove = list.getByRole('button', {
+    name: '移除陳同事的平台管理員身分',
+  }) as HTMLButtonElement;
+  expect(remove.disabled).toBe(true);
+  fireEvent.click(remove);
+  expect(screen.queryByRole('form')).toBeNull();
+
+  // That read fails: the names stay, the button stays off.
+  release(ok({ error: 'SERVICE_UNAVAILABLE' }, 503));
+  expect((await screen.findByRole('alert')).textContent).not.toBe('');
+  list = await roster();
+  remove = list.getByRole('button', { name: '移除陳同事的平台管理員身分' }) as HTMLButtonElement;
+  expect(remove.disabled).toBe(true);
+  fireEvent.click(remove);
+  expect(screen.queryByRole('form')).toBeNull();
+  expect(posts()).toHaveLength(0);
+
+  // A fresh read brings removing back.
+  answer = async () => ok({ operators: [self, operator()] });
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取名單' }));
+  await waitFor(async () =>
+    expect(
+      (
+        (await roster()).getByRole('button', {
+          name: '移除陳同事的平台管理員身分',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(posts()).toHaveLength(0);
+});

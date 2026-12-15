@@ -432,3 +432,52 @@ it('looks the same person up again with fresh data', async () => {
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
   await waitFor(async () => expect((await card()).getByText('已停用')).toBeTruthy());
 });
+
+it('keeps the last answer read-only while the same person is looked up again and after that read fails', async () => {
+  let answer: () => Promise<Response> = async () => ok({ accounts: [account()] });
+  fetcher.mockImplementation(async (url: string, options?: RequestInit) =>
+    (options?.method ?? 'GET') === 'GET' && url === LOOKUP ? answer() : ok({}, 200),
+  );
+  render(<Page />);
+  await lookUp();
+  let found = await card();
+  fireEvent.click(found.getByRole('button', { name: '停用帳號' }));
+  expect(screen.getByRole('form', { name: '停用王小明的帳號？' })).toBeTruthy();
+
+  // The same lookup again, still waiting: the open confirmation closes and nothing can be pressed.
+  let release!: (response: Response) => void;
+  answer = () => new Promise<Response>((resolve) => (release = resolve));
+  await lookUp();
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('form')).toBeNull();
+  found = await card();
+  for (const name of ['停用帳號', '設為平台管理員']) {
+    const button = found.getByRole('button', { name }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+  }
+  expect(screen.queryByRole('form')).toBeNull();
+
+  // That read fails: the old card stays for reference, still with nothing to press.
+  await act(async () => release(ok({ error: 'SERVICE_UNAVAILABLE' }, 503)));
+  expect((await screen.findByRole('alert')).textContent).not.toBe('');
+  found = await card();
+  expect(found.getByText('王小明')).toBeTruthy();
+  expect((found.getByRole('button', { name: '停用帳號' }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  fireEvent.click(found.getByRole('button', { name: '停用帳號' }));
+  expect(screen.queryByRole('form')).toBeNull();
+  expect(posts()).toHaveLength(0);
+
+  // A fresh answer brings the actions back.
+  answer = async () => ok({ accounts: [account()] });
+  await lookUp();
+  await waitFor(async () =>
+    expect(
+      ((await card()).getByRole('button', { name: '停用帳號' }) as HTMLButtonElement).disabled,
+    ).toBe(false),
+  );
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(posts()).toHaveLength(0);
+});

@@ -47,7 +47,17 @@ function OperatorDesk({ context, suspended }: { context: string; suspended: bool
     focusNext.current = null;
   });
 
+  // While the list is read again, or after that read failed, the names stay
+  // on screen but nobody on it can be removed.
+  const stale = list.loading || !!list.error;
+  function reloadList() {
+    setRemoving(null);
+    setAttempted(false);
+    list.reload();
+  }
+
   async function revoke(operator: PlatformOperator, reason: string) {
+    if (stale) return;
     const id = operator.platformAccountId;
     setAttempted(true);
     setResponseError('');
@@ -72,7 +82,7 @@ function OperatorDesk({ context, suspended }: { context: string; suspended: bool
         <div className={styles.stack}>
           <div className={styles.toolbar}>
             <h2 id="operators-heading">目前的平台管理員</h2>
-            <Button size="sm" disabled={suspended || list.loading} onClick={list.reload}>
+            <Button size="sm" disabled={suspended || list.loading} onClick={reloadList}>
               重新讀取名單
             </Button>
           </div>
@@ -81,7 +91,7 @@ function OperatorDesk({ context, suspended }: { context: string; suspended: bool
               {done}
             </p>
           )}
-          {list.loading && !list.value && (
+          {list.loading && (
             <p role="status" className={common.loading}>
               正在讀取平台管理員…
             </p>
@@ -96,7 +106,7 @@ function OperatorDesk({ context, suspended }: { context: string; suspended: bool
             <ul className={styles.resultList} aria-labelledby="operators-heading">
               {list.value.map((operator) => {
                 const key = `operator-${operator.platformAccountId}`;
-                const open = removing?.platformAccountId === operator.platformAccountId;
+                const open = !stale && removing?.platformAccountId === operator.platformAccountId;
                 return (
                   <li key={operator.platformAccountId} aria-labelledby={`${key}-name`}>
                     <div className={styles.resultMain}>
@@ -111,9 +121,10 @@ function OperatorDesk({ context, suspended }: { context: string; suspended: bool
                         <Button
                           id={`${key}-revoke-open`}
                           size="sm"
-                          disabled={suspended || mutation.busy}
+                          disabled={suspended || mutation.busy || stale}
                           aria-label={`移除${operator.displayName}的平台管理員身分`}
                           onClick={() => {
+                            if (stale) return;
                             setRemoving(operator);
                             setAttempted(false);
                             setResponseError('');
@@ -158,7 +169,7 @@ function OperatorDesk({ context, suspended }: { context: string; suspended: bool
               suspended={suspended}
               idPrefix="operator-add"
               offer={['grant']}
-              onGranted={list.reload}
+              onGranted={reloadList}
             />
           </div>
         </section>

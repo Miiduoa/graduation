@@ -236,6 +236,9 @@ export function AccountLookup({
   const [done, setDone] = useState<{ id: string; message: string } | null>(null);
   const focusAfterRender = useFocusAfterRender();
 
+  // While the same lookup is read again, or after that read failed, the card
+  // still shows the last answer but nothing on it can be acted on.
+  const stale = lookup.loading || !!lookup.error;
   const accounts = lookup.value?.map((account) =>
     changed.base === lookup.value
       ? { ...account, ...changed.byId[account.platformAccountId] }
@@ -275,6 +278,7 @@ export function AccountLookup({
   }
 
   function open(account: PlatformAccount, action: AccountAction) {
+    if (stale) return;
     setConfirming({ id: account.platformAccountId, action });
     setAttempted(false);
     setResponseError('');
@@ -282,6 +286,7 @@ export function AccountLookup({
   }
 
   async function confirm(account: PlatformAccount, action: AccountAction, reason: string) {
+    if (stale) return;
     const id = account.platformAccountId;
     const base = lookup.value;
     setAttempted(true);
@@ -428,7 +433,7 @@ export function AccountLookup({
                     {done.message}
                   </p>
                 )}
-                {pending ? (
+                {pending && !stale ? (
                   <ReasonConfirm
                     key={pending}
                     id={`${key}-${pending}`}
@@ -455,7 +460,7 @@ export function AccountLookup({
                             <Button
                               id={`${key}-${action}-open`}
                               size="sm"
-                              disabled={suspended || mutation.busy || !!blocked}
+                              disabled={suspended || mutation.busy || stale || !!blocked}
                               aria-describedby={blocked ? `${key}-${action}-blocked` : undefined}
                               onClick={() => open(account, action)}
                             >
