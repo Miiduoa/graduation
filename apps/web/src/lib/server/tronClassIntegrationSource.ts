@@ -40,7 +40,6 @@ import { parseTronClassCourseGradePublication, parseTronClassOwnCourseScores, re
 import { isTronClassSourceVisible } from './tronClassSourceVisibility';
 import { isTronClassMaterialDownloadAllowed, tronClassMaterialUploadKey } from './tronClassMaterialFile';
 
-const MAX_OVERVIEW_COURSES = 40;
 const READ_BUDGET_MS = 50_000;
 const MAX_FEED_ITEMS = 5_000;
 
@@ -960,14 +959,11 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       }
       const selected = options.courseId
         ? courses.filter((course) => course.id === options.courseId) : courses;
-      const contentCourses = options.courseId
-        ? selected : courses.slice(0, MAX_OVERVIEW_COURSES);
-      const contentIds = new Set(contentCourses.map((course) => course.id));
       const homework: TronClassHomeworkItem[] = [];
       const overview = options.overviewContents === true && !options.courseId && !authorization && options.include === undefined;
       const contents: CourseContents = { announcements: [], materials: [], errors: [],
         ...(overview ? { otherActivities: [] } : {}) };
-      if (overview && (courseErrors.length > 0 || contentCourses.length < courses.length)) delete contents.otherActivities;
+      if (overview && courseErrors.length > 0) delete contents.otherActivities;
       if (include.homework) {
         let cursor = 0;
         let stopped = false;
@@ -978,7 +974,7 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
               const result = await readHomework(source, binding.cookies, course, check, read);
               homework.push(...result.homework);
               errors.push(...result.errors);
-              if (overview && contentIds.has(course.id)) {
+              if (overview) {
                 const feed = await readContents(source, binding.cookies, course, check, read,
                   { announcements: true, materials: true, otherActivities: true });
                 if (contents.otherActivities) {

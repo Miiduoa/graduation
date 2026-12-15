@@ -154,7 +154,7 @@ describe('independent TronClass source', () => {
     expect(bindings.assertCurrent).toHaveBeenLastCalledWith('platform:owner', binding.revision, binding.userId);
   });
 
-  it('reads homework for every listed course instead of marking a display cap as a failed source', async () => {
+  it('reads homework and contents for every listed course instead of marking a display cap as a failed source', async () => {
     const { reader, source } = setup();
     const rows = Array.from({ length: 41 }, (_, index) => ({
       ...course, id: 101 + index, name: `課程${index + 1}`,
@@ -166,13 +166,21 @@ describe('independent TronClass source', () => {
         total: 1,
       },
     }));
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, courseId, query) => ({
+      ok: true,
+      value: query === 'type=courseware_activity'
+        ? [{ id: 3000 + courseId, course_id: courseId, title: `講義${courseId}`, type: 'material' }]
+        : [],
+    }));
     const snapshot = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
     expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map(call => call[1]).sort((a, b) => a - b))
       .toEqual(rows.map(row => row.id));
+    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]).sort((a, b) => a - b))
+      .toEqual(rows.map(row => row.id));
     expect(snapshot.homework).toHaveLength(41);
+    expect(snapshot.materials.map(item => item.courseId).sort((a, b) => a - b)).toEqual(rows.map(row => row.id));
     expect(snapshot.partial).toBe(false);
     expect(snapshot.errors).toEqual([]);
-    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls).toHaveLength(40);
   });
 
   it('preserves the other verified coursework when only the school-wide announcement feed fails', async () => {
