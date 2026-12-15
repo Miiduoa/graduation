@@ -44,6 +44,8 @@ import {
   type MerchantWorkspaceSection,
   type MerchantWorkspaceQueue,
 } from '@/lib/merchantWorkspaceNavigation';
+import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
+import { PLATFORM_ORDERING_UNAVAILABLE_TEXT } from '@campus/shared/src/merchantMode';
 
 import {
   createMerchantConfirmations,
@@ -1318,6 +1320,12 @@ export function MerchantOperations({
               </dl>
               {!detail.activated ? (
                 <>
+                  {!isWebOnlineOrderingEnabled() ? (
+                    // ui-gate: allow-helper-copy 平台尚未開放線上點餐時說明學生端實際結果
+                    <p role="status">
+                      {PLATFORM_ORDERING_UNAVAILABLE_TEXT}。啟用後學生可以看菜單，但不能在這裡下單。
+                    </p>
+                  ) : null}
                   {(!!settings || (activationRequirements?.length ?? 0) > 0) && (
                     <StatusView
                       kind="unavailable"
@@ -1389,7 +1397,9 @@ export function MerchantOperations({
                 <>
                   <p>
                     {detail.locationStatus === 'open'
-                      ? '目前開放接單。暫停後，已收到的訂單仍需處理。'
+                      ? isWebOnlineOrderingEnabled()
+                        ? '目前開放接單。暫停後，已收到的訂單仍需處理。'
+                        : `${PLATFORM_ORDERING_UNAVAILABLE_TEXT}。門市已啟用，學生目前只能看菜單。`
                       : '目前暫停接單。恢復前會重新確認菜單與付款設定。'}
                   </p>
                   <Button

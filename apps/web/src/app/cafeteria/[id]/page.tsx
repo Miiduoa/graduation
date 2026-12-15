@@ -43,6 +43,7 @@ import {
   safeStorefrontUrl,
   studentCafeteriaAction,
 } from '@campus/shared/src/merchantMode';
+import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { CounterOrderPanel } from '@/features/foodCounter/CounterOrderPanel';
 import type { FoodCounterStore } from '@/lib/foodCounter/types';
@@ -102,7 +103,7 @@ function StorefrontContent({
   const action = studentCafeteriaAction({
     merchantMode: shop?.merchantMode,
     orderingEnabled: shop?.orderingEnabled,
-    onlineOrderingEnabled: false,
+    onlineOrderingEnabled: isWebOnlineOrderingEnabled(),
     orderingUrl: shop?.orderingUrl,
   });
   const websiteUrl = safeStorefrontUrl(shop?.websiteUrl);
@@ -166,6 +167,11 @@ function StorefrontContent({
                   {SHOWCASE_ORDER_BUTTON_TEXT}
                   <CampusIcon name="arrow" size={18} />
                 </Link>
+              ) : !counter && action.kind === 'native_closed' ? (
+                // ui-gate: allow-helper-copy 店家已開接單但平台尚未開放線上點餐
+                <p className={styles.orderClosed} role="status">
+                  {action.label}
+                </p>
               ) : null}
             </div>
             <div className={styles.layout}>

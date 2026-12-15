@@ -488,7 +488,8 @@ function FoodMenuPreview({
   const menu = useFoodRead(load);
   return (
     <section aria-label="餐廳菜單預覽">
-      <p>線上點餐尚未開放；可先查看菜單，備好的品項請見助理確認卡。</p>
+      {/* ui-gate: allow-helper-copy 平台未開放線上點餐時的菜單預覽說明 */}
+      <p>目前還不能線上點餐。可先查看菜單，備好的品項請見助理確認卡。</p>
       {menu.loading && <p role="status">正在讀取菜單…</p>}
       {menu.error && <p role="alert">{menu.error}</p>}
       {menu.data && (

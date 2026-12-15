@@ -134,6 +134,31 @@ it('lets a regular account open a storefront and leave to the shop order page', 
   expect(screen.getByRole('button', { name: '追蹤店家' })).toBeTruthy();
 });
 
+it('explains that native ordering is unavailable while the platform switch is off', async () => {
+  state.shop = {
+    id: 'stall',
+    name: '校內咖啡店',
+    intro: '紙感小店',
+    merchantMode: 'native_order',
+    orderingEnabled: true,
+    location: '學生餐廳',
+  };
+  state.menus = [toastMenu];
+  await act(async () => {
+    render(
+      <Suspense fallback={<p>載入店面</p>}>
+        <StorefrontPage
+          params={Promise.resolve({ id: 'stall' })}
+          searchParams={Promise.resolve({ schoolId: 'pu' })}
+        />
+      </Suspense>,
+    );
+  });
+  expect(await screen.findByText('目前還不能線上點餐')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /點餐|下單|訂餐/ })).toBeNull();
+  expect(screen.getByText('蔬菜吐司')).toBeTruthy();
+});
+
 it('does not show an outbound order button when the shop has no ordering URL', async () => {
   state.shop = {
     id: 'stall',

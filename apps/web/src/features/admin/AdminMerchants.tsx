@@ -12,6 +12,8 @@ import {
   isMerchantApplicationReviewable,
   locationStatusLabel,
   merchantModeOrderableCopy,
+  merchantModeSelectOptions,
+  merchantModeStudentOutcome,
   parseOversightCatalogRow,
   parseOversightMerchants,
   type OversightMerchantApplication,
@@ -19,6 +21,7 @@ import {
   type OversightMerchantInterest,
   type OversightMerchantMode,
 } from './oversightApi';
+import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import styles from './Admin.module.css';
 
 function date(value: string) {
@@ -30,11 +33,6 @@ function matchesNeedle(parts: string[], needle: string) {
   return parts.join(' ').toLowerCase().includes(needle);
 }
 
-const modeOptions: Array<{ value: OversightMerchantMode; label: string }> = [
-  { value: 'full', label: '完整服務（可線上點餐）' },
-  { value: 'showcase_link', label: '外連點餐（連到店家自己的頁面）' },
-  { value: 'info_only', label: '僅顯示資訊（不可點餐）' },
-];
 const ACTIONABLE_LOCATION = /^[A-Za-z0-9_-]{1,120}$/;
 const NO_OVERRIDES: Record<string, OversightMerchantCatalogRow> = {};
 
@@ -291,7 +289,10 @@ export function CatalogSection({
                     <strong>
                       {showSchool ? `${row.locationName} · ${row.tenantName}` : row.locationName}
                     </strong>
-                    <p className={styles.muted}>{merchantModeOrderableCopy(row.merchantMode)}</p>
+                    {/* ui-gate: allow-helper-copy 店家服務方式對學生實際可見結果 */}
+                    <p className={styles.muted}>
+                      {merchantModeOrderableCopy(row.merchantMode, isWebOnlineOrderingEnabled())}
+                    </p>
                     {row.sourceUpdatedAt && (
                       <p className={styles.muted}>最後更新：{date(row.sourceUpdatedAt)}</p>
                     )}
@@ -365,12 +366,15 @@ function CatalogRowEditor({
   /** 服務方式已寫入、公開狀態沒有寫入時，要分開說清楚，不能整筆說成未完成。 */
   const [modeSaved, setModeSaved] = useState(false);
   const suspendedStore = row.locationStatus === 'suspended';
+  const platformOrderingOn = isWebOnlineOrderingEnabled();
+  const modeOptions = merchantModeSelectOptions(platformOrderingOn);
   const modeLabel = modeOptions.find((option) => option.value === mode)?.label ?? mode;
   const changed = mode !== row.merchantMode || published !== row.published;
   const items = [
     ...(showSchool ? [{ label: '學校', value: row.tenantName }] : []),
     { label: '門市', value: row.locationName },
     { label: '服務方式', value: modeLabel },
+    { label: '學生端', value: merchantModeStudentOutcome(mode, platformOrderingOn) },
     { label: '公開於店家目錄', value: published ? '開啟' : '關閉' },
   ];
 

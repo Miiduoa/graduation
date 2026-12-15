@@ -1035,6 +1035,7 @@ it('assistant location link opens a read-only menu while online ordering is off'
   );
   const preview = await screen.findByRole('region', { name: '餐廳菜單預覽' });
   await within(preview).findByText('米飯店');
+  expect(within(preview).getByText(/目前還不能線上點餐/)).toBeTruthy();
   expect(preview.textContent).toMatch(/已備好：[\s\S]*蔬菜便當/);
   expect(within(preview).queryByRole('button')).toBeNull();
   expect(
