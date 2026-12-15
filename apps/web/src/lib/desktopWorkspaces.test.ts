@@ -77,5 +77,8 @@ it('school sidebar offers no dead teaching-admin entry and no duplicate link ids
 
 it('teaching-admin space points at work that opens instead of dead sub-pages', () => {
   const links = workspaceLinks('lms', { pathname: '/lms-admin/members' });
-  expect(links.map((link) => link.href)).toEqual(['/classroom', '/teacher']);
+  expect(links.map((link) => [link.label, link.href])).toEqual([
+    ['授課課程', '/classroom'],
+    ['課務申訴審核', '/teacher/appeals'],
+  ]);
 });
