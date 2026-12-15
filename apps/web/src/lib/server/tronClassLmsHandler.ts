@@ -1,3 +1,5 @@
+import { classifyTronClassCourse } from '@campus/shared/src/tronClassCourseScope';
+import { readCourseCredit } from '@campus/shared/src/courseCredits';
 import { isSchoolLmsReadonlyEnabled } from './schoolLmsReadonly';
 import { isTronClassSourceVisible as sourceRowVisible } from './tronClassSourceVisibility';
 import { LMS_CONNECTING_CODE } from '../schoolLoginTimeouts';
@@ -87,6 +89,11 @@ function shortText(value: unknown, maximum = 300): string {
   return typeof value === 'string' ? value.trim().slice(0, maximum) : '';
 }
 
+function yearCode(value: unknown): string {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 80 && value <= 200) return String(value);
+  return shortText(value, 20);
+}
+
 function positiveId(value: unknown): number | null {
   const id = typeof value === 'number' ? value
     : typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : Number.NaN;
@@ -109,7 +116,19 @@ function documentVersion(snapshot: SchoolDataSnapshot): string | undefined {
   return time && `${time.seconds}:${time.nanoseconds}`;
 }
 
-type CourseRow = { id: number; name: string };
+type CourseRow = {
+  id: number;
+  name: string;
+  code?: string;
+  semester?: string | null;
+  semesterCode?: string;
+  startDate?: string;
+  endDate?: string;
+  academicYear?: string;
+  courseType?: number;
+  status?: string;
+  credit?: number;
+};
 
 function belongsToCourse(row: Record<string, unknown>, course: CourseRow | null): boolean {
   return course === null || row.course_id === undefined || positiveId(row.course_id) === course.id;
@@ -140,7 +159,29 @@ function publicCourses(input: unknown): CourseRow[] {
       throw new HttpsError('unavailable', 'WOW Class 課程資料不完整，請稍後重試。');
     }
     seen.add(id);
-    courses.push({ id, name });
+    const semester = row.semester && typeof row.semester === 'object' && !Array.isArray(row.semester)
+      ? row.semester as Record<string, unknown> : {};
+    const academicYear = row.academic_year && typeof row.academic_year === 'object' && !Array.isArray(row.academic_year)
+      ? row.academic_year as Record<string, unknown> : {};
+    const semesterText = shortText(row.semester) || shortText(semester.name) || shortText(semester.code) || null;
+    const semesterCode = shortText(semester.code, 40);
+    const courseType = typeof row.course_type === 'number' && Number.isSafeInteger(row.course_type)
+      ? row.course_type : undefined;
+    const credit = readCourseCredit(row.credit);
+    courses.push({
+      id, name,
+      ...(shortText(row.course_code, 100) ? { code: shortText(row.course_code, 100) } : {}),
+      ...(semesterText ? { semester: semesterText } : {}),
+      ...(semesterCode ? { semesterCode } : {}),
+      ...(shortText(row.start_date, 40) ? { startDate: shortText(row.start_date, 40) } : {}),
+      ...(shortText(row.end_date, 40) ? { endDate: shortText(row.end_date, 40) } : {}),
+      ...(yearCode(academicYear.code) || yearCode(row.academic_year)
+        ? { academicYear: yearCode(academicYear.code) || yearCode(row.academic_year) }
+        : {}),
+      ...(courseType === undefined ? {} : { courseType }),
+      ...(credit === null ? {} : { credit }),
+      ...(shortText(row.status, 40) ? { status: shortText(row.status, 40) } : {}),
+    });
   }
   return courses;
 }
@@ -289,6 +330,9 @@ async function readPagedHomework(
       throw error;
     }
     if (!result.ok) {
+      if (result.status === 404 || result.status === 410) {
+        return { items: [], error: null };
+      }
       requireAuthorizedSchoolRead(result.status);
       return { items: [], error: { courseId: course.id, courseName: course.name, area: 'homework', status: result.status } };
     }
@@ -928,8 +972,21 @@ export function createTronClassLmsHandler({
         if (!servedStale) {
           let homeworkResults: Awaited<ReturnType<typeof readPagedHomework>>[] = [];
           try {
-            homeworkResults = courses.length
-              ? await readSchool(() => mapPool(courses, LMS_COURSE_CONCURRENCY, (course) => readPagedHomework(source, cookies, course)))
+            const currentCourses = courses.filter((course) =>
+              classifyTronClassCourse({
+                name: course.name,
+                code: course.code,
+                semester: course.semester,
+                semesterCode: course.semesterCode,
+                startDate: course.startDate,
+                endDate: course.endDate,
+                academicYear: course.academicYear,
+                courseType: course.courseType,
+                status: course.status,
+                credit: course.credit,
+              }, new Date(now())) === 'current');
+            homeworkResults = currentCourses.length
+              ? await readSchool(() => mapPool(currentCourses, LMS_COURSE_CONCURRENCY, (course) => readPagedHomework(source, cookies, course)))
               : [];
           } catch (error) {
             if (!useStaleFallback(error)) throw error;

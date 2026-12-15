@@ -30,7 +30,11 @@ import { teacherReviewHref } from './teacherReviewNavigation';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import type { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
-import { schoolCourseworkGapCopy } from '@/lib/schoolCourseworkSources';
+import {
+  schoolCourseworkGapCopy,
+  schoolCourseworkHomeworkDetails,
+  schoolCourseworkNoticeErrors,
+} from '@/lib/schoolCourseworkSources';
 import {
   classroomCourses,
   classroomCourseInDirectory,
@@ -235,6 +239,9 @@ export function WorkspaceList({
     schoolCoursework?.view.message !== '顯示上次讀取的課務，可重新讀取以更新。'
       ? schoolCoursework?.view.message
       : '';
+  const schoolNoticeErrors = schoolSnapshot ? schoolCourseworkNoticeErrors(schoolSnapshot.errors) : [];
+  const schoolHomeworkDetails = schoolSnapshot
+    ? schoolCourseworkHomeworkDetails(schoolSnapshot.errors) : { labels: [] as string[], extra: 0 };
   const directoryComplete =
     items !== null &&
     !error &&
@@ -583,11 +590,10 @@ export function WorkspaceList({
             (schoolBusy ||
               (!schoolCoursework.view.reconnect &&
                 (schoolMessage ||
-                  schoolSnapshot?.partial ||
-                  schoolSnapshot?.errors.length ||
+                  schoolNoticeErrors.length > 0 ||
                   !schoolSnapshot))) && (
               <div
-                className={shared.notice}
+                className={schoolCoursework.view.phase === 'error' ? shared.notice : shared.statusNotice}
                 role={schoolCoursework.view.phase === 'error' ? 'alert' : 'status'}
               >
                 {schoolBusy
@@ -613,6 +619,17 @@ export function WorkspaceList({
                         ? '重試學校課務'
                         : '讀取學校課務'}
                   </button>
+                )}
+                {!schoolBusy && schoolHomeworkDetails.labels.length > 1 && (
+                  <details>
+                    <summary>查看哪幾門</summary>
+                    <ul>
+                      {schoolHomeworkDetails.labels.map((label) => (
+                        <li key={label}>{label}</li>
+                      ))}
+                    </ul>
+                    {schoolHomeworkDetails.extra > 0 && <p>另有 {schoolHomeworkDetails.extra} 門。</p>}
+                  </details>
                 )}
                 {!schoolCoursework.view.reconnect &&
                   schoolCoursework.view.phase === 'disconnected' && (

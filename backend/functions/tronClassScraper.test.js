@@ -818,13 +818,33 @@ describe('tronClassScraper', () => {
 
   test.each([
     { page: 2 }, { page: '2' }, { page: 0 }, { page: [1] }, { page: true },
-    { page_size: 20 }, { page_size: '20' }, { page_size: false }, { page_size: [50] },
-  ])('rejects mismatched homework page metadata before returning its rows: %p', async metadata => {
+  ])('rejects mismatched homework page numbers before returning its rows: %p', async metadata => {
     mockHttpsResponse({ body: JSON.stringify({ homework_activities: [{ id: 20001 }], total: 1, ...metadata }) });
     await expect(tcFetchHomeworkActivitiesPage({}, 10001, 1, 50, {})).rejects.toMatchObject({
       code: 'TC_HOMEWORK_RESPONSE_INVALID', status: 502,
     });
     expect(https.request).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    { page_size: 20 }, { page_size: '20' }, { page_size: false }, { page_size: [50] },
+  ])('keeps homework rows when echoed page_size does not match the request: %p', async metadata => {
+    mockHttpsResponse({ body: JSON.stringify({ homework_activities: [{ id: 20001 }], total: 1, page: 1, ...metadata }) });
+    await expect(tcFetchHomeworkActivitiesPage({}, 10001, 1, 50, {})).resolves.toMatchObject({
+      homework_activities: [{ id: 20001 }],
+      total: 1,
+    });
+    expect(https.request).toHaveBeenCalledTimes(1);
+  });
+
+  test('treats an empty homework list with page 0 as no homework', async () => {
+    mockHttpsResponse({
+      body: JSON.stringify({ total: 0, page: 0, page_size: 50, homework_activities: [] }),
+    });
+    await expect(tcFetchHomeworkActivitiesPage({}, 10001, 1, 50, {})).resolves.toMatchObject({
+      homework_activities: [],
+      total: 0,
+    });
   });
 
   test('integration rejects a homework page longer than the requested page size', async () => {
@@ -1129,12 +1149,13 @@ describe('tronClassScraper', () => {
     });
   });
 
-  test('integration homework page still rejects a school page_size that does not match the request', async () => {
+  test('integration homework page keeps rows when school page_size does not match the request', async () => {
     mockHttpsResponse({
       body: JSON.stringify({ homework_activities: [{ id: 20001 }, { id: 20002 }], total: 2, page: 1, page_size: 1 }),
     });
-    await expect(tcFetchHomeworkActivitiesPage({}, 10001, 1, 50, {})).rejects.toMatchObject({
-      code: 'TC_HOMEWORK_RESPONSE_INVALID', status: 502,
+    await expect(tcFetchHomeworkActivitiesPage({}, 10001, 1, 50, {})).resolves.toMatchObject({
+      homework_activities: [{ id: 20001 }, { id: 20002 }],
+      total: 2,
     });
   });
 
@@ -1246,6 +1267,14 @@ describe('tronClassScraper', () => {
       .resolves.toEqual(body.announcements);
     expect(https.request).toHaveBeenCalledTimes(1);
     expect(https.request.mock.calls[0][0].path).toBe('/api/announcement');
+  });
+
+  test('treats an empty site announcement list with page 0 as no announcements', async () => {
+    mockHttpsResponse({
+      body: JSON.stringify({ announcements: [], total: 0, page: 0, page_size: 50 }),
+    });
+    await expect(tcFetchAnnouncementsStrict({ session: 'fixture' }, { timeoutMs: 1_000 }))
+      .resolves.toEqual([]);
   });
 
   test('reads remaining site announcement pages instead of treating pagination as a failed source', async () => {

@@ -855,7 +855,7 @@ it.each(['returned', 'thrown'] as const)(
   async (failure) => {
     const { request, source, store } = setup();
     const courses = Array.from({ length: 5 }, (_, index) => ({
-      id: 10001 + index, name: `Course ${index + 1}`,
+      ...LMS_FIXTURE_COURSE, id: 10001 + index, name: `Course ${index + 1}`,
     }));
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
       options.status === 'ongoing' ? courses : []);
@@ -910,7 +910,7 @@ it.each(['returned', 'thrown', 'none'] as const)(
     const cached = structuredClone(store.docs.get(CACHE));
     const originalSession = structuredClone(store.docs.get(LMS));
     const courses = Array.from({ length: 5 }, (_, index) => ({
-      id: 10001 + index, name: `Course ${index + 1}`,
+      ...LMS_FIXTURE_COURSE, id: 10001 + index, name: `Course ${index + 1}`,
     }));
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
       options.status === 'ongoing' ? courses : []);
