@@ -29,7 +29,7 @@ test('management tasks use existing workspace links and never invent approval or
   assert.ok(operator.suggestions.every(question => !/核准|付款|退款|刪除|授權|批次/.test(question)));
   assert.match(operator.purpose, /管理操作請到管理工作區/);
   const staff = getAssistantRoleWorkflow('staff');
-  assert.deepEqual(staff.services.map(service => service.id), ['leave-review', 'teacher']);
+  assert.deepEqual(staff.services.map(service => service.id), ['leave-review', 'teacher-appeals']);
   assert.match(staff.purpose, /原工作區的指派資格/);
 });
 

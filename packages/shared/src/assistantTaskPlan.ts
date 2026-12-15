@@ -143,7 +143,8 @@ const capabilityDescriptions = {
   'leave-review': handoff('可開啟請假核閱；教師資格與每筆核閱仍由原頁確認。'),
   requests: handoff('可開啟本人申請進度；本助理尚未代送、撤回或變更任何申請。'),
   appeals: handoff('可開啟本人課程申訴；本助理尚未代查或代送申訴。'),
-  teacher: handoff('可開啟課務申訴審核；教師資格與審核操作仍由原頁確認。'),
+  teacher: handoff('可開啟授課工作台；教師資格與授課操作仍由原頁確認。'),
+  'teacher-appeals': handoff('可開啟課務申訴審核；教師資格與審核操作仍由原頁確認。'),
   'lost-found': {
     modes: ['read'],
     summary: '可依關鍵字查所選校園的平台失物招領，或查本人發布的刊登摘要；保留分頁與來源不可用狀態，不讀聯絡方式、不發布或聯絡他人，也不混用 TronClass 的舊刊登。',

@@ -272,6 +272,7 @@ test.each([
   ['leave-review', '/leave/review'],
   ['appeals', '/appeals'],
   ['teacher', '/teacher'],
+  ['teacher-appeals', '/teacher/appeals'],
   ['school-lms', '/school-lms'],
   ['assistant', '/ai-assistant'],
   ['account-deletion', '/account-deletion'],
