@@ -5,10 +5,18 @@ import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import type { TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { StudyAgenda } from './StudyAgenda';
 import type { StudyAgendaFilter } from './studyNavigation';
-const state = vi.hoisted(() => ({ load: vi.fn(), refresh: vi.fn(), planner: vi.fn() }));
+const state = vi.hoisted(() => ({
+  push: vi.fn(),
+  load: vi.fn(),
+  refresh: vi.fn(),
+  planner: vi.fn(),
+}));
 vi.mock('./StudyWorkloadPlanner', () => ({ StudyWorkloadPlanner: (props: unknown) => { state.planner(props); return <section aria-label="課業時間安排" />; } }));
 vi.mock('@/lib/usePersonalImports', () => ({ usePersonalImportScope: () => ({ scope: { owner: 'test', schoolId: 'pu' }, loading: false }), usePersonalImports: () => ({ ready: true, records: [] }) }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: state.push }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('./CourseUI', () => ({ useClasses: () => ({}) }));
 vi.mock('./Session', () => ({ useNuniSession: () => ({ refresh: state.refresh }) }));
 vi.mock('@/lib/useMaterialClientState', () => ({ useClientNow: () => Date.parse('2026-12-11T08:00:00+08:00') }));
@@ -37,6 +45,7 @@ function Harness({ school = snapshot }: { school?: TronClassSnapshot }) {
   return <StudyAgenda workspaces={[workspace]} schoolCoursework={coursework(school)} filter={filter} onFilter={setFilter} context="" />;
 }
 beforeEach(() => {
+  state.push.mockReset();
   window.history.replaceState({}, '', '/classroom');
   state.load.mockReset().mockResolvedValue({ tasks: [localTask], workspaces: [workspace], studiedCourseCount: 1, failedCourseIds: [], limitedCourseIds: [] });
 });
@@ -173,4 +182,13 @@ it('does not treat unknown course roles as an empty confirmed school agenda', as
   expect(await screen.findByText(/部分學校課程的修課身分尚未確認/)).toBeTruthy();
   expect(screen.queryByRole('link', { name: /學校待交作業/ })).toBeNull();
   expect(screen.queryByRole('heading', { name: '目前沒有待完成的項目' })).toBeNull();
+});
+
+it('opens preparation for school homework without offering it for submitted work', async () => {
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole('button', { name: '安排準備時間，學校待交作業' }));
+  expect(state.push).toHaveBeenCalledExactlyOnceWith(`/ai-assistant?q=${encodeURIComponent('幫我安排時間準備「學校待交作業」')}`);
+  fireEvent.click(within(screen.getByRole('group', { name: '篩選課業待辦' })).getByRole('button', { name: /已繳交／作答/ }));
+  expect(screen.getByRole('link', { name: /學校已交作業/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /安排準備時間/ })).toBeNull();
 });

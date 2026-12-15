@@ -30,13 +30,7 @@ vi.mock('@/lib/assistantPersonalReads', async original => {
 });
 
 const profiles = ['teacher', 'merchant', 'club', 'school', 'platform'] as const;
-const expectedHref = {
-  teacher: '/classroom?schoolId=pu',
-  merchant: '/merchant?schoolId=pu',
-  club: '/clubs?schoolId=pu',
-  school: '/classroom/account?schoolId=pu',
-  platform: '/admin?schoolId=pu',
-};
+const destination = { teacher: 'classroom', merchant: 'merchant', club: 'clubs', school: 'classroom/account', platform: 'admin' };
 const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
 const scope = { owner: 'platform:alice', schoolId: 'pu' };
 const grade = { id: 'grade-a', kind: 'grades', title: '學生匯入成績來源', schoolId: 'pu',
@@ -107,7 +101,7 @@ it.each(profiles.flatMap(profile => ['今天先做什麼？', '查我的待辦',
     send(question);
     await screen.findByText(/也可以給我明確日期、起訖時間與名稱/);
     const links = screen.getAllByRole('link').map(link => link.getAttribute('href'));
-    expect(links).toContain(expectedHref[profile]);
+    expect(links).toContain('/' + destination[profile] + '?schoolId=pu');
     expect(screen.queryByText(/學生匯入成績來源/)).toBeNull();
     expect(answerAssistantLocally).not.toHaveBeenCalled();
     expect(answerAssistantPersonalQuestion).not.toHaveBeenCalled();

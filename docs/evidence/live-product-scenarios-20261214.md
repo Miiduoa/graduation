@@ -93,7 +93,7 @@
 
 從專案根目錄執行 `pnpm --filter web exec vitest run`，依下列組合分批傳入相對於 `apps/web` 的檔案路徑：
 
-1. `src/features/assignments/AssignmentsPage.test.tsx`。
+1. `src/features/nuni/StudyAgenda.test.tsx`、`src/features/nuni/StudyAgenda.school.test.tsx`。
 2. `src/lib/server/tronClassSchoolIdentity.relayDecoding.test.ts`、`src/lib/server/tronClassSchoolIdentity.test.ts`、`src/lib/server/tronClassIdentityEvidence.test.ts`、`src/lib/server/tronClassSchoolSession.test.ts`、`src/lib/server/tronClassPlatformOwner.test.ts`。
 3. `src/features/nuni/Assistant.conversationNavigation.test.tsx`、`src/components/AssistantWorkspaceProvider.test.tsx`。
 4. `src/components/messaging/Messaging.test.tsx`、`src/features/nuni/assistant/useAssistantReplyNotice.test.tsx`、`src/features/nuni/assistant/conversationNavigation.test.ts`。
