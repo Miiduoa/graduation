@@ -322,6 +322,34 @@ describe('PU timetable only connection', () => {
     expect(f.read).not.toHaveBeenCalled();
   });
 
+  it('drops optional school audit so a near-budget session can still record the reconnect marker', async () => {
+    const f = fixture({ connected: true });
+    const report = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString() });
+    report.generalEducation[1].tables[0].rows = Array.from({ length: 60 }, () => ['學'.repeat(3_500)]);
+    const encoded = encodePuOfficialCreditAuditStorage(report);
+    const withAudit = {
+      ...f.docs.get(REF)!,
+      officialCreditAudit: encoded,
+      officialCreditAuditRevision: savedAudit().officialCreditAuditRevision,
+      mypuCookies: { MYPU: 'saved-private-mypu' },
+    };
+    const used = estimatePuSchoolDocumentBytes(REF, withAudit);
+    const pad = Math.max(0, PU_SCHOOL_DOCUMENT_BUDGET_BYTES - used + 64);
+    Object.assign(f.docs.get(REF)!, withAudit, { cookies: { portal: 'x'.repeat(pad) } });
+    const previous = structuredClone(f.docs.get(REF));
+    const bytes = estimatePuSchoolDocumentBytes(REF, previous);
+    expect(bytes).toBeGreaterThanOrEqual(PU_SCHOOL_DOCUMENT_BUDGET_BYTES);
+    expect(bytes).toBeLessThan(PU_SCHOOL_DOCUMENT_MAX_BYTES);
+    const result = await f.call({ action: 'connect', password: 'replacement' });
+    if (result.kind !== 'pu-timetable') throw new Error('Expected timetable snapshot');
+    expect(f.connect).toHaveBeenCalledTimes(1);
+    expect(f.docs.get(REF)).toMatchObject({
+      ownerUid: UID, studentId: STUDENT, timetableRevision: result.revision, cookies: { portal: 'fresh-secret' },
+    });
+    for (const key of ['officialCreditAudit', 'officialCreditAuditRevision', 'mypuCookies', 'pendingTimetableRevision'])
+      expect(f.docs.get(REF)).not.toHaveProperty(key);
+  });
+
   it('cannot revive an older pending login after a newer attempt fails', async () => {
     const f = fixture();
     const first = deferred<Awaited<ReturnType<PuTimetableSource['connect']>>>();

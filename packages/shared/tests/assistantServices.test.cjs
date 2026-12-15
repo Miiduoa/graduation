@@ -203,7 +203,7 @@ describe('assistant service destinations', () => {
     }
     assert.equal(getAssistantService('merchant').href, '/merchant');
     assert.equal(getAssistantService('merchant').access, 'merchant');
-    assert.equal(resolveAssistantServiceIntent('打開店家合作')?.service.id, 'merchant');
+    assert.equal(resolveAssistantServiceIntent('打開店家合作')?.service.id, 'merchant-start');
     assert.equal(resolveAssistantServiceIntent('打開店家申請')?.service.id, 'merchant-apply');
     assert.equal(resolveAssistantServiceIntent('打開門市工作區')?.service.id, 'merchant-workspace');
     for (const audience of [undefined, 'school', 'platform']) {
@@ -426,7 +426,7 @@ describe('assistant service command routing', () => {
     ['打開刪除帳號說明', 'account-deletion'],
     ['open account deletion page', 'account-deletion'],
     ['open account deletion guide', 'account-deletion'],
-    ['打開店家合作', 'merchant'],
+    ['打開店家合作', 'merchant-start'],
     ['打開管理員入口', 'admin'],
     ['打開私訊', 'messages'],
     ['打開通知', 'notifications'],

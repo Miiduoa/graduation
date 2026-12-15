@@ -712,14 +712,14 @@
   .campus > details > div {
     position: fixed;
     transform-origin: top center;
-    top: calc(var(--navigation-header-bottom, 64px) + 8px);
+    top: var(--navigation-header-bottom, 64px);
     left: max(12px, env(safe-area-inset-left, 0px));
     right: max(12px, env(safe-area-inset-right, 0px));
     width: auto;
     margin-top: 0;
     max-height: max(
-      0px,
-      calc(100dvh - var(--mobile-nav-offset, 72px) - var(--navigation-header-bottom, 64px) - 16px)
+      44px,
+      calc(100dvh - var(--mobile-nav-offset, 72px) - var(--navigation-header-bottom, 64px))
     );
   }
 
@@ -863,9 +863,9 @@
   }
 }
 
-/* Give school context and search their own row on phones. The previous
-   seven-target toolbar left the school name only 44px at 320px. */
-@media (max-width: 480px) {
+/* Give school context and search their own row on phones. Short windows keep
+   the compact toolbar so the campus picker close control stays in view. */
+@media (max-width: 480px) and (min-height: 481px) {
   .header {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:

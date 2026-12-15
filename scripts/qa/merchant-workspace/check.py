@@ -33,7 +33,7 @@ ACTIVE = A + "&section=orders&queue=active"
 A_NAME = "日常食堂／學生活動中心一樓"
 B_NAME = "日常食堂／圖書館旁外帶門市"
 A_LINK = "管理門市：學生活動中心一樓"
-B_LINK = "管理門市：圖書館旁外帶門市"
+B_LINK = "繼續開店設定：圖書館旁外帶門市"
 ACCESS_ERROR = "目前無法取得這間門市的管理權限。請重新讀取，或返回我的門市。"
 SCENARIOS = [
     {"name": "desktop-light", "width": 1440, "height": 1000, "theme": "light"},
@@ -208,6 +208,7 @@ async def verify_drafts_and_access(page, report):
     await page.get_by_role("link", name=link_name("返回我的門市")).click()
     await page.get_by_role("link", name=link_name(B_LINK)).click()
     await wait_store(page, B_NAME)
+    await page.get_by_role("button", name="前往建立菜單", exact=True).click()
     draft = page.get_by_label("品項 1 名稱", exact=True)
     draft_value = "圖書館門市的手作便當草稿"
     await draft.fill(draft_value)
@@ -219,6 +220,7 @@ async def verify_drafts_and_access(page, report):
     await page.get_by_role("link", name=link_name("返回我的門市")).click()
     await page.get_by_role("link", name=link_name(B_LINK)).click()
     await wait_store(page, B_NAME)
+    await page.get_by_role("button", name="前往建立菜單", exact=True).click()
     await expect(draft).to_have_value(draft_value)
     await page.get_by_role("navigation", name="門市工作").get_by_role("link", name=link_name("訂單與收銀")).click()
     await expect(page.get_by_role("heading", name="這間門市尚未開放訂單工作台", exact=True)).to_be_visible()

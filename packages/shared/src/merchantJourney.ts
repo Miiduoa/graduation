@@ -16,6 +16,18 @@ export function isMerchantWorkspaceOperational(
   );
 }
 
+/** First-prep stores that still need opening settings, menu, then activation. */
+export function isMerchantWorkspacePreparing(
+  workspace: Pick<NuniMerchantWorkspace, 'activated' | 'merchantStatus' | 'locationStatus' | 'publicAccess'>,
+): boolean {
+  return (
+    !workspace.activated &&
+    workspace.merchantStatus === 'suspended' &&
+    workspace.locationStatus === 'suspended' &&
+    !workspace.publicAccess
+  );
+}
+
 export function merchantApplicationNextStep(state: MerchantApplicationState): string {
   return {
     submitted: '已收到申請，請在這裡查看後續審核進度，不必再次送件。',
@@ -93,13 +105,7 @@ export function merchantOverviewNextStep({
       section: 'applications',
     };
   }
-  const preparing = workspaces.filter(
-    (item) =>
-      !item.activated &&
-      item.merchantStatus === 'suspended' &&
-      item.locationStatus === 'suspended' &&
-      !item.publicAccess,
-  );
+  const preparing = workspaces.filter(isMerchantWorkspacePreparing);
   if (preparing.length) {
     return {
       title: `${preparing.length} 間門市待完成開店準備`,

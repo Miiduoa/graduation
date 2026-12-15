@@ -172,7 +172,7 @@ function LoginForm({
   );
   const publicDestination = isPublicCampusPath(taskPath);
   const merchantTask =
-    !reconnect && ['/merchant', '/merchant/apply', '/merchant/workspace'].includes(taskPath);
+    !reconnect && ['/merchant', '/merchant/apply', '/merchant/start', '/merchant/workspace'].includes(taskPath);
   const directoryDestination = href('/search');
   const guestDestination = publicDestination ? destination : directoryDestination;
   useEffect(() => {

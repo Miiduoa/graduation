@@ -110,6 +110,9 @@ it.each(['school', 'platform'] as const)(
     expect(getQuickCampusActions('打開在 nuni 開店', false, audience)).toEqual([
       expect.objectContaining({ href: '/merchant/start', serviceId: 'merchant-start', access: 'public' }),
     ]);
+    expect(getQuickCampusActions('打開店家合作', false, audience)).toEqual([
+      expect.objectContaining({ href: '/merchant/start', serviceId: 'merchant-start', access: 'public' }),
+    ]);
     expect(getQuickCampusActions('打開店家工作區', false, audience)).toEqual([
       expect.objectContaining({ href: '/merchant', serviceId: 'merchant', access: 'account' }),
     ]);
