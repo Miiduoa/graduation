@@ -1841,7 +1841,9 @@ async def check_home_font_preference(page):
             welcome = page.get_by_role('region', name=guest_welcome_title('pu'), exact=True)
             elements = {
                 'welcome title': welcome.get_by_role('heading', name=guest_welcome_title('pu'), exact=True),
-                'welcome body': welcome.locator('p').first,
+                'service label': welcome.get_by_role(
+                    'link', name='查公車，路線與到站時間', exact=True,
+                ).get_by_text('查公車', exact=True),
                 'welcome action': welcome.get_by_role("link", name=link_name('查看所有校園服務')),
                 'timetable action': welcome.get_by_role("link", name=link_name('匯入我的課表')),
                 'page title': today.get_by_role('heading', name='今天', exact=True),

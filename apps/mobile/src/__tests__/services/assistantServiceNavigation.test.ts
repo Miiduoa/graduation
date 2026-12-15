@@ -263,7 +263,7 @@ test('school administration and generic groups are not substituted for platform 
   });
   expect(mobileAssistantServiceDestination('merchant', 'campus', nav)).toEqual({
     kind: 'web',
-    url: 'https://nuni.tw/merchant/workspace?view=locations',
+    url: 'https://nuni.tw/merchant',
   });
 });
 
