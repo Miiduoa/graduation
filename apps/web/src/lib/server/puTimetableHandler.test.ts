@@ -7,6 +7,8 @@ import { dispatchFnRequest, type FnRuntime } from './fnDispatch';
 import { getCloudFunctionUrl } from '../cloudFunctions';
 import { resetUidRateLimitForTests } from './uidRateLimit';
 import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
+import { createPuOfficialCreditAuditHandler, type PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
+import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 
 const UID = 'pu-410000001';
 const STUDENT = '410000001';
@@ -21,8 +23,9 @@ const timetable = () => ({ success: true, semester: '1151', courses: structuredC
 const auth = { uid: UID, token: { schoolId: 'pu', role: 'student' } };
 const liveSession = () => ({ ownerUid: UID, studentId: STUDENT, cookies: { portal: 'school-secret' },
   expiresAt: new Date(NOW + 60_000), timetableRevision: revision, purpose: 'timetable' });
+const auditReport = () => officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString() });
 const savedAudit = (bindingRevision = 'school-session') => ({
-  officialCreditAudit: officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString() }),
+  officialCreditAudit: encodePuOfficialCreditAuditStorage(auditReport()),
   officialCreditAuditRevision: createHash('sha256').update(JSON.stringify([revision, bindingRevision])).digest('hex').slice(0, 32),
   mypuCookies: { MYPU: 'saved-private-mypu' },
 });
@@ -249,21 +252,33 @@ describe('PU timetable only connection', () => {
         firebase: { sign_in_provider: 'custom' },
       } };
     }
+    const read = vi.fn<PuOfficialCreditAuditSource['read']>();
+    const audit = createPuOfficialCreditAuditHandler({ db: f.db, source: { read }, now: () => NOW });
+    const before = await audit({ auth: requestAuth, data: { action: 'saved' } });
+    expect(before.snapshot).toEqual(auditReport());
     f.connect.mockRejectedValueOnce(Object.assign(new Error('private-html'), { kind: 'credentials' }));
     await expect(f.handle({ auth: requestAuth, data: { action: 'connect', password: 'wrong' } }))
       .rejects.toMatchObject({ details: { code: 'PU_TIMETABLE_CREDENTIALS' } });
     expect(f.docs.get(REF)).toMatchObject({ ...liveSession(), ...saved });
     expect(f.docs.get(REF)).not.toHaveProperty('pendingTimetableRevision');
+    expect(f.docs.get(REF)?.officialCreditAudit).toHaveProperty('report.generalEducation.1.tables.0.rows', [
+      { cells: ['人文', '6'] }, { cells: ['科學', '4'] },
+    ]);
+    expect(decodePuOfficialCreditAuditStorage(f.docs.get(REF)?.officialCreditAudit)).toEqual(auditReport());
+    const after = await audit({ auth: requestAuth, data: { action: 'saved' } });
+    expect(after).toEqual(before);
+    expect(JSON.stringify(after)).not.toMatch(/saved-private-mypu|school-secret|cookies|pu-official-credit-audit-storage|"cells"/i);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it.each(['student', 'scope', 'cookies', 'future', 'schema'])('does not restore an invalid saved audit after a failed reconnect: %s', async invalid => {
     const f = fixture({ connected: true });
     const saved = savedAudit();
-    if (invalid === 'student') saved.officialCreditAudit.studentId = '499999999';
+    if (invalid === 'student') saved.officialCreditAudit.report.studentId = '499999999';
     if (invalid === 'scope') saved.officialCreditAuditRevision = savedAudit('b'.repeat(32)).officialCreditAuditRevision;
     if (invalid === 'cookies') saved.mypuCookies.MYPU = 'bad\nvalue';
-    if (invalid === 'future') saved.officialCreditAudit.fetchedAt = new Date(NOW + 60_001).toISOString();
-    if (invalid === 'schema') Object.assign(saved.officialCreditAudit, { rawHtml: '<html>private</html>' });
+    if (invalid === 'future') saved.officialCreditAudit.report.fetchedAt = new Date(NOW + 60_001).toISOString();
+    if (invalid === 'schema') Object.assign(saved.officialCreditAudit.report, { rawHtml: '<html>private</html>' });
     Object.assign(f.docs.get(REF)!, saved);
     f.connect.mockRejectedValueOnce(Object.assign(new Error('private-html'), { kind: 'credentials' }));
     await expect(f.call({ action: 'connect', password: 'wrong' })).rejects.toThrow();

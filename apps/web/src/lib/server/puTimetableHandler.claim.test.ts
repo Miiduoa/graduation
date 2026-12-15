@@ -5,6 +5,8 @@ import { createPuTimetableHandler, type PuTimetableFirestore, type PuTimetableSo
 import { puTimetableLoginHandoffPath, type PuTimetableLoginCapture, type PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
 import { createPuTimetableLoginHandoff } from './puTimetableLoginHandoff';
 import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
+import { createPuOfficialCreditAuditHandler, type PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
+import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 
 vi.mock('server-only', () => ({}));
 
@@ -56,10 +58,18 @@ function previousSession(): Data {
 }
 
 function fixture(options: { result?: PuTimetableLoginCapture | null; connected?: boolean; legacy?: boolean; signal?: AbortSignal } = {}) {
+  const captured = options.result === undefined ? capture() : options.result;
+  let stored: PuTimetableLoginHandoffRecord['result'] = null;
+  if (captured) {
+    const { officialCreditAudit, ...rest } = captured;
+    stored = { ...rest, ...(officialCreditAudit ? {
+      officialCreditAudit: encodePuOfficialCreditAuditStorage(officialCreditAudit),
+    } : {}) };
+  }
   const record: PuTimetableLoginHandoffRecord = {
     version: 1, purpose: 'timetable-login', ownerKey: OWNER, bindingRevision: BINDING_REVISION,
     studentId: STUDENT, createdAt: new Date(CREATED_AT), expiresAt: new Date(FETCHED_AT + 600_000),
-    timetableRevision: TIMETABLE_REVISION, result: options.result === undefined ? capture() : options.result,
+    timetableRevision: TIMETABLE_REVISION, result: stored,
   };
   const docs = new Map<string, Data>([
     [PROFILE, { schoolId: 'pu', studentId: STUDENT, role: 'student' }],
@@ -201,7 +211,11 @@ describe('PU login timetable handoff', () => {
     }, { db: f.db, now: () => NOW });
     const path = puTimetableLoginHandoffPath(receipt.token)!;
     const pending = f.docs.get(path)!;
-    expect(pending.result).toMatchObject({ officialCreditAudit, mypuCookies });
+    const encoded = encodePuOfficialCreditAuditStorage(officialCreditAudit);
+    expect(pending.result).toMatchObject({ officialCreditAudit: encoded, mypuCookies });
+    expect(pending.result).toHaveProperty('officialCreditAudit.report.generalEducation.1.tables.0.rows', [
+      { cells: ['人文', '6'] }, { cells: ['科學', '4'] },
+    ]);
     const result = await f.call({ action: 'claim-login', token: receipt.token });
     expect(result).toMatchObject({
       kind: 'pu-timetable-login-result', connection: { connected: true, revision: pending.timetableRevision },
@@ -209,10 +223,19 @@ describe('PU login timetable handoff', () => {
     });
     expect(f.docs.get(SESSION)).toMatchObject({
       ownerUid: UID, studentId: STUDENT, timetableRevision: pending.timetableRevision,
-      cookies: { portal: 'login-private-cookie' }, officialCreditAudit, mypuCookies,
+      cookies: { portal: 'login-private-cookie' }, officialCreditAudit: encoded, mypuCookies,
       officialCreditAuditRevision: hash(JSON.stringify([pending.timetableRevision, BINDING_REVISION])).slice(0, 32),
     });
     expect(f.docs.get(path)).toMatchObject({ claimedUid: UID });
+    expect(decodePuOfficialCreditAuditStorage(f.docs.get(SESSION)?.officialCreditAudit)).toEqual(officialCreditAudit);
+    const read = vi.fn<PuOfficialCreditAuditSource['read']>();
+    const audit = createPuOfficialCreditAuditHandler({ db: f.db, source: { read }, now: () => NOW });
+    const saved = await audit({ auth: f.auth, data: { action: 'saved' } });
+    expect(saved).toMatchObject({ connected: true, snapshot: officialCreditAudit,
+      revision: hash(JSON.stringify([pending.timetableRevision, BINDING_REVISION])).slice(0, 32) });
+    expect(saved.snapshot?.generalEducation[1].tables[0].rows).toEqual([['人文', '6'], ['科學', '4']]);
+    expect(JSON.stringify(saved)).not.toMatch(/login-private|cookie|identity|pu-official-credit-audit-storage|"cells"/i);
+    expect(read).not.toHaveBeenCalled();
     expect(JSON.stringify([receipt, result])).not.toMatch(/cookie|private-mypu|officialCreditAudit|earnedCreditsSubtotal|studentId/i);
     expect(JSON.stringify(receipt)).not.toContain(STUDENT);
     expect(f.source.read).not.toHaveBeenCalled();

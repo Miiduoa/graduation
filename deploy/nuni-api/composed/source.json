@@ -78,7 +78,7 @@
     },
     "apps/api/src/public-cafeterias/merchantMode.ts": {
       "source": "packages/shared/src/merchantMode.ts",
-      "sha256": "445ea7541b94fa5f365fcceb46f28b90fc93b3ec23b1e57a243122babc796b56"
+      "sha256": "dbdfcbc54aec5456aedaed2a9e6b8750269465006cd12402f6ceef11d76e8f35"
     },
     "apps/api/src/public-cafeterias/routes.ts": {
       "source": "deploy/nuni-api/public-cafeterias/routes.ts",

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { decodePuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
+import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 import { assertTronClassSchoolSessionGrant, readTronClassSchoolSessionClaims } from '@campus/shared/src/tronClassSchoolSessionGrant';
 import { decodePuTimetableSnapshot, type PuTimetableConnection, type PuTimetableLoginClaimResult, type PuTimetableSnapshot } from '../puTimetable';
 import type { CallableRequest } from './groupInviteHandlers';
@@ -263,7 +263,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
           const fetchedAt = Number(capture.fetchedAt);
           const expiresAt = fetchedAt + SESSION_TTL_MS;
           const snapshot = snapshotOf(capture.timetable, uid, pending.timetableRevision, expiresAt, fetchedAt);
-          const audit = decodePuOfficialCreditAudit(capture.officialCreditAudit);
+          const audit = decodePuOfficialCreditAuditStorage(capture.officialCreditAudit);
           const mypuCookies = schoolSessionCookies(capture.mypuCookies);
           const officialCreditAudit = audit && mypuCookies && audit.studentId === studentId &&
             audit.summaryAvailability === 'available' && Date.parse(audit.fetchedAt) <= claimedAt + 60_000 &&
@@ -279,7 +279,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
             ownerUid: uid, studentId, purpose: 'timetable', cookies,
             timetableRevision: pending.timetableRevision,
             createdAt: new Date(createdAt), expiresAt: new Date(expiresAt),
-            ...(officialCreditAudit && mypuCookies ? { officialCreditAudit, mypuCookies,
+            ...(officialCreditAudit && mypuCookies ? { officialCreditAudit: encodePuOfficialCreditAuditStorage(officialCreditAudit), mypuCookies,
               officialCreditAuditRevision: digest(JSON.stringify([
                 pending.timetableRevision, claims.bindingRevision,
               ])).slice(0, 32) } : {}),
@@ -337,7 +337,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
       const priorData = prior.exists ? prior.data() : undefined;
       if (priorData && priorData.ownerUid !== uid) mismatch();
       const completed = ownedSession(ref, priorData, uid, studentId, now());
-      const savedAudit = decodePuOfficialCreditAudit(completed?.data.officialCreditAudit);
+      const savedAudit = decodePuOfficialCreditAuditStorage(completed?.data.officialCreditAudit);
       const savedMypuCookies = schoolSessionCookies(completed?.data.mypuCookies);
       const bindingRevision = request.auth?.token?.bindingRevision;
       const auditRevision = completed ? digest(JSON.stringify([
@@ -347,7 +347,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         completed.data.officialCreditAuditRevision === auditRevision && savedAudit.studentId === studentId &&
         savedAudit.summaryAvailability === 'available' && Date.parse(savedAudit.fetchedAt) <= now() + 60_000 &&
         Date.parse(savedAudit.fetchedAt) < completed.expiresAt
-        ? { officialCreditAudit: savedAudit, officialCreditAuditRevision: auditRevision, mypuCookies: savedMypuCookies } : {};
+        ? { officialCreditAudit: encodePuOfficialCreditAuditStorage(savedAudit), officialCreditAuditRevision: auditRevision, mypuCookies: savedMypuCookies } : {};
       // A failed newer attempt may restore a completed session, never an older
       // attempt's pending marker (which would revive a superseded password POST).
       // Keep its verified audit too; only a successful replacement changes scope.

@@ -1,12 +1,14 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
+import { decodePuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
 import { createPuTimetableLoginHandoff, puTimetableLoginHandoffPath,
   PU_TIMETABLE_LOGIN_TTL_MS, type PuTimetableLoginCapture } from './puTimetableLoginHandoff';
 import { decodePuTimetableLoginReceipt } from '../puTimetable';
 import type { PuTimetableFirestore } from './puTimetableHandler';
 import { CAMPUS_LOGIN_HANDOFF_COLLECTION } from './campusLoginHandoff';
 import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
+import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 
 vi.mock('server-only', () => ({}));
 
@@ -80,11 +82,33 @@ it('carries the verified official audit privately with the login timetable', asy
   Object.assign(f.input.result, { officialCreditAudit, mypuCookies });
   const receipt = await f.write();
   expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
-  expect(f.docs.get(puTimetableLoginHandoffPath(receipt.token)!)?.result).toMatchObject({
-    officialCreditAudit, mypuCookies,
+  const stored = f.docs.get(puTimetableLoginHandoffPath(receipt.token)!)?.result as Record<string, unknown>;
+  expect(stored).toMatchObject({
+    officialCreditAudit: encodePuOfficialCreditAuditStorage(officialCreditAudit), mypuCookies,
     timetable: { success: true, semester: '1151', courses: [expect.objectContaining({ code: 'DB1' }), expect.objectContaining({ code: 'CAP1' })] },
   });
+  expect(stored.officialCreditAudit).toHaveProperty('report.generalEducation.1.tables.0.rows', [
+    { cells: ['人文', '6'] }, { cells: ['科學', '4'] },
+  ]);
+  expect(decodePuOfficialCreditAuditStorage(stored.officialCreditAudit)).toEqual(officialCreditAudit);
+  expect(f.input.result.officialCreditAudit).toEqual(officialCreditAudit);
   expect(JSON.stringify(receipt)).not.toMatch(/cookie|synthetic-private|officialCreditAudit|earnedCreditsSubtotal|studentId|410000001/i);
+});
+
+it('keeps the login timetable when the otherwise valid official report exceeds the storage budget', async () => {
+  const f = fixture();
+  const officialCreditAudit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString() });
+  officialCreditAudit.generalEducation[1].tables[0].rows = Array.from({ length: 100 }, () => ['x'.repeat(7_999)]);
+  expect(decodePuOfficialCreditAudit(officialCreditAudit)).not.toBeNull();
+  Object.assign(f.input.result, { officialCreditAudit, mypuCookies: { MYPU: 'oversized-private-mypu' } });
+  const receipt = await f.write();
+  expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
+  const stored = f.docs.get(puTimetableLoginHandoffPath(receipt.token)!)?.result;
+  expect(stored).toMatchObject({ cookies: { portal: 'synthetic-school-cookie' }, fetchedAt: NOW - 15_000,
+    timetable: { success: true, semester: '1151', courses: [expect.objectContaining({ code: 'DB1' }), expect.objectContaining({ code: 'CAP1' })] } });
+  expect(stored).not.toHaveProperty('officialCreditAudit');
+  expect(stored).not.toHaveProperty('mypuCookies');
+  expect(JSON.stringify([receipt, stored])).not.toContain('oversized-private-mypu');
 });
 
 it('omits another student audit and its MYPU cookie while retaining the verified timetable', async () => {

@@ -5,9 +5,10 @@ import { decodePuTimetableSnapshot, type PuTimetableLoginReceipt } from '../puTi
 import { schoolSessionCookies } from './academicRecordsHandlers';
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { canonicalizePuStudentId } from './puIdentity';
+import { encodePuOfficialCreditAuditStorage, type PuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 import type { PuTimetableFirestore } from './puTimetableHandler';
 import { PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath,
-  type PuTimetableLoginCapture, type PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
+  type PuTimetableLoginCapture, type PuTimetableStoredLoginCapture, type PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
 export { PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath } from './puTimetableLoginScope';
 export type { PuTimetableLoginCapture, PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
 
@@ -16,7 +17,7 @@ const REVISION = /^[a-f0-9]{32}$/;
 const OWNER = /^platform:(pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
-function cleanCapture(value: PuTimetableLoginCapture | null, revision: string, studentId: string, now: number): PuTimetableLoginCapture | null {
+function cleanCapture(value: PuTimetableLoginCapture | null, revision: string, studentId: string, now: number): PuTimetableStoredLoginCapture | null {
   if (!value || !Number.isSafeInteger(value.fetchedAt) || value.fetchedAt > now + 60_000 ||
       value.fetchedAt <= now - PU_TIMETABLE_LOGIN_TTL_MS) return null;
   const cookies = schoolSessionCookies(value.cookies);
@@ -32,9 +33,14 @@ function cleanCapture(value: PuTimetableLoginCapture | null, revision: string, s
   if (!parsed) return null;
   const audit = decodePuOfficialCreditAudit(value.officialCreditAudit);
   const mypuCookies = schoolSessionCookies(value.mypuCookies);
-  const officialCreditAudit = audit && mypuCookies && audit.studentId === studentId &&
+  const validAudit = audit && mypuCookies && audit.studentId === studentId &&
     audit.summaryAvailability === 'available' && Date.parse(audit.fetchedAt) <= now + 60_000 &&
     Date.parse(audit.fetchedAt) > now - PU_TIMETABLE_LOGIN_TTL_MS ? audit : null;
+  let officialCreditAudit: PuOfficialCreditAuditStorage | null = null;
+  if (validAudit) {
+    try { officialCreditAudit = encodePuOfficialCreditAuditStorage(validAudit); }
+    catch { /* An oversized optional audit must not discard the verified timetable. */ }
+  }
   return {
     cookies, fetchedAt: value.fetchedAt,
     timetable: { success: true, semester: parsed.semester, courses: parsed.courses, partial: parsed.partial },
