@@ -6,19 +6,21 @@
  *
  * Objects 287 / 289 touch:
  *   ALTER  public.platform_assistant_permissions  (table; 283)
- *   INSERT public.schema_migrations               (manifest row)
+ *   INSERT public.schema_migrations               (manifest row; neondb_owner)
  *   CREATE none — ADD COLUMN is metadata on the same table
  *
- * Login stays neondb_owner. SET LOCAL ROLE runs only after a read-only
- * check that the ALTER target is owned by nuni_migrator and
- * pg_has_role(session_user, owner, 'SET') is true (pg_auth_members
- * membership with SET). No GRANT / ALTER OWNER / ALTER ROLE.
+ * Login stays neondb_owner. migrate287289 --confirm may GRANT nuni_migrator
+ * TO neondb_owner when pg_has_role(neondb_owner, nuni_migrator, 'MEMBER') is
+ * false. No password, attribute, or other-role change. SET LOCAL ROLE runs
+ * before 287/289 DDL; RESET ROLE runs before the schema_migrations insert.
  *
- * --import as a preload intercepts BEGIN inside dist/migrate.js.
- * readonly-290.mjs imports inspectObjectOwners only (no SET ROLE).
+ * --import as a preload intercepts BEGIN / DDL / INSERT inside dist/migrate.js.
+ * readonly-290.mjs imports inspectObjectOwners only (no GRANT, no SET ROLE).
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 export const EXPECTED_LOGIN_ROLE = 'neondb_owner';
 export const EXPECTED_OBJECT_OWNER = 'nuni_migrator';
@@ -26,6 +28,29 @@ export const ALTER_TABLES = Object.freeze(['platform_assistant_permissions']);
 export const MANIFEST_TABLE = 'schema_migrations';
 export const TARGET_RELNAMES = Object.freeze([...ALTER_TABLES, MANIFEST_TABLE]);
 export const SET_LOCAL_ROLE_SQL = 'SET LOCAL ROLE nuni_migrator';
+export const RESET_ROLE_SQL = 'RESET ROLE';
+export const GRANT_MIGRATOR_SQL = 'GRANT nuni_migrator TO neondb_owner';
+export const ASSIGNMENT_MIGRATION_ID = '287_platform_assistant_assignment_permission';
+export const ASSIGNMENT_MIGRATION_CHECKSUM =
+  'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf';
+export const TRONCLASS_PERMISSION_ID = '289_platform_assistant_tronclass_permission';
+export const TRONCLASS_PERMISSION_CHECKSUM =
+  'dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75';
+export const IMAGE_MIGRATIONS_DIR = '/app/apps/api/dist/migrations';
+export const PINNED_MIGRATIONS = Object.freeze([
+  Object.freeze({
+    id: ASSIGNMENT_MIGRATION_ID,
+    checksum: ASSIGNMENT_MIGRATION_CHECKSUM,
+    mismatch: 'image-287-checksum-mismatch',
+    unreported: '287-checksum-unreported',
+  }),
+  Object.freeze({
+    id: TRONCLASS_PERMISSION_ID,
+    checksum: TRONCLASS_PERMISSION_CHECKSUM,
+    mismatch: 'image-289-checksum-mismatch',
+    unreported: '289-checksum-unreported',
+  }),
+]);
 
 export const OBJECT_OWNER_SQL = `
 -- nuni-287289-pg-class-owner
@@ -60,9 +85,19 @@ SELECT session_user AS session_user,
        ) AS auth_member
 `;
 
+export const MIGRATOR_MEMBERSHIP_SQL = `
+-- nuni-287289-migrator-membership
+SELECT pg_has_role('neondb_owner'::name, 'nuni_migrator'::name, 'MEMBER') AS is_member
+`;
+
 export const MANIFEST_INSERT_SQL = `
 -- nuni-287289-manifest-privilege
 SELECT has_table_privilege($1::name, 'public.schema_migrations', $2) AS can_insert
+`;
+
+export const PINNED_MIGRATIONS_SQL = `
+-- nuni-287289-pinned-migrations
+SELECT id, checksum FROM public.schema_migrations ORDER BY id
 `;
 
 function sqlTextFromQueryArgs(args) {
@@ -75,6 +110,16 @@ function sqlTextFromQueryArgs(args) {
 function isBegin(sql) {
   if (typeof sql !== 'string') return false;
   return sql.trim().replace(/;+\s*$/u, '').trim().toUpperCase() === 'BEGIN';
+}
+
+function isManifestInsert(sql) {
+  if (typeof sql !== 'string') return false;
+  return /\bINSERT\s+INTO\b/i.test(sql) && /schema_migrations/i.test(sql);
+}
+
+function looksLikeDdl(sql) {
+  if (typeof sql !== 'string') return false;
+  return /\bALTER\s+TABLE\b/i.test(sql);
 }
 
 function asBoolean(value) {
@@ -94,6 +139,14 @@ function objectRow(row) {
   };
 }
 
+function logSafe(event, fields = {}) {
+  const payload = JSON.stringify({ event, ...fields });
+  if (/:\/\//.test(payload) || /postgres(?:ql)?:\/\//i.test(payload)) {
+    throw new Error('record-leaked-url');
+  }
+  console.log(payload);
+}
+
 export function objectOwnerGate(inspection) {
   if (!inspection || !Array.isArray(inspection.objects)) {
     return 'object-owner-unreported';
@@ -107,7 +160,11 @@ export function objectOwnerGate(inspection) {
   const manifest = byName.get(MANIFEST_TABLE);
   if (!manifest || !manifest.owner) return 'object-missing';
   if (inspection.settable !== true) return 'owner-role-not-settable';
-  if (manifest.owner !== EXPECTED_OBJECT_OWNER && inspection.manifestInsertHeld !== true) {
+  if (
+    manifest.owner !== EXPECTED_OBJECT_OWNER
+    && manifest.owner !== EXPECTED_LOGIN_ROLE
+    && inspection.manifestInsertHeld !== true
+  ) {
     return 'schema-migrations-insert-not-held';
   }
   return null;
@@ -121,6 +178,7 @@ export function publicInspection(inspection) {
     objects: Array.isArray(inspection?.objects) ? inspection.objects : [],
     objectOwnerRole: inspection?.objectOwnerRole ?? null,
     objectOwnerSettable: inspection?.settable === true,
+    objectOwnerMember: inspection?.isMember === true,
     sessionUser: inspection?.sessionUser ?? null,
     manifestOwner: inspection?.manifestOwner ?? null,
     manifestInsertHeld: inspection?.manifestInsertHeld === true,
@@ -180,14 +238,67 @@ export async function inspectObjectOwners(query) {
   return inspection;
 }
 
+export async function probeNuniMigratorMembership(query) {
+  return ensureNuniMigratorGrant(query, { apply: false });
+}
+
+export async function ensureNuniMigratorGrant(query, { apply = false } = {}) {
+  const probed = await query(MIGRATOR_MEMBERSHIP_SQL);
+  const member = asBoolean(probed?.rows?.[0]?.is_member);
+  if (member) {
+    logSafe(apply ? 'migration.287289.migrator_grant' : 'migration.287289.migrator_grant_probe', {
+      member: true,
+      granted: false,
+    });
+    return { member: true, granted: false };
+  }
+  if (!apply) {
+    logSafe('migration.287289.migrator_grant_probe', {
+      member: false,
+      granted: false,
+    });
+    return { member: false, granted: false };
+  }
+  await query(GRANT_MIGRATOR_SQL);
+  logSafe('migration.287289.migrator_grant', {
+    member: true,
+    granted: true,
+  });
+  return { member: true, granted: true };
+}
+
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+export async function verifyPinned287289(query, {
+  readFile = readFileSync,
+  migrationsDir = IMAGE_MIGRATIONS_DIR,
+} = {}) {
+  const recorded = await query(PINNED_MIGRATIONS_SQL);
+  const rows = Array.isArray(recorded?.rows) ? recorded.rows : [];
+  if (rows.some((row) => typeof row?.id === 'string' && row.id.startsWith('286_'))) {
+    throw new Error('includes-286');
+  }
+  for (const pin of PINNED_MIGRATIONS) {
+    let bytes;
+    try {
+      bytes = readFile(join(migrationsDir, `${pin.id}.sql`));
+    } catch {
+      throw new Error(pin.unreported);
+    }
+    const checksum = sha256(bytes);
+    if (checksum !== pin.checksum) {
+      throw new Error(pin.mismatch);
+    }
+  }
+}
+
 export async function applySetLocalObjectOwner(query) {
   const inspection = await inspectObjectOwners(query);
   const gate = inspection.gate;
   if (gate) {
-    console.log(JSON.stringify({
-      event: 'migration.287289.object_owner_refused',
-      ...publicInspection(inspection),
-    }));
+    logSafe('migration.287289.object_owner_refused', publicInspection(inspection));
     throw new Error(gate);
   }
   try {
@@ -200,25 +311,71 @@ export async function applySetLocalObjectOwner(query) {
   if (role !== EXPECTED_OBJECT_OWNER) {
     throw new Error('owner-role-not-settable');
   }
-  console.log(JSON.stringify({
-    event: 'migration.287289.object_owner_role',
+  logSafe('migration.287289.object_owner_role', {
     ...publicInspection(inspection),
     currentUser: role,
-  }));
+  });
   return inspection;
 }
 
-export function interceptClientQuery(originalQuery) {
+export function interceptClientQuery(originalQuery, options = {}) {
+  const applyGrant = options.applyGrant !== false;
+  const verifyPins = options.verifyPins !== false;
+  const readFile = options.readFile ?? readFileSync;
+  const migrationsDir = options.migrationsDir ?? IMAGE_MIGRATIONS_DIR;
+  let grantEnsured = false;
+  let afterBegin = false;
+  let roleSet = false;
+
   return function (...args) {
-    const result = originalQuery.apply(this, args);
-    if (!isBegin(sqlTextFromQueryArgs(args))) return result;
-    if (!result || typeof result.then !== 'function') {
-      return Promise.reject(new Error('object-owner-unreported'));
+    const sql = sqlTextFromQueryArgs(args);
+    const bound = (text, params) => originalQuery.call(this, text, params);
+
+    if (isBegin(sql)) {
+      return Promise.resolve().then(async () => {
+        if (applyGrant && !grantEnsured) {
+          await ensureNuniMigratorGrant(bound, { apply: true });
+          grantEnsured = true;
+        }
+        const result = originalQuery.apply(this, args);
+        if (!result || typeof result.then !== 'function') {
+          throw new Error('object-owner-unreported');
+        }
+        const value = await result;
+        afterBegin = true;
+        roleSet = false;
+        if (verifyPins) {
+          await verifyPinned287289(bound, { readFile, migrationsDir });
+        }
+        return value;
+      });
     }
-    return result.then(async (value) => {
-      await applySetLocalObjectOwner((text, params) => originalQuery.call(this, text, params));
-      return value;
-    });
+
+    if (isManifestInsert(sql)) {
+      return Promise.resolve().then(async () => {
+        if (roleSet) {
+          await originalQuery.call(this, RESET_ROLE_SQL);
+          roleSet = false;
+        }
+        afterBegin = false;
+        return originalQuery.apply(this, args);
+      });
+    }
+
+    if (afterBegin && looksLikeDdl(sql)) {
+      afterBegin = false;
+      return Promise.resolve().then(async () => {
+        await applySetLocalObjectOwner(bound);
+        roleSet = true;
+        return originalQuery.apply(this, args);
+      });
+    }
+
+    if (afterBegin) {
+      afterBegin = false;
+    }
+
+    return originalQuery.apply(this, args);
   };
 }
 

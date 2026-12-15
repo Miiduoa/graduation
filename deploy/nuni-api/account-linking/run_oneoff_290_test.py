@@ -68,6 +68,7 @@ def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290
                      baseline_registered=True, baseline_checksum=BASELINE_CHECKSUM,
                      baseline_expected=BASELINE_CHECKSUM,
                      object_owners=None, object_owner_settable=True,
+                     object_owner_member=None,
                      manifest_insert_held=True, object_owner_gate=None,
                      object_owner_role=None, manifest_owner=None):
     if pending is None:
@@ -138,6 +139,9 @@ def readonly290_logs(registered288=True, checksum288=CHECKSUM_288, registered290
         'objectOwners': owners,
         'objectOwnerRole': object_owner_role,
         'objectOwnerSettable': object_owner_settable,
+        'objectOwnerMember': (
+            object_owner_settable if object_owner_member is None else object_owner_member
+        ),
         'manifestOwner': manifest_owner,
         'manifestInsertHeld': manifest_insert_held,
         'objectOwnerGate': object_owner_gate,

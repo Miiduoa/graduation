@@ -197,6 +197,7 @@ export async function reportMigrations({ query, image, baselineChecksum }) {
       objectOwners: owners.objects,
       objectOwnerRole: owners.objectOwnerRole,
       objectOwnerSettable: owners.objectOwnerSettable,
+      objectOwnerMember: owners.objectOwnerMember,
       manifestOwner: owners.manifestOwner,
       manifestInsertHeld: owners.manifestInsertHeld,
       objectOwnerGate: owners.gate,

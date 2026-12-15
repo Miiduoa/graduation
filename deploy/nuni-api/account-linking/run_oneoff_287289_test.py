@@ -32,6 +32,18 @@ neonctl_ok = two90.neonctl_ok
 readonly290_logs = two90.readonly290_logs
 sequence_logs = two90.sequence_logs
 
+
+def neonctl_list_then_create(existing=None, **kwargs):
+    create = neonctl_ok(**kwargs)
+
+    def answer(argv):
+        if argv[:2] == ['neonctl', 'branches'] and 'list' in argv:
+            payload = [] if existing is None else existing
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload) + '\n', stderr='')
+        return create(argv)
+
+    return answer
+
 CHECKSUM_288 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
 CHECKSUM_290 = '0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd'
 CHECKSUM_287 = 'b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf'
@@ -208,6 +220,8 @@ class Oneoff287289Tests(unittest.TestCase):
         dry = next(event for event in events if event['event'] == 'oneoff.288.dry_run')
         self.assertTrue(dry['restorePointFirst'])
         self.assertTrue(dry['restorePoint'].startswith('pre-287289-prod-'))
+        self.assertEqual(dry['restorePointReuseIfPresent'], oneoff.RESTORE_POINT_287289_EXISTING)
+        self.assertEqual(dry['restorePointListArgv'][:3], ['neonctl', 'branches', 'list'])
         self.assertEqual(dry['expectedPending'], [ID_287, ID_289])
         migrate_plan = next(plan for plan in plans if plan['mode'] == 'migrate')
         preflight = next(plan for plan in plans if plan['mode'] == 'timeout-preflight')
@@ -233,7 +247,7 @@ class Oneoff287289Tests(unittest.TestCase):
             readonly=[
                 pending_287_289_logs(unexpected=['001_initial']),
                 applied_287_289_logs(),
-            ])), neonctl=neonctl_ok())
+            ])), neonctl=neonctl_list_then_create())
         with tempfile.TemporaryDirectory() as directory:
             code, output, record = self.live_migrate(runner, directory)
             self.assertEqual(code, oneoff.EXIT_OK, output)
@@ -261,7 +275,7 @@ class Oneoff287289Tests(unittest.TestCase):
     def test_live_runs_restore_point_then_preflight_then_migrate_then_verifies(self):
         runner = Runner(FakeFly(sequence_logs(
             readonly=[pending_287_289_logs(), applied_287_289_logs()])),
-            neonctl=neonctl_ok())
+            neonctl=neonctl_list_then_create())
         with tempfile.TemporaryDirectory() as directory:
             code, output, record = self.live_migrate(runner, directory)
             self.assertEqual(code, oneoff.EXIT_OK, output)
@@ -269,9 +283,12 @@ class Oneoff287289Tests(unittest.TestCase):
             self.assertEqual(saved['id'], RESTORE_ID)
         steps = [step.rsplit('-', 1)[0] for step in runner.order]
         self.assertEqual(steps, [
-            'nuni-287289-readonly', 'neonctl', 'nuni-287289-timeout-preflight',
+            'nuni-287289-readonly', 'neonctl', 'neonctl',
+            'nuni-287289-timeout-preflight',
             'nuni-287289-migrate', 'nuni-290-readonly',
         ])
+        self.assertEqual(runner.neon_calls[0][:3], ['neonctl', 'branches', 'list'])
+        self.assertEqual(runner.neon_calls[1][:3], ['neonctl', 'branches', 'create'])
         completed = next(event for event in self.events(output)
                          if event['event'] == 'oneoff.287289.migrate_completed')
         self.assertTrue(completed['verified'])
@@ -281,12 +298,58 @@ class Oneoff287289Tests(unittest.TestCase):
         self.assertEqual(completed['imageChecksum289'], CHECKSUM_289)
         self.assertFalse(completed['switchImage'])
 
+    def test_reuses_existing_restore_point_instead_of_creating_another_branch(self):
+        existing_id = 'br-existing-restore-1a2b'
+        existing = [{
+            'id': existing_id,
+            'name': oneoff.RESTORE_POINT_287289_EXISTING,
+            'parent_id': oneoff.NEON_PRODUCTION_BRANCH,
+            'created_at': '2026-12-14T17:34:00Z',
+        }]
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=[pending_287_289_logs(), applied_287_289_logs()])),
+            neonctl=neonctl_list_then_create(existing=existing))
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(runner, directory)
+            self.assertEqual(code, oneoff.EXIT_OK, output)
+            saved = json.loads((record / oneoff.RESTORE_POINT_287289_RECORD).read_text())
+            self.assertEqual(saved['id'], existing_id)
+            self.assertEqual(saved['name'], oneoff.RESTORE_POINT_287289_EXISTING)
+        self.assertEqual(len(runner.neon_calls), 1)
+        self.assertEqual(runner.neon_calls[0][:3], ['neonctl', 'branches', 'list'])
+        restored = next(event for event in self.events(output)
+                        if event['event'] == 'oneoff.287289.restore_point')
+        self.assertTrue(restored['reused'])
+        self.assertNotIn('postgresql://', output)
+
+    def test_gate_reports_owner_role_not_settable_and_grants_when_membership_is_missing(self):
+        report = oneoff.parse_readonly290_logs(
+            pending_287_289_logs(object_owner_settable=False, object_owner_member=False))
+        self.assertEqual(oneoff.object_owner_gate_reason(report), 'owner-role-not-settable')
+        self.assertFalse(report['objectOwnerMember'])
+        self.assertEqual(oneoff.migrate287289_refusals(report), [])
+        runner = Runner(FakeFly(sequence_logs(
+            readonly=[
+                pending_287_289_logs(object_owner_settable=False, object_owner_member=False),
+                applied_287_289_logs(),
+            ])), neonctl=neonctl_list_then_create())
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self.live_migrate(runner, directory)
+            self.assertEqual(code, oneoff.EXIT_OK, output)
+            self.assertTrue((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
+        self.assertFalse(any(
+            event['event'] == 'oneoff.287289.migrate_refused'
+            for event in self.events(output)
+        ))
+        self.assertNotIn('postgresql://', output)
+
     def test_gate_refuses_when_the_object_owner_is_not_settable(self):
         report = oneoff.parse_readonly290_logs(
-            pending_287_289_logs(object_owner_settable=False))
+            pending_287_289_logs(object_owner_settable=False, object_owner_member=True))
         self.assertEqual(oneoff.migrate287289_refusals(report), ['owner-role-not-settable'])
         runner = Runner(FakeFly(sequence_logs(
-            readonly=pending_287_289_logs(object_owner_settable=False))))
+            readonly=pending_287_289_logs(
+                object_owner_settable=False, object_owner_member=True))))
         with tempfile.TemporaryDirectory() as directory:
             code, output, record = self.live_migrate(runner, directory)
             self.assertFalse((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
@@ -316,6 +379,7 @@ class Oneoff287289Tests(unittest.TestCase):
         report = oneoff.parse_readonly290_logs(pending_287_289_logs())
         self.assertEqual(report['objectOwnerRole'], 'nuni_migrator')
         self.assertTrue(report['objectOwnerSettable'])
+        self.assertTrue(report['objectOwnerMember'])
         self.assertEqual(oneoff.object_owner_gate_reason(report), None)
         self.assertEqual(oneoff.migrate287289_refusals(report), [])
 
@@ -362,7 +426,7 @@ class Oneoff287289Tests(unittest.TestCase):
         self.assertEqual(report['checksumDrift'], [])
         self.assertFalse(oneoff.migrate287289_verified(report))
         runner = Runner(FakeFly(sequence_logs(
-            readonly=[pending_287_289_logs(), after])), neonctl=neonctl_ok())
+            readonly=[pending_287_289_logs(), after])), neonctl=neonctl_list_then_create())
         with tempfile.TemporaryDirectory() as directory:
             code, output, record = self.live_migrate(runner, directory)
             self.assertTrue((record / oneoff.RESTORE_POINT_287289_RECORD).exists())
@@ -401,6 +465,7 @@ class Oneoff287289Tests(unittest.TestCase):
     def test_restore_point_name_uses_taipei_time(self):
         moment = datetime(2026, 12, 14, 16, 5, tzinfo=timezone.utc)
         self.assertEqual(oneoff.restore_point_287289_name(moment), 'pre-287289-prod-20261215-0005')
+        self.assertEqual(oneoff.RESTORE_POINT_287289_EXISTING, 'pre-287289-prod-20261215-0134')
 
 
 if __name__ == '__main__':

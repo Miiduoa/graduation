@@ -1,17 +1,33 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
   ALTER_TABLES,
+  ASSIGNMENT_MIGRATION_CHECKSUM,
+  ASSIGNMENT_MIGRATION_ID,
+  EXPECTED_LOGIN_ROLE,
   EXPECTED_OBJECT_OWNER,
+  GRANT_MIGRATOR_SQL,
   MANIFEST_TABLE,
+  MIGRATOR_MEMBERSHIP_SQL,
   OBJECT_OWNER_SQL,
+  PINNED_MIGRATIONS_SQL,
+  RESET_ROLE_SQL,
   ROLE_SETTABLE_SQL,
   SET_LOCAL_ROLE_SQL,
   TARGET_RELNAMES,
+  TRONCLASS_PERMISSION_CHECKSUM,
+  TRONCLASS_PERMISSION_ID,
   applySetLocalObjectOwner,
+  ensureNuniMigratorGrant,
   inspectObjectOwners,
   interceptClientQuery,
   objectOwnerGate,
+  probeNuniMigratorMembership,
+  verifyPinned287289,
 } from './object-owner-287289.mjs';
 
 function ownerRow(name, owner, kind = 'table') {
@@ -25,18 +41,60 @@ function defaultObjects(owner = EXPECTED_OBJECT_OWNER) {
   ];
 }
 
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SQL_287 = join(
+  HERE, '..', 'assistant-permissions', `${ASSIGNMENT_MIGRATION_ID}.sql`,
+);
+const SQL_289 = join(
+  HERE, '..', 'assistant-permissions', `${TRONCLASS_PERMISSION_ID}.sql`,
+);
+
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function pinnedFiles(overrides = {}) {
+  const files = {
+    [`${ASSIGNMENT_MIGRATION_ID}.sql`]: Buffer.from('alter-287'),
+    [`${TRONCLASS_PERMISSION_ID}.sql`]: Buffer.from('alter-289'),
+    ...overrides,
+  };
+  return {
+    files,
+    readFile(path) {
+      const name = String(path).split('/').pop();
+      if (!Object.hasOwn(files, name)) {
+        const error = new Error('ENOENT');
+        error.code = 'ENOENT';
+        throw error;
+      }
+      return files[name];
+    },
+  };
+}
+
+function matchingFiles() {
+  return pinnedFiles({
+    [`${ASSIGNMENT_MIGRATION_ID}.sql`]: readFileSync(SQL_287),
+    [`${TRONCLASS_PERMISSION_ID}.sql`]: readFileSync(SQL_289),
+  });
+}
+
 function fakeQuery({
   owner = EXPECTED_OBJECT_OWNER,
   settable = true,
   member = true,
   authMember = true,
+  grantMember,
   manifestInsertHeld = true,
   objects,
   failSetRole = false,
   currentUserAfter,
+  registered = [],
 } = {}) {
   const calls = [];
   const current = { user: 'neondb_owner' };
+  const membership = { member: grantMember ?? member };
   const query = async (sql, params) => {
     const text = String(sql);
     calls.push({ text, params });
@@ -47,18 +105,33 @@ function fakeQuery({
       return { rows: objects ?? defaultObjects(owner) };
     }
     if (text.includes('nuni-287289-role-settable')) {
+      const nowMember = membership.member;
       return {
         rows: [{
           session_user: 'neondb_owner',
           current_user: current.user,
-          can_set_role: settable,
-          is_member: member,
-          auth_member: authMember,
+          can_set_role: nowMember && settable,
+          is_member: nowMember,
+          auth_member: nowMember && authMember,
         }],
       };
     }
+    if (text.includes('nuni-287289-migrator-membership')) {
+      return { rows: [{ is_member: membership.member }] };
+    }
     if (text.includes('nuni-287289-manifest-privilege')) {
       return { rows: [{ can_insert: manifestInsertHeld }] };
+    }
+    if (text.includes('nuni-287289-pinned-migrations')) {
+      return { rows: registered };
+    }
+    if (text === GRANT_MIGRATOR_SQL) {
+      membership.member = true;
+      return { rows: [] };
+    }
+    if (text === RESET_ROLE_SQL) {
+      current.user = 'neondb_owner';
+      return { rows: [] };
     }
     if (text === SET_LOCAL_ROLE_SQL) {
       if (failSetRole) throw new Error('permission denied to set role');
@@ -68,9 +141,12 @@ function fakeQuery({
     if (text.startsWith('SELECT current_user')) {
       return { rows: [{ role: currentUserAfter ?? current.user }] };
     }
+    if (/\bALTER\s+TABLE\b/i.test(text) || /\bINSERT\s+INTO\b/i.test(text)) {
+      return { rows: [] };
+    }
     throw new Error(`unexpected-sql:${text.slice(0, 80)}`);
   };
-  return { calls, query };
+  return { calls, query, membership };
 }
 
 async function captureLogs(fn) {
@@ -92,11 +168,17 @@ test('287 and 289 only alter platform_assistant_permissions and insert schema_mi
     'schema_migrations',
   ]);
   assert.equal(EXPECTED_OBJECT_OWNER, 'nuni_migrator');
+  assert.equal(EXPECTED_LOGIN_ROLE, 'neondb_owner');
   assert.equal(SET_LOCAL_ROLE_SQL, 'SET LOCAL ROLE nuni_migrator');
+  assert.equal(RESET_ROLE_SQL, 'RESET ROLE');
+  assert.equal(GRANT_MIGRATOR_SQL, 'GRANT nuni_migrator TO neondb_owner');
+  assert.equal(GRANT_MIGRATOR_SQL.includes('PASSWORD'), false);
+  assert.equal(GRANT_MIGRATOR_SQL.includes('ALTER ROLE'), false);
   assert.match(OBJECT_OWNER_SQL, /pg_class/);
   assert.match(OBJECT_OWNER_SQL, /pg_namespace/);
   assert.match(ROLE_SETTABLE_SQL, /pg_has_role/);
   assert.match(ROLE_SETTABLE_SQL, /pg_auth_members/);
+  assert.match(MIGRATOR_MEMBERSHIP_SQL, /pg_has_role\('neondb_owner'::name, 'nuni_migrator'::name, 'MEMBER'\)/);
   assert.equal(OBJECT_OWNER_SQL.includes('GRANT'), false);
   assert.equal(OBJECT_OWNER_SQL.includes('ALTER'), false);
 });
@@ -108,6 +190,19 @@ test('nuni_migrator owner that is settable opens the gate', async () => {
   assert.equal(inspection.settable, true);
   assert.equal(inspection.objectOwnerRole, 'nuni_migrator');
   assert.equal(objectOwnerGate(inspection), null);
+});
+
+test('schema_migrations owned by neondb_owner still opens the gate after RESET ROLE', async () => {
+  const { query } = fakeQuery({
+    objects: [
+      ownerRow('platform_assistant_permissions', EXPECTED_OBJECT_OWNER),
+      ownerRow(MANIFEST_TABLE, EXPECTED_LOGIN_ROLE),
+    ],
+    manifestInsertHeld: false,
+  });
+  const inspection = await inspectObjectOwners(query);
+  assert.equal(inspection.gate, null);
+  assert.equal(inspection.manifestOwner, 'neondb_owner');
 });
 
 test('nuni_migrator owner that is not settable is owner-role-not-settable', async () => {
@@ -145,25 +240,177 @@ test('applySetLocalObjectOwner issues SET LOCAL ROLE when the gate is open', asy
   assert.equal(lines.join('\n').includes('postgresql://'), false);
 });
 
+test('probe and readonly membership checks never GRANT', async () => {
+  const { query, calls } = fakeQuery({ grantMember: false, member: false });
+  const { value, lines } = await captureLogs(() => probeNuniMigratorMembership(query));
+  assert.deepEqual(value, { member: false, granted: false });
+  assert.equal(calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
+  assert.equal(calls.some((call) => call.text.includes('nuni-287289-migrator-membership')), true);
+  assert.match(lines.join('\n'), /migrator_grant_probe/);
+  assert.equal(lines.join('\n').includes('GRANT nuni_migrator'), false);
+  assert.equal(lines.join('\n').includes('postgresql://'), false);
+
+  const inspect = fakeQuery({ member: false, settable: false, authMember: false });
+  await inspectObjectOwners(inspect.query);
+  assert.equal(inspect.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
+});
+
+test('GRANT is skipped when neondb_owner is already a member', async () => {
+  const { query, calls } = fakeQuery({ grantMember: true });
+  const { value, lines } = await captureLogs(
+    () => ensureNuniMigratorGrant(query, { apply: true }),
+  );
+  assert.deepEqual(value, { member: true, granted: false });
+  assert.equal(calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
+  assert.match(lines.join('\n'), /migrator_grant/);
+});
+
+test('GRANT nuni_migrator TO neondb_owner runs only when membership is missing', async () => {
+  const { query, calls } = fakeQuery({ grantMember: false });
+  const { value, lines } = await captureLogs(
+    () => ensureNuniMigratorGrant(query, { apply: true }),
+  );
+  assert.deepEqual(value, { member: true, granted: true });
+  assert.equal(calls.some((call) => call.text === GRANT_MIGRATOR_SQL), true);
+  assert.equal(calls.some((call) => /PASSWORD|ALTER ROLE|NOREPLICATION/i.test(call.text)), false);
+  assert.equal(lines.join('\n').includes('postgresql://'), false);
+});
+
 test('BEGIN intercept sets the object owner role then lets the caller continue', async () => {
   const inner = fakeQuery();
-  const client = { query: interceptClientQuery(inner.query) };
-  const { lines } = await captureLogs(() => client.query('BEGIN'));
+  const client = {
+    query: interceptClientQuery(inner.query, { applyGrant: false, verifyPins: false }),
+  };
+  const { lines } = await captureLogs(async () => {
+    await client.query('BEGIN');
+    await client.query('ALTER TABLE public.platform_assistant_permissions ADD COLUMN x boolean');
+  });
   assert.equal(inner.calls[0].text, 'BEGIN');
   assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), true);
+  const setAt = inner.calls.findIndex((call) => call.text === SET_LOCAL_ROLE_SQL);
+  const alterAt = inner.calls.findIndex((call) => /\bALTER\s+TABLE\b/i.test(call.text));
+  assert.equal(setAt < alterAt, true);
   assert.match(lines.join('\n'), /object_owner_role/);
+});
+
+test('RESET ROLE precedes the schema_migrations insert', async () => {
+  const inner = fakeQuery();
+  const client = {
+    query: interceptClientQuery(inner.query, { applyGrant: false, verifyPins: false }),
+  };
+  await captureLogs(async () => {
+    await client.query('BEGIN');
+    await client.query('ALTER TABLE public.platform_assistant_permissions ADD COLUMN x boolean');
+    await client.query('INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)', [
+      ASSIGNMENT_MIGRATION_ID,
+      ASSIGNMENT_MIGRATION_CHECKSUM,
+    ]);
+  });
+  const texts = inner.calls.map((call) => call.text);
+  const resetAt = texts.indexOf(RESET_ROLE_SQL);
+  const insertAt = texts.findIndex((text) => /\bINSERT\s+INTO\b/i.test(text));
+  assert.equal(resetAt >= 0, true);
+  assert.equal(insertAt >= 0, true);
+  assert.equal(resetAt < insertAt, true);
+  assert.equal(texts.includes(GRANT_MIGRATOR_SQL), false);
 });
 
 test('BEGIN intercept refuses a non-settable owner without SET LOCAL ROLE', async () => {
   const inner = fakeQuery({ settable: false, member: false, authMember: false });
-  const client = { query: interceptClientQuery(inner.query) };
-  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /owner-role-not-settable/));
+  const client = {
+    query: interceptClientQuery(inner.query, { applyGrant: false, verifyPins: false }),
+  };
+  await captureLogs(() => assert.rejects(
+    () => client.query('BEGIN').then(() => client.query(
+      'ALTER TABLE public.platform_assistant_permissions ADD COLUMN x boolean',
+    )),
+    /owner-role-not-settable/,
+  ));
   assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
 });
 
 test('BEGIN intercept refuses an unexpected owner without SET LOCAL ROLE', async () => {
   const inner = fakeQuery({ owner: 'cloud_admin' });
-  const client = { query: interceptClientQuery(inner.query) };
-  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /object-owner-mismatch/));
+  const client = {
+    query: interceptClientQuery(inner.query, { applyGrant: false, verifyPins: false }),
+  };
+  await captureLogs(() => assert.rejects(
+    () => client.query('BEGIN').then(() => client.query(
+      'ALTER TABLE public.platform_assistant_permissions ADD COLUMN x boolean',
+    )),
+    /object-owner-mismatch/,
+  ));
   assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
+});
+
+test('checksum mismatch aborts before SET LOCAL ROLE or INSERT', async () => {
+  const inner = fakeQuery();
+  const files = pinnedFiles();
+  const client = {
+    query: interceptClientQuery(inner.query, {
+      applyGrant: false,
+      verifyPins: true,
+      readFile: files.readFile,
+      migrationsDir: '/tmp/nuni-287289-pins',
+    }),
+  };
+  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /image-287-checksum-mismatch/));
+  assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
+  assert.equal(inner.calls.some((call) => /\bINSERT\s+INTO\b/i.test(call.text)), false);
+  assert.equal(inner.calls.some((call) => call.text === GRANT_MIGRATOR_SQL), false);
+});
+
+test('a registered 286 row aborts the migrate transaction', async () => {
+  const inner = fakeQuery({
+    registered: [{ id: '286_forbidden', checksum: '0'.repeat(64) }],
+  });
+  const client = {
+    query: interceptClientQuery(inner.query, {
+      applyGrant: false,
+      verifyPins: true,
+      readFile: matchingFiles().readFile,
+      migrationsDir: '/tmp/nuni-287289-pins',
+    }),
+  };
+  await captureLogs(() => assert.rejects(() => client.query('BEGIN'), /includes-286/));
+  assert.equal(inner.calls.some((call) => call.text === SET_LOCAL_ROLE_SQL), false);
+});
+
+test('verifyPinned287289 accepts the pinned 287 and 289 files', async () => {
+  const inner = fakeQuery();
+  const files = matchingFiles();
+  assert.equal(sha256(files.files[`${ASSIGNMENT_MIGRATION_ID}.sql`]), ASSIGNMENT_MIGRATION_CHECKSUM);
+  assert.equal(sha256(files.files[`${TRONCLASS_PERMISSION_ID}.sql`]), TRONCLASS_PERMISSION_CHECKSUM);
+  await verifyPinned287289(inner.query, {
+    readFile: files.readFile,
+    migrationsDir: '/tmp/nuni-287289-pins',
+  });
+  assert.equal(inner.calls.some((call) => call.text.includes('nuni-287289-pinned-migrations')), true);
+});
+
+test('migrate intercept GRANTs once then SET ROLE / RESET ROLE around DDL and insert', async () => {
+  const inner = fakeQuery({ grantMember: false, member: false, settable: true, authMember: true });
+  const files = matchingFiles();
+  const client = {
+    query: interceptClientQuery(inner.query, {
+      applyGrant: true,
+      verifyPins: true,
+      readFile: files.readFile,
+      migrationsDir: '/tmp/nuni-287289-pins',
+    }),
+  };
+  const { lines } = await captureLogs(async () => {
+    await client.query('BEGIN');
+    await client.query('ALTER TABLE public.platform_assistant_permissions ADD COLUMN x boolean');
+    await client.query('INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)');
+  });
+  const texts = inner.calls.map((call) => call.text);
+  assert.equal(texts.includes(GRANT_MIGRATOR_SQL), true);
+  assert.equal(texts.indexOf(GRANT_MIGRATOR_SQL) < texts.indexOf('BEGIN'), true);
+  assert.equal(texts.includes(SET_LOCAL_ROLE_SQL), true);
+  assert.equal(texts.indexOf(SET_LOCAL_ROLE_SQL) < texts.findIndex((text) => /\bALTER\s+TABLE\b/i.test(text)), true);
+  assert.equal(texts.indexOf(RESET_ROLE_SQL) < texts.findIndex((text) => /\bINSERT\s+INTO\b/i.test(text)), true);
+  assert.equal(texts.filter((text) => text === GRANT_MIGRATOR_SQL).length, 1);
+  assert.equal(lines.join('\n').includes('postgresql://'), false);
+  assert.match(PINNED_MIGRATIONS_SQL, /schema_migrations/);
 });

@@ -394,6 +394,7 @@ test('reportMigrations runs inside BEGIN READ ONLY and only reads', async () => 
   assert.equal(client.transactionState, 'committed');
   assert.equal(client.statements[0], 'BEGIN READ ONLY');
   assert.equal(value.objectOwnerSettable, true);
+  assert.equal(value.objectOwnerMember, true);
   assert.equal(value.objectOwnerRole, 'nuni_migrator');
   assert.deepEqual(value.objectOwners.map(row => row.name).sort(), [
     'platform_assistant_permissions',
@@ -408,6 +409,7 @@ test('reportMigrations runs inside BEGIN READ ONLY and only reads', async () => 
   const completed = lines.map(line => JSON.parse(line))
     .find(event => event.event === 'migration.290.readonly_completed');
   assert.equal(completed.objectOwnerSettable, true);
+  assert.equal(completed.objectOwnerMember, true);
   assert.equal(completed.objectOwnerGate, null);
 });
 
@@ -421,6 +423,7 @@ test('reportMigrations records when the object owner is not settable or is the w
     baselineChecksum: BASELINE_CHECKSUM,
   }));
   assert.equal(closedReport.value.objectOwnerSettable, false);
+  assert.equal(closedReport.value.objectOwnerMember, false);
   assert.equal(closedReport.value.objectOwnerGate, 'owner-role-not-settable');
 
   const other = fakeClient([{ id: MIGRATION_ID, checksum: MIGRATION_CHECKSUM }], {
