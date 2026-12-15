@@ -11,6 +11,7 @@ import {
   priorCalendarActionsVerified,
 } from './execution';
 import styles from './AssistantReply.module.css';
+import { HoldToConfirm } from './HoldToConfirm';
 import { assistantActionDisplayStatus } from './taskPresentation';
 import type { V2ActionState, V2ActionStates, V2Card } from './types';
 
@@ -25,6 +26,14 @@ function supportedCard(card: V2Card): boolean {
     card.tool === 'propose_personal_event' ||
     card.tool === 'propose_open_page' ||
     card.tool === 'propose_food_order'
+  );
+}
+
+/** Irreversible actions are confirmed by a deliberate hold, not a tap. */
+function needsDeliberateConfirm(card: V2Card): boolean {
+  return (
+    card.tool === 'propose_assignment_submission' ||
+    (card.tool === 'propose_food_order' && card.args.mode === 'order')
   );
 }
 
@@ -497,6 +506,15 @@ export function AssistantCard({
     );
   }
   const phase = cardPhase(card, state);
+  const deliberate = needsDeliberateConfirm(card);
+  const confirmDisabled =
+    pending || confirmationDisabled || !priorCalendarActionsVerified(cards, index, states);
+  const confirmLabel =
+    card.tool === 'propose_assignment_submission'
+      ? '確認繳交這段原文'
+      : state
+        ? '重試原確認'
+        : '確認';
   return (
     <article
       className={`${styles.card} ${compact ? styles.compactCard : ''}`}
@@ -543,20 +561,25 @@ export function AssistantCard({
       )}
       {(canConfirmAction(state) || state?.status === 'absent') && (
         <div className={styles.actions}>
-          {canConfirmAction(state) && (
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={
-                pending ||
-                confirmationDisabled ||
-                !priorCalendarActionsVerified(cards, index, states)
-              }
-              onClick={() => onConfirm([card])}
-            >
-              {card.tool === 'propose_assignment_submission' ? '確認繳交這段原文' : state ? '重試原確認' : '確認'}
-            </button>
-          )}
+          {canConfirmAction(state) &&
+            (deliberate ? (
+              <HoldToConfirm
+                className={styles.primary}
+                disabled={confirmDisabled}
+                onConfirm={() => onConfirm([card])}
+              >
+                {confirmLabel}
+              </HoldToConfirm>
+            ) : (
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={confirmDisabled}
+                onClick={() => onConfirm([card])}
+              >
+                {confirmLabel}
+              </button>
+            ))}
           <button
             type="button"
             className={styles.secondary}
