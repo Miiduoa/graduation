@@ -157,6 +157,7 @@ python3 deploy/nuni-api/build.py --campus-login-candidate --admin-operations \
 - `@campus/contracts` 的 `platform-ops`、`user-facing-api-error` 測試通過；`@campus/api` 與 `@campus/contracts` 型別檢查通過。
 - 文案、設計、來源切片、裝置端 AI 邊界四個檢查通過。錯誤碼文案檢查在套補丁前後都是同樣的 5 項未解決，新增的錯誤碼都有對應文案。
 - 新路徑沒登入時回 401，是由上面兩個新測試檔逐條確認的。既有的「所有路徑預設都要登入」檢查在基底上就停在更前面的一條點餐路徑（見下），走不到新路徑。
+- `0003`（疊在 `0002` 之上，同樣在 PGlite）：`platform-ops-accounts.test.ts` 22 項走真的 HTTP 與登入，涵蓋每條路徑的 401／403、完全比對、稽核不記信箱、停用後對方 session 失效、各種拒絕與不能移除最後一位；`platform-ops-audit-account-actions-migration.test.ts` 10 項，證明 291 只在 272 的清單上動手，267 的清單、少一個、多一個、重複、已跑過、夾帶別的條件、找不到、另一條 CHECK 都會整支停下。連同 `platform-ops-admin-operations.test.ts`、`school-invites.test.ts`、`app.test.ts`、資料庫與 schema 相關測試共 18 個檔：188 項通過、14 項略過（需要真的 PostgreSQL）、1 項失敗；那 1 項是下表的 `app.test.ts`（`ONLINE_ORDERING_DISABLED`），在基底上一樣失敗。`@campus/api`、`@campus/contracts` 型別檢查通過，錯誤碼文案檢查和套用前一樣是那 5 項。
 - 回歸：套完兩份補丁後重跑 52 個測試檔，包含被改動程式的既有測試、登入與帳號、權限矩陣、`app.test.ts`、migration 鏈與 schema 驗證。共 407 項：348 項通過、3 項略過（其中一個檔案需要真的 PostgreSQL）、56 項失敗。失敗的 56 項在未套補丁的基底上以同樣條件重跑，測試名稱與錯誤訊息逐項相同（見下表）。
 
 沒有驗證的：
