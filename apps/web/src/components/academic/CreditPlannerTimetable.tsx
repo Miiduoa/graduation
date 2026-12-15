@@ -3,8 +3,11 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
+import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import { useClientNow } from '@/lib/useMaterialClientState';
+import { useTronClassTimetable } from '@/lib/useTronClassTimetable';
 import {
   loadPersonalTimetable,
   PERSONAL_TIMETABLE_CHANGE,
@@ -49,6 +52,17 @@ export function CreditPlannerTimetable({
   const now = useClientNow();
   const uid = userId ?? auth.user?.uid ?? null;
   const owner = importScope.scope.owner;
+  const connectEnabled = useTronClassConnectEnabled();
+  const nuni = useOptionalNuniSession();
+  const session = nuni?.session && !nuni.loading && !nuni.error && !nuni.pendingLogout
+    ? { accountId: nuni.session.platformAccountId, context: nuni.session.context }
+    : null;
+  const tronclass = useTronClassTimetable({
+    session,
+    schoolId,
+    paused: !connectEnabled || !!nuni?.loading || !!nuni?.error,
+    loginRevision: nuni?.session?.courseworkRevision,
+  });
   const [timetable, setTimetable] = useState<StoredTimetable | null>(null);
   const [loadError, setLoadError] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -85,15 +99,19 @@ export function CreditPlannerTimetable({
     };
   }, [importScope.loading, uid, schoolId, owner]);
 
+  const snapshot = tronclass.view.snapshot;
+  const snapshotPending = !snapshot && (tronclass.view.phase === 'checking' || tronclass.view.phase === 'reading');
   const courses = useMemo(() => {
     if (now === null || !loaded || loadError) return [];
     return creditPlannerTimetableCourses(
-      personalTimetablePlannerSources(timetable, imported.records, schoolId),
+      personalTimetablePlannerSources(
+        timetable, imported.records, schoolId, snapshot, new Date(now),
+      ),
       new Date(now),
     );
-  }, [now, loaded, loadError, timetable, imported.records, schoolId]);
+  }, [now, loaded, loadError, timetable, imported.records, schoolId, snapshot]);
 
-  const reading = importScope.loading || now === null || !loaded;
+  const reading = importScope.loading || now === null || !loaded || (snapshotPending && courses.length === 0);
 
   function applyFromTimetable() {
     try {

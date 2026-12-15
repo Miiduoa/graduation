@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isUnscheduledTimetableImport,
   parsePersonalImport,
   personalImportErrorMessage,
   personalImportKey,
@@ -212,6 +213,42 @@ describe('personal import parsing preserves evidence', () => {
     });
     expect(parsed.rows[0].dayOfWeek).toBeUndefined();
     expect(parsed.issues).toContainEqual(
+      expect.objectContaining({ code: 'invalid-weekday', severity: 'error' }),
+    );
+  });
+
+  it('accepts a TronClass course with no meeting times without requiring a weekday', () => {
+    const row: PersonalImportRow = {
+      id: 'tronclass-4-unscheduled',
+      kind: 'timetable',
+      title: '統計學(一)',
+      schoolId: 'pu',
+      academicYear: '115',
+      semester: '1',
+      credits: 3,
+      source: { type: 'file', name: 'TronClass', line: 1, rawText: '' },
+    };
+    expect(isUnscheduledTimetableImport(row)).toBe(true);
+    expect(errors(validatePersonalImportRow(row, timetable))).toEqual([]);
+    expect(errors(planPersonalImport([], [row], batch).issues)).toEqual([]);
+  });
+
+  it('still requires a weekday for TronClass meetings that already have times', () => {
+    const row: PersonalImportRow = {
+      id: 'tronclass-1-5-0910-1200-loc',
+      kind: 'timetable',
+      title: '資料庫管理',
+      schoolId: 'pu',
+      academicYear: '115',
+      semester: '1',
+      startPeriod: 2,
+      endPeriod: 4,
+      startTime: '09:10',
+      endTime: '12:00',
+      source: { type: 'file', name: 'TronClass', line: 1, rawText: '星期五 09:10-12:00' },
+    };
+    expect(isUnscheduledTimetableImport(row)).toBe(false);
+    expect(errors(validatePersonalImportRow(row, timetable))).toContainEqual(
       expect.objectContaining({ code: 'invalid-weekday', severity: 'error' }),
     );
   });

@@ -190,6 +190,16 @@ describe('independent TronClass source', () => {
     expect(bindings.assertCurrent).toHaveBeenLastCalledWith('platform:owner', binding.revision, binding.userId);
   });
 
+  it('does not read homework for TronClass non-course spaces', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [course, { id: 109, name: '115(1) 學生學習社群', semester: null, status: 'ongoing' }] : []);
+    const snapshot = await reader('platform:owner', { revision: binding.revision });
+    expect(snapshot.courses.map(item => item.id)).toEqual([101, 109]);
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map(call => call[1])).toEqual([101]);
+    expect(snapshot.errors).toEqual([]);
+  });
+
   it('reads homework and contents for every listed course instead of marking a display cap as a failed source', async () => {
     const { reader, source } = setup();
     const rows = Array.from({ length: 41 }, (_, index) => ({

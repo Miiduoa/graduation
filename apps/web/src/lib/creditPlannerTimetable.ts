@@ -3,8 +3,11 @@ import {
   samePlannerSemester,
   type TimetablePlannerSource,
 } from '@campus/shared/src/creditPlannerTimetable';
+import { parseTronClassSemester } from '@campus/shared/src/imports/tronClassTimetable';
+import { isTronClassCurrentCourse } from '@campus/shared/src/tronClassCourseClassification';
 import { creditPlanStorageKey, emptyCreditPlan, restoreCreditPlan, type CreditPlan } from './creditPlanner';
 import type { StoredTimetable } from './timetable/store';
+import type { SavedTronClassTimetable } from './tronClassTimetableSnapshot';
 
 export * from '@campus/shared/src/creditPlannerTimetable';
 
@@ -19,6 +22,20 @@ function importIdOf(courseId: string): string {
 
 function namesMatch(left: string, right: string): boolean {
   return left.normalize('NFKC').trim() === right.normalize('NFKC').trim();
+}
+
+function normalizedCode(value: string | undefined): string {
+  return (value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+}
+
+function samePlannerCourse(
+  left: { name: string; courseCode?: string },
+  right: { name: string; courseCode?: string },
+): boolean {
+  const leftCode = normalizedCode(left.courseCode);
+  const rightCode = normalizedCode(right.courseCode);
+  if (leftCode && rightCode) return leftCode === rightCode;
+  return namesMatch(left.name, right.name);
 }
 
 function timetableTerm(timetable: StoredTimetable) {
@@ -36,11 +53,13 @@ function matchingImport(
   return rows.find((row) => namesMatch(row.title, course.name) && samePlannerSemester(term, row));
 }
 
-/** 個人課表與 kind=timetable 匯入列，供學分規劃讀取本學期課程。 */
+/** 個人課表、kind=timetable 匯入列與已儲存的 TronClass 本學期修課。 */
 export function personalTimetablePlannerSources(
   timetable: StoredTimetable | null,
   imports: readonly PersonalImportRecord[],
   schoolId: string,
+  tronclass?: Pick<SavedTronClassTimetable, 'courses'> | SavedTronClassTimetable['courses'] | null,
+  now = new Date(),
 ): TimetablePlannerSource[] {
   const sources: TimetablePlannerSource[] = [];
   const rows = imports.filter((row) => row.kind === 'timetable' && row.schoolId === schoolId);
@@ -55,6 +74,7 @@ export function personalTimetablePlannerSources(
         academicYear: sameTerm && imported ? imported.academicYear || timetable.meta.year : timetable.meta.year,
         semester: sameTerm && imported ? imported.semester || timetable.meta.semester : timetable.meta.semester,
         credits: sameTerm && imported ? imported.credits : undefined,
+        ...(sameTerm && imported?.courseCode ? { courseCode: imported.courseCode } : {}),
       });
     }
   }
@@ -64,7 +84,22 @@ export function personalTimetablePlannerSources(
       academicYear: row.academicYear,
       semester: row.semester,
       credits: row.credits,
+      ...(row.courseCode ? { courseCode: row.courseCode } : {}),
     });
+  }
+  const snapshotCourses = Array.isArray(tronclass) ? tronclass : tronclass?.courses ?? [];
+  for (const course of snapshotCourses) {
+    if (!isTronClassCurrentCourse(course, now)) continue;
+    const term = parseTronClassSemester(course.semester);
+    const source: TimetablePlannerSource = {
+      name: course.name,
+      academicYear: term?.academicYear,
+      semester: term?.semester,
+      credits: course.credit,
+      ...(course.code ? { courseCode: course.code } : {}),
+    };
+    if (sources.some((existing) => samePlannerCourse(existing, source))) continue;
+    sources.push(source);
   }
   return sources;
 }

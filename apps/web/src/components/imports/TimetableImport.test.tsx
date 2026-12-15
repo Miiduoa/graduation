@@ -129,14 +129,49 @@ it('reads TronClass courses with their schedule and preselects the ones it under
   expect(within(list).getByText('週五 2–4 節')).toBeTruthy();
   expect(within(list).getByText('資訊館302')).toBeTruthy();
   expect((screen.getByRole('checkbox', { name: '加入 資料庫管理' }) as HTMLInputElement).checked).toBe(true);
-  expect((screen.getByRole('checkbox', { name: '加入 服務學習' }) as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByRole('checkbox', { name: '加入 服務學習' }) as HTMLInputElement).checked).toBe(true);
+  expect(screen.getByText('未排時間')).toBeTruthy();
   expect(screen.getByText('115 學年度第 1 學期')).toBeTruthy();
-  expect((screen.getByRole('button', { name: '加入 1 堂課' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button', { name: '加入 2 堂課' }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it('does not offer TronClass non-course spaces for timetable import', async () => {
+  state.api.courses.mockResolvedValue({
+    kind: 'course-index', revision, fetchedAt: new Date().toISOString(), errors: [], partial: false,
+    courses: [
+      course({ scheduleText: '星期五 09:10-12:00 資訊館302' }),
+      course({ id: 9, name: '115(1) 學生學習社群', semester: null, code: '', teachers: [] }),
+    ],
+  });
+  render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  expect(screen.queryByText('115(1) 學生學習社群')).toBeNull();
+  expect(screen.getByRole('checkbox', { name: '加入 資料庫管理' })).toBeTruthy();
+});
+
+it('imports a TronClass course without meeting times as a no-time entry', async () => {
+  render(<TimetableImport />);
+  await screen.findByRole('heading', { name: 'TronClass 課程' });
+  expect((screen.getByRole('checkbox', { name: '加入 服務學習' }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
+  await screen.findByRole('heading', { name: '已加入 2 堂課' });
+  const [, rows] = state.save.mock.calls[0];
+  expect(rows).toEqual([
+    expect.objectContaining({ title: '資料庫管理', dayOfWeek: 5, startPeriod: 2, endPeriod: 4 }),
+    expect.objectContaining({
+      title: '服務學習',
+      academicYear: '115',
+      semester: '1',
+      id: 'tronclass-2-unscheduled',
+    }),
+  ]);
+  expect(rows[1].dayOfWeek).toBeUndefined();
 });
 
 it('lets the student fill in a missing time, then saves both courses at once', async () => {
   render(<TimetableImport />);
-  const group = await screen.findByRole('group', { name: '服務學習 上課時間' });
+  fireEvent.click(await screen.findByRole('button', { name: '修改 服務學習' }));
+  const group = screen.getByRole('group', { name: '服務學習 上課時間' });
   fireEvent.change(within(group).getByLabelText('星期'), { target: { value: '4' } });
   fireEvent.change(within(group).getByLabelText('開始節次'), { target: { value: '7' } });
   fireEvent.change(within(group).getByLabelText('結束節次'), { target: { value: '8' } });
@@ -266,7 +301,7 @@ it('rejects a save after the session owner changes and does not write the new le
   });
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   switchOwner(view);
   release();
@@ -287,8 +322,8 @@ it('rejects undo after the session owner changes and does not write the new ledg
   });
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
-  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
+  await screen.findByRole('heading', { name: '已加入 2 堂課' });
   expect(localStorage.getItem(personalImportsStorageKey({ owner: 'platform:pa_1', schoolId: 'pu' }))).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '復原' }));
   await waitFor(() => expect(state.undo).toHaveBeenCalled());
@@ -331,7 +366,7 @@ it('rejects a save after the same owner switches school and does not write the n
   const { release } = holdSave();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   state.scope = ntu;
   view.rerender(<TimetableImport />);
@@ -345,7 +380,7 @@ it('rejects a save after pendingLogout and does not write the ledger', async () 
   const { release } = holdSave();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   state.nuni.pendingLogout = true;
   view.rerender(<TimetableImport />);
@@ -358,7 +393,7 @@ it('rejects a save after the import screen unmounts and does not write the ledge
   const { release } = holdSave();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   view.unmount();
   release();
@@ -370,7 +405,7 @@ it('rejects a save after A→B→A and does not write the original ledger', asyn
   const { release } = holdSave();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   switchOwner(view);
   state.scope = alice;
@@ -385,8 +420,8 @@ it('rejects undo after A→B→A and does not write the other ledger', async () 
   const { release } = holdUndo();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
-  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
+  await screen.findByRole('heading', { name: '已加入 2 堂課' });
   expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '復原' }));
   await waitFor(() => expect(state.undo).toHaveBeenCalled());
@@ -414,11 +449,11 @@ it('saves when the scope stays the same while the lock is held', async () => {
   const { release } = holdSave();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   view.rerender(<TimetableImport />);
   release();
-  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  await screen.findByRole('heading', { name: '已加入 2 堂課' });
   expect(localStorage.getItem(personalImportsStorageKey(alice))).toBeTruthy();
 });
 
@@ -426,8 +461,8 @@ it('undoes when the scope stays the same while the lock is held', async () => {
   const { release } = holdUndo();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
-  await screen.findByRole('heading', { name: '已加入 1 堂課' });
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
+  await screen.findByRole('heading', { name: '已加入 2 堂課' });
   fireEvent.click(screen.getByRole('button', { name: '復原' }));
   await waitFor(() => expect(state.undo).toHaveBeenCalled());
   view.rerender(<TimetableImport />);
@@ -443,7 +478,7 @@ it('saves after StrictMode replays mount effects', async () => {
     </StrictMode>,
   );
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await screen.findByRole('heading', { name: /^已加入 \d 堂課$/ });
   expect(state.save).toHaveBeenCalled();
 });
@@ -470,7 +505,7 @@ it('rejects a save after the same account rotates session context', async () => 
   const { release } = holdSave();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   const rotated = 'd'.repeat(43);
   state.nuni.session = { ...state.nuni.session!, context: rotated };
@@ -485,7 +520,7 @@ it('rejects a save after the session enters an error state', async () => {
   const { release } = holdSave();
   const view = render(<TimetableImport />);
   await screen.findByRole('heading', { name: 'TronClass 課程' });
-  fireEvent.click(screen.getByRole('button', { name: '加入 1 堂課' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入 2 堂課' }));
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   state.nuni.error = '無法確認登入狀態，請重新連線後再試。';
   view.rerender(<TimetableImport />);
