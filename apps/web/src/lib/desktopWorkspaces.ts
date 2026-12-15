@@ -284,9 +284,9 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
         {
           id: 'appeals',
           label: '課務申訴審核',
-          href: '/teacher',
+          href: '/teacher/appeals',
           icon: 'announcements',
-          current: within(pathname, '/teacher'),
+          current: within(pathname, '/teacher/appeals'),
         },
       ];
     }

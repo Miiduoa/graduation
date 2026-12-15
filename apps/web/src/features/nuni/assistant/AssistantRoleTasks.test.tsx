@@ -122,7 +122,7 @@ it('keeps manager operations in the original workspace with the current school',
   expect(screen.getByRole('link', { name: '開啟平台管理' }).getAttribute('href')).toBe('/admin?schoolId=nthu');
   view.rerender(<AssistantRoleTasks context="staff" schoolId="pu" onContext={onContext} />);
   expect(screen.getByRole('link', { name: '開啟請假核閱' }).getAttribute('href')).toBe('/leave/review?schoolId=pu');
-  expect(screen.getByRole('link', { name: '開啟課務申訴審核' }).getAttribute('href')).toBe('/teacher?schoolId=pu');
+  expect(screen.getByRole('link', { name: '開啟課務申訴審核' }).getAttribute('href')).toBe('/teacher/appeals?schoolId=pu');
   expect(onContext).not.toHaveBeenCalled();
 });
 

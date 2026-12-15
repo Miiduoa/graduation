@@ -64,7 +64,7 @@ const workflows: readonly AssistantRoleWorkflow[] = [
     purpose: '查校園公告與聯絡資訊；請假核閱、課務申訴依原工作區的指派資格辦理。',
     placeholder: '例如：查校園公告，查學校電話',
     suggestions: [ASSISTANT_ROLE_BRIEFING_PROMPT, '查校園公告，查學校電話', '安排明天下午一小時行政會議'],
-    services: [{ id: 'leave-review', label: '開啟請假核閱' }, { id: 'teacher', label: '開啟課務申訴審核' }],
+    services: [{ id: 'leave-review', label: '開啟請假核閱' }, { id: 'teacher-appeals', label: '開啟課務申訴審核' }],
   },
   {
     id: 'operator', label: '平台管理',
