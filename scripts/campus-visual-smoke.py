@@ -1047,7 +1047,7 @@ async def check_merchant_entry_links(page):
 
 async def check_progressive_service_menu(page):
     """Keep every task reachable behind a compact first level and through Back."""
-    menu = page.locator('header details:has(> summary[aria-label="搜尋與所有服務"])')
+    menu = page.locator('header details:has(> summary[aria-label="搜尋服務、搜尋與所有服務"])')
     await expect(menu).to_have_js_property('open', True)
     # First level: two everyday entries per category. The rest stay behind 更多.
     primary = {
@@ -1070,7 +1070,8 @@ async def check_progressive_service_menu(page):
         '/community', '/friends', '/map', '/bus', '/food', '/cafeteria', '/dormitory',
         '/lost-found', '/merchant/start', '/library', '/career', '/school-info', '/ai-assistant',
         '/support', '/account-deletion', '/profile', '/settings', '/classroom/account',
-        '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace?view=locations',
+        '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply',
+        '/merchant/workspace?view=locations',
         '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
         '/unsubscribe', '/account-deletion/status',
         '/requests',
@@ -1101,6 +1102,10 @@ async def check_progressive_service_menu(page):
             assert query.get('inbox') in [['school'], ['platform']], href
             expected_scope['inbox'] = query['inbox']
             extra.append('inbox=' + query['inbox'][0])
+        if href.path == '/merchant/workspace':
+            assert query.get('view') == ['locations'], href
+            expected_scope['view'] = query['view']
+            extra.append('view=locations')
         if href.path == '/classroom' and query.get('workspace'):
             assert query.get('workspace') == ['tasks'], href
             assert query.get('task') == ['all'], href
@@ -1988,6 +1993,49 @@ async def check_account_settings_reflow(page, results):
                 });
         }'''), 'Keyboard action must be visible and clear of fixed navigation'
 
+    async def readable_navigation_words(control, text):
+        await expect(control).to_be_visible()
+        label = control.get_by_text(text, exact=True)
+        await expect(label).to_be_visible()
+        geometry = await label.evaluate('''(label, control) => {
+            const box = node => {
+                const r = node.getBoundingClientRect();
+                return {left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:r.width, height:r.height};
+            };
+            const words = [];
+            const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                const node = walker.currentNode;
+                for (const match of node.textContent.matchAll(/[A-Za-z]+/g)) {
+                    const range = document.createRange();
+                    range.setStart(node, match.index);
+                    range.setEnd(node, match.index + match[0].length);
+                    words.push({text:match[0], fragments:[...range.getClientRects()]
+                        .filter(r => r.width && r.height)
+                        .map(r => ({left:r.left, right:r.right, top:r.top, bottom:r.bottom}))});
+                }
+            }
+            return {control:box(control), label:box(label), words, viewport:{width:innerWidth, height:innerHeight}};
+        }''', await control.element_handle())
+        box = geometry['control']
+        assert box['width'] >= 43.5 and box['height'] >= 43.5, ('Navigation target below 44px', text, geometry)
+        assert box['left'] >= -1 and box['right'] <= geometry['viewport']['width'] + 1, (text, geometry)
+        assert box['top'] >= -1 and box['bottom'] <= geometry['viewport']['height'] + 1, (text, geometry)
+        assert [word['text'] for word in geometry['words']] == text.split(), (text, geometry)
+        for word in geometry['words']:
+            fragments = word['fragments']
+            assert fragments and all(abs(rect['top'] - fragments[0]['top']) <= 1 for rect in fragments), (
+                'English navigation word split across lines', text, geometry,
+            )
+            for rect in fragments:
+                for bounds in [geometry['label'], box]:
+                    assert rect['left'] >= bounds['left'] - 1 and rect['right'] <= bounds['right'] + 1, (
+                        'Navigation text clipped horizontally', text, geometry,
+                    )
+                    assert rect['top'] >= bounds['top'] - 1 and rect['bottom'] <= bounds['bottom'] + 1, (
+                        'Navigation text clipped vertically', text, geometry,
+                    )
+
     try:
         await page.set_viewport_size({'width': 320, 'height': 740})
         await page.emulate_media(color_scheme='dark')
@@ -2001,14 +2049,29 @@ async def check_account_settings_reflow(page, results):
         }''')
         await goto_path(page, '/settings?campus=all&section=general')
         await expect(page.get_by_role('heading', name='General settings', exact=True)).to_be_visible()
+        # The global English interface translates aria-labels as well as visible copy.
+        await expect(page.locator('html')).to_have_attribute('data-interface-language', 'en')
         await page.evaluate("document.documentElement.style.fontSize = '200%'")
         await expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
         await expect(page.locator('html')).to_have_attribute('data-font-size', 'medium')
         assert await page.locator('html').evaluate('node => getComputedStyle(node).fontSize') == '32px'
+        await page.evaluate('''async () => {
+            await document.fonts.ready;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }''')
+        navigation = page.get_by_role('navigation', name='Main navigation', exact=True)
+        await expect(navigation.get_by_role('link')).to_have_count(5)
+        for label in ['Today', 'Study', 'Campus', 'Social', 'Profile']:
+            await readable_navigation_words(navigation.get_by_role('link', name=label, exact=True), label)
+        await readable_navigation_words(
+            page.locator('header summary[aria-label="Search services, Search and all services"]'), 'Search services',
+        )
+        await no_overflow(page)
+        results.append('320px dark navigation at 200% text keeps complete English words inside visible 44px targets without page overflow')
         customize = page.get_by_role('button', name='Customize appearance', exact=True)
         await readable_text(page.get_by_role('heading', name='Browser appearance', exact=True), 4)
         await readable_text(customize)
-        await page.get_by_role('combobox', name='介面語言 / Language', exact=True).focus()
+        await page.get_by_role('combobox', name='Interface language / Language', exact=True).focus()
         await page.keyboard.press('Tab')
         await visible_keyboard_focus(customize)
         await no_overflow(page)
@@ -2019,7 +2082,7 @@ async def check_account_settings_reflow(page, results):
         await expect(page.get_by_role('heading', name='Appearance settings', exact=True)).to_be_visible()
         await page.get_by_role('button', name='Restore defaults', exact=True).focus()
         for group_name, title, labels in [
-            ('色彩模式', 'Color mode', ['System', 'Light', 'Dark']),
+            ('Color mode', 'Color mode', ['System', 'Light', 'Dark']),
             ('字體大小', 'Text size', ['Small', 'Medium', 'Large', 'Extra large']),
         ]:
             await readable_text(page.get_by_role('heading', name=title, exact=True), 4)
@@ -2038,7 +2101,8 @@ async def check_account_settings_reflow(page, results):
         await page.get_by_role('list', name='Settings', exact=True).get_by_role(
             'link', name=re.compile('^Language'),
         ).click()
-        await page.get_by_role('combobox', name='介面語言 / Language', exact=True).select_option('zh-TW')
+        await page.get_by_role('combobox', name='Interface language / Language', exact=True).select_option('zh-TW')
+        await expect(page.locator('html')).not_to_have_attribute('data-interface-language', 'en')
         await page.get_by_role('link', name=link_name('返回設定')).click()
         await page.get_by_role('list', name='設定', exact=True).get_by_role(
             'link', name=re.compile('^資料與隱私'),
@@ -2070,7 +2134,9 @@ async def check_account_settings_reflow(page, results):
         await page.screenshot(path=str(OUT / 'profile-return-all-320-dark-200.png'), full_page=True, animations='disabled')
         results.append('320px dark settings at 200% text keep English and Chinese action rows readable, segmented controls keyboard reachable, and the overview return opens profile without overflow')
     except Exception:
+        (OUT / 'account-settings-reflow-failure-url.txt').write_text(page.url, encoding='utf-8')
         await page.screenshot(path=str(OUT / 'account-settings-reflow-failure.png'), full_page=True, animations='disabled')
+        (OUT / 'account-settings-reflow-failure-dom.txt').write_text(await page.locator('body').aria_snapshot(), encoding='utf-8')
         raise
     finally:
         await page.evaluate('''previous => {
@@ -2393,7 +2459,7 @@ async def main():
             await check_home_personalization(page)
             results.append('home preferences start collapsed, support keyboard editing and cancel, persist only in their campus scope')
             await wait_for_campus_header(page, 'pu', '靜宜大學')
-            services = page.locator('header summary[aria-label="搜尋與所有服務"]')
+            services = page.locator('header summary[aria-label="搜尋服務、搜尋與所有服務"]')
             await services.click()
             await check_progressive_service_menu(page)
             results.append('global menu keeps eight everyday entries, expands all available services and restores secondary work on Back')
@@ -2529,7 +2595,7 @@ async def main():
             await page.screenshot(path=str(OUT / 'home-oled-desktop.png'), full_page=True, animations='disabled')
             await page.set_viewport_size({'width': 390, 'height': 844})
             await wait_for_campus_header(page, 'pu', '靜宜大學')
-            await page.locator('header summary[aria-label="搜尋與所有服務"]').click()
+            await page.locator('header summary[aria-label="搜尋服務、搜尋與所有服務"]').click()
             await page.screenshot(path=str(OUT / 'services-oled-mobile.png'), animations='disabled')
             await page.get_by_role('button', name='關閉所有服務').click()
 

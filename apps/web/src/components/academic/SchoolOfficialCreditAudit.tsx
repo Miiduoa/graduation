@@ -29,7 +29,11 @@ function Availability({ value }: { value: PuOfficialAuditAvailability }) {
 }
 
 function SchoolStatus({ status, text }: { status: PuOfficialAuditStatus; text: string }) {
-  return <span className={styles.schoolStatus} data-status={status}>{text.trim() || STATUS[status]}</span>;
+  const sourceText = text.trim();
+  const unknownDetail = sourceText && sourceText !== STATUS.unknown && !/^審核結果\s*[:：]?\s*$/.test(sourceText)
+    ? `（${sourceText}）` : '';
+  const label = status === 'unknown' ? `${STATUS.unknown}${unknownDetail}` : sourceText || STATUS[status];
+  return <span className={styles.schoolStatus} data-status={status}>{label}</span>;
 }
 
 function SchoolTable({ table, title }: { table: PuOfficialAuditTable; title: string }) {
@@ -67,6 +71,7 @@ function Report({ report }: { report: PuOfficialCreditAudit }) {
       <div><dt>已取得學分小計</dt><dd>{credits(report.earnedCreditsSubtotal)}</dd></div>
       <div><dt>畢業應修總學分</dt><dd>{credits(report.requiredGraduationCredits)}</dd></div>
     </dl>
+    <p className={styles.schoolText}>小計是及格取得的學分，不等於畢業採計；畢業採計須符合各類學分及畢業條件，校方註明不列入的英文替代學分須排除。</p>
     {report.categories.length > 0 && <table className={styles.table}>
       <caption className="srOnly">校方已取得學分類別</caption>
       <thead><tr><th scope="col">類別</th><th scope="col">已取得學分</th></tr></thead>

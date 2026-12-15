@@ -328,6 +328,24 @@ class Fixture:
                 return await route.fulfill(json={"records": []})
             if endpoint == "boards":
                 return await route.fulfill(json={"items": []})
+            if endpoint in ("oversight/lost-found", "oversight/clubs", "oversight/events"):
+                state = parse_qs(url.query).get("state", ["pending"])[0]
+                assert state in ("pending", "approved", "rejected", "hidden", "all"), url.query
+                return await route.fulfill(json={"items": []})
+            if endpoint == "oversight/data-sources":
+                tenant_id = parse_qs(url.query).get("tenantId", [None])[0]
+                source = next((row for row in self.schools if row["tenantId"] == tenant_id), None)
+                assert source, url.query
+                return await route.fulfill(json=dict(
+                    schoolId=tenant_id, schoolName=source["displayName"], version=1, rows=[]))
+            if endpoint == "oversight/announcements":
+                tenant_id = parse_qs(url.query).get("tenantId", [None])[0]
+                assert tenant_id in [row["tenantId"] for row in self.schools], url.query
+                return await route.fulfill(json={"items": []})
+            if endpoint == "oversight/course-verifications":
+                tenant_id = parse_qs(url.query).get("tenantId", [None])[0]
+                assert tenant_id in [row["tenantId"] for row in self.schools], url.query
+                return await route.fulfill(json={"courses": [], "truncated": False})
         assert method == "POST", f"Unknown endpoint: {method} {endpoint}"
         body = request.post_data_json
         status = 200
@@ -546,9 +564,10 @@ class Fixture:
         await route.fulfill(status=status, json=result)
 
 
-# The current sidebar lists section destinations directly. These fixtures leave
-# the food counter off and do not advertise account/operator capabilities.
-# A mounted site rail still lists the five areas instead.
+# Five areas in the site rail; sections inside an area are in-page tabs from 1140px,
+# and individual sidebar buttons below that. Oversight destinations live in the
+# existing school and content groups. These fixtures leave the food counter off
+# and do not advertise account/operator capabilities.
 NAV_GROUPS = {
     "營運總覽": ["營運總覽"],
     "資格審核": ["學校申請", "店家申請", "課班掛靠"],
@@ -575,7 +594,7 @@ async def navigation_items(page):
 async def check_layout(page, report, label):
     navigation, role = await navigation_items(page)
     if navigation is None:
-        await expect(page.get_by_role("button", name=re.compile(r"^管理選單"))).to_be_visible()
+        await expect(page.get_by_role("button", name="管理選單", exact=True)).to_be_visible()
         navigation, role = page.get_by_role("navigation", name="平台管理項目", include_hidden=True), "button"
     expected_items = SIDEBAR_SECTIONS if role == "button" else list(NAV_GROUPS)
     items = navigation.get_by_role(role, include_hidden=True)
@@ -671,7 +690,7 @@ async def nav(page, title):
     group = next(name for name, sections in NAV_GROUPS.items() if title in sections)
     navigation, role = await navigation_items(page)
     if navigation is None:
-        await page.get_by_role("button", name=re.compile(r"^管理選單")).click()
+        await page.get_by_role("button", name="管理選單", exact=True).click()
         navigation, role = await navigation_items(page)
         assert navigation is not None, "管理選單 did not open the navigation"
     item = navigation.get_by_role(role, name=title if role == "button" else group, exact=True, include_hidden=True)
@@ -723,7 +742,10 @@ async def scenarios(browser, report):
             for title, section in (("學校申請", "school-review"), ("店家申請", "merchants"),
                                    ("課班掛靠", "affiliation"), ("社群檢舉", "reports"),
                                    ("學校", "schools"), ("店家目錄", "merchant-directory"),
-                                   ("公開看板", "boards"), ("稽核紀錄", "audit")):
+                                   ("學校資料來源", "data-sources"), ("校園公告", "campus-announcements"),
+                                   ("課程認證", "course-verifications"), ("公開看板", "boards"),
+                                   ("失物", "lost-found"), ("社團", "clubs"), ("活動", "events"),
+                                   ("稽核紀錄", "audit")):
                 await nav(page, title)
                 await expect(page).to_have_url(re.compile(r"/admin#" + section))
                 await check_layout(page, report, f"{width}-{theme}/{section}")

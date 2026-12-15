@@ -1704,6 +1704,9 @@ it('does not read management data while logout confirmation is pending', () => {
 
 it('lists each section in the sidebar, keeps old hashes, and hides store-staff while the food counter is off', async () => {
   const { unmount } = render(<AdminWorkspace />);
+  expect(screen.getByRole('button', { name: '管理選單' }).getAttribute('aria-controls')).toBe(
+    'admin-navigation',
+  );
   const navOff = within(screen.getByRole('navigation', { name: '平台管理項目' }));
   expect(navOff.getAllByRole('button').map((button) => button.textContent)).toEqual([
     '營運總覽',

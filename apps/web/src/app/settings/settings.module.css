@@ -5,14 +5,6 @@
   gap: clamp(28px, 5vw, 72px);
 }
 
-.layout[data-view='home'] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.layout[data-view='home'] .sidebar {
-  display: none;
-}
-
 .sidebar {
   position: sticky;
   top: 24px;
@@ -870,6 +862,10 @@
 
   /* Phones follow M37: the overview list replaces the category strip, and each
      section returns to it with 返回設定. */
+  .layout[data-view='home'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .layout[data-view] .sidebar {
     display: none;
   }

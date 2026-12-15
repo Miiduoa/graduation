@@ -68,6 +68,7 @@ export function platformDestination(value?: string | null): string {
       '/admin/school-review',
       '/merchant',
       '/merchant/apply',
+      '/merchant/start',
       '/merchant/workspace',
       // School staff sign in with their own Google account, not a school login.
       '/school/admin',

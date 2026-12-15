@@ -49,9 +49,11 @@
   font-weight: 600;
 }
 
-/* Sections inside one sidebar group (資格審核 → 學校申請 / 店家申請 / 課班掛靠). */
+/* Sections inside one sidebar group (資格審核 → 學校申請 / 店家申請 / 課班掛靠).
+   Hidden while the in-page sidebar lists every destination; from 1140px the
+   site rail only has the five areas, so these tabs are the way into a section. */
 .sectionTabs {
-  display: inline-flex;
+  display: none;
   flex-wrap: wrap;
   gap: 4px;
   justify-self: start;
@@ -1691,8 +1693,8 @@
   color: var(--danger);
 }
 
-/* Only an actual platform rail replaces this sidebar. AdminHeader has no
-   rail, so its workbench keeps the management destinations at every width.
+/* Only an actual platform rail replaces this sidebar. Shells without that
+   rail keep their management destinations available at every width.
    Match the shared rail's breakpoint to avoid a gap at tablet widths. */
 @media screen and (min-width: 1140px) {
   :global([data-workspace-shell='true']:has(> [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform'])) .workbench {
@@ -1701,6 +1703,10 @@
 
   :global([data-workspace-shell='true']:has(> [data-campus-navigation='true'] [data-campus-navigation-rail][data-workspace='platform'])) .workbench > .sidebar {
     display: none;
+  }
+
+  .sectionTabs {
+    display: inline-flex;
   }
 }
 

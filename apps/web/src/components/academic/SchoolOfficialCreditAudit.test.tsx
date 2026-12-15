@@ -24,6 +24,7 @@ it('shows school subtotals, requirements and school statuses without inventing a
   expect(screen.getByText('100 學分')).toBeTruthy();
   expect(screen.getByText('畢業應修總學分')).toBeTruthy();
   expect(screen.getByText('128 學分')).toBeTruthy();
+  expect(screen.getByText('小計是及格取得的學分，不等於畢業採計；畢業採計須符合各類學分及畢業條件，校方註明不列入的英文替代學分須排除。')).toBeTruthy();
   expect(screen.queryByText('28 學分')).toBeNull();
   expect(screen.queryByText('102 學分')).toBeNull();
   expect(screen.queryByText(/還差|可畢業|依成績推算通過學分/)).toBeNull();
@@ -34,8 +35,44 @@ it('shows school subtotals, requirements and school statuses without inventing a
   expect(summary.getByText('100 學分')).toBeTruthy();
   view.rerender(page());
   expect(state.refresh).not.toHaveBeenCalled();
+  expect(state.reloadSaved).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '更新學分試算' }));
   expect(state.refresh).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['', '校方尚未確認'],
+  ['審核結果：', '校方尚未確認'],
+  [' 審核結果 : ', '校方尚未確認'],
+  ['等候校方補充說明', '校方尚未確認（等候校方補充說明）'],
+  ['校方尚未確認', '校方尚未確認'],
+])('makes a saved unknown review explicit while preserving substantive source text: %j', (sourceText, label) => {
+  const report = state.snapshot!;
+  report.graduationConditions.rows[0].statusText = sourceText;
+  report.requiredCourses.rows[2].statusText = sourceText;
+  const view = render(page());
+  const condition = within(screen.getByRole('heading', { name: '外語能力' }).closest('section')!);
+  expect(condition.getByText(label)).toBeTruthy();
+  const course = within(screen.getByRole('row', { name: /待確認課程/ }));
+  expect(course.getByText(label)).toBeTruthy();
+  expect(report.graduationConditions.rows[0].statusText).toBe(sourceText);
+  expect(report.requiredCourses.rows[2].statusText).toBe(sourceText);
+  view.rerender(page());
+  expect(condition.getByText(label)).toBeTruthy();
+  expect(state.refresh).not.toHaveBeenCalled();
+  expect(state.reloadSaved).not.toHaveBeenCalled();
+});
+
+it.each([
+  { status: 'waived', text: '免修不計學分' },
+  { status: 'in_progress', text: '修習中（尚未取得學分）' },
+] as const)('retains the school’s explicit $status wording', ({ status, text }) => {
+  state.snapshot!.graduationConditions.rows[0].status = status;
+  state.snapshot!.graduationConditions.rows[0].statusText = text;
+  render(page());
+  const condition = within(screen.getByRole('heading', { name: '外語能力' }).closest('section')!);
+  expect(condition.getByText(text)).toBeTruthy();
+  expect(condition.queryByText(/校方尚未確認/)).toBeNull();
 });
 
 it('preserves each school section and its separate tables rather than applying one cohort to another', () => {

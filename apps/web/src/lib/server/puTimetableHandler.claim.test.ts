@@ -69,9 +69,18 @@ function largeAudit() {
   return audit;
 }
 
+const PREVIOUS_AUDIT = officialAuditFixture({
+  studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString(),
+});
+
 function previousSession(): Data {
-  return { ownerUid: UID, studentId: STUDENT, purpose: 'timetable', cookies: { portal: 'previous-private-cookie' },
-    timetableRevision: PREVIOUS_REVISION, createdAt: new Date(NOW - 86_400_000), expiresAt: new Date(NOW + 600_000) };
+  return {
+    ownerUid: UID, studentId: STUDENT, purpose: 'timetable', cookies: { portal: 'previous-private-cookie' },
+    timetableRevision: PREVIOUS_REVISION, createdAt: new Date(NOW - 86_400_000), expiresAt: new Date(NOW + 600_000),
+    officialCreditAudit: encodePuOfficialCreditAuditStorage(PREVIOUS_AUDIT),
+    mypuCookies: { MYPU: 'previous-private-mypu' },
+    officialCreditAuditRevision: hash(JSON.stringify([PREVIOUS_REVISION, BINDING_REVISION])).slice(0, 32),
+  };
 }
 
 function fixture(options: { result?: PuTimetableLoginCapture | null; connected?: boolean; legacy?: boolean; signal?: AbortSignal } = {}) {
@@ -208,6 +217,9 @@ describe('PU login timetable handoff', () => {
     expect(f.docs.get(SESSION)).toEqual({
       ownerUid: UID, studentId: STUDENT, purpose: 'timetable', cookies: { portal: 'login-private-cookie' },
       timetableRevision: TIMETABLE_REVISION, createdAt: new Date(CREATED_AT), expiresAt: new Date(FETCHED_AT + SESSION_TTL),
+      officialCreditAudit: encodePuOfficialCreditAuditStorage(PREVIOUS_AUDIT),
+      mypuCookies: { MYPU: 'previous-private-mypu' },
+      officialCreditAuditRevision: hash(JSON.stringify([TIMETABLE_REVISION, BINDING_REVISION])).slice(0, 32),
     });
     expect(f.docs.get(PENDING)).toMatchObject({ claimedUid: UID });
     for (const [path, value] of protectedDocuments) expect(f.docs.get(path)).toEqual(value);
@@ -275,16 +287,24 @@ describe('PU login timetable handoff', () => {
     expect(response.connection.connected).toBe(true);
     expect(response.snapshot?.courses).toEqual(courses);
     expect(response.snapshot).toMatchObject({ semester: '1151', partial: true, fetchedAt: new Date(FETCHED_AT).toISOString() });
-    expect(f.docs.get(SESSION)).toMatchObject({ cookies: { portal: 'login-private-cookie' }, timetableRevision: response.connection.revision });
-    for (const key of ['officialCreditAudit', 'mypuCookies', 'officialCreditAuditRevision'])
-      expect(f.docs.get(SESSION)).not.toHaveProperty(key);
+    expect(f.docs.get(SESSION)).toMatchObject({
+      cookies: { portal: 'login-private-cookie' },
+      timetableRevision: response.connection.revision,
+      officialCreditAudit: encodePuOfficialCreditAuditStorage(PREVIOUS_AUDIT),
+      mypuCookies: { MYPU: 'previous-private-mypu' },
+      officialCreditAuditRevision: hash(JSON.stringify([response.connection.revision, BINDING_REVISION])).slice(0, 32),
+    });
     expect(fitsPuSchoolDocument(path, f.docs.get(path))).toBe(true);
     expect(fitsPuSchoolDocument(SESSION, f.docs.get(SESSION))).toBe(true);
     expect(f.docs.get(path)?.claimedUid).toBe(UID);
     expect(await f.call({ action: 'claim-login', token: receipt.token, creditContextVersion: 1 })).toEqual(response);
     const read = vi.fn<PuOfficialCreditAuditSource['read']>();
     const audit = createPuOfficialCreditAuditHandler({ db: f.db, source: { read }, now: () => NOW });
-    expect(await audit({ auth: f.auth, data: { action: 'saved' } })).toMatchObject({ connected: true, snapshot: null });
+    const saved = await audit({ auth: f.auth, data: { action: 'saved' } });
+    expect(saved).toMatchObject({
+      connected: true, snapshot: PREVIOUS_AUDIT,
+      revision: hash(JSON.stringify([response.connection.revision, BINDING_REVISION])).slice(0, 32),
+    });
     expect(read).not.toHaveBeenCalled();
     expect(f.source.read).not.toHaveBeenCalled();
     expect(f.source.connect).not.toHaveBeenCalled();
