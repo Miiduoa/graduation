@@ -72,7 +72,6 @@ export function TodayWelcome({
           >
             {selection?.selectedSchool?.name ?? '校園服務'}
           </h2>
-          <p className={styles.lede}>公開的校園服務可以直接使用。</p>
           <div className={styles.actions}>
             <Link href={campusServiceHref('/explore', campusSearch)} className={styles.primary}>
               查看所有校園服務
@@ -205,6 +204,7 @@ export function TodayServiceShortcuts({
           >
             <CampusIcon name={shortcutIcons[item.destination]} size={22} />
             <span>{item.label}</span>
+            <span className={styles.shortcutArrow} aria-hidden="true" />
           </Link>
         ))}
       </div>

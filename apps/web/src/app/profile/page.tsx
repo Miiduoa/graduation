@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * 我的 (Figma M45): a profile card with one identity status, 學生證, two personal shortcuts,
- * then 任務與申請紀錄, 切換工作 and 設定. Connected accounts (the 帳號與連線 rows and the nuni
+ * 我的: identity alongside the personal destinations, followed by workspaces and settings.
+ * Connected accounts (the 帳號與連線 rows and the nuni
  * account panel) live in 設定 › 帳號; everything here reads the live account state.
  */
 import Link from 'next/link';
@@ -66,6 +66,25 @@ function CheckGlyph() {
   );
 }
 
+function SavedGlyph() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4V4Z" />
+    </svg>
+  );
+}
+
 function Identity({ name, affiliation }: { name: string; affiliation?: string }) {
   return (
     <div className={styles.identity}>
@@ -85,7 +104,7 @@ function CardSkeleton({ label }: { label: string }) {
     <div className={styles.card} role="status">
       <span className={styles.srOnly}>{label}</span>
       <div className={styles.identity} aria-hidden="true">
-        <Skeleton width="64px" height="64px" style={{ borderRadius: '50%' }} />
+        <Skeleton width="56px" height="56px" style={{ borderRadius: '50%' }} />
         <span className={styles.identityText} style={{ flex: 1 }}>
           <Skeleton width="45%" height="24px" />
           <Skeleton width="60%" height="14px" />
@@ -161,15 +180,13 @@ function SchoolProfileCard({
         {schoolName ? <CheckGlyph /> : null}
         {schoolName ? '校園身分已確認' : '尚未確認校園身分'}
       </p>
-      {!profile ? (
-        <Link
-          className={buttonClassName({ variant: 'default', size: 'action' })}
-          href={href('/settings?section=account')}
-          transitionTypes={['nav-forward']}
-        >
-          填寫個人資料
-        </Link>
-      ) : null}
+      <Link
+        className={buttonClassName({ variant: 'default', size: 'action' })}
+        href={href('/settings?section=account')}
+        transitionTypes={['nav-forward']}
+      >
+        {profile ? '編輯個人資料' : '填寫個人資料'}
+      </Link>
     </div>
   );
 }
@@ -304,56 +321,50 @@ export default function ProfilePage() {
   return (
     <SiteShell title="我的">
       <div className={styles.page}>
-        <section aria-label="個人資料">{card}</section>
-        {user && !error ? (
-          <EntryRow
-            href={href('/student-card')}
-            name="學生證"
-            icon={<CampusIcon name="profile" />}
-          />
-        ) : null}
-        {signedIn ? (
-          <div className={styles.pair}>
-            <Link
-              className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
-              href={href('/saved')}
-              transitionTypes={['nav-forward']}
-            >
-              我的收藏
-            </Link>
-            <Link
-              className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
-              href={href('/friends')}
-              transitionTypes={['nav-forward']}
-            >
-              朋友
-            </Link>
-          </div>
-        ) : null}
-        <EntryGroup label="我的">
-          {signedIn ? (
-            <EntryRow
-              href={href('/records')}
-              name="任務與申請紀錄"
-              icon={<CampusIcon name="orders" />}
-            />
+        <section className={styles.identityPanel} aria-label="個人資料">{card}</section>
+        <div className={styles.destinations}>
+          {user || signedIn ? (
+            <EntryGroup label="我的紀錄" className={styles.entries}>
+              {user && !error ? (
+                <EntryRow
+                  href={href('/student-card')}
+                  name="學生證"
+                  icon={<CampusIcon name="profile" />}
+                />
+              ) : null}
+              {signedIn ? (
+                <EntryRow href={href('/saved')} name="我的收藏" icon={<SavedGlyph />} />
+              ) : null}
+              {signedIn ? (
+                <EntryRow href={href('/friends')} name="朋友" icon={<CampusIcon name="friends" />} />
+              ) : null}
+              {signedIn ? (
+                <EntryRow
+                  href={href('/records')}
+                  name="任務與申請紀錄"
+                  icon={<CampusIcon name="orders" />}
+                />
+              ) : null}
+              {user ? (
+                <EntryRow
+                  href={href('/achievements')}
+                  name="成就紀錄"
+                  icon={<CampusIcon name="course" />}
+                />
+              ) : null}
+            </EntryGroup>
           ) : null}
-          {user ? (
-            <EntryRow
-              href={href('/achievements')}
-              name="成就紀錄"
-              icon={<CampusIcon name="course" />}
-            />
-          ) : null}
-          {signedIn ? (
-            <EntryRow
-              href={href('/me/workspaces')}
-              name="切換工作"
-              icon={<CampusIcon name="services" />}
-            />
-          ) : null}
-          <EntryRow href={href('/settings')} name="設定" icon={<CampusIcon name="settings" />} />
-        </EntryGroup>
+          <EntryGroup label="帳號與工作" className={styles.entries}>
+            {signedIn ? (
+              <EntryRow
+                href={href('/me/workspaces')}
+                name="切換工作"
+                icon={<CampusIcon name="services" />}
+              />
+            ) : null}
+            <EntryRow href={href('/settings')} name="設定" icon={<CampusIcon name="settings" />} />
+          </EntryGroup>
+        </div>
       </div>
     </SiteShell>
   );

@@ -1347,12 +1347,13 @@ it('plays a row entrance on first appearance only, not again when Today remounts
   expect(screen.getByText('只進場一次').closest('li')?.className).not.toContain(styles.enter);
 });
 
-it('keeps the skeleton in the loaded shape: the card, then both lists', () => {
+it('keeps loading and loaded content in the same next-action, time and work columns', () => {
   view({ skeleton: true });
   const skeleton = screen.getByTestId('today-skeleton');
-  expect(skeleton.className).toContain(styles.planner);
-  expect(skeleton.querySelector(`.${styles.hero}`)).toBeTruthy();
-  expect(skeleton.querySelectorAll(`.${styles.lists} > .${styles.section}`)).toHaveLength(2);
+  expect(skeleton.className).toContain(styles.boardColumns);
+  expect(skeleton.querySelector(`.${styles.slotHero} > .${styles.hero}`)).toBeTruthy();
+  expect(skeleton.querySelector(`.${styles.slotTime} > .${styles.section}`)).toBeTruthy();
+  expect(skeleton.querySelector(`.${styles.slotWork} > .${styles.section}`)).toBeTruthy();
 });
 
 it('holds the 「下一件事」 card in place while a source is still being read', () => {
