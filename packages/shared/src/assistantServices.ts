@@ -241,7 +241,7 @@ const services = [
     summary: '查看店家進駐流程、申請資料與門市入口；申請送出、門市設定與開店確認在各頁完成。',
   },
   {
-    id: 'merchant', label: '店家工作區', href: '/merchant/workspace?view=locations', category: 'account', access: 'merchant',
+    id: 'merchant', label: '店家工作區', href: '/merchant', category: 'account', access: 'merchant',
     summary: '使用平台帳號查看進駐申請與審核進度；門市管理需取得該店授權。',
   },
   {

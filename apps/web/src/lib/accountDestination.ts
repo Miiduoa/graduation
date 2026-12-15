@@ -40,6 +40,7 @@ export function platformDestination(value?: string | null): string {
       '/profile',
       '/profile/work',
       '/profile/saved',
+      '/saved',
       '/me/workspaces',
       '/settings',
       '/student-card',

@@ -1231,7 +1231,7 @@ function AccountWorkspace({
     </MerchantListLoader>
   );
   return withOperations(
-    showApplications || showLocations || hasVerifiedLocation ? (
+    view === 'overview' || showApplications || showLocations || hasVerifiedLocation ? (
       nativeList
     ) : (
       <AccountDemoDiningPanel
