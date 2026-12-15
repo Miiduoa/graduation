@@ -194,7 +194,7 @@ it('returns a native course to the course overview without repeating the same de
 });
 
 it('keeps the separate teacher appeals desk in its original place', () => {
-  navigation.pathname = '/teacher';
+  navigation.pathname = '/teacher/appeals';
   render(<ServiceBreadcrumbs />);
   expect(screen.getByText('課務申訴審核').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByRole('link', { name: '課程工作台' })).toBeNull();
