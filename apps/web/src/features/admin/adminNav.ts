@@ -54,8 +54,8 @@ export const sectionMeta: Record<AdminSection, { label: string; heading: string 
 };
 
 /**
- * The flat sidebar (Figma D09). A group with more than one section shows its
- * sections as tabs inside the page; old section hashes still open directly.
+ * Sidebar groups. Each section is a destination. Old hashes still open
+ * directly.
  */
 export const navGroups: Array<{ label: string; sections: AdminSection[] }> = [
   { label: '營運總覽', sections: ['overview'] },
@@ -64,6 +64,16 @@ export const navGroups: Array<{ label: string; sections: AdminSection[] }> = [
   { label: '內容與檢舉', sections: ['reports', 'boards'] },
   { label: '稽核紀錄', sections: ['audit'] },
 ];
+
+/** Hide store-staff while the food-counter surface is off, so the sidebar does not open a dead page. */
+export function visibleNavGroups(foodCounterEnabled: boolean) {
+  return navGroups
+    .map((group) => ({
+      ...group,
+      sections: group.sections.filter((section) => foodCounterEnabled || section !== 'store-staff'),
+    }))
+    .filter((group) => group.sections.length > 0);
+}
 
 export function sectionGroupLabel(section: AdminSection): string {
   return navGroups.find((group) => group.sections.includes(section))?.label ?? '';
