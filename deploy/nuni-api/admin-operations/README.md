@@ -15,19 +15,52 @@
 | `0001-admin-operations.patch` | 結果 tree `09585e0e08e29541e95492474d124c0189160ec6`，不需要 migration                                                  |
 | `0002-school-invites.patch`   | 結果 tree `d2bad117f31963dfe7f45ff3754346ee30793942`，需要 migration `286_platform_school_invites`                      |
 | 候選 tree                     | `d2bad117f31963dfe7f45ff3754346ee30793942`                                                                              |
-| 現行正式來源                  | tree `6d4a898131e24530c7dac9eb70fb36243e825b14`（映像 `sha256:a0b2bd6c…`，migration 到 285）——**沒有綁定**              |
+| 現行正式（`currentProduction`） | 映像 `sha256:d9e8a6be…`：授權正式 checkout tree `ce60150a…` ＋ campus-login overlay（288、290、TronClass／Google-link host）——**沒有綁定** |
+| 287／289 先上線時（`assignmentStack`） | 上面再加 287、289 與 submit-first（`--campus-login-assignment-candidate`）                                         |
 
 ### 為什麼沒有綁定現行正式來源
 
-現行正式的 nuni-api 來源（`6d4a8981…`）是在一份不在本 repo 的授權 checkout 上產生的，這裡重建不出來，也就沒辦法在它上面跑測試。本 repo 唯一能從封存的 nuni-prod 重建的 API 來源是 10 月的 `b0a10ac…`，所以補丁是在那棵 tree 上開發、測試與釘選的。
+現行正式的 nuni-api 是授權正式 checkout（tree `ce60150a…`，不在本 repo，只在擁有者的 MacBook）加上 `account-linking` 的 campus-login overlay，映像 `registry.fly.io/nuni-api@sha256:d9e8a6be90064ee02e9d7c779dbf05be809a8469d121a51e8276bde927cc7f0b`。這裡重建不出 `ce60150a…`，也就沒辦法在它上面跑測試。本 repo 唯一能從封存的 nuni-prod 重建的 API 來源是 10 月的 `b0a10ac…`，所以補丁是在那棵 tree 上開發、測試與釘選的。
 
 這代表：
 
-- 候選 tree `d2bad117…` **不能直接拿去建正式映像**。它沒有 migration 280–285 與之後的程式。
-- 兩份補丁只改 `apps/api/src/` 與 `packages/contracts/src/`，沒有動 280–285 涉及的檔案，預期套得上現行正式來源，但**這一點在這裡沒有驗證過**。
-- 要上線，得先在現行正式來源上執行 `prepare.py --production-source`（見下），在產生的來源上重跑測試，再把結果 tree 釘進 `source.json`。
-- 兩份補丁各自獨立釘選。`0001` 不需要 migration，可以先單獨上；`0002` 要等 286 與 GRANT。只上 `0001` 時，API 不會回報 `school-invites`，網頁端也就不會出現「保留身分」。
-- 若正式環境已先換成別的映像（例如 `security/current-base` 的依賴修補候選），`source.json` 的 `currentProduction` 要先改成當時真正在跑的 tree。
+- 候選 tree `d2bad117…` **不能直接拿去建正式映像**。它沒有 migration 280–285、288、290 與之後的程式。
+- 只上 `0001` 的結果 tree 沒有釘選（`liveStackRelease.candidateTreePinned` 是 `false`）。它要在擁有者那份來源上用 `build.py --admin-operations` 產生，產生時逐項核對輸入、套用與結果（見下一節）。
+- 兩份補丁各自獨立釘選。`0001` 不需要 migration，可以先單獨上；`0002` 要等 286 與 GRANT，不在這次。只上 `0001` 時，API 不會回報 `school-invites`，網頁端也就不會出現「保留身分」。
+- 若正式環境已先換成別的映像，`source.json` 的 `currentProduction` 要先改成當時真正在跑的映像與疊法。
+
+## 在現行正式 API 上只上 0001
+
+由下往上疊：
+
+1. 授權正式 checkout，tree `ce60150a…`。
+2. campus-login overlay（`account-linking`）：288、290、TronClass／Google-link host。到這裡就是現行正式映像 `sha256:d9e8a6be…`。
+3. 只有 287／289 與 submit-first 那一版已經先上線時，再加 `assignment-first-submission`。
+4. `0001-admin-operations.patch`。不加 migration。286 屬於 `0002`，不在這次。
+
+```sh
+python3 deploy/nuni-api/build.py --campus-login-candidate --admin-operations \
+  --campus-login-source <ce60150a checkout> --prepare-only --output-dir <新目錄>
+# 287／289 已經上線時，把 --campus-login-candidate 換成 --campus-login-assignment-candidate
+```
+
+不帶 `--prepare-only` 時，會在暫存目錄裡 `docker build`。標籤是 `nuni-api:campus-login-admin-ops-candidate`（assignment 版是 `nuni-api:campus-login-assignment-admin-ops-candidate`），`org.opencontainers.image.revision` 是結果 tree。不推 registry、不部署、不跑 migration。`--admin-operations` 只能和這兩個旗標一起用；不帶它時，兩個旗標的行為與輸出都和原本一樣。
+
+`build.py` 疊好 campus-login（或再加 287／289）之後，呼叫 `prepare.py` 的 `apply_on_live_stack()`。任何一項不符就拒絕，訊息以 `STOP` 結尾：
+
+- **輸入**：工作目錄和 index 完全一致，沒有任何未追蹤或被忽略的檔案。288、290（assignment 版另加 287、289）的 sha256 與 `source.json` 相同。沒有任何 `286_` 檔。版本要對：campus-login 版不能有 287／289 或 submit-first，assignment 版一定要有。app.ts 有 TronClass／Google-link host，還沒有 `ops/capabilities`。
+- **套用**：0001 的 sha256 必須等於 `source.json`。用 `git apply --index`，不用 `--3way`，也不放寬 context：行號可以位移，內容對不上就拒絕，不會模糊套用。套的是剛核對過校驗碼的那份位元組。套不上就停，不要改補丁，也不要換方法重試。
+- **結果**：migration 目錄每個檔案的 sha256 前後完全相同。改到的路徑剛好是 0001 補丁標頭列的 9 個檔。288／290（287／289）仍然不變，app.ts 有 `ops/capabilities`。
+- **輸出**：`{inputTree, candidateTree, patches: ["0001"], onAssignment, deploys: false, runsMigrations: false}`。
+
+| 驗證                                                   | 在哪裡                                                   | 證明的事                                                                                                                                                                                                                         |
+| ------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin-operations/prepare_test.py`                     | CI                                                       | app.ts 的 5 個 hunk 不靠模糊比對，就套得上 campus-login host 與 assignment host（以 `b0a10ac` 的實際片段拼成）。工作目錄不乾淨、有 286、288／290 漂移或缺少、版本不對、補丁校驗碼漂移、套不上、重複套、補丁帶 migration 都會拒絕。migration 目錄不變。`build.py` 旗標檢查、標籤與 revision。 |
+| 本機完整檢查                                           | 本機，不在 CI（見「驗證範圍」）                          | 完整的 0001 套得上「`b0a10ac` ＋ 正式形狀的 host ＋ campus-login」，也套得上再加 287／289 的版本。型別檢查與相關測試的結果和套用前相同。                                                                                    |
+| 擁有者的 `--prepare-only`                              | 擁有者的 MacBook，`ce60150a…` 那份來源                   | 0001 套得上真正的正式來源。**只有這裡能證明這件事。** 套不上就停。                                                                                                                                                              |
+| `readonly-0001-privileges.mjs`                         | 擁有者的 MacBook，以現行正式映像在本機執行               | 服務角色 `neondb_owner` 有 A 節的 5 項權限。只讀（`BEGIN READ ONLY`，最後 `ROLLBACK`），不 GRANT，不印連線字串。缺任何一項就停，補權限是另一個決定。                                                                        |
+
+**回滾**：把兩台服務機器 `857656ef1e7798`、`d897e35f345428` 一台一台用 `fly machine update <id> -a nuni-api --image <換之前的映像>` 換回去。0001 沒有 migration，也不改資料表結構，所以資料庫不用動，換回去的映像 migration 檔也一樣。這段期間透過新路徑寫進的資料（重新開通的學校、補上的主校區、開放申請的設定、代送的申請、稽核紀錄）都是既有資料表裡的資料列，不倒退。換回去之後，管理頁就不再顯示新按鈕。要不要回滾由擁有者決定。
 
 ## API 回報的能力
 
@@ -67,7 +100,7 @@
 
 ## Migration 286 與權限
 
-`286_platform_school_invites.sql`（sha256 `0ac17d80fa6564b0b51030965593ea4a674517f0fbc3da3966f06877dfb8d2e9`）只建一張新表 `platform_school_invites` 與四個索引。不改任何既有資料表，沒有 GRANT、沒有交易控制。編號接在正式環境已經跑過的 285 後面。
+`286_platform_school_invites.sql`（sha256 `0ac17d80fa6564b0b51030965593ea4a674517f0fbc3da3966f06877dfb8d2e9`）只建一張新表 `platform_school_invites` 與四個索引。不改任何既有資料表，沒有 GRANT、沒有交易控制。正式環境已經跑到 290（288、290），286 是比它小的空號。正式的 migrate 依 id 補缺，不要求連號（見 `assignment-first-submission/migrate-gap-fill.test.mjs`），但現有的一次性 migration 閘門都拒絕 286，所以 `0002` 上線前要另外準備。只上 `0001` 時不跑 286。
 
 `286_runtime_grants.review-only.sql` 是**只供審查**的權限清單，不會被映像、migration 或 `prepare.py` 執行：
 
@@ -89,11 +122,12 @@ python3 deploy/nuni-api/admin-operations/prepare.py --verify-only
 # 從封存的 nuni-prod 重建測試所用的來源，逐步核對 tree
 python3 deploy/nuni-api/admin-operations/prepare.py --source <nuni-prod checkout> --out <新目錄>
 
-# 在現行正式來源上確認補丁套得上（結果 tree 沒有釘選、沒有測試過）
-python3 deploy/nuni-api/admin-operations/prepare.py --production-source <內容 tree 為 6d4a8981 的正式來源 checkout> --out <新目錄>
+# 在現行正式的疊法上只上 0001（見上一節）
+python3 deploy/nuni-api/build.py --campus-login-candidate --admin-operations \
+  --campus-login-source <ce60150a checkout> --prepare-only --output-dir <新目錄>
 ```
 
-三種用法都只在本機產生目錄，不部署、不跑 migration、不推 registry、不建映像。
+這三種用法都只在本機產生目錄，不部署、不跑 migration、不推 registry、不建映像。舊的 `prepare.py --production-source` 綁的是已經不在正式的 `6d4a8981…`，現在會直接拒絕，並指向上面的 `build.py`。
 
 ## 驗證範圍
 
@@ -107,7 +141,7 @@ python3 deploy/nuni-api/admin-operations/prepare.py --production-source <內容 
 
 沒有驗證的：
 
-- 現行正式來源 `6d4a8981…` 上的任何行為（見上）。
+- 真正的正式來源 `ce60150a…` 上的任何行為。這裡只能用 `b0a10ac` 拼出正式形狀來代替（見下一節），真正的證明是擁有者的 `--prepare-only`。
 - 真 PostgreSQL 上多連線同時操作的鎖競態。PGlite 是單連線，測到的是邏輯，不是並行。
 - 正式資料庫的角色權限。
 - `runtime-grant-matrix.json` 沒有重新產生；它在基底上本來就與來源不一致。
@@ -123,13 +157,42 @@ python3 deploy/nuni-api/admin-operations/prepare.py --production-source <內容 
 
 52 個檔案一次跑完、機器又同時在跑別的東西時，`app.test.ts`、`auth/endpoint-auth-matrix.test.ts`、`food-refund-merchant-error-semantics.test.ts`、`notifications/notification-delivery-worker.test.ts`、`registration-override-closed-loop-migration.test.ts` 會出現逾時（30 秒的 hook、15 秒的測試）。降低並行數重跑就通過，基底也是一樣。
 
+### 在現行正式的疊法上只上 0001（本機完整檢查，不在 CI）
+
+2026-12-15 在本機做過一次。真正的正式來源 `ce60150a…` 不在這裡，所以用能重建的東西拼出最接近的形狀：
+
+1. 從封存的 nuni-prod 重建 `b0a10ac…`，commit。
+2. 換上正式形狀的 host：用 `account-linking` 的 `reconstruct_production_host_app()` 把 assistant 與 lost-found 的 host 行加進真正的 `app.ts`（6574 行），並放進兩者的執行模組讓 import 解得開（不含 282），commit。
+3. 跑 `account-linking` 的 `apply_extension()`：加上 288、290 與 TronClass／Google-link host，tree `27779468…`。這是「套 0001 之前」的對照。
+4. 跑 `apply_on_live_stack()`：完整的 0001（9 個檔）直接套上，app.ts 的 5 個 hunk 只有行號位移（2 行與 10 行），沒有模糊比對。結果 tree `5bb62838…`。migration 目錄前後逐檔相同（278 個檔，最後兩個是 288、290）。
+5. 另外在第 3 步之後加上 `assignment-first-submission`（287、289、submit-first），tree `1e6cc724…`，再套 0001：一樣套得上（位移 2 行與 35 行），結果 tree `906ed4f0…`，migration 目錄前後逐檔相同（280 個檔）。在這份 287／289 版本上用 campus-login 版的參數呼叫，會被拒絕並要求改用 `--campus-login-assignment-candidate`。
+
+接著在每個目錄跑 `pnpm install --frozen-lockfile --filter "@campus/api..." --ignore-scripts`、型別檢查與測試，和套 0001 之前比：
+
+| 項目                                                     | campus-login，套 0001 前 | campus-login，套 0001 後 | 加 287／289，套 0001 後 |
+| -------------------------------------------------------- | ------------------------ | ------------------------ | ----------------------- |
+| `@campus/api` 型別檢查                                   | 0 個錯誤                 | 0 個錯誤                 | 0 個錯誤（套用前也是 0） |
+| `@campus/contracts` 型別檢查                             | 通過                     | 通過                     | 通過                    |
+| `platform-ops-admin-operations.test.ts`                  | 還沒有這個檔             | 16 項全部通過            | 跑不了（見下）          |
+| 被改動程式的既有測試與相關測試（10 個檔）                | 97 通過、2 失敗          | 97 通過、2 失敗          | 跑不了（見下）          |
+| `@campus/contracts` 的 `platform-ops`、`user-facing-api-error` | 377 通過          | 382 通過（多的 5 項是 0001 加的） | 382 通過        |
+
+10 個檔是 `accounts/platform-ops-service`、`accounts/school-onboarding-service`、`food-merchant-onboarding`、`food-refund-merchant-error-semantics`、`food/food-merchant-applicant-account-unavailable`、`merchant-onboarding-reviewer-entrance`、`accounts/platform-password-routes`、`app`、`account-linking/platform-entry-host`、`accounts/school-directory-routes`。2 項失敗在套 0001 前後的測試名稱與錯誤訊息完全相同，就是上表原本就有的 `app.test.ts`（`ONLINE_ORDERING_DISABLED`）與 `school-onboarding-service.test.ts`（`SCHOOL_OPS_PROXY_REQUIRED`）。
+
+加 287／289 的版本在這裡跑不了執行期測試：287、289 是對 `platform_assistant_permissions` 加欄，那張表由 283 建立，而 `b0a10ac` 沒有 283，所以內嵌資料庫在跑 migration 時就失敗了。沒有 0001 的同一份來源也是一樣的錯誤，與 0001 無關。這個版本只驗證了套用、migration 目錄不變、兩個型別檢查與 contracts 測試。
+
+`readonly-0001-privileges.mjs` 在本機一個拋棄式 PostgreSQL 16 上跑過真的查詢：權限齊全時 exit 0；少 UPDATE、少一張表、或用別的角色連線時 exit 2。全程在 `BEGIN READ ONLY` 裡，結束時沒有留下未結束的交易。
+
+這證明的是：0001 套得上「`b0a10ac` ＋ 正式形狀的 host ＋ campus-login（＋ 287／289）」，而且不改變上面這些測試的結果。這**不證明** 0001 套得上 `ce60150a…`，因為 `ce60150a…` 還有 280–285 與之後的程式，這裡沒有。這一點只有擁有者在 MacBook 上跑 `--prepare-only` 才能證明；套不上會在那一步停下，不會建出映像。
+
 ## 啟用順序（尚未執行）
 
 缺一步就停。每一步都需要擁有者的明確同意。
 
-1. 取得現行正式來源，執行 `prepare.py --production-source`。套不上就停，回到這裡修補丁。
-2. 在產生的來源上跑 API 的型別檢查與測試（至少上面兩個新測試檔與被改動檔案的既有測試），把結果 tree 釘進 `source.json`。
-3. 審查 `286_runtime_grants.review-only.sql`，用檔案開頭的查詢核對正式資料庫的權限。A 節缺的先補。
-4. 只上 `0001`：建映像、換映像。不需要 migration。
-5. 要上 `0002`：先建好相容回滾映像，再跑 migration 286，接著套 B 節 GRANT，最後換上含 `0002` 的映像。
-6. 用平台營運帳號開 `/admin`，確認新按鈕出現；用一個沒登入過的信箱走一次「保留身分 → 對方登入 → 身分生效」。
+1. 唯讀確認兩台服務機器跑的映像：都是 `sha256:d9e8a6be…` 就用 `--campus-login-candidate`；都是已核對過的 287／289 版本就用 `--campus-login-assignment-candidate`。兩台不同或是別的映像就停。
+2. 唯讀核對 A 節權限（`readonly-0001-privileges.mjs`）。缺任何一項就停；補權限是另一個決定。
+3. 在 `ce60150a…` 來源上跑 `build.py … --admin-operations --prepare-only`，接著在產生的目錄裡跑 API 型別檢查、`platform-ops-admin-operations.test.ts` 與被改動檔案的既有測試。套不上或測試失敗就停。
+4. 建映像、推到 registry（不部署）。離線核對：映像裡的 migration 檔與換之前的映像逐檔相同、`dist` 裡有 `ops/capabilities`。
+5. 一台一台換映像（`fly machine update <id> --image`），不碰 `8303d0c7191918`，不 `fly deploy`，不跑 migration，不改 env 或開關。
+6. 用平台營運帳號開 `/admin`，確認新按鈕出現。
+7. `0002` 另案：先建好相容回滾映像、準備好套 286 的一次性程序，再跑 migration 286，接著套 B 節 GRANT，最後換上含 `0002` 的映像。用一個沒登入過的信箱走一次「保留身分 → 對方登入 → 身分生效」。

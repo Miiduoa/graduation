@@ -9,11 +9,37 @@
     "note": "補丁是在這棵 tree 上開發與測試的。它是本 repo 唯一能從封存的 nuni-prod 重建的 API 來源。"
   },
   "currentProduction": {
-    "tree": "6d4a898131e24530c7dac9eb70fb36243e825b14",
-    "image": "registry.fly.io/nuni-api@sha256:a0b2bd6c5e28919438c4e8d954b671ecbe5585228333351d33314299af172b9a",
-    "latestMigration": "285_platform_agent_awareness",
+    "image": "registry.fly.io/nuni-api@sha256:d9e8a6be90064ee02e9d7c779dbf05be809a8469d121a51e8276bde927cc7f0b",
+    "inputTree": "ce60150ace32def36e1565952e4b63313fb05794",
+    "overlay": "campus-login",
+    "buildFlag": "--campus-login-candidate",
+    "migrations": {
+      "apps/api/src/migrations/288_platform_tronclass_entry_and_google_link.sql": "ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a",
+      "apps/api/src/migrations/290_platform_tronclass_login_schools.sql": "0f920ad87d234a0f41f7b553a4306168a06c21d806e9013519a849de1ff8eadd"
+    },
+    "latestMigration": "290_platform_tronclass_login_schools",
     "boundToThisTree": false,
-    "note": "現行正式來源不在本 repo，無法在這裡重建或測試。prepare.py --production-source 只確認補丁套得上並印出未釘選的結果 tree；建映像前必須在那份來源上重跑測試並把 tree 釘進來。"
+    "note": "現行正式 nuni-api 是授權正式 checkout（tree ce60150a，只在擁有者的 MacBook）加上 account-linking 的 campus-login overlay（288、290、TronClass／Google-link host）。這裡重建不出 ce60150a，所以 0001 疊在它上面的結果 tree 沒有釘選；build.py --admin-operations 在擁有者那份來源上核對輸入、套用與結果。"
+  },
+  "assignmentStack": {
+    "buildFlag": "--campus-login-assignment-candidate",
+    "migrations": {
+      "apps/api/src/migrations/287_platform_assistant_assignment_permission.sql": "b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf",
+      "apps/api/src/migrations/289_platform_assistant_tronclass_permission.sql": "dfdbf4c62063e5ab77f3f7c112b83593f3a5a120b13278df54c2ededd7e96a75"
+    },
+    "note": "若 287／289 與 submit-first 的版本先上線，現行正式就是 campus-login 再加這一層。此時改用這一層當 0001 的輸入。"
+  },
+  "liveStackRelease": {
+    "flag": "--admin-operations",
+    "patch": "0001-admin-operations.patch",
+    "patches": ["0001"],
+    "refusesMigrationPrefix": "286_",
+    "images": {
+      "--campus-login-candidate": "nuni-api:campus-login-admin-ops-candidate",
+      "--campus-login-assignment-candidate": "nuni-api:campus-login-assignment-admin-ops-candidate"
+    },
+    "candidateTreePinned": false,
+    "note": "只換映像：不加 migration（286 屬 0002，不在這次）、不改 env／開關、不部署。回滾就是把兩台服務機器換回原本的映像，資料庫不用動。"
   },
   "patches": [
     {

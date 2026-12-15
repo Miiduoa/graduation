@@ -42,15 +42,39 @@ test('the candidate is built on the reconstructable October tree and says so', (
 });
 
 test('it never claims to be bound to what production runs today', () => {
-  const current = json('security/current-base/source.json');
-  assert.equal(manifest.currentProduction.tree, current.baseTree);
-  assert.equal(manifest.currentProduction.image, current.baseImage);
-  assert.notEqual(manifest.currentProduction.tree, manifest.verifiedBase.tree);
-  assert.equal(manifest.currentProduction.boundToThisTree, false);
+  const linking = json('account-linking/source.json');
+  const first = json('assignment-first-submission/source.json');
+  const current = manifest.currentProduction;
+  // Live nuni-api: the authorized ce60150a checkout plus the campus-login overlay (288, 290).
+  assert.equal(current.inputTree, linking.expectedProductionInputTree);
+  assert.equal(current.image, `registry.fly.io/nuni-api@sha256:${first.campusLoginStack.liveProductionDigest}`);
+  assert.equal(current.overlay, 'campus-login');
+  assert.equal(current.buildFlag, '--campus-login-candidate');
+  const migrationPath = (id) => `apps/api/src/migrations/${id}.sql`;
+  assert.deepEqual(current.migrations, {
+    [migrationPath(linking.migration)]: linking.migrationSha256,
+    [migrationPath(linking.schoolsMigration)]: linking.schoolsMigrationSha256,
+  });
+  for (const [path, checksum] of Object.entries(current.migrations))
+    assert.equal(linking.sourceFiles[path].sha256, checksum, path);
+  assert.equal(current.migrations[first.campusLoginStack.migration288], first.campusLoginStack.migration288Sha256);
+  assert.equal(current.migrations[first.campusLoginStack.migration290], first.campusLoginStack.migration290Sha256);
+  assert.equal(current.latestMigration, linking.schoolsMigration);
+  // If 287/289 and submit-first went live first, that stack is the input instead.
+  assert.equal(manifest.assignmentStack.buildFlag, '--campus-login-assignment-candidate');
+  assert.deepEqual(Object.keys(manifest.assignmentStack.migrations).sort(), [...first.campusLoginStack.addedMigrations].sort());
+  for (const [path, checksum] of Object.entries(manifest.assignmentStack.migrations))
+    assert.equal(first.sourceFiles[path].sha256, checksum, path);
+  assert.notEqual(current.inputTree, manifest.verifiedBase.tree);
+  assert.equal(current.boundToThisTree, false);
+  assert.equal(manifest.liveStackRelease.candidateTreePinned, false);
   for (const flag of ['deploys', 'runsMigrations', 'pushesRegistry', 'buildsImage'])
     assert.equal(manifest[flag], false, flag);
   const readme = readFileSync(join(here, 'README.md'), 'utf8');
-  assert.match(readme, new RegExp(manifest.currentProduction.tree.slice(0, 8)));
+  assert.match(readme, new RegExp(current.inputTree.slice(0, 8)));
+  assert.match(readme, new RegExp(first.campusLoginStack.liveProductionDigest.slice(0, 8)));
+  assert.match(readme, /在現行正式 API 上只上 0001/);
+  assert.match(readme, /--admin-operations/);
   assert.match(readme, /沒有部署/);
   assert.match(readme, /明確同意/);
 });
@@ -94,8 +118,7 @@ test('the API advertises exactly the operations the management pages know', () =
   );
 });
 
-test('migrations are numbered after what production already ran, and carry no privileges', () => {
-  const latest = Number(manifest.currentProduction.latestMigration.split('_')[0]);
+test('286 belongs to 0002 only, is not live, carries no privileges, and the live-stack release refuses it', () => {
   const added = manifest.patches.flatMap((patch) =>
     touched(patch.file).filter((path) => /\/migrations\/[^/]+\.sql$/.test(path)),
   );
@@ -104,21 +127,34 @@ test('migrations are numbered after what production already ran, and carry no pr
     manifest.patches.flatMap((patch) => patch.migrations).sort(),
     manifest.migrations.map((migration) => migration.id).sort(),
   );
+  const release = manifest.liveStackRelease;
+  const live = [
+    ...Object.keys(manifest.currentProduction.migrations),
+    ...Object.keys(manifest.assignmentStack.migrations),
+  ];
+  // Only 0001 goes on the live stack, and 0001 adds no migration.
+  assert.deepEqual(release.patches, ['0001']);
+  assert.equal(release.patch, manifest.patches[0].file);
+  assert.deepEqual(manifest.patches[0].migrations, []);
+  assert.deepEqual(touched(release.patch).filter((path) => path.includes('/migrations/')), []);
   for (const migration of manifest.migrations) {
-    assert.ok(Number(migration.id.split('_')[0]) > latest, migration.id);
+    assert.ok(migration.id.startsWith(release.refusesMigrationPrefix), migration.id);
+    assert.ok(!live.includes(migration.path), migration.id);
+    assert.ok(!manifest.patches[0].migrations.includes(migration.id), migration.id);
     assert.equal(migration.path, `apps/api/src/migrations/${migration.id}.sql`);
     const sql = readFileSync(join(here, migration.copy), 'utf8');
     assert.equal(sha256(join(here, migration.copy)), migration.sha256, migration.id);
     // The reviewed copy is byte for byte what the patch adds to the source.
     const owner = manifest.patches.find((patch) => patch.migrations.includes(migration.id));
+    assert.equal(owner.file, '0002-school-invites.patch', migration.id);
     const section = patchText(owner.file)
       .split(/^diff --git /m)
       .find((part) => part.startsWith(`a/${migration.path} b/${migration.path}\n`));
-    const added = section
+    const lines = section
       .split('\n')
       .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
       .map((line) => line.slice(1));
-    assert.equal(`${added.join('\n')}\n`, sql, migration.id);
+    assert.equal(`${lines.join('\n')}\n`, sql, migration.id);
     assert.doesNotMatch(sql, /^\s*(BEGIN|COMMIT)\s*;/im, migration.id);
     assert.doesNotMatch(sql, /\bGRANT\b|\bCREATE\s+ROLE\b|\bDROP\s+TABLE\b/i, migration.id);
     assert.ok(readFileSync(join(here, migration.reviewOnlyGrants), 'utf8').includes('GRANT'));
@@ -153,6 +189,9 @@ test('prepare.py accepts the manifest and refuses a tampered patch or migration'
     candidateTree: manifest.candidateTree,
   });
   assert.notEqual(run(join(here, 'prepare.py'), '--source', repo).status, 0);
+  const legacy = run(join(here, 'prepare.py'), '--production-source', repo, '--out', join(tmpdir(), 'unused'));
+  assert.notEqual(legacy.status, 0);
+  assert.match(legacy.stderr, /--admin-operations/);
 
   // A copy of this directory (plus the base patch it points at) with one byte changed.
   const sandbox = mkdtempSync(join(tmpdir(), 'nuni-api-admin-operations-'));
@@ -179,4 +218,16 @@ test('prepare.py accepts the manifest and refuses a tampered patch or migration'
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
   }
+});
+
+// CI runs this file from the existing nuni-api step; the reviewed ci.yml pin
+// stays as it is, so the live-stack checks run from here.
+test('the live-stack apply checks and the read-only privilege check pass', () => {
+  const python = spawnSync('python3', [join(here, 'prepare_test.py')], { cwd: repo, encoding: 'utf8' });
+  assert.equal(python.status, 0, python.stdout + python.stderr);
+  const node = spawnSync(process.execPath, ['--test', join(here, 'readonly-0001-privileges.test.mjs')], {
+    cwd: repo,
+    encoding: 'utf8',
+  });
+  assert.equal(node.status, 0, node.stdout + node.stderr);
 });
