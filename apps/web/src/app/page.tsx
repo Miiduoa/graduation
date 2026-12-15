@@ -25,10 +25,7 @@ import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
 import { takeSignedInLanding, workbenchLanding } from '@/lib/signedInLanding';
 import { usePuOfficialCreditAudit } from '@/lib/usePuOfficialCreditAudit';
 import { HomeRecommendations } from '@/components/today/HomeRecommendations';
-import {
-  rankHomeRecommendations,
-  type HomeRecommendation,
-} from '@campus/shared/src/homeRecommendations';
+import { rankHomeRecommendations } from '@campus/shared/src/homeRecommendations';
 import { todayAgentTaskKey, tronClassTodayAgentTasks } from '@/lib/todayAgentTasks';
 import styles from './home.module.css';
 
@@ -183,65 +180,63 @@ export default function HomePage() {
   const firstTeachingHref = teaching[0] ? teachingCourseHref(teaching[0]) : null;
   const teachingCount = teaching.length;
   const studyingCount = studying.length;
-  const recommendations = useMemo<HomeRecommendation[]>(() => {
-    if (!now || blocked || sessionLoading) return [];
-    const creditAuditStatus = !schoolCourseworkCampusId
-      ? 'unavailable'
-      : creditAudit.loading
-        ? 'loading'
-        : creditAudit.needsLogin
-          ? 'needs-login'
-          : creditAudit.error
-            ? 'error'
-            : creditAudit.snapshot
-              ? 'ready'
-              : 'unavailable';
-    return rankHomeRecommendations({
-      now,
-      signedIn,
-      roles: {
-        isPlatformOperator,
-        schoolRole: uid ? role : null,
-        campusRole: campusRole ?? null,
-        teachingCourseCount: teachingCount,
-        studyingCourseCount: studyingCount,
-        appealsAssigned,
-        operatorHref: isPlatformOperator ? workbenchLanding({ isPlatformOperator: true }) : null,
-        teacherHref: firstTeachingHref,
-        schoolWorkHref: uid ? workbenchLanding({ schoolRoles }) : null,
-      },
-      school: {
-        linked: Boolean(uid || (platformSession?.courseworkRevision && schoolCourseworkCampusId)),
-        schoolId: schoolCourseworkCampusId ?? null,
-      },
-      affiliation: null,
-      nextClass: null,
-      todos: todos.map((todo) => ({
-        id: todo.id,
-        title: todo.title,
-        dueAt:
-          typeof todo.dueAt === 'number' && Number.isFinite(todo.dueAt)
-            ? new Date(todo.dueAt).toISOString()
-            : null,
-        href: todo.href ?? null,
-      })),
-      todosStatus: !signedIn
-        ? 'unavailable'
-        : busy
-          ? 'loading'
-          : error || data?.tasksError
-            ? 'error'
-            : 'ready',
-      creditAudit: creditAuditStatus === 'ready' ? creditAudit.snapshot : null,
-      creditAuditStatus,
-    });
-  }, [
-    now, blocked, sessionLoading, schoolCourseworkCampusId, creditAudit.loading,
-    creditAudit.needsLogin, creditAudit.error, creditAudit.snapshot, signedIn,
-    isPlatformOperator, uid, role, campusRole, teachingCount, studyingCount,
-    appealsAssigned, firstTeachingHref, schoolRoles, platformSession, todos, busy,
-    error, data?.tasksError,
-  ]);
+  const creditAuditStatus = !schoolCourseworkCampusId
+    ? 'unavailable'
+    : creditAudit.loading
+      ? 'loading'
+      : creditAudit.needsLogin
+        ? 'needs-login'
+        : creditAudit.error
+          ? 'error'
+          : creditAudit.snapshot
+            ? 'ready'
+            : 'unavailable';
+  const recommendations =
+    !now || blocked || sessionLoading
+      ? []
+      : rankHomeRecommendations({
+          now,
+          signedIn,
+          roles: {
+            isPlatformOperator,
+            schoolRole: uid ? role : null,
+            campusRole: campusRole ?? null,
+            teachingCourseCount: teachingCount,
+            studyingCourseCount: studyingCount,
+            appealsAssigned,
+            operatorHref: isPlatformOperator
+              ? workbenchLanding({ isPlatformOperator: true })
+              : null,
+            teacherHref: firstTeachingHref,
+            schoolWorkHref: uid ? workbenchLanding({ schoolRoles }) : null,
+          },
+          school: {
+            linked: Boolean(
+              uid || (platformSession?.courseworkRevision && schoolCourseworkCampusId),
+            ),
+            schoolId: schoolCourseworkCampusId ?? null,
+          },
+          affiliation: null,
+          nextClass: null,
+          todos: todos.map((todo) => ({
+            id: todo.id,
+            title: todo.title,
+            dueAt:
+              typeof todo.dueAt === 'number' && Number.isFinite(todo.dueAt)
+                ? new Date(todo.dueAt).toISOString()
+                : null,
+            href: todo.href ?? null,
+          })),
+          todosStatus: !signedIn
+            ? 'unavailable'
+            : busy
+              ? 'loading'
+              : error || data?.tasksError
+                ? 'error'
+                : 'ready',
+          creditAudit: creditAuditStatus === 'ready' ? creditAudit.snapshot : null,
+          creditAuditStatus,
+        });
   const refreshing = loading && Boolean(data);
   // A missing school connection is setup, not a failed read; TodayWelcome holds the entry.
   const readFailures = sources.filter((source) => {
