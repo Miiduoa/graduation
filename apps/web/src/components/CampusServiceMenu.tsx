@@ -365,6 +365,9 @@ export function CampusServiceMenu() {
         <span className={styles.desktopLabel} aria-hidden="true">
           搜尋與所有服務
         </span>
+        <span className={styles.mobileLabel} aria-hidden="true">
+          搜尋服務
+        </span>
         <kbd className={styles.triggerShortcut} aria-hidden="true">
           {shortcut}
         </kbd>

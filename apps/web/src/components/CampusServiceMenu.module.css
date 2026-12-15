@@ -58,6 +58,10 @@
   text-overflow: ellipsis;
 }
 
+.mobileLabel {
+  display: none;
+}
+
 @container navigation-search (max-width: 22em) {
   .triggerShortcut {
     display: none;
@@ -659,6 +663,26 @@
   .menuContents {
     padding-inline: 14px;
     column-gap: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .menu > summary {
+    justify-content: flex-start;
+    width: 100%;
+    gap: 8px;
+    padding-inline: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    white-space: normal;
+  }
+
+  .mobileLabel {
+    display: block;
+    min-width: 0;
+    font-size: var(--font-body-sm-size);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 }
 

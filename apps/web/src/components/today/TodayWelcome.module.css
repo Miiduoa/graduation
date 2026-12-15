@@ -5,10 +5,9 @@
   align-items: start;
   gap: 16px 40px;
   max-inline-size: 46rem;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  padding-block: 24px;
+  border-block: 1px solid var(--border);
+  background: transparent;
 }
 
 /* A guest's campus overview: who this is for, one primary action, the
@@ -42,13 +41,6 @@
 
 .intro h2:focus:not(:focus-visible) {
   outline: none;
-}
-
-.lede {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: var(--font-body-size);
-  line-height: 1.6;
 }
 
 .actions {
@@ -201,12 +193,12 @@
 
 .shortcut {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr) 12px;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 56px;
-  padding: 12px 2px;
+  min-height: 60px;
+  padding: 14px 8px;
   border-top: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
@@ -219,12 +211,23 @@
   color: var(--brand);
 }
 
-.shortcut span {
+.shortcut > span:not(.shortcutArrow) {
   display: block;
   overflow-wrap: anywhere;
-  font-size: var(--font-body-sm-size);
+  font-size: var(--font-body-size);
   font-weight: 600;
   line-height: 1.6;
+}
+
+.shortcutArrow {
+  width: 6px;
+  height: 6px;
+  justify-self: end;
+  margin-inline-end: 2px;
+  border: solid var(--muted);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+  transition: translate var(--duration-fast) var(--ease-standard);
 }
 
 .accountStep {
@@ -314,7 +317,7 @@
 
 @media (max-width: 700px) {
   .welcome {
-    padding: 16px;
+    padding-block: 20px;
   }
 }
 
@@ -336,6 +339,9 @@
   .shortcut:hover {
     background: var(--bg-soft);
   }
+  .shortcut:hover .shortcutArrow {
+    translate: 2px 0;
+  }
   .serviceSearch button:hover {
     background: var(--accent-soft);
   }
@@ -353,6 +359,10 @@
 
 .shortcut:active {
   background: var(--panel2);
+}
+
+.shortcut:focus-visible .shortcutArrow {
+  translate: 2px 0;
 }
 
 .serviceSearch button:active {
@@ -387,7 +397,8 @@
 }
 
 :global([data-reduced-motion='true']) .welcome a,
-:global([data-reduced-motion='true']) .shortcuts :is(a, button) {
+:global([data-reduced-motion='true']) .shortcuts :is(a, button),
+:global([data-reduced-motion='true']) .shortcutArrow {
   transition: none;
 }
 
@@ -397,7 +408,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .welcome a,
-  .shortcuts :is(a, button) {
+  .shortcuts :is(a, button),
+  .shortcutArrow {
     transition: none;
   }
   .welcome .primary:active {

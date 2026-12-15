@@ -316,7 +316,7 @@ export function StudentToday(props: Props) {
           {!props.unsigned ? (
             // The nuni task workspace plans nuni coursework; otherwise 問 nuni plans the week.
             <Link
-              className={buttonClassName({ variant: 'primary', size: 'action' }) + ' ' + styles.planWeek}
+              className={buttonClassName({ variant: 'secondary', size: 'md' }) + ' ' + styles.planWeek}
               href={
                 canPlanWeek
                   ? campusServiceHref('/classroom?workspace=tasks', returnSearch)
@@ -372,7 +372,7 @@ export function StudentToday(props: Props) {
         </div>
       )}
       {props.skeleton ? (
-        <TodaySkeleton />
+        <TodaySkeleton columns={splitBoard} showWork={showWorkList} />
       ) : showPlanner ? (
         <div
           className={styles.board + (splitBoard ? ' ' + styles.boardColumns : '')}
@@ -444,30 +444,40 @@ function SkeletonRows({ count, time = true }: { count: number; time?: boolean })
  * Mirrors the loaded layout: the 「下一件事」 card, then the class and work
  * lists, side by side where the page has room for both.
  */
-function TodaySkeleton() {
+function TodaySkeleton({ columns, showWork }: { columns: boolean; showWork: boolean }) {
   return (
-    <div className={styles.planner} aria-busy="true" data-testid="today-skeleton">
-      {/* Bone heights follow the class card: label, time, title, room. */}
-      <div className={styles.hero + ' ' + styles.skeletonHero}>
-        <Skeleton width="5.5rem" height="22px" />
-        <Skeleton width="7rem" height="34px" />
-        <Skeleton width="min(16rem, 70%)" height="24px" />
-        <Skeleton width="9rem" height="18px" />
+    <div
+      className={styles.board + (columns ? ' ' + styles.boardColumns : '')}
+      aria-busy="true"
+      data-testid="today-skeleton"
+    >
+      <div className={styles.slotHero}>
+        {/* Keep the card in the same column while course data arrives. */}
+        <div className={styles.hero + ' ' + styles.skeletonHero}>
+          <Skeleton width="5.5rem" height="22px" />
+          <Skeleton width="7rem" height="34px" />
+          <Skeleton width="min(16rem, 70%)" height="24px" />
+          <Skeleton width="9rem" height="18px" />
+        </div>
       </div>
-      <div className={styles.lists}>
+      <div className={styles.slotTime}>
         <div className={styles.section}>
           <span className={styles.skeletonHeading}>
             <Skeleton width="5rem" height="20px" />
           </span>
           <SkeletonRows count={2} />
         </div>
-        <div className={styles.section}>
-          <span className={styles.skeletonHeading}>
-            <Skeleton width="5rem" height="20px" />
-          </span>
-          <SkeletonRows count={2} time={false} />
-        </div>
       </div>
+      {showWork ? (
+        <div className={styles.slotWork}>
+          <div className={styles.section}>
+            <span className={styles.skeletonHeading}>
+              <Skeleton width="5rem" height="20px" />
+            </span>
+            <SkeletonRows count={2} time={false} />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
