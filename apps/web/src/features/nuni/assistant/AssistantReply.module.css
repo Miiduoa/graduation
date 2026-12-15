@@ -836,6 +836,8 @@
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+  justify-self: stretch;
+  max-width: 100%;
   margin-block-start: 4px;
 }
 
@@ -843,6 +845,7 @@
 @media (max-width: 760px) {
   .starters {
     flex-wrap: nowrap;
+    max-width: calc(100% + 8px);
     margin-inline: -4px;
     padding: 6px 4px;
     overflow-x: auto;
@@ -991,6 +994,9 @@
 .chipsCompact {
   flex-wrap: nowrap;
   gap: 8px;
+  min-width: 0;
+  justify-self: stretch;
+  max-width: calc(100% + 8px);
   margin: 0 -4px;
   padding: 6px 4px;
   overflow-x: auto;

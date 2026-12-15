@@ -368,14 +368,17 @@ function PullHarness({ atTop }: { atTop: boolean }) {
     getScroller: () => ({ scrollTop: atTop ? 0 : 80 }) as HTMLElement,
     getAnchor: () => anchor.current,
   });
-  const props = {
-    ref: host,
-    ...pull.bind,
-    'data-testid': 'host',
-    'data-revealed': String(pull.revealed),
-    'data-open': String(pull.open),
-  };
-  return createElement('section', props, createElement('div', { ref: anchor }));
+  return (
+    <section
+      ref={host}
+      {...pull.bind}
+      data-testid="host"
+      data-revealed={String(pull.revealed)}
+      data-open={String(pull.open)}
+    >
+      <div ref={anchor} />
+    </section>
+  );
 }
 
 describe('usePullReveal', () => {
@@ -424,12 +427,13 @@ describe('usePullReveal', () => {
 function SheetHarness({ onSettle, startOpen }: { onSettle: (open: boolean) => void; startOpen?: boolean }) {
   const body = useRef<HTMLDivElement>(null);
   const sheet = useSheetHandle<HTMLElement>({ body, onSettle });
-  const handle = { ...sheet.bind, 'data-testid': 'handle' };
-  return createElement(
-    'details',
-    { 'data-testid': 'panel', open: startOpen },
-    createElement('summary', handle, '問 nuni'),
-    createElement('div', { ref: body }, '內容'),
+  return (
+    <details data-testid="panel" open={startOpen}>
+      <summary {...sheet.bind} data-testid="handle">
+        問 nuni
+      </summary>
+      <div ref={body}>內容</div>
+    </details>
   );
 }
 
