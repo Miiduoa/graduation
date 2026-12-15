@@ -2750,10 +2750,9 @@ async def main():
                     await expect(shot.get_by_role('heading', name='沒有管理權限')).to_be_visible()
                     # The redesigned gate states the problem in its heading only (no caption).
                     await expect(shot.get_by_text('這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。', exact=True)).to_have_count(0)
-                    # A school admin who lands here gets a way to their own page instead of a dead end.
-                    await expect(shot.get_by_role("link", name=link_name('前往學校管理頁'))).to_have_attribute(
-                        'href', '/school/admin',
-                    )
+                    # This member has no school role, so the gate offers no school
+                    # page; school admins get that link (admin-workspace-browser).
+                    await expect(shot.get_by_role("link", name=link_name('前往學校管理頁'))).to_have_count(0)
                 await shot.screenshot(
                     path=str(OUT / f'school-review-{name}.png'),
                     full_page=True,
