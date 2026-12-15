@@ -19,6 +19,6 @@ describe('schoolCourseworkGapCopy', () => {
     expect(schoolCourseworkGapCopy([
       { courseId: null, area: 'announcements', message: '全校公告暫時無法讀取。' },
       { courseId: 12, area: 'homework', message: '資料庫管理的作業尚未完整讀取，請重新整理。' },
-    ])).toBe('全校公告暫時無法讀取。資料庫管理的作業尚未完整讀取，請重新整理。');
+    ])).toBe('2 項學校課務尚未完整讀取，請重新整理。');
   });
 });
