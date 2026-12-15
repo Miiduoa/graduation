@@ -457,6 +457,30 @@ it('puts an actionable arrangement before the day, then school coursework, notif
   expect(screen.getByRole('link', { name: '課程空間' }).getAttribute('href')).toBe('/classroom');
 });
 
+it('puts an administrator\'s work right under the task entry, before the day', () => {
+  view({
+    classes: [klass()],
+    todos: [todo()],
+    assistant: <textarea aria-label="詢問助理" />,
+    workspacesFirst: true,
+    workspaces: (
+      <nav aria-label="我的工作區">
+        <a href="/admin">開啟平台管理</a>
+      </nav>
+    ),
+  });
+  const workspaces = screen.getByRole('navigation', { name: '我的工作區' });
+  expect(
+    screen.getByRole('textbox', { name: '詢問助理' }).compareDocumentPosition(workspaces) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    workspaces.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.getAllByRole('navigation', { name: '我的工作區' })).toHaveLength(1);
+});
+
 it('puts a verified conflict before the task entry without replacing a draft when the conflict resolves', () => {
   const assistant = <input aria-label="助理草稿測試" defaultValue="幫我調整這個行程" />;
   const conflict = {

@@ -77,6 +77,8 @@ type Props = {
   courseworkScopeKey?: string;
   assistant?: ReactNode;
   workspaces?: ReactNode;
+  /** Platform and school administrators come to Today mostly to open their work. */
+  workspacesFirst?: boolean;
   agent?: ReactNode;
   schoolTimetable?: ReactNode;
   schoolTimetableWindow?: TronClassScheduleWindow;
@@ -122,6 +124,8 @@ type BoundProps = {
   courseworkScopeKey?: string;
   assistant?: ReactNode;
   workspaces?: ReactNode;
+  /** Platform and school administrators come to Today mostly to open their work. */
+  workspacesFirst?: boolean;
   agent?: ReactNode;
   schoolTimetable?: ReactNode;
   schoolCoursework?: ReactNode;
@@ -335,6 +339,9 @@ export function StudentToday(props: Props) {
           {props.assistant}
         </TodayAssistantContext.Provider>
       </div>
+      {props.workspaces && props.workspacesFirst ? (
+        <div className={styles.workspaces}>{props.workspaces}</div>
+      ) : null}
       {showWelcome && (
         <div data-testid={showSignedInSetup ? 'next-action' : undefined}>
           <TodayWelcome
@@ -405,7 +412,9 @@ export function StudentToday(props: Props) {
           <Link href={loginHref(campusServiceHref('/', returnSearch))}>登入查看作業與通知</Link>
         </p>
       ) : null}
-      {props.workspaces ? <div className={styles.workspaces}>{props.workspaces}</div> : null}
+      {props.workspaces && !props.workspacesFirst ? (
+        <div className={styles.workspaces}>{props.workspaces}</div>
+      ) : null}
       {!props.skeleton && !showWelcome ? (
         <TodayServiceShortcuts campusSearch={returnSearch} standalone />
       ) : null}
@@ -956,6 +965,7 @@ export function StudentTodayPage(props: BoundProps) {
       courseworkScopeKey={props.courseworkScopeKey}
       assistant={props.assistant}
       workspaces={props.workspaces}
+      workspacesFirst={props.workspacesFirst}
       agent={props.agent}
       schoolTimetable={props.schoolTimetable}
       schoolTimetableWindow={schoolTimetable.window}

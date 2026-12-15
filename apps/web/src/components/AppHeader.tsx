@@ -18,6 +18,7 @@ import { currentReturnPath } from '@/lib/navigation';
 import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
+import { followSamePageHashLink } from '@/lib/samePageHashLink';
 import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
@@ -597,6 +598,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                   key={link.id}
                   href={link.href}
                   aria-current={link.current ? 'page' : undefined}
+                  onClick={(event) => followSamePageHashLink(event, event.currentTarget)}
                 >
                   <CampusIcon name={link.icon} size={20} />
                   <span>{link.label}</span>

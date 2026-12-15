@@ -305,6 +305,7 @@ export default function HomePage() {
           assistant={assistant}
           agent={agent}
           workspaces={workspaces}
+          workspacesFirst={isPlatformOperator || !!schoolRoles?.length}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
             ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
           schoolCoursework={
