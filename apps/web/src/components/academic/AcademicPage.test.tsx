@@ -465,6 +465,23 @@ it('offers a manual update when no historical grades are saved yet', async () =>
   expect(loadAcademicRecords).toHaveBeenLastCalledWith('grades', 'one', 'pu', { refresh: true });
 });
 
+it('shows switched-off historical grades as a quiet status without reconnect or refresh', async () => {
+  navigation.search += '&tab=semester';
+  vi.mocked(loadAcademicRecords).mockRejectedValue(new AcademicConnectionError('disabled'));
+  render(<GradesPage />);
+  const message = await screen.findByText('歷年成績暫時關閉，課表與學分試算不受影響。');
+  const section = message.closest('section')!;
+  expect(section.getAttribute('role')).toBe('status');
+  expect(within(section).queryByRole('button')).toBeNull();
+  expect(within(section).queryByRole('link')).toBeNull();
+  expect(screen.queryByText('E校園資料擷取已暫停')).toBeNull();
+  expect(screen.queryByText('請重新連線 TronClass')).toBeNull();
+  expect(screen.queryByRole('link', { name: '連線 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '重新連線 TronClass' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '更新資料' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新讀取' })).toBeNull();
+});
+
 it('clears private records synchronously when signing out', async () => {
   navigation.search += '&tab=semester';
   const view = render(<GradesPage />);

@@ -8,7 +8,29 @@ import {
   PU_HISTORICAL_GRADES_URL,
 } from '@campus/shared/src/puEcampusDataPolicy';
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+const denoEnv = (get: (name: string) => string | undefined) => vi.stubGlobal('Deno', { env: { get } });
+
+it('reads the switch from Deno when process env is unset', () => {
+  const get = vi.fn((name: string) => (name === 'PU_ECAMPUS_HISTORICAL_GRADES_ENABLED' ? 'off' : undefined));
+  denoEnv(get);
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(false);
+  expect(get).toHaveBeenCalledWith('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED');
+});
+
+it('prefers the process env value over Deno', () => {
+  const get = vi.fn(() => 'off');
+  denoEnv(get);
+  vi.stubEnv('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED', 'true');
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(true);
+  expect(get).not.toHaveBeenCalled();
+});
+
+it('stays on when Deno denies env access', () => {
+  denoEnv(() => { throw new Error('PermissionDenied'); });
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(true);
+});
 
 it('is on when the switch is unset', () => {
   expect(process.env.PU_ECAMPUS_HISTORICAL_GRADES_ENABLED).toBeUndefined();

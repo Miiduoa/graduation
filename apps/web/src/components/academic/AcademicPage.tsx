@@ -82,6 +82,14 @@ function RecordContent<K extends AcademicKind>({
     );
   }
   if (state.status === 'error' || !state.snapshot) {
+    if (state.reason === 'disabled') {
+      return (
+        <section className={styles.status} role="status">
+          <p className={styles.eyebrow}>學校資料</p>
+          <p>歷年成績暫時關閉，課表與學分試算不受影響。</p>
+        </section>
+      );
+    }
     if (state.reason === 'unsaved') {
       return (
         <section className={styles.status} role="status">

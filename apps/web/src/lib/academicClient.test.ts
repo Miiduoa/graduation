@@ -145,6 +145,14 @@ it('maps an in-progress WOW Class sidecar to connecting', async () => {
   await expect(loadAcademicRecords('grades', 'student-a')).rejects.toMatchObject({ reason: 'connecting' });
 });
 
+it('maps switched-off historical grades to disabled, not reconnect', async () => {
+  fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({
+    error: { status: 'FAILED_PRECONDITION', message: '歷年成績暫時關閉。', details: { code: 'PU_GRADES_DISABLED' } },
+  }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+  await expect(loadAcademicRecords('grades', 'student-a', 'pu', { refresh: true }))
+    .rejects.toMatchObject({ reason: 'disabled' });
+});
+
 it('only identifies a disabled service from an explicit server response', async () => {
   fetchMock.mockImplementationOnce(async () => failure(503, 'UNAVAILABLE', '尚未啟用'));
   await expect(loadAcademicRecords('grades', 'student-a')).rejects.toMatchObject({ reason: 'unconfigured' });

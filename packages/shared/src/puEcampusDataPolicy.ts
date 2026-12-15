@@ -128,12 +128,25 @@ const HISTORICAL_GRADES_OFF = new Set(['false', '0', 'off', 'no']);
 /**
  * Historical grades (歷年成績), read only with an existing school session.
  * PU_ECAMPUS_HISTORICAL_GRADES_ENABLED=false|0|off|no switches it off; unset means on.
- * This file also runs in edge/Deno relays, so process may not exist.
+ * This file also runs in edge/Deno relays, so process may not exist; Deno.env
+ * is consulted only when the process value is undefined.
  */
 export function isPuEcampusHistoricalGradesFetchEnabled(): boolean {
+  const value = historicalGradesSwitch();
+  return !(typeof value === 'string' && HISTORICAL_GRADES_OFF.has(value.trim().toLowerCase()));
+}
+
+function historicalGradesSwitch(): string | undefined {
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
   const value = env?.PU_ECAMPUS_HISTORICAL_GRADES_ENABLED;
-  return !(typeof value === 'string' && HISTORICAL_GRADES_OFF.has(value.trim().toLowerCase()));
+  if (value !== undefined) return value;
+  try {
+    // Deno throws when the env permission is not granted.
+    return (globalThis as { Deno?: { env?: { get(name: string): string | undefined } } })
+      .Deno?.env?.get?.('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED');
+  } catch {
+    return undefined;
+  }
 }
 
 export const PU_HISTORICAL_GRADES_URL = 'https://mypu.pu.edu.tw/score_query/score_all.php';
