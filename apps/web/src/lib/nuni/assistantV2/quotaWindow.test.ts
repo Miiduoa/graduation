@@ -411,7 +411,7 @@ describe('assistant v2 usage settlement', () => {
     const result = await withProviderSession(
       () =>
         run({
-          question: '公車交通',
+          question: '分析公車交通狀況並說明',
           history: [],
           binding,
           adapter: fixtureAdapter().adapter,

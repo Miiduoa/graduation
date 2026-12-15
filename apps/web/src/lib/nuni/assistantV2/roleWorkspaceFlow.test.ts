@@ -389,11 +389,13 @@ describe('role workspace reads through the real task runner', () => {
     ], partial: false });
     f.studentWork.mockRejectedValue(new V2Error(409, 'SESSION_CHANGED'));
     const realms = vi.fn(f.adapter.realms); f.adapter.realms = realms;
-    const request = input('請根據我的課程寫一句鼓勵的話', f);
+    const request = input('請根據我的課程寫一句鼓勵的話', f, {
+      model: vi.fn<RunInput['model']>().mockResolvedValue(modelTool('get_today_context', {})),
+    });
     await expect(run(request)).rejects.toMatchObject({ status: 409, code: 'SESSION_CHANGED' });
     expect(f.adapter.ledger).toHaveBeenCalledOnce(); expect(f.studentCourses).toHaveBeenCalledOnce();
     expect(f.studentWork).toHaveBeenCalledExactlyOnceWith('course-a');
-    expect(realms).not.toHaveBeenCalled(); expect(request.model).not.toHaveBeenCalled();
+    expect(realms).not.toHaveBeenCalled(); expect(request.model).toHaveBeenCalledOnce();
     expect(f.teachingOverview).not.toHaveBeenCalled(); expect(f.writes).toHaveLength(0);
   });
 

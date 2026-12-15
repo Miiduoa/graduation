@@ -66,6 +66,47 @@ describe('request-owned read scope', () => {
     },
   );
 
+  it.each(['學號', '姓名', '名字', '科系', '系所', '年級', '班級', '學程', '身分', '學校',
+    '校籍', '校籍資料', '學籍資訊', '學校資料', '個人檔案'])(
+    'blocks the complete self-profile when any profile field is declined: %s', field => {
+      const text = `不要讀我的${field}，查我的姓名，查公車`;
+      const scope = parseReadScope(text);
+      expect(scope.question).toBe('查我的姓名，查公車');
+      expect([...scope.declined]).toEqual(['profile']);
+      expect(scope.restricted).toBe(true);
+      expect(readScopeAllowsTool(scope, 'get_my_profile')).toBe(false);
+      expect(readScopeAllowsTool(scope, 'get_transit')).toBe(true);
+      expect(readScopeAllowsTool(scope, 'get_schedule')).toBe(true);
+      expect(readScopeAllowsTool(scope, 'get_due_work')).toBe(true);
+      expect(selectTools(text, false, 'pu')).not.toContain('get_my_profile');
+    },
+  );
+
+  it('retains a known profile opt-out beside an unfamiliar restriction', () => {
+    const text = '不要讀我的學號或研究紀錄，查我的姓名';
+    const scope = parseReadScope(text);
+    expect(scope.question).toBe(text);
+    expect(scope.declined.has('profile')).toBe(true);
+    expect(readScopeAllowsTool(scope, 'get_my_profile')).toBe(false);
+  });
+
+  it.each(['個人資料', '私人資訊', '帳號資料'])(
+    'keeps the existing all-private refusal broader than profile-only: %s', field => {
+      const scope = parseReadScope(`不讀取我的${field}，查公車`);
+      expect([...scope.declined]).toEqual(['account']);
+      for (const name of ['get_my_profile', 'get_schedule', 'get_due_work', 'list_food_orders'])
+        expect(readScopeAllowsTool(scope, name)).toBe(false);
+      expect(readScopeAllowsTool(scope, 'get_transit')).toBe(true);
+    },
+  );
+
+  it('does not turn a quoted profile refusal into an executable self-profile request', () => {
+    const text = '翻譯「不要讀我的學號，查我的姓名」這句話';
+    expect(parseReadScope(text).question).toBe(text);
+    expect(selectTools(text, false, 'pu')).not.toContain('get_my_profile');
+    expect(crossServiceRequest(text, now, 'pu')).toBeNull();
+  });
+
   it.each(['\n', '\r\n', '\u2028', '\u202e'])(
     'does not convert invalid syntax %j into unrestricted access or a valid task', separator => {
       const text = '只讀取公開資料。' + separator + '查今天課表';
@@ -127,7 +168,7 @@ describe('pre-read enforcement', () => {
     ['list_courses', 'get_due_work', 'get_course_work', 'get_materials'],
     ['list_food_orders', 'get_food_order', 'get_food_locations', 'get_food_menu', 'reorder_last_food_order'],
     ['list_clubs', 'get_club_feed', 'get_notifications', 'get_public_social', 'get_lost_found'],
-    ['get_teaching_overview', 'get_merchant_overview'],
+    ['get_teaching_overview', 'get_merchant_overview', 'get_my_profile'],
     ['propose_personal_event', 'propose_study_plan', 'propose_food_order', 'propose_open_page', 'find_free_time'],
     ['future_unclassified_private_reader'],
   ])('blocks the private tool family before argument repair, permissions, tenancy or I/O: %j', async (...names) => {
@@ -156,6 +197,39 @@ describe('pre-read enforcement', () => {
     const tools = createTools(fixture.adapter, binding, secret, now, false, false, '查訂單，不讀取訂單');
     await expect(tools.call('list_food_orders', {}, '查我的訂單')).rejects.toMatchObject({ code: 'READ_SCOPE_RESTRICTED' });
     fixture.privateCalls.forEach(call => expect(call).not.toHaveBeenCalled());
+  });
+
+  it.each(['不要讀我的學號，查我的姓名', '不要讀我的校籍資料，查我的姓名'])(
+    'enforces profile opt-outs before I/O, argument access or a replacement query: %s', async text => {
+      const fixture = guardedFixture();
+      const personalProfile = vi.fn().mockRejectedValue(new Error('A declined profile must not be read'));
+      fixture.adapter.personalProfile = personalProfile;
+      const tools = createTools(fixture.adapter, { ...binding, schoolId: 'pu' }, secret, now, false, false, text);
+      const getter = vi.fn();
+      const args = Object.defineProperty({}, 'accountId', { enumerable: true, get: getter });
+      await expect(tools.call('get_my_profile', args)).rejects.toMatchObject({ code: 'READ_SCOPE_RESTRICTED' });
+      await expect(tools.call('get_my_profile', {}, '查我的姓名')).rejects.toMatchObject({ code: 'READ_SCOPE_RESTRICTED' });
+      expect(getter).not.toHaveBeenCalled();
+      expect(personalProfile).not.toHaveBeenCalled();
+      fixture.privateCalls.forEach(call => expect(call).not.toHaveBeenCalled());
+      expect(tools.cards).toEqual([]);
+    },
+  );
+
+  it('still runs an explicit permitted read after a profile-only refusal', async () => {
+    const fixture = guardedFixture();
+    const personalProfile = vi.fn().mockRejectedValue(new Error('A declined profile must not be read'));
+    fixture.adapter.personalProfile = personalProfile;
+    const model = vi.fn<Model>().mockRejectedValue(new Error('A direct read does not require a model'));
+    const reply = await run({ question: '不要讀我的校籍資料，查今天課表', history: [], adapter: fixture.adapter,
+      binding, secret, now, writes: false,
+      signal: new AbortController().signal, model, log: () => {} });
+    expect(reply.steps).toContainEqual(expect.objectContaining({ name: 'get_schedule', status: 'ok' }));
+    expect(fixture.privateCalls[0]).toHaveBeenCalledOnce();
+    fixture.privateCalls.slice(1).forEach(call => expect(call).not.toHaveBeenCalled());
+    expect(personalProfile).not.toHaveBeenCalled();
+    expect(model).not.toHaveBeenCalled();
+    expect(reply.cards).toEqual([]);
   });
 
   it('still checks the selected school and the exact catalog request after the public gate', async () => {

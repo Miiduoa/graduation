@@ -50,7 +50,7 @@ export type TronClassOverview = {
   materials?: { id: string | number; title: string; course: string; href: string }[];
   more?: number;
   /** The student has not connected TronClass or has not allowed the assistant to read it. */
-  unavailable?: 'not_connected' | 'permission_required';
+  unavailable?: 'not_connected' | 'permission_required' | 'selection_required';
 };
 
 const courseHref = (courseId: number | null, tab: 'homework' | 'announcements' | 'materials', homeworkId?: number) =>
@@ -60,7 +60,10 @@ const courseHref = (courseId: number | null, tab: 'homework' | 'announcements' |
 export function compactTronClassReply(reply: TronClassAgentReply, args: TronClassOverviewArgs): TronClassOverview {
   const snapshot = reply.snapshot;
   const base: TronClassOverview = { source: 'tronclass', area: args.area, href: '/tronclass',
-    partial: !snapshot || snapshot.partial || snapshot.errors.length > 0 };
+    partial: !snapshot || snapshot.partial || snapshot.errors.length > 0 || reply.selection !== null };
+  // A picker is not a successful empty homework feed. Retain its incomplete
+  // state so the model cannot report "no pending work" when nothing was read.
+  if (reply.selection !== null) base.unavailable = 'selection_required';
   if (!snapshot) return base;
   const wanted = args.course ? fold(args.course) : '';
   const matches = (name: string) => !wanted || fold(name).includes(wanted) || wanted.includes(fold(name));

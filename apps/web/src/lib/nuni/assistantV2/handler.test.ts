@@ -52,6 +52,28 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
+it('serves the current verified profile without cloud consent, model credentials or a bootstrap round trip', async () => {
+  const f = fixtureAdapter();
+  const personalProfile = vi.fn(async () => ({ source: 'tronclass' as const, schoolId: 'pu',
+    checkedAt: new Date().toISOString(), status: 'ready' as const,
+    fields: { name: '合成學生', studentId: '411000001', department: '資訊管理學系', yearLevel: '4',
+      className: '四B', program: null, role: 'student' as const } }));
+  f.adapter.personalProfile = personalProfile;
+  const principal = vi.fn(async () => ({ platformAccountId: account, isPlatformOperator: false }));
+  vi.mocked(createAdapter).mockReturnValue({ adapter: f.adapter, principal, apiCalls: () => 0 });
+  vi.stubEnv('GROQ_API_KEY', '');
+  const response = await handleNuni(request('ask', { schoolId: 'pu', conversationId: 'self-profile',
+    question: '我的系所和班級', history: [], consent: false }), ['assistant', 'ask']);
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.answer).toContain('資訊管理學系');
+  expect(result.answer).toContain('四B');
+  expect(result).toMatchObject({ modelCalls: 0, dataRead: true, cards: [] });
+  expect(result.bootstrap).toBeUndefined();
+  expect(principal).toHaveBeenCalled();
+  expect(personalProfile).toHaveBeenCalledTimes(1);
+  expect(providerCall).not.toHaveBeenCalled();
+});
 it('true BFF validates cookie, origin and session header before any adapter call', async () => {
   const fn = vi.mocked(createAdapter);
   fn.mockClear();

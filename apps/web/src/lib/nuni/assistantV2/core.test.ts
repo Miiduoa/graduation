@@ -466,7 +466,8 @@ describe('runner and budget', () => {
       throw new V2Error(401, 'SESSION_EXPIRED');
     };
     const model = vi.fn();
-    await expect(runCase(model, { adapter: f.adapter })).rejects.toMatchObject({ status: 401 });
+    await expect(runCase(model, { question: '今天的課表有哪些', adapter: f.adapter }))
+      .rejects.toMatchObject({ status: 401 });
     expect(model).not.toHaveBeenCalled();
   });
   it('handles empty output, one bounded final retry, and token exhaustion', async () => {
@@ -750,7 +751,7 @@ it('concurrent confirmation cannot duplicate an event', async () => {
   expect(f.writes).toHaveLength(1);
   expect(f.snapshot().records.filter((r) => r.id === card.mutationId)).toHaveLength(1);
 });
-it('known tool malformed JSON returns bounded error and missing data remains marked', async () => {
+it('known tool malformed JSON returns a bounded error without claiming a personal pre-read', async () => {
   let calls = 0;
   const f = fixtureAdapter();
   f.adapter.ledger = async () => {
@@ -760,7 +761,7 @@ it('known tool malformed JSON returns bounded error and missing data remains mar
     adapter: f.adapter,
   });
   expect(reply.steps[0]).toMatchObject({ status: 'error', summary: 'INVALID_TOOL_ARGUMENTS' });
-  expect('context' in reply && reply.context).toContain('personal-imports');
+  expect('context' in reply && reply.context).toContain('未預讀私人資料');
 });
 
 it('tool summaries remain valid bounded JSON even with escaped large data', () => {

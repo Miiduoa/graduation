@@ -30,6 +30,7 @@ import { parsePublicEventTarget, type PublicEventTarget } from './publicEvent';
 import { assistantCourseworkKey, type AssistantCourseworkTarget } from '../../assistantCoursework';
 import type { createTools } from './tools';
 import type { CrossServiceOperation, CrossServiceRequest } from './crossServiceRequest';
+import { readAssistantTransit, formatAssistantTransitRead, TRANSIT_TOOL_TIMEOUT_MS } from './transitRead';
 
 type Tools = ReturnType<typeof createTools>;
 /** Server-held identities selected from a verified event reader, keyed by map step. */
@@ -328,7 +329,8 @@ export async function runCrossService(input: {
     if (++calls > 16) throw new V2Error(429, 'TASK_BUDGET_EXCEEDED');
     try {
       const result = await bounded(child => tools.withSignal(child, () => tools.call(name, args, question, gradingGuard)), signal,
-        name === 'get_public_courses' ? PUBLIC_COURSE_TOOL_TIMEOUT_MS : isRoleWorkspaceTool(name) ? ROLE_WORKSPACE_TIMEOUT_MS : 4000);
+        name === 'get_public_courses' ? PUBLIC_COURSE_TOOL_TIMEOUT_MS : name === 'get_transit' ? TRANSIT_TOOL_TIMEOUT_MS
+          : isRoleWorkspaceTool(name) ? ROLE_WORKSPACE_TIMEOUT_MS : 4000);
       signal.throwIfAborted();
       steps.push({ name, status: result.cached ? 'cached' : 'ok', summary: '已核對此步驟的資料' });
       return result.value;
@@ -593,23 +595,13 @@ export async function runCrossService(input: {
           step.status = 'partial'; step.summary += '。已找到多個社團，請在社團頁選擇要看的動態。';
         }
       } else if (operation.kind === 'transit') {
-        let value = unwrap(await call('get_transit', operation.args));
-        if (value.kind === 'stops' && rows(value.stops).length === 1) {
-          const stop = rows(value.stops)[0];
-          if (typeof stop.city === 'string' && typeof stop.id === 'string')
-            value = unwrap(await call('get_transit', { action: 'arrivals', city: stop.city, stopId: stop.id }));
-        }
+        const stopsOnly = /站牌|站點|站名|公車站/.test(operation.question || '');
+        const value = await readAssistantTransit(operation.args,
+          args => call('get_transit', args, operation.question), now, stopsOnly, signal);
         results.set(operation.id, value);
-        if (value.status !== 'ready') {
-          step.summary = '公車來源目前未回傳可核對的即時資料，請在公車頁接續。';
-        } else if (value.kind === 'arrivals') {
-          step.status = value.limited ? 'partial' : 'completed';
-          step.summary = rows(value.arrivals).map(row => `${label(row.route)} 往 ${label(row.destination)}：${typeof row.minutes === 'number' ? '預估 ' + row.minutes + ' 分鐘' : '尚無可靠到站預估'}`).join('\n') || '這次來源沒有回傳到站預估。';
-          step.summary += '\n本輪查詢時間：' + new Date(now + 28800000).toISOString().slice(0, 16).replace('T', ' ') + '（台北）；以當次來源為準。';
-        } else {
-          step.status = 'handoff';
-          step.summary = '已找到站點：' + (rows(value.stops).map(row => label(row.name)).join('、') || '請開啟公車頁選擇') + '。尚未取得指定站牌的到站資訊。';
-        }
+        const formatted = formatAssistantTransitRead(value, now, stopsOnly);
+        step.status = formatted.status;
+        step.summary = formatted.summary;
         step.href = assistantServiceHref('bus', binding.schoolId) || undefined;
       } else if (operation.kind === 'event') {
         if (operation.eventIssue) {

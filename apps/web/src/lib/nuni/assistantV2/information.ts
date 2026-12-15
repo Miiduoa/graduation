@@ -159,23 +159,38 @@ export function informationAnswer(results: InformationResult[], now: number): st
     }
     if (read.kind === 'work') {
       const matches = (value: unknown) => rows(value).filter((row) => !read.taskKind || row.kind === read.taskKind);
-      const pending = matches(data.pending), undated = matches(data.undated), overdue = matches(data.overdue);
+      const pending = matches(data.pending).filter(row => row.submitted === false),
+        undated = matches(data.undated).filter(row => row.submitted === false),
+        overdue = matches(data.overdue).filter(row => row.submitted === false),
+        unconfirmed = matches(data.unconfirmed).filter(row => row.submitted === null);
+      const itemSource = (row: Obj) =>
+        (typeof row.courseTitle === 'string' && row.courseTitle.trim() ? '｜' + label(row.courseTitle) : '') +
+        (row.source === 'tronclass' ? '（TronClass）' : '');
       const unknownKinds = read.taskKind ? [...rows(data.pending), ...rows(data.undated), ...rows(data.overdue)]
         .filter((row) => row.kind !== 'assignment' && row.kind !== 'quiz').length : 0;
       const taskLabel = read.taskKind === 'assignment' ? '作業' : read.taskKind === 'quiz' ? '測驗' : '作業與測驗';
-      const lines = pending.slice(0, 15).map((row) => `・${label(row.title, '未命名項目')}｜截止 ${time(row.dueAt) || '時間未提供'}`);
-      if (!pending.length) lines.push(data.partial || unknownKinds
+      const lines = pending.slice(0, 15).map((row) => `・${label(row.title, '未命名項目')}｜截止 ${time(row.dueAt) || '時間未提供'}${itemSource(row)}`);
+      if (!pending.length) lines.push(data.partial || unknownKinds || unconfirmed.length
         ? '已讀取的部分尚未讀到符合的待繳項目；其餘項目仍待確認。'
         : '已讀取的課程中，這個日期範圍沒有設定截止日的待繳項目。');
       if (undated.length) {
         lines.push('另有未設定截止時間的項目，無法判定是否屬於上述截止日期範圍：');
-        lines.push(...undated.slice(0, 5).map((row) => `・${label(row.title, '未命名項目')}｜未設定截止時間`));
+        lines.push(...undated.slice(0, 5).map((row) => `・${label(row.title, '未命名項目')}｜未設定截止時間${itemSource(row)}`));
+      }
+      if (unconfirmed.length) {
+        lines.push('校方尚未回傳繳交狀態：');
+        lines.push(...unconfirmed.slice(0, 5).map(row => `・${label(row.title, '未命名項目')}｜繳交狀態未確認｜${time(row.dueAt) || '未設定截止時間'}${itemSource(row)}`));
       }
       if (unknownKinds) lines.push(`另有 ${unknownKinds} 筆項目未標示作業或測驗類型，未納入上述清單。`);
-      if (pending.length > 15 || undated.length > 5) lines.push('項目較多，請縮小日期或指定課程查看其餘內容。');
+      if (pending.length > 15 || undated.length > 5 || unconfirmed.length > 5) lines.push('項目較多，請縮小日期或指定課程查看其餘內容。');
       const unqueried = rows(data.unqueried);
       if (data.partial) lines.push('部分課程未能讀取' + (unqueried.length ? '：' + unqueried.slice(0, 5).map((row) => label(row.title, '未命名課程')).join('、') : '') + '，以上不是全部課程的結果。');
       if (overdue.length) lines.push(`另有 ${overdue.length} 筆已逾期未繳，未列入上述待繳清單。`);
+      const school = record(data.school);
+      if (school.unavailable === 'permission_required') lines.push('TronClass 作業尚未授權助理讀取，請在課程連線中開啟讀取權限。');
+      else if (school.unavailable === 'not_connected') lines.push('TronClass 連線目前需要重新登入；已保留其他課程的查詢結果。');
+      else if (school.unavailable) lines.push('TronClass 作業這次尚未讀取完成，無法據此判斷已交或未交。');
+      else if (school.source === 'tronclass') lines.push('來源：nuni 課程與已授權的 TronClass 作業。');
       return `待繳${taskLabel} ${label(data.from)} 至 ${label(data.to)}\n` + lines.join('\n');
     }
     const orders = rows(data.orders);
