@@ -1112,10 +1112,6 @@ async def check_progressive_service_menu(page):
             expected_scope['workspace'] = query['workspace']
             expected_scope['task'] = query['task']
             extra.extend(['workspace=tasks', 'task=all'])
-        if href.path == '/merchant/workspace':
-            assert query.get('view') == ['locations'], href
-            expected_scope['view'] = ['locations']
-            extra.append('view=locations')
         assert query == expected_scope, href
         assert not href.fragment, href
         actual_destinations.append(href.path + (('?' + '&'.join(extra)) if extra else ''))
