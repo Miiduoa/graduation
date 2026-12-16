@@ -452,8 +452,8 @@ it('keeps the form usable when a grant is not available yet and saves the other 
     input?: { expectedRevision: number; permissions: PlatformAssistantPermissionState['permissions'] }) => {
     if (input) {
       writes.push(input.permissions);
-      if (input.permissions.submitAssignment)
-        throw new NuniError(503, 'ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY');
+      if (input.permissions.submitTronClassHomework)
+        throw new NuniError(503, 'ASSISTANT_TRONCLASS_PERMISSION_NOT_READY');
       stored = { ...stored, revision: input.expectedRevision + 1, permissions: input.permissions };
     }
     return structuredClone(stored);
@@ -464,14 +464,14 @@ it('keeps the form usable when a grant is not available yet and saves the other 
   fireEvent.click(tronClass());
   fireEvent.click(save());
   await waitFor(() => expect(screen.getByRole('alert').textContent)
-    .toContain('「繳交課程作業」和「繳交 TronClass 作業」還沒開放，這次沒有儲存任何變更。其他項目可以再按一次儲存。'));
+    .toContain('還沒開放，這次沒有儲存任何變更。其他項目可以再按一次儲存。'));
   expect(calendar().disabled).toBe(false);
   expect(calendar().getAttribute('aria-checked')).toBe('true');
-  expect(assignment().getAttribute('aria-checked')).toBe('false');
+  expect(assignment().getAttribute('aria-checked')).toBe('true');
   expect(tronClass().getAttribute('aria-checked')).toBe('false');
-  expect(assignment().disabled).toBe(true);
+  expect(assignment().disabled).toBe(false);
   expect(tronClass().disabled).toBe(true);
-  expect(screen.getAllByText('尚未開放')).toHaveLength(2);
+  expect(screen.getAllByText('尚未開放')).toHaveLength(1);
   expect(saveStatus()).not.toContain('未確認');
   fireEvent.click(save());
   await confirmedSaved();

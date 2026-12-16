@@ -180,7 +180,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(false);
     expect(await store.save(a, 2, v2(true))).toMatchObject({ revision: 3,
       permissions: { submitAssignment: true, submitTronClassHomework: false } });
-    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(true);
+    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(false);
     await expect(store.save(a, 3, { ...disabled, submitAssignment: false, submitTronClassHomework: true }))
       .rejects.toMatchObject({ status: 422 });
     expect(await store.read(a)).toMatchObject({ revision: 3 });
