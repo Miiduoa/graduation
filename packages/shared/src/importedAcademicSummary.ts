@@ -400,7 +400,8 @@ export function parseImportedAcademicIntent(message: string): ImportedAcademicIn
   const ending = '(?:有哪些|有幾筆)?';
   const direct = new RegExp(`^${polite}(?:${verb})?${own}${target}${ending}$`, 'u');
   const request = new RegExp(`^${polite}(?:幫我|替我)${verb}(?:${own}|(?:已)?匯入的|儲存的)?${target}${ending}$`, 'u');
-  if (!direct.test(text) && !request.test(text)) return null;
+  const explicitCreditLookup = new RegExp(`^${polite}(?:幫我|替我)?${verb}${own}學分$`, 'u');
+  if (!direct.test(text) && !request.test(text) && !explicitCreditLookup.test(text)) return null;
   return {
     kind: 'imported-academics', view: text.includes('學分') ? 'credits' : 'grades',
     ...(academicYear !== undefined ? { academicYear } : {}),
