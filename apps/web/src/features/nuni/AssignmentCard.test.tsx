@@ -734,6 +734,7 @@ it('previews a photo and shows a late receipt after a confirmed file submit', as
     ],
   };
   let finishUpload!: (value: unknown) => void;
+  let confirmSubmission!: (value: unknown) => void;
   state.request
     .mockResolvedValueOnce({
       intents: [
@@ -747,7 +748,7 @@ it('previews a photo and shows a late receipt after a confirmed file submit', as
         },
       ],
     })
-    .mockResolvedValueOnce({ ...assignment, mySubmission: mine, submissionCount: 1 });
+    .mockImplementationOnce(() => new Promise((resolve) => { confirmSubmission = resolve; }));
   state.upload.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -777,8 +778,12 @@ it('previews a photo and shows a late receipt after a confirmed file submit', as
   fireEvent.click(screen.getByRole('button', { name: '關閉預覽' }));
   fireEvent.click(screen.getByRole('button', { name: '確認附件清單' }));
   fireEvent.submit(screen.getByLabelText('作業內容').closest('form')!);
-  expect(await screen.findByText('上傳中 0/1，請保持網路連線。')).toBeTruthy();
+  expect(await screen.findByText('正在準備或上傳附件（已上傳 0／1）。尚未完成繳交。')).toBeTruthy();
   await act(async () => finishUpload(mine.files[0]));
+  expect(await screen.findByText('附件已上傳，正在等候確認繳交。請先不要離開。')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: '我的繳交紀錄' })).toBeNull();
+  await act(async () => confirmSubmission({ ...assignment, mySubmission: mine, submissionCount: 1 }));
+  expect(screen.queryByText('附件已上傳，正在等候確認繳交。請先不要離開。')).toBeNull();
   const receipt = await screen.findByRole('region', { name: '我的繳交紀錄' });
   expect(within(receipt).getByText('遲交')).toBeTruthy();
   expect(state.request.mock.calls[0][0]).toContain('/files/intents');
