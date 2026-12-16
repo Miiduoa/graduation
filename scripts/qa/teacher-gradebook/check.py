@@ -20,7 +20,7 @@ async def main():
     try:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(executable_path=os.environ.get('CHROME_PATH', '/tmp/chromium'))
-            for width, theme, text in [(1280, 'light', 100), (320, 'light', 100), (320, 'dark', 100), (640, 'light', 200)]:
+            for width, theme, text in [(1280, 'light', 100), (320, 'light', 100), (320, 'dark', 100), (640, 'light', 200), (820, 'dark', 200), (900, 'light', 100), (901, 'light', 100)]:
                 page = await browser.new_page(viewport={'width': width, 'height': 900}, reduced_motion='reduce', accept_downloads=True)
                 errors, external, writes = [], [], []
                 page.on('pageerror', lambda error: errors.append(str(error)))
@@ -41,11 +41,15 @@ async def main():
                             availableWidth:row.getBoundingClientRect().width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)};
                     })})''')
                 assert measurements['scroll'] <= width + 1 and not measurements['small'], measurements
-                minimum_name_width_ratio = 1 if width <= 760 else 0.16
+                minimum_name_width_ratio = 1 if width <= 900 else 0.16
                 assert measurements['rowHeaders'] and all(
                     row['width'] + 1 >= row['availableWidth'] * minimum_name_width_ratio
                     for row in measurements['rowHeaders']
                 ), measurements['rowHeaders']
+                assert await page.locator('tbody tr').first.evaluate(
+                    "(row, mobile) => (getComputedStyle(row).display === 'block') === mobile",
+                    width <= 900,
+                ), f'Wrong gradebook row layout at {width}px'
                 await page.screenshot(path=str(OUTPUT / f'{width}-{theme}-{text}-gradebook.png'), full_page=True, animations='disabled')
                 search = page.get_by_role('textbox', name='搜尋學生')
                 await search.focus(); await page.keyboard.press('Tab')
@@ -70,7 +74,7 @@ async def main():
                 await expect(page.get_by_role('button', name='匯出可見列 CSV')).to_be_disabled()
                 assert not errors and not external and not writes, (errors, external, writes)
                 reports.append({'width': width, 'theme': theme, 'textPercent': text, 'status': 'passed',
-                    'checks': ['no horizontal overflow', 'responsive name column width', '44px controls', 'keyboard field order', 'missing grades stay unknown', 'visible CSV range and formula escaping', 'zero and unpublished stay distinct from unknown', 'empty filter disables export', 'no writes or external requests'],
+                    'checks': ['no horizontal overflow', 'responsive name column width', 'tablet layout threshold', '44px controls', 'keyboard field order', 'missing grades stay unknown', 'visible CSV range and formula escaping', 'zero and unpublished stay distinct from unknown', 'empty filter disables export', 'no writes or external requests'],
                     'rowHeaderMeasurements': measurements['rowHeaders']})
                 await page.close()
             await browser.close()
