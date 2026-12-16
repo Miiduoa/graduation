@@ -200,7 +200,6 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
               menuItemId: item.menuItemId,
               quantity: item.quantity,
               ...(item.selectedOptionIds?.length ? { selectedOptionIds: item.selectedOptionIds } : {}),
-              ...(item.customerNote ? { customerNote: item.customerNote } : {}),
             })),
           });
           const order = await food.createOrder(cart.tenantId, { quoteId: quote.id, idempotencyKey: mutationId });

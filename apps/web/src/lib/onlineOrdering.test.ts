@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 it('線上點餐沒設就是關，明確打開才算開', () => {
-  expect(isWebOnlineOrderingEnabled(undefined)).toBe(true);
+  expect(isWebOnlineOrderingEnabled(undefined)).toBe(false);
   expect(isWebOnlineOrderingEnabled('')).toBe(false);
   expect(isWebOnlineOrderingEnabled('false')).toBe(false);
   expect(isWebOnlineOrderingEnabled('true')).toBe(true);

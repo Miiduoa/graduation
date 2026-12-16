@@ -16,7 +16,7 @@ export function isWebOnlineOrderingEnabled(
     ? undefined
     : process.env.NEXT_PUBLIC_ONLINE_ORDERING,
 ): boolean {
-  return raw === undefined || (typeof raw === 'string' && /^(1|true|on|yes)$/i.test(raw.trim()));
+  return typeof raw === 'string' && /^(1|true|on|yes)$/i.test(raw.trim());
 }
 
 /** 問訂單進度、取餐號碼這類，不是在點餐、也不是在問菜單。 */
