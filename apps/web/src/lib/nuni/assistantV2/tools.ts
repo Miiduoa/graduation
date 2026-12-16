@@ -116,7 +116,7 @@ const definitions: Record<string, [Obj, string[]]> = {
     [],
   ],
   get_food_locations: [{ tenantId: s }, []],
-  get_food_menu: [{ tenantId: s, locationId: s, maxPrice: { type: 'integer', minimum: 1, maximum: 10000 } }, ['maxPrice']],
+  get_food_menu: [{ tenantId: s, locationId: s, maxPrice: { type: 'integer', minimum: 1, maximum: 10000 } }, []],
   propose_food_order: [
     {
       tenantId: s,
