@@ -315,8 +315,7 @@ async function publicFoodBudgetSummary(schoolId: string, budget: number): Promis
     const within = items.filter((m) => typeof m.price === 'number' && m.price <= budget && !m.soldOut).sort((a,b)=>(a.price??0)-(b.price??0)).slice(0,8);
     if (!within.length) return null;
     return `${budget} 元內可以選：
-` + within.map((m)=>`- ${m.cafeteria ?? '校園餐廳'}：${m.name} ${m.price} 元`).join('
-');
+` + within.map((m)=>`- ${m.cafeteria ?? '校園餐廳'}：${m.name} ${m.price} 元`).join('\n');
   } catch { return null; }
 }
 export async function runCrossService(input: {
