@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { hasPersonalProfileRequest, isPersonalProfileQuestion } from '@/lib/nuni/assistantV2/personalProfile';
 import { isSiteKnowledgeQuestion, siteKnowledgeAnswer } from '@/lib/nuni/assistantV2/siteKnowledge';
 import { parseAssistantTransitRequest } from '@/lib/nuni/assistantV2/transitRequest';
+import { isFoodBudgetTransitQuestion } from '@/lib/nuni/assistantV2/foodTransitRequest';
 import { AssistantReplyAnchor, AssistantReplyLink } from '@/components/AssistantReplyLink';
 import {
   Suspense,
@@ -1553,7 +1554,7 @@ function V2Conversation({
     const personalProfileRead = !selection && !tronClassSelection && isPersonalProfileQuestion(current);
     const profileSourceRequested = !selection && !tronClassSelection && hasPersonalProfileRequest(current);
     const transitRead = !selection && !tronClassSelection && parseAssistantTransitRequest(current, schoolId) !== null;
-    const directServerRead = personalProfileRead || transitRead;
+    const directServerRead = personalProfileRead || transitRead || isFoodBudgetTransitQuestion(current);
     if (!selection && !tronClassSelection && isSiteKnowledgeQuestion(current)) {
       setTurns(previous => [...previous, { question: current, taskProfile,
         reply: { answer: siteKnowledgeAnswer(taskProfile, schoolId), steps: [], cards: [], dataRead: true } }]);
