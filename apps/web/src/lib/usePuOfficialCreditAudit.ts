@@ -138,11 +138,21 @@ export function usePuOfficialCreditAudit(schoolId: string | null) {
   // A result cached for this exact key stands in for the opening read; a
   // finished login handoff (pendingLogin change) or an explicit reload still reads.
   useEffect(() => {
+    let obsolete = false;
     if (key) {
       if (skipSaved.current === key) skipSaved.current = null;
-      else void run('saved');
+      else {
+        const request = pending.current;
+        // A refresh uses the previous connection revision. When a login
+        // handoff changes during that refresh, re-read the newly saved
+        // connection after it settles instead of joining the stale request.
+        if (request?.key === key && request.action === 'refresh') {
+          void request.promise.then(() => { if (!obsolete) void run('saved'); });
+        } else void run('saved');
+      }
     }
     return () => {
+      obsolete = true;
       if (pending.current?.key === key && pending.current.action === 'saved') {
         generation.current += 1;
         pending.current.controller.abort();
