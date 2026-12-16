@@ -64,7 +64,7 @@ import {
 } from '@/lib/accountDemoAssistant';
 import { AccountDemoAssistantCard } from './AccountDemoAssistantCard';
 import { AssistantServiceLinks, LocalAssistantLinks } from '@/components/AssistantServiceLinks';
-import { localScheduleFollowup } from '@/lib/assistantLocalActions';
+import { isOfficialGraduationCreditQuestion, localScheduleFollowup } from '@/lib/assistantLocalActions';
 import {
   TODAY_CONFLICT_QUESTION,
   UPCOMING_CONFLICT_QUESTION,
@@ -182,11 +182,13 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
   const personal = personalAssistantReadIntent(query);
   const schedule = parseLocalScheduleIntent(query);
   const academic = parseImportedAcademicIntent(query);
+  const officialGraduationCredit = isOfficialGraduationCreditQuestion(query);
   const restricted =
     taskProfile !== 'student' &&
     (personal?.kind === 'coursework' ||
       personal?.kind === 'today-priority' ||
       academic !== null ||
+      officialGraduationCredit ||
       canAnswerTronClassQuestion(query));
   const personalTime =
     schedule !== null || personal?.kind === 'schedule' || personal?.kind === 'calendar';
@@ -203,7 +205,7 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
     local:
       !restricted &&
       !roleGuide &&
-      Boolean(resolveAssistantServiceIntent(query) || schedule || academic),
+      Boolean(resolveAssistantServiceIntent(query) || schedule || academic || officialGraduationCredit),
     personal: !restricted && !roleGuide && personal !== null,
     preferCampusReads: personal?.kind === 'calendar',
   };
@@ -565,21 +567,21 @@ export function AssistantThread({
     observer.observe(node);
     return () => observer.disconnect();
   }, [question, fullWorkspace]);
-  const navigation = !!tronClassExplicitNavigationQuestion(question);
-  const tronClass = canAnswerTronClassQuestion(question);
+  const navigation = taskProfile === 'student' && !!tronClassExplicitNavigationQuestion(question);
+  const tronClass = taskProfile === 'student' && canAnswerTronClassQuestion(question);
   const publicCompound = !tronClass && publicCourseCompoundRequest(question, schoolId);
   const publicCourseIntent =
     !tronClass && !publicCompound && resolvePublicCourseAssistantIntent(question, schoolId);
   const profile = getAssistantRoleProfile(taskProfile)!;
   const foodPickup =
-    !tronClass && parseAssistantFoodPickupIntent(question) !== null;
+    !tronClass && taskProfile === 'student' && parseAssistantFoodPickupIntent(question) !== null;
   const readRoute = assistantQuestionReadRoute(
     taskProfile,
     localScheduleFollowup(question, turns.at(-1)?.reply.local),
   );
   const useProfileExamples =
     taskProfile !== 'student' && workContext === assistantWorkContextForTaskProfile(taskProfile);
-  const studentWork = workContext === 'student';
+  const studentWork = taskProfile === 'student' && workContext === 'student';
   const suggestions = useProfileExamples
     ? profile.examples.map((example) => example.prompt)
     : [
@@ -600,9 +602,8 @@ export function AssistantThread({
   const composable = !pending && !onStop && !!question.trim();
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
-  const creditsQuestion = /(?:學分|畢業門檻|credits)/iu.test(question);
   const foodOrderQuestion = /(?:點一|點餐|訂餐|下單|幫我點|我要點)/u.test(question);
-  const directRoute = creditsQuestion || foodOrderQuestion ||
+  const directRoute = foodOrderQuestion ||
     isPersonalProfileQuestion(question) ||
     isSiteKnowledgeQuestion(question) ||
     isFoodBudgetTransitQuestion(question) || parseAssistantTransitRequest(question, schoolId) !== null ||
@@ -610,7 +611,7 @@ export function AssistantThread({
     (!!onAssignmentSubmission && parseAssistantAssignmentIntent(question) !== null) ||
     parseAgentAwarenessIntent(question) !== null ||
     deviceAnswerable?.(question) === true ||
-    (isAssistantFollowthroughQuestion(question)) ||
+    (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
     (!!demoScope && !!accountDemoAssistantIntent(question)) ||
     !!readRoute.roleGuide ||
     !!readRoute.roleBriefing ||
@@ -1090,7 +1091,7 @@ export function AssistantThread({
                     },
                     fieldId,
                   })}
-                  {onAssignmentSubmission && turn.reply.assignmentDraft && (
+                  {onAssignmentSubmission && turn.reply.assignmentDraft && taskProfile === 'student' && (
                     <AssistantAssignmentComposer targets={turn.reply.assignmentDraft.targets}
                       initialBody={turn.reply.assignmentDraft.body} selector={turn.reply.assignmentDraft.selector}
                       expanded pending={pending || !!onStop}

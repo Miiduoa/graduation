@@ -351,3 +351,19 @@ it('does not carry a private task through an unrelated reply or a new account', 
   );
   expect(requests).toHaveLength(0);
 });
+
+
+it.each([
+  ['幫我查我的學分', /這次查看的是此帳號在這個瀏覽器保存的個人匯入紀錄/],
+  ['我還差幾學分才能畢業？', /不能用此瀏覽器的匯入學分判定/],
+] as const)('answers %s from the real composer without provider or consent', async (value, expected) => {
+  render(<InlineAssistant />);
+  const field = await screen.findByLabelText('問題');
+  fireEvent.change(field, { target: { value } });
+  const send = within(screen.getByRole('form', { name: '傳送問題' })).getByRole('button', { name: '送出' });
+  expect((send as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(send);
+  await screen.findByText(expected);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(answerAssistantPersonalQuestion).not.toHaveBeenCalled();
+});

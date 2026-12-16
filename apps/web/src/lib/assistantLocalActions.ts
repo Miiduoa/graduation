@@ -38,8 +38,13 @@ export function localScheduleFollowup(question: string, previous?: LocalAssistan
 }
 
 /** The caller supplies its verified account scope; text never selects an owner or school. */
+export function isOfficialGraduationCreditQuestion(question: string): boolean {
+  const text = question.replace(/\s+/g, '').replace(/[?？。]+$/u, '');
+  return /^(?:我(?:還|目前還|現在還)?(?:差|缺)(?:多少|幾)(?:個)?學分(?:才(?:能|可以)畢業|才能畢業)?|(?:幫我|請幫我)?(?:查|查看|查詢)我的(?:校方|官方)(?:畢業)?學分(?:試算|紀錄|資料)?|(?:我)?(?:目前|現在)?(?:符合|達到)畢業(?:學分)?門檻(?:嗎)?)$/u.test(text);
+}
+
 export function canAnswerAssistantLocally(question: string): boolean {
-  return !!resolveAssistantServiceIntent(question) || !!parseImportedAcademicIntent(question) || !!parseLocalScheduleIntent(question);
+  return isOfficialGraduationCreditQuestion(question) || !!resolveAssistantServiceIntent(question) || !!parseImportedAcademicIntent(question) || !!parseLocalScheduleIntent(question);
 }
 
 export function answerAssistantLocally(
@@ -47,6 +52,13 @@ export function answerAssistantLocally(
   scope: PersonalImportScope,
   options: { preferCampusReads?: boolean; deferMissingSchedule?: boolean } = {},
 ): LocalAssistantResult | null {
+  if (isOfficialGraduationCreditQuestion(question)) {
+    return {
+      kind: 'academics',
+      content: '我不能用此瀏覽器的匯入學分判定你還差幾學分。請開啟「學分」查看校方學分試算；如果尚未匯入，請以 E 校園的學分試算表為準。你也可以問「幫我查我的學分」，查看已儲存的個人紀錄。',
+      serviceIds: ['credits'],
+    };
+  }
   const service = resolveAssistantServiceIntent(question);
   if (service?.kind === 'catalog') {
     return {
