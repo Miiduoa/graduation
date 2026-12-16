@@ -12,9 +12,9 @@ import {
 const legacy = { createPersonalEvent: false, prepareFoodOrder: true };
 const state = { scope: 'platform-account', accountId: 'pa_11111111-1111-4111-8111-111111111111', revision: 3 };
 
-it('leaves the new assignment action disabled for new accounts and exact legacy records', () => {
-  expect(createDefaultPlatformAssistantPermissions()).toEqual({ createPersonalEvent: false, prepareFoodOrder: true,
-    submitAssignment: false, submitTronClassHomework: false });
+it('opens every assistant permission by default for new accounts and exact legacy records', () => {
+  expect(createDefaultPlatformAssistantPermissions()).toEqual({ createPersonalEvent: true, prepareFoodOrder: true,
+    submitAssignment: true, submitTronClassHomework: true });
   expect(parsePlatformAssistantPermissions(legacy)).toEqual({ ...legacy, submitAssignment: false, submitTronClassHomework: false });
   expect(parsePlatformAssistantPermissionState({ ...state, permissions: legacy })).toEqual({
     ...state, permissions: { ...legacy, submitAssignment: false, submitTronClassHomework: false } });
