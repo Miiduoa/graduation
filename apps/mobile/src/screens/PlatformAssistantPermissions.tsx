@@ -164,7 +164,7 @@ function PlatformAssistantPermissionEditor({ scope }: { scope: PlatformAssistant
           key={row.key}
           label={row.label}
           accessibilityHint={row.description}
-          value={draft[row.key]}
+          value={snapshot !== null && draft[row.key]}
           disabled={disabled}
           onChange={(value) => {
             if (disabled || lock.current || !current()) return;
