@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { SiteShell } from '../../../apps/web/src/components/SiteShell';
 import { AppFrame } from '../../../apps/web/src/components/AppFrame';
 import { AcademicNavigation } from '../../../apps/web/src/components/academic/AcademicNavigation';
 import { StudentToday } from '../../../apps/web/src/components/today/StudentToday';
@@ -270,6 +271,18 @@ const routePages: Partial<Record<string, typeof SearchPage>> = {
 
 function Fixture() {
   const pathname = usePathname();
+  if (pathname === '/interface-page-heading') {
+    return (
+      <SiteShell
+        title="校園與教學工作台"
+        subtitle="從這裡接續今天的工作。"
+        showAcademicNavigation={false}
+        action={<Button>確認教學工作台變更並查看處理進度與待辦詳情</Button>}
+      >
+        <p>頁首操作驗收</p>
+      </SiteShell>
+    );
+  }
   const RoutePage = routePages[pathname];
   if (RoutePage) {
     return (
