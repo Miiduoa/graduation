@@ -116,3 +116,29 @@ it('uses numeric turn/card positions for repeated IDs and never selects state fr
   ]);
   expect(result.every((item) => item.status === 'ready')).toBe(true);
 });
+
+it('shows a matching verified assignment in navigation, but not an unrelated or historical receipt', () => {
+  const assignment: V2Card = {
+    ...card('assignment-1'), tool: 'propose_assignment_submission', destination: '課程作業',
+    args: {
+      workspaceId: 'cw_00000000-0000-4000-8000-000000000001',
+      assignmentId: 'cwa_00000000-0000-4000-8000-000000000002',
+      courseTitle: '課程', assignmentTitle: '心得', dueAt: null,
+      body: '作業內容', bodyHash: 'a'.repeat(64), sourceFingerprint: 'b'.repeat(64),
+    },
+  };
+  const receipt = {
+    version: 1 as const, operation: 'assignment.submit' as const, status: 'verified' as const,
+    schoolId: 'pu', mutationId: assignment.mutationId,
+    workspaceId: String(assignment.args.workspaceId), assignmentId: String(assignment.args.assignmentId),
+    body: String(assignment.args.body), bodyHash: String(assignment.args.bodyHash),
+    platformAccountId: 'pa_00000000-0000-4000-8000-000000000003',
+    submittedAt: '2026-12-12T10:59:00.000Z', verifiedAt: '2026-12-12T11:00:00.000Z', replay: false,
+  };
+  expect(assistantTaskNavigation([turn([assignment])], { [assignment.mutationId]: {
+    status: 'submitted', receipt,
+  } })[0].status).toBe('completed');
+  expect(assistantActionDisplayStatus(assignment, { status: 'submitted', receipt: { ...receipt, mutationId: 'unrelated' } })).toBe('unknown');
+  expect(assistantActionDisplayStatus(assignment, { status: 'historical', message: '結果已變更' })).toBe('unknown');
+  expect(assistantActionDisplayStatus(assignment, { status: 'absent', retryable: false, message: '尚未核對' })).toBe('unknown');
+});

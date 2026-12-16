@@ -1,3 +1,4 @@
+import { parseAssistantAssignmentSubmissionArgs, parseAssistantAssignmentSubmissionResult } from '@campus/shared/src/assistantAssignmentSubmission';
 import { parseAssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
 import { parseAssistantTaskPlan, type AssistantTaskStep } from '@campus/shared/src/assistantTaskPlan';
 import { isAssistantCalendarActionReady } from './execution';
@@ -27,16 +28,31 @@ export function hasMatchingCalendarReceipt(card: V2Card, state: V2ActionState | 
   } catch { return false; }
 }
 
+function hasMatchingAssignmentReceipt(card: V2Card, state: V2ActionState): boolean {
+  if (card.tool !== 'propose_assignment_submission' || state.status !== 'submitted') return false;
+  try {
+    // The live submission state already validated the authenticated account.
+    // Re-check the receipt against this exact card before showing completion.
+    return parseAssistantAssignmentSubmissionResult(state.receipt, {
+      schoolId: card.schoolId, mutationId: card.mutationId,
+      platformAccountId: state.receipt.platformAccountId,
+      args: parseAssistantAssignmentSubmissionArgs(card.args),
+    }).status === 'verified';
+  } catch { return false; }
+}
+
 export function assistantActionDisplayStatus(card: V2Card, state: V2ActionState | undefined): AssistantTaskDisplayStatus {
   if (!state) return 'ready';
   // Only this calendar card's exact receipt plus local readiness establishes
   // completion. The same proof also guards partial-success wording below.
   if (state.status === 'verified')
     return hasMatchingCalendarReceipt(card, state) && isAssistantCalendarActionReady(state) ? 'completed' : 'unknown';
+  if (state.status === 'submitted') return hasMatchingAssignmentReceipt(card, state) ? 'completed' : 'unknown';
   if (state.status === 'handoff')
     return card.tool === 'propose_open_page' || card.tool === 'propose_food_order' ? 'handoff' : 'unknown';
   if (state.status === 'executing' || state.status === 'checking') return 'working';
-  if (state.status === 'unknown' || state.status === 'conflict') return 'unknown';
+  if (state.status === 'unknown' || state.status === 'conflict' ||
+      (card.tool === 'propose_assignment_submission' && (state.status === 'historical' || state.status === 'absent'))) return 'unknown';
   if (state.status === 'cancelled' || state.status === 'superseded') return 'stopped';
   return 'blocked';
 }
