@@ -28,4 +28,4 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: ${{ inputs.prompt || '讀 docs/claude-development-brief.md，依照留言逐項實作，開 PR 並回報。' }}
           show_full_output: true
-          claude_args: --max-turns 80 --model claude-sonnet-4-5
+          claude_args: --max-turns 80 --model sonnet
