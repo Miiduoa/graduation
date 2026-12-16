@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       public-cafeteria-postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: cafeteria_test
           POSTGRES_PASSWORD: cafeteria_test_only
@@ -321,7 +321,7 @@ jobs:
     # Those files run in this sharded vitest coverage pass only (not a second dedicated step).
     services:
       attachment-postgres:
-        image: postgres:15
+        image: public.ecr.aws/docker/library/postgres:15
         env:
           POSTGRES_USER: box
           POSTGRES_PASSWORD: attachment_test_only
