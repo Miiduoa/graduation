@@ -98,6 +98,8 @@
 }
 
 .tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 4px;
   gap: 4px;
   background: var(--bg-soft);
@@ -778,3 +780,6 @@
   line-height: 1.6;
   font-size: 13px;
 }
+
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { white-space: nowrap; }

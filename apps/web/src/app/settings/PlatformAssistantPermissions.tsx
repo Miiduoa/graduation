@@ -90,6 +90,15 @@ function draftScope(auth: ReturnType<typeof useNuniSession>) {
 }
 
 /** Whether the signed-in Google account has assistant-permission changes that are not saved. */
+async function withPermissionTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('permission request timeout')), 10000); }),
+    ]);
+  } finally { if (timer) clearTimeout(timer); }
+}
 export function usePlatformAssistantDraftPending(): boolean {
   const scope = draftScope(useNuniSession());
   return useSyncExternalStore(
@@ -199,7 +208,7 @@ function PlatformAssistantPermissionsEditor({
     lock.current = true;
     const run = ++generation.current;
     try {
-      const next = checked(await browserRequest('assistant-permissions/v3', context));
+      const next = checked(await withPermissionTimeout(browserRequest('assistant-permissions/v3', context)));
       if (!current() || run !== generation.current) return;
       const pending = pendingDrafts.get(draftKey);
       const restore =
