@@ -676,6 +676,7 @@ button.taskCard:focus-visible,
 /* ── Data table (desktop) ── */
 .tableWrap {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--border);
   border-radius: var(--radius-card, 8px);
   background: var(--surface);

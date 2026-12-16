@@ -215,7 +215,15 @@
   -webkit-tap-highlight-color: transparent;
   transition:
     color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--duration-press-out) var(--spring-lift);
+}
+
+/* Icon buttons shrink at pointer down and settle back with a slight spring.
+   --motion-press-scale is 1 under both reduced-motion settings. */
+.account > :is(a, button):not(:disabled):active {
+  transform: scale(calc(1 - (1 - var(--motion-press-scale, 1)) * 2.5));
+  transition-duration: var(--motion-fast), var(--motion-fast), var(--duration-press-in);
 }
 
 .account > a > span,
@@ -543,6 +551,14 @@
   cursor: wait;
 }
 
+/* These buttons carry no class. Rows use the list-row pressed background; this
+   module rule outranks the zero-specificity bare-button press in globals.css. */
+.accountPanel > button:not(:disabled):active,
+.accountHeading > button:not(:disabled):active,
+.voicePanelHeading > button:not(:disabled):active {
+  background: var(--panel);
+}
+
 .voicePanel {
   --voice-header-bottom: calc(110px + env(safe-area-inset-top, 0px));
   position: fixed;
@@ -776,8 +792,15 @@
     border-radius: var(--radius-sm);
   }
 
+  /* The tab icon shrinks on press and settles back on release. */
   .nav > a > svg {
     display: block;
+    transition: transform var(--duration-press-out) var(--spring-lift);
+  }
+
+  .nav > a:active > svg {
+    transform: scale(calc(1 - (1 - var(--motion-press-scale, 1)) * 4));
+    transition-duration: var(--duration-press-in);
   }
 
 

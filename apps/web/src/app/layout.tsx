@@ -8,6 +8,8 @@ import { isSchoolLmsReadonlyEnabled } from '@/lib/server/schoolLmsReadonly';
 import type { Metadata, Viewport } from 'next';
 import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration';
 import { PWAInstallObserver } from '@/components/PWAInstallObserver';
+import { HistoryNavigationGuard } from '@/components/HistoryNavigationGuard';
+import { NavigationFocus } from '@/components/NavigationFocus';
 import { AuthProvider } from '@/components/AuthGuard';
 import { ToastProvider } from '@/components/ui';
 import { AppearancePreferences } from '@/components/AppearancePreferences';
@@ -91,6 +93,8 @@ export default function RootLayout({
         <EnglishInterface />
         <ServiceWorkerRegistration />
         <PWAInstallObserver />
+        <HistoryNavigationGuard />
+        <NavigationFocus />
         <AuthProvider>
           <ToastProvider position="top-center">
             <SchoolLmsReadonlyProvider

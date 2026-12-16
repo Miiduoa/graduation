@@ -7,6 +7,9 @@ export type { CardProps, CardHeaderProps } from './Card';
 export { Modal, ConfirmModal } from './Modal';
 export type { ModalProps, ConfirmModalProps } from './Modal';
 
+export { Sheet } from './Sheet';
+export type { SheetProps } from './Sheet';
+
 export { ToastProvider, useToast } from './Toast';
 export type { Toast, ToastType, ToastContextType } from './Toast';
 

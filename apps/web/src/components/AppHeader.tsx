@@ -21,6 +21,7 @@ import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { followSamePageHashLink } from '@/lib/samePageHashLink';
 import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
+import { isActiveTabRetap, scrollPageToTop } from '@/lib/activeTabRetap';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionContext';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
@@ -244,6 +245,15 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
     }
   };
   const href = (path: string) => campusServiceHref(path, context);
+  // Tapping the tab you are already on returns to the top, as native tab bars do.
+  // From a deeper page the link navigates to the tab's root as usual.
+  const onPrimaryTabClick = (event: React.MouseEvent<HTMLAnchorElement>, active: boolean) => {
+    if (!active || !isCurrentTabNavigationClick(event, event.currentTarget)) return;
+    const target = new URL(event.currentTarget.href);
+    if (!isActiveTabRetap(target, window.location)) return;
+    event.preventDefault();
+    scrollPageToTop();
+  };
   const currentPage = currentReturnPath(pathname || '/', params?.size ? `?${params}` : '', hash);
   const loginPage = ['/login', '/classroom/login', '/admin/login'].includes(pathname || '');
   const restoredReturn = useRef<string | null>(null);
@@ -569,6 +579,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 key={destination.id}
                 href={href(destination.href)}
                 aria-current={activeSection === destination.id ? 'page' : undefined}
+                onClick={(event) => onPrimaryTabClick(event, activeSection === destination.id)}
               >
                 <CampusIcon name={destination.icon} />
                 <span className={headerStyles.navLabel}>

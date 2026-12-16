@@ -3,6 +3,9 @@
 import { useState, useEffect } from 'react';
 import styles from './SystemNotice.module.css';
 
+/** How long the "connection restored" announcement stays in the live region. */
+export const RESTORED_NOTICE_MS = 5000;
+
 export function OfflineBanner() {
   const [connectivity, setConnectivity] = useState<'initial' | 'offline' | 'restored'>('initial');
 
@@ -21,6 +24,12 @@ export function OfflineBanner() {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (connectivity !== 'restored') return;
+    const timer = window.setTimeout(() => setConnectivity('initial'), RESTORED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [connectivity]);
 
   const isOffline = connectivity === 'offline';
   // Keep the live region mounted before the first change, so assistive
