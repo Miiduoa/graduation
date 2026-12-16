@@ -116,7 +116,7 @@ const definitions: Record<string, [Obj, string[]]> = {
     [],
   ],
   get_food_locations: [{ tenantId: s }, []],
-  get_food_menu: [{ tenantId: s, locationId: s }, []],
+  get_food_menu: [{ tenantId: s, locationId: s, maxPrice: { type: 'integer', minimum: 1, maximum: 10000 } }, ['maxPrice']],
   propose_food_order: [
     {
       tenantId: s,
@@ -1298,7 +1298,8 @@ export function createTools(
           locationId: menu.location.id,
           items: menu.sections
             .flatMap((s) => s.items)
-            .filter((i) => i.available)
+            .filter((i) => i.available && (!a.maxPrice || i.basePrice.amountMinor <= Number(a.maxPrice) * 100))
+          .sort((x, y) => x.basePrice.amountMinor - y.basePrice.amountMinor)
             .slice(0, 5)
             .map((item) => ({
               id: item.id,

@@ -21,6 +21,7 @@ import { directReads } from './directRead';
 import { isPersonalProfileQuestion } from './personalProfile';
 import { isSiteKnowledgeQuestion } from './siteKnowledge';
 import { parseAssistantTransitRequest } from './transitRequest';
+import { isReadOnlyFoodTransitRequest } from './crossServiceRequest';
 import { restrictedTronClassAnswer, restrictedTronClassRequest } from './tronClassOverview';
 import { directPlanRevision, selectPlanRevision, shiftPlanRevision } from './directPlanRevision';
 import {
@@ -246,7 +247,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
     };
     if (action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined &&
         (isSiteKnowledgeQuestion(String(raw.question)) || isPersonalProfileQuestion(String(raw.question)) ||
-          parseAssistantTransitRequest(String(raw.question), schoolId) !== null)) {
+          parseAssistantTransitRequest(String(raw.question), schoolId) !== null || isReadOnlyFoodTransitRequest(String(raw.question), schoolId))) {
       const release = claimFollowupRead(principal.platformAccountId, Date.now());
       try {
         return jsonResponse(await run({ question: String(raw.question), taskProfile: profile!.id,
@@ -382,7 +383,8 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
         ),
       );
     if (action === 'revise' && !writes) throw new V2Error(403, 'ASSISTANT_WRITE_UNAVAILABLE');
-    if (action === 'ask' && raw.consent !== true && !studyTarget && !pickupRequest && !roleGuide && !roleBriefing) throw new V2Error(422, 'CONSENT_REQUIRED');
+    const foodTransitRead = action === 'ask' && isReadOnlyFoodTransitRequest(String(raw.question), schoolId);
+    if (action === 'ask' && raw.consent !== true && !studyTarget && !pickupRequest && !roleGuide && !roleBriefing && !foodTransitRead) throw new V2Error(422, 'CONSENT_REQUIRED');
     const question = action === 'ask' ? text(raw.question, 1000) : '',
       memory = action === 'ask' ? history(raw.history) : [];
     if (roleBriefing) {
@@ -414,9 +416,9 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
     // allowance; chat gets room to actually converse. Model quota bounds cost.
     const hourlyLimit = allowance === planHits ? 10 : 60;
     const minuteLimit = allowance === planHits ? 3 : 12;
-    if (recent.length >= hourlyLimit || recent.filter((t) => t > now - 60000).length >= minuteLimit)
+    if (!foodTransitRead && (recent.length >= hourlyLimit || recent.filter((t) => t > now - 60000).length >= minuteLimit))
       throw new V2Error(429, 'LOCAL_ACCOUNT_LIMIT', 60);
-    allowance.set(key, [...recent, now]);
+    if (!foodTransitRead) allowance.set(key, [...recent, now]);
     active.add(sessionKey);
     try {
       if (action === 'assignment-preview') {

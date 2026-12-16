@@ -20,8 +20,8 @@ export function parseAssistantTransitRequest(question: string, schoolId: string)
   } else if (/^(?:從|由)/.test(text)) return null;
 
   if (schoolId === 'pu' && !/^(?:公車|巴士)到站(?:資訊|資料|時間)?(?:嗎|呢)?$/.test(text)) {
-    const destination = text.match(/^(?:搭乘|搭|坐)?(?:公車|巴士)(?:去|到|前往|往)(.{2,40}?)(?:要?怎麼搭|要?怎麼去|路線|可以嗎|嗎|呢)?$/)?.[1] ??
-      text.match(/^(?:去|到|前往|往)(.{2,40}?)(?:的?(?:公車|巴士)(?:路線|怎麼搭)?|(?:要|可以|能)?(?:搭|坐)(?:哪班|哪路|哪一班|什麼|哪個)(?:公車|巴士)|(?:要)?(?:怎麼|如何)(?:搭|坐)(?:公車|巴士))(?:嗎|呢)?$/)?.[1];
+    const destination = text.match(/^(?:搭乘|搭|坐)?(?:公車|巴士)(?:去|到|前往|往|回)(.{2,40}?)(?:要?怎麼搭|要?怎麼去|路線|可以嗎|嗎|呢)?$/)?.[1] ??
+      text.match(/^(?:去|到|前往|往|回)(.{2,40}?)(?:的?(?:公車|巴士)(?:路線|怎麼搭)?|(?:要|可以|能)?(?:搭|坐)(?:哪班|哪路|哪一班|什麼|哪個)(?:公車|巴士)|(?:要)?(?:怎麼|如何)(?:搭|坐)(?:公車|巴士))(?:嗎|呢)?$/)?.[1];
     if (destination && !/要怎麼|如何|[?？]/.test(destination) &&
         !/還有|順便|另外|以及|並且|然後|接著|同時/.test(destination) && !followupTask.test(destination.replace(/\s+/g, '')))
       return { action: 'direct', destination: destination.trim() };
