@@ -531,7 +531,9 @@ it('完整學號查詢可選取遮罩住宿生，並顯示零筆核銷結果', a
   fireEvent.change(await screen.findByLabelText('學號末三碼或姓名（本棟住宿生）'), {
     target: { value: 'SYNTHETIC123456' },
   });
-  fireEvent.click(screen.getByText('以完整學號查詢'));
+  const lookup = screen.getByRole('button', { name: '以完整學號查詢' }) as HTMLButtonElement;
+  await waitFor(() => expect(lookup.disabled).toBe(false));
+  fireEvent.click(lookup);
   fireEvent.click(await screen.findByText('***456 查詢同學 A 101'));
   fireEvent.click(screen.getByText('登錄包裹'));
   await waitFor(() =>
@@ -1206,7 +1208,9 @@ it('ignores an old resident result after a concurrent workspace denial and fresh
     render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
     const label = '學號末三碼或姓名（本棟住宿生）';
     fireEvent.change(await screen.findByLabelText(label), { target: { value: 'student123' } });
-    fireEvent.click(screen.getByText('以完整學號查詢'));
+    const lookup = screen.getByRole('button', { name: '以完整學號查詢' }) as HTMLButtonElement;
+    await waitFor(() => expect(lookup.disabled).toBe(false));
+    fireEvent.click(lookup);
     await waitFor(() => expect(releaseLookup).toBeTypeOf('function'));
     respondWith(({ action }) => action === 'workspace'
       ? { status: 403, code: 'PERMISSION_DENIED', message: '權限已撤銷' } : null);
@@ -1229,4 +1233,66 @@ it('ignores an old resident result after a concurrent workspace denial and fresh
   } finally {
     polling.mockRestore();
   }
+});
+
+it('waits for the initial staff roster before sending a full-ID lookup', async () => {
+  api.config.packages = true;
+  let releaseWorkspace!: (value: unknown) => void;
+  const matched = { id: 'match', studentId: '***456', name: '查詢學生', building: 'A', room: '304' };
+  api.call.mockImplementation((data) => {
+    if (data.action === 'config') return api.config;
+    if (data.action === 'workspace') return new Promise((resolve) => { releaseWorkspace = resolve; });
+    if (data.action === 'findResident') return { residents: [matched] };
+    return api.rows;
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.change(await screen.findByLabelText('學號末三碼或姓名（本棟住宿生）'), {
+    target: { value: 'student456' },
+  });
+  await waitFor(() => expect(releaseWorkspace).toBeTypeOf('function'));
+  const lookup = screen.getByRole('button', { name: '以完整學號查詢' }) as HTMLButtonElement;
+  expect(lookup.disabled).toBe(true);
+  fireEvent.click(lookup);
+  expect(api.call.mock.calls.some(([row]) => row.action === 'findResident')).toBe(false);
+  await act(async () => releaseWorkspace(api.rows));
+  await waitFor(() => expect(lookup.disabled).toBe(false));
+  fireEvent.click(lookup);
+  expect(await screen.findByText('***456 查詢學生 A 304')).toBeTruthy();
+});
+
+it.each([true, false])('invalidates a full-ID lookup across roster refresh (lookup first: %s)', async (lookupFirst) => {
+  api.config.packages = true;
+  let delayed = false;
+  let releaseWorkspace!: (value: unknown) => void;
+  let releaseLookup!: (value: unknown) => void;
+  const matched = { id: 'match', studentId: '***456', name: '查詢學生', building: 'A', room: '304' };
+  api.call.mockImplementation((data) => {
+    if (data.action === 'config') return api.config;
+    if (data.action === 'workspace' && delayed) return new Promise((resolve) => { releaseWorkspace = resolve; });
+    if (data.action === 'findResident') return new Promise((resolve) => { releaseLookup = resolve; });
+    return api.rows;
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.change(await screen.findByLabelText('學號末三碼或姓名（本棟住宿生）'), {
+    target: { value: 'student456' },
+  });
+  const lookup = screen.getByRole('button', { name: '以完整學號查詢' }) as HTMLButtonElement;
+  await waitFor(() => expect(lookup.disabled).toBe(false));
+  delayed = true;
+  fireEvent.click(screen.getByText('重新整理'));
+  await waitFor(() => expect(releaseWorkspace).toBeTypeOf('function'));
+  expect(lookup.disabled).toBe(false);
+  fireEvent.click(lookup);
+  await waitFor(() => expect(releaseLookup).toBeTypeOf('function'));
+  if (lookupFirst) {
+    await act(async () => releaseLookup({ residents: [matched] }));
+    fireEvent.click(await screen.findByText('***456 查詢學生 A 304'));
+    expect((screen.getByText('登錄包裹') as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => releaseWorkspace(api.rows));
+  } else {
+    await act(async () => releaseWorkspace(api.rows));
+    await act(async () => releaseLookup({ residents: [matched] }));
+  }
+  expect(screen.queryByText('***456 查詢學生 A 304')).toBeNull();
+  expect((screen.getByText('登錄包裹') as HTMLButtonElement).disabled).toBe(true);
 });

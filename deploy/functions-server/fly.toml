@@ -12,7 +12,7 @@ kill_timeout = "30s"
   ALLOWED_WEB_ORIGINS = "https://nuni.tw,https://www.nuni.tw"
   ENABLE_IN_PROCESS_SCHEDULES = "true"
   ENABLE_FIRESTORE_TRIGGERS = "true"
-  # ONLINE_ORDERING_ENABLED is intentionally unset (off).
+  # ONLINE_ORDERING_ENABLED 由 Web 部署開啟真代理點餐。
 
 [http_service]
   internal_port = 8080

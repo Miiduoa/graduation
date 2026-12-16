@@ -23,9 +23,18 @@ export type PlatformAssistantPermissionStore = {
 const COLUMNS = `p.revision, p.create_personal_event, p.prepare_food_order,
         to_jsonb(p)->'submit_assignment' AS submit_assignment,
         to_jsonb(p)->'submit_tronclass_homework' AS submit_tronclass_homework`;
+// Read capabilities from schema metadata, not the preference row: a LEFT JOIN
+// without a row cannot distinguish a missing column from a new account.
+const hasPermissionColumn = (name: string) => `EXISTS (
+  SELECT 1 FROM pg_catalog.pg_attribute
+  WHERE attrelid = 'platform_assistant_permissions'::regclass
+    AND attname = '${name}' AND attnum > 0 AND NOT attisdropped
+)`;
 const ACTIVE_ACCOUNT = `SELECT id FROM platform_accounts WHERE id = $1 AND state = 'active' FOR SHARE`;
 export const PLATFORM_ASSISTANT_PERMISSION_SQL = {
-  read: `SELECT a.id AS account_id, ${COLUMNS}
+  read: `SELECT a.id AS account_id, ${COLUMNS},
+        ${hasPermissionColumn('submit_assignment')} AS assignment_available,
+        ${hasPermissionColumn('submit_tronclass_homework')} AS tronclass_available
     FROM platform_accounts a LEFT JOIN platform_assistant_permissions p ON p.platform_account_id = a.id
     WHERE a.id = $1 AND a.state = 'active'`,
   insert: `WITH actor AS MATERIALIZED (${ACTIVE_ACCOUNT}), changed AS (
@@ -116,11 +125,17 @@ function state(
         (row.submit_assignment !== null && row.submit_assignment !== undefined) ||
         (row.submit_tronclass_homework !== null && row.submit_tronclass_homework !== undefined))
       return unavailable();
+    const defaults = createDefaultPlatformAssistantPermissions();
+    const submitAssignment = defaults.submitAssignment && row.assignment_available === true;
     return {
       scope: 'platform-account',
       accountId,
       revision: 0,
-      permissions: createDefaultPlatformAssistantPermissions(),
+      permissions: {
+        ...defaults,
+        submitAssignment,
+        submitTronClassHomework: defaults.submitTronClassHomework && submitAssignment && row.tronclass_available === true,
+      },
     };
   }
   try {

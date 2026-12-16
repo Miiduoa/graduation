@@ -173,6 +173,7 @@
 }
 .heading {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-block: 0 clamp(24px, 3vw, 36px);
 }
@@ -183,10 +184,24 @@
   justify-content: space-between;
   gap: 12px 24px;
 }
+.headingRow > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 .headingAction {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+.headingAction > * {
+  max-inline-size: 100%;
+}
+@media (max-width: 480px) {
+  .headingRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
 }
 .heading.headingMap {
   margin-bottom: 16px;

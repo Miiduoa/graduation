@@ -493,6 +493,12 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
                 setBodyEditor({ version: bodyVersion, original: currentBody, text: body });
               }
               setRecovering(true);
+              if (fileSubmit && localFiles.length) {
+                setProgress({
+                  completed: fileOperation.current.submitting ? localFiles.length : 0,
+                  total: localFiles.length,
+                });
+              }
               try {
                 const result =
                   fileSubmit && localFiles.length
@@ -601,11 +607,17 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
                 {localFiles.length > 0 && <p className={styles.note}>載入最新內容會清除這次尚未送出的選檔。</p>}
               </section>
             )}
-            {progress ? (
-              <p role="status">
-                上傳中 {progress.completed}/{progress.total}，請保持網路連線。
-              </p>
-            ) : null}
+            {fileSubmit && (
+              <div role="status" aria-atomic="true">
+                {progress && (
+                  <p className={styles.note}>
+                    {progress.completed === progress.total
+                      ? '附件已上傳，正在等候確認繳交。請先不要離開。'
+                      : `正在準備或上傳附件（已上傳 ${progress.completed}／${progress.total}）。尚未完成繳交。`}
+                  </p>
+                )}
+              </div>
+            )}
             {fileSubmit && assignment.mySubmission?.files?.length ? (
               <p>重新送出會取代這次繳交；沒有選檔就改交純文字。</p>
             ) : null}

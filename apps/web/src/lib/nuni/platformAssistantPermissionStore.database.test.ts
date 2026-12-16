@@ -139,8 +139,10 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     // real old-schema deployment, then runs the actual additive migration.
     await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_assignment');
     try {
-      expect((await store.read(a)).permissions.submitAssignment).toBe(true);
-      await store.save(a, 0, { createPersonalEvent: false, prepareFoodOrder: true });
+      const initial = (await store.read(a)).permissions;
+      expect(initial).toMatchObject({ submitAssignment: false, submitTronClassHomework: false });
+      const independentEdit = { ...initial, createPersonalEvent: false, prepareFoodOrder: true };
+      expect(await store.save(a, 0, independentEdit)).toMatchObject({ revision: 1, permissions: independentEdit });
       expect(await store.save(a, 1, { ...disabled })).toMatchObject({ revision: 2, permissions: disabled });
       await expect(store.save(a, 2, { ...enabled, submitAssignment: true })).rejects.toMatchObject({
         status: 503, code: 'ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY' });
@@ -156,7 +158,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
   it('keeps settings writable before migration 289 without granting TronClass submission, then saves it once applied', async () => {
     await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_tronclass_homework');
     try {
-      expect((await store.read(a)).permissions.submitTronClassHomework).toBe(true);
+      expect((await store.read(a)).permissions).toMatchObject({ submitAssignment: true, submitTronClassHomework: false });
       expect(await store.save(a, 0, { ...disabled, submitAssignment: true })).toMatchObject({ revision: 1,
         permissions: { ...disabled, submitAssignment: true } });
       await expect(store.save(a, 1, { ...disabled, submitAssignment: true, submitTronClassHomework: true }))
