@@ -867,7 +867,14 @@ export function DormWorkflow({
           {!submitOnly && (
             <>
               <Label strong>本棟公告</Label>
-              {rows.announcements?.map((a) => (
+              {rowsError ? (
+                <Label>宿舍公告讀取失敗。請用上方「重新整理」再試。</Label>
+              ) : !rowsLoaded ? (
+                <Label>正在讀取宿舍公告…</Label>
+              ) : !rows.announcements?.length ? (
+                <Label>目前沒有可顯示的宿舍公告。</Label>
+              ) : null}
+              {rowsLoaded && !rowsError && rows.announcements?.map((a) => (
                 <Box key={a.id}>
                   <Label strong>
                     {a.title} · {a.building}
