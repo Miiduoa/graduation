@@ -13,6 +13,20 @@ beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
 describe('assistant local actions', () => {
+  it('shows only the signed-in ledger for a plain credit question', () => {
+    localStorage.setItem(personalImportsStorageKey(scope), JSON.stringify({ version: 1, records: [grade] }));
+    expect(answerAssistantLocally('幫我查我的學分', scope)?.content).toContain('資料庫管理');
+    expect(answerAssistantLocally('幫我查我的學分', scope)?.content).toContain('不代表已取得');
+  });
+
+  it('guides official graduation questions without claiming a school read or swallowing a second task', () => {
+    const read = vi.spyOn(Storage.prototype, 'getItem');
+    expect(answerAssistantLocally('我還差幾學分才能畢業？', scope)).toMatchObject({
+      kind: 'academics', serviceIds: ['credits'],
+    });
+    expect(answerAssistantLocally('我還差幾學分才能畢業？也幫我送出作業', scope)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
   it('opens a fixed service without reading private storage or calling a provider', () => {
     const read = vi.spyOn(Storage.prototype, 'getItem');
     expect(answerAssistantLocally('幫我開啟助理權限', scope)).toMatchObject({
