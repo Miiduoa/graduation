@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   assertPuEcampusHistoricalGradesRequestAllowed,
   isPuEcampusDataFetchEnabled,
@@ -7,6 +7,51 @@ import {
   isPuEcampusHistoricalGradesRequestAllowed,
   PU_HISTORICAL_GRADES_URL,
 } from '@campus/shared/src/puEcampusDataPolicy';
+
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+const denoEnv = (get: (name: string) => string | undefined) => vi.stubGlobal('Deno', { env: { get } });
+
+it('reads the switch from Deno when process env is unset', () => {
+  const get = vi.fn((name: string) => (name === 'PU_ECAMPUS_HISTORICAL_GRADES_ENABLED' ? 'off' : undefined));
+  denoEnv(get);
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(false);
+  expect(get).toHaveBeenCalledWith('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED');
+});
+
+it('prefers the process env value over Deno', () => {
+  const get = vi.fn(() => 'off');
+  denoEnv(get);
+  vi.stubEnv('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED', 'true');
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(true);
+  expect(get).not.toHaveBeenCalled();
+});
+
+it('stays on when Deno denies env access', () => {
+  denoEnv(() => { throw new Error('PermissionDenied'); });
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(true);
+});
+
+it('is on when the switch is unset', () => {
+  expect(process.env.PU_ECAMPUS_HISTORICAL_GRADES_ENABLED).toBeUndefined();
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(true);
+  expect(isPuEcampusHistoricalGradesRequestAllowed(PU_HISTORICAL_GRADES_URL, 'GET')).toBe(true);
+});
+
+it.each(['false', '0', ' OFF ', 'No'])('switches historical grades off with %j', (value) => {
+  vi.stubEnv('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED', value);
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(false);
+  expect(isPuEcampusHistoricalGradesRequestAllowed(PU_HISTORICAL_GRADES_URL, 'GET')).toBe(false);
+  expect(isPuEcampusHistoricalGradesRequestAllowed('https://mypu.pu.edu.tw/index_redirect_mypu.php', 'POST')).toBe(false);
+  expect(() => assertPuEcampusHistoricalGradesRequestAllowed(PU_HISTORICAL_GRADES_URL, 'GET'))
+    .toThrow(expect.objectContaining({ code: 'PU_ECAMPUS_GRADES_SCOPE' }));
+  expect(isPuEcampusDataFetchEnabled()).toBe(false);
+});
+
+it.each(['', 'true', '1', 'yes', 'on'])('keeps historical grades on with %j', (value) => {
+  vi.stubEnv('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED', value);
+  expect(isPuEcampusHistoricalGradesFetchEnabled()).toBe(true);
+});
 
 it('keeps legacy self-login readers off while historical grades have their own capability', () => {
   expect(isPuEcampusDataFetchEnabled()).toBe(false);

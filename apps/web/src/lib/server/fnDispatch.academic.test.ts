@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { dispatchFnRequest, type FnRuntime } from './fnDispatch';
 import { createMemoryGroupStore } from './memoryGroupStore';
 import { resetUidRateLimitForTests } from './uidRateLimit';
@@ -54,6 +54,7 @@ function setup() {
 }
 
 beforeEach(() => resetUidRateLimitForTests());
+afterEach(() => vi.unstubAllEnvs());
 
 it('preserves the existing session and returns the pause code when e-campus reads are stopped', async () => {
   const { request, store, grades } = setup();
@@ -62,7 +63,7 @@ it('preserves the existing session and returns the pause code when e-campus read
     success: false, grades: [], code: PU_ECAMPUS_DATA_PAUSED_CODE,
     error: PU_ECAMPUS_DATA_PAUSED_MESSAGE,
   });
-  const response = await request();
+  const response = await request({ dataType: 'grades', refresh: true });
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({
     error: {
@@ -83,7 +84,7 @@ it('uses the same-origin academic endpoint without enabling any Cloud Functions 
 
 it('reads only the authenticated owner session and returns provenance with no session secrets', async () => {
   const { request, grades, verifyIdToken } = setup();
-  const response = await request();
+  const response = await request({ dataType: 'grades', refresh: true });
   expect(response.status).toBe(200);
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   expect(verifyIdToken).toHaveBeenCalledWith('firebase-id-token', true);
@@ -107,7 +108,7 @@ it('does not recreate a deleted portal session when a late grade read has mypu c
       mypuCookies: { PHPSESSID: 'mypu-orphan' },
     };
   });
-  const response = await request();
+  const response = await request({ dataType: 'grades', refresh: true });
   expect(response.status).toBe(400);
   expect(store.docs.has(SESSION)).toBe(false);
   expect(JSON.stringify(await response.json())).not.toMatch(/mypu-orphan|PHPSESSID/);
@@ -217,7 +218,7 @@ it.each([
 it('asks to reconnect after the school rejects an otherwise unexpired session', async () => {
   const { request, grades } = setup();
   grades.mockResolvedValueOnce({ success: false, code: 'session-expired', grades: [] });
-  const response = await request();
+  const response = await request({ dataType: 'grades', refresh: true });
   expect((await response.json()).error.status).toBe('FAILED_PRECONDITION');
 });
 
@@ -225,7 +226,7 @@ it('does not turn failed or malformed school responses into an empty successful 
   const { request, grades } = setup();
   for (const value of [{ success: false, grades: [] }, { success: true, grades: null }, null]) {
     grades.mockResolvedValueOnce(value);
-    const response = await request();
+    const response = await request({ dataType: 'grades', refresh: true });
     expect(response.status).toBe(503);
   }
 });
@@ -238,7 +239,7 @@ it.each(['membership', 'account', 'session'])('checks %s again after a pending s
     if (change === 'session') store.docs.delete(SESSION);
     return { success: true, grades: [{ courseName: '不得外洩' }] };
   });
-  const response = await request();
+  const response = await request({ dataType: 'grades', refresh: true });
   expect(response.status).toBe(change === 'session' ? 400 : 403);
   expect(JSON.stringify(await response.json())).not.toContain('不得外洩');
 });
@@ -246,7 +247,7 @@ it.each(['membership', 'account', 'session'])('checks %s again after a pending s
 it('does not expose network errors or session values to clients', async () => {
   const { request, grades } = setup();
   grades.mockRejectedValueOnce(new Error('https://school.invalid/?ticket=SECRET cookie=SECRET'));
-  const response = await request();
+  const response = await request({ dataType: 'grades', refresh: true });
   expect(response.status).toBe(503);
   expect(JSON.stringify(await response.json())).not.toContain('SECRET');
 });
@@ -331,6 +332,38 @@ it('refreshes with the server-held cookies once and saves the public result', as
   expect((await next.json()).result.result.grades).toEqual([
     { semester: '1151', courseName: '資料庫', credits: 3, score: 0 },
   ]);
+});
+
+it('asks for a manual update instead of contacting the school when no grades are saved', async () => {
+  const { request, grades } = setup();
+  const response = await request();
+  expect(response.ok).toBe(false);
+  expect((await response.json()).error).toMatchObject({
+    message: '還沒有保存的歷年成績，按「更新資料」向學校讀取。',
+    details: { code: 'PU_GRADES_NOT_SAVED' },
+  });
+  expect(grades).not.toHaveBeenCalled();
+  expect((await request({ dataType: 'grades', refresh: true })).status).toBe(200);
+  expect(grades).toHaveBeenCalledTimes(1);
+});
+
+it.each([false, true])('neither returns saved grades nor reads the school when the switch is off (refresh %s)', async (refresh) => {
+  vi.stubEnv('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED', 'false');
+  const { request, store, grades, courses } = setup();
+  store.docs.set(SESSION, {
+    ...store.docs.get(SESSION), historicalGrades: SAVED_GRADES, historicalGradesFetchedAt: Date.now() - 60_000,
+  });
+  const response = await request(refresh ? { dataType: 'grades', refresh: true } : { dataType: 'grades' });
+  expect(response.ok).toBe(false);
+  const body = await response.json();
+  expect(body.error).toMatchObject({
+    message: '歷年成績暫時關閉，已保存的課表與學分試算不受影響。',
+    details: { code: 'PU_GRADES_DISABLED' },
+  });
+  expect(JSON.stringify(body)).not.toContain('已保存課程');
+  expect(grades).not.toHaveBeenCalled();
+  expect((await request({ dataType: 'courses' })).status).toBe(200);
+  expect(courses).toHaveBeenCalledTimes(1);
 });
 
 it.each([

@@ -20,7 +20,14 @@ export type AcademicSnapshot<K extends AcademicKind> = {
 
 export class AcademicConnectionError extends Error {
   constructor(
-    public readonly reason: 'reconnect' | 'unavailable' | 'permission' | 'unconfigured' | 'connecting',
+    public readonly reason:
+      | 'reconnect'
+      | 'unavailable'
+      | 'permission'
+      | 'unconfigured'
+      | 'connecting'
+      | 'unsaved'
+      | 'disabled',
     cause?: unknown,
   ) {
     super(reason, cause === undefined ? undefined : { cause });
@@ -68,6 +75,13 @@ async function readAcademicResponse(kind: AcademicKind, uid: string, refresh: bo
       const message = typeof error === 'string' ? error
         : typeof details.message === 'string' ? details.message : '';
       const cause = new Error(message || '校務資料讀取失敗。');
+      // Checked before status codes: a switched-off reader is never a login problem.
+      if (callableDetailCode(details) === 'PU_GRADES_DISABLED') {
+        throw new AcademicConnectionError('disabled', cause);
+      }
+      if (callableDetailCode(details) === 'PU_GRADES_NOT_SAVED') {
+        throw new AcademicConnectionError('unsaved', cause);
+      }
       if (callableDetailCode(details) === LMS_CONNECTING_CODE) {
         throw new AcademicConnectionError('connecting', cause);
       }

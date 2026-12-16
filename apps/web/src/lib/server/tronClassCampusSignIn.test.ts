@@ -6,8 +6,11 @@ import {
   createTronClassCampusSignIn, deliverTronClassCampusSession, getTronClassCampusLoginCapability,
   type TronClassCampusSignInDependencies, type TronClassCampusSignInInput,
 } from './tronClassCampusSignIn';
-import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
-import { createEcampusLoginCourseRead } from './ecampusLoginCourseTimes';
+import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type PuTimetableCampusGateway,
+  type TronClassSession } from './puCampusClient';
+import { createEcampusLoginCourseRead, type EcampusLoginGradesRead } from './ecampusLoginCourseTimes';
+import type { PuOfficialCreditAuditSource } from './puOfficialCreditAuditHandler';
+import { officialAuditFixture } from '../../test/puOfficialCreditAudit';
 import { createTronClassBindingService, type TronClassBindingStore } from './tronClassBinding';
 vi.mock('server-only', () => ({}));
 
@@ -746,7 +749,7 @@ describe('one-time delivery of the short-lived platform session', () => {
 
 describe('one-time e-campus timetable handoff at login', () => {
   const CAPTURE = { studentId: '411012345', cookies: { SID: 'server-only-ecampus-cookie' }, fetchedAt: NOW,
-    timetable: { success: true, semester: '1151', partial: true, courses: [
+    timetable: { success: true as const, semester: '1151', partial: true, courses: [
       { name: '資料庫系統', code: '1234', meetings: [{ dayOfWeek: 5, startPeriod: 3, endPeriod: 4,
         startTime: '10:10', endTime: '12:00', location: '教室 A' }] },
       { name: '服務學習', code: '3456', meetings: [] },
@@ -828,6 +831,64 @@ describe('one-time e-campus timetable handoff at login', () => {
     expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' }, timetableLogin: RECEIPT });
     expect(result).not.toHaveProperty('courseTimes');
     expect(JSON.stringify(result)).not.toMatch(/411012345|資料庫系統|fixture-school-password|server-only-ecampus-cookie|coursePage/);
+  });
+
+  const SCHOOL_GRADES = () => ({
+    success: true, allSemesters: ['1151'],
+    grades: [{ semester: '1151', courseName: '資料庫系統', credits: 3, score: 91 }],
+    cookies: { SID: 'grade-cookie-leak' }, mypuCookies: { MYPU: 'server-only-mypu' },
+    error: 'private internal response', stack: 'Error: private stack', html: '<html>private</html>',
+  });
+  const loginRead = (readCreditAudit: PuOfficialCreditAuditSource['read']) => createEcampusLoginCourseRead({
+    gateway: { loginStudentTimetable: vi.fn<PuTimetableCampusGateway['loginStudentTimetable']>()
+      .mockResolvedValue({ cookies: CAPTURE.cookies, timetable: CAPTURE.timetable }) },
+    readCreditAudit,
+    readHistoricalGrades: vi.fn<EcampusLoginGradesRead>().mockResolvedValue(SCHOOL_GRADES()),
+    now: () => NOW,
+  });
+  const PRIVATE_TEXT = /server-only-ecampus-cookie|server-only-mypu|audit-mypu|grade-cookie-leak|資料庫系統|historicalGrades|mypu|fixture-school-password/i;
+
+  it('hands off public login-time grades, their fetch time and the MYPU session after a full read', async () => {
+    const f = fixture();
+    f.login.mockResolvedValue(withUserNo());
+    const report = officialAuditFixture({ studentId: '411012345', fetchedAt: new Date(NOW).toISOString() });
+    const writeTimetableLogin = vi.fn<NonNullable<TronClassCampusSignInDependencies['writeTimetableLogin']>>(async () => RECEIPT);
+    const result = await createTronClassCampusSignIn({
+      ...f.dependencies, writeTimetableLogin,
+      readCourseTimes: loginRead(async () => ({ report, mypuCookies: { MYPU: 'audit-mypu' } })),
+    })(input(), { readCourseTimes: true });
+    expect(writeTimetableLogin).toHaveBeenCalledTimes(1);
+    const written = writeTimetableLogin.mock.calls[0]![0].result as unknown as Record<string, unknown>;
+    expect(written).toMatchObject({
+      cookies: CAPTURE.cookies, fetchedAt: NOW, officialCreditAudit: report,
+      mypuCookies: { MYPU: 'audit-mypu' }, historicalGradesFetchedAt: NOW,
+      historicalGrades: { success: true, allSemesters: ['1151'], grades: [{ courseName: '資料庫系統', score: 91 }] },
+    });
+    const publicGrades = written.historicalGrades as Record<string, unknown>;
+    for (const key of ['cookies', 'mypuCookies', 'error', 'stack', 'html']) expect(publicGrades).not.toHaveProperty(key);
+    expect(JSON.stringify(publicGrades)).not.toMatch(/grade-cookie-leak|server-only-mypu|audit-mypu|private/);
+    expect(result).toMatchObject({ platformAccountId: ACCOUNT, lms: { status: 'connected' }, timetableLogin: RECEIPT });
+    expect(JSON.stringify(result)).not.toMatch(PRIVATE_TEXT);
+    expect(JSON.stringify(f.request.mock.calls)).not.toMatch(PRIVATE_TEXT);
+    expect(f.login).toHaveBeenCalledTimes(1);
+  });
+
+  it('still carries the MYPU session from grades when the audit failed', async () => {
+    const f = fixture();
+    f.login.mockResolvedValue(withUserNo());
+    const writeTimetableLogin = vi.fn<NonNullable<TronClassCampusSignInDependencies['writeTimetableLogin']>>(async () => RECEIPT);
+    const result = await createTronClassCampusSignIn({
+      ...f.dependencies, writeTimetableLogin,
+      readCourseTimes: loginRead(async () => { throw new Error('audit unavailable'); }),
+    })(input(), { readCourseTimes: true });
+    const written = writeTimetableLogin.mock.calls[0]![0].result as unknown as Record<string, unknown>;
+    expect(written).toMatchObject({
+      cookies: CAPTURE.cookies, mypuCookies: { MYPU: 'server-only-mypu' }, historicalGradesFetchedAt: NOW,
+      historicalGrades: { success: true, grades: [{ courseName: '資料庫系統' }] },
+    });
+    expect(written).not.toHaveProperty('officialCreditAudit');
+    expect(result).toMatchObject({ platformAccountId: ACCOUNT, timetableLogin: RECEIPT });
+    expect(JSON.stringify(result)).not.toMatch(PRIVATE_TEXT);
   });
 
   it('never starts the optional read without opt-in or a verified student number', async () => {

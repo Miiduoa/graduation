@@ -10,6 +10,10 @@
  * - 每一種來源都有獨立的嚴格連線範圍（來源主機、方法、完整路徑與查詢參數）。
  * - 個別來源失敗只省略該資料，不影響 TronClass 登入。
  *
+ * 歷年成績另有開關：環境變數 PU_ECAMPUS_HISTORICAL_GRADES_ENABLED
+ * 設為 false、0、off 或 no（不分大小寫）時關閉；未設定時開啟。
+ * 關閉後不讀取、不回傳歷年成績，課表與學分試算不受影響。
+ *
  * 仍然關閉的是「每次請求都自行重新登入」的舊式讀取器，
  * 由 isPuEcampusDataFetchEnabled() 控制。保留已匯入資料；
  * TronClass 與其他學校的獨立資料來源不受此政策控制。
@@ -119,9 +123,30 @@ export function assertPuEcampusCreditAuditRequestAllowed(
   }
 }
 
-/** Historical grades (歷年成績), read only with an existing school session. */
+const HISTORICAL_GRADES_OFF = new Set(['false', '0', 'off', 'no']);
+
+/**
+ * Historical grades (歷年成績), read only with an existing school session.
+ * PU_ECAMPUS_HISTORICAL_GRADES_ENABLED=false|0|off|no switches it off; unset means on.
+ * This file also runs in edge/Deno relays, so process may not exist; Deno.env
+ * is consulted only when the process value is undefined.
+ */
 export function isPuEcampusHistoricalGradesFetchEnabled(): boolean {
-  return true;
+  const value = historicalGradesSwitch();
+  return !(typeof value === 'string' && HISTORICAL_GRADES_OFF.has(value.trim().toLowerCase()));
+}
+
+function historicalGradesSwitch(): string | undefined {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  const value = env?.PU_ECAMPUS_HISTORICAL_GRADES_ENABLED;
+  if (value !== undefined) return value;
+  try {
+    // Deno throws when the env permission is not granted.
+    return (globalThis as { Deno?: { env?: { get(name: string): string | undefined } } })
+      .Deno?.env?.get?.('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED');
+  } catch {
+    return undefined;
+  }
 }
 
 export const PU_HISTORICAL_GRADES_URL = 'https://mypu.pu.edu.tw/score_query/score_all.php';

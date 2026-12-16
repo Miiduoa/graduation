@@ -1,6 +1,7 @@
 import type { CallableRequest } from './groupInviteHandlers';
 import { HttpsError } from './httpsError';
 import {
+  isPuEcampusHistoricalGradesFetchEnabled,
   PU_ECAMPUS_DATA_PAUSED_CODE,
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
 } from '@campus/shared/src/puEcampusDataPolicy';
@@ -146,6 +147,11 @@ export function createAcademicRecordsHandler({
     const dataType = kind as keyof AcademicFetchers;
     try {
       await requireAcademicAccount(db, uid);
+      if (dataType === 'grades' && !isPuEcampusHistoricalGradesFetchEnabled()) {
+        throw new HttpsError('unavailable', '歷年成績暫時關閉，已保存的課表與學分試算不受影響。', {
+          code: 'PU_GRADES_DISABLED',
+        });
+      }
       // 使用登入已建立的本人 session；前端不能指定他人的學號、學校或 session。
       const sessions = await db.collection('_puSessions')
         .where('ownerUid', '==', uid)
@@ -173,6 +179,10 @@ export function createAcademicRecordsHandler({
             result: publicResult('grades', saved.historicalGrades),
           };
         }
+        // 沒有保存的成績時不自動連線學校；只有使用者按「更新資料」才讀取。
+        throw new HttpsError('not-found', '還沒有保存的歷年成績，按「更新資料」向學校讀取。', {
+          code: 'PU_GRADES_NOT_SAVED',
+        });
       }
 
       const storedMypu = schoolSessionCookies(session.mypuCookies);

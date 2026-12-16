@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { AcademicConnectionError } from './academicClient';
 import type { AcademicRefreshEnvironment } from './academicRefreshController';
 import { useAcademicRecords } from './useAcademicRecords';
 
@@ -66,6 +67,24 @@ it('asks the school only for a user refresh, never for the initial or automatic 
   expect(state.load.mock.calls[2]).toEqual(['grades', 'student-a', 'pu']);
   expect(state.load.mock.calls.filter(call => call.length > 3)).toHaveLength(1);
 });
+
+it.each(['unsaved', 'disabled'] as const)(
+  'stops automatic reads after %s until the user refreshes',
+  async (reason) => {
+    state.load.mockRejectedValueOnce(new AcademicConnectionError(reason));
+    const { result } = renderHook(() => useAcademicRecords('grades', true, 'pu', true));
+    await waitFor(() => expect(result.current.state?.reason).toBe(reason));
+    await waitFor(() => expect(result.current.automaticStatus).toBe('blocked'));
+    expect(state.timers.size).toBe(0);
+    await act(async () => { fireTimers(); });
+    expect(state.load).toHaveBeenCalledTimes(1);
+
+    await act(async () => { await result.current.refresh(); });
+    expect(state.load).toHaveBeenCalledTimes(2);
+    expect(state.load.mock.calls[1]).toEqual(['grades', 'student-a', 'pu', { refresh: true }]);
+    expect(result.current.state?.status).toBe('ready');
+  },
+);
 
 it('does not carry a refresh that joined an in-flight read into the next automatic read', async () => {
   let release!: (value: typeof snapshot) => void;

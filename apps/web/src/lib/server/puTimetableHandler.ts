@@ -418,6 +418,8 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
     }
 
     const revision = randomBytes(16).toString('hex');
+    const tokenBinding = request.auth?.token?.bindingRevision;
+    const auditScope = typeof tokenBinding === 'string' ? tokenBinding : 'school-session';
     let previous: Data | null = null;
     // Publish a credential-free pending marker before the school request. The
     // existing logout cleanup deletes it; completion cannot recreate it later.
@@ -429,15 +431,20 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
       const completed = ownedSession(ref, priorData, uid, studentId, now());
       const savedAudit = decodePuOfficialCreditAuditStorage(completed?.data.officialCreditAudit);
       const savedMypuCookies = schoolSessionCookies(completed?.data.mypuCookies);
-      const bindingRevision = request.auth?.token?.bindingRevision;
-      const auditRevision = completed ? digest(JSON.stringify([
-        completed.revision, typeof bindingRevision === 'string' ? bindingRevision : 'school-session',
-      ])).slice(0, 32) : null;
+      const auditRevision = completed ? digest(JSON.stringify([completed.revision, auditScope])).slice(0, 32) : null;
       const retainedAudit = completed && savedAudit && savedMypuCookies &&
         completed.data.officialCreditAuditRevision === auditRevision && savedAudit.studentId === studentId &&
         savedAudit.summaryAvailability === 'available' && Date.parse(savedAudit.fetchedAt) <= now() + 60_000 &&
         Date.parse(savedAudit.fetchedAt) < completed.expiresAt
         ? { officialCreditAudit: encodePuOfficialCreditAuditStorage(savedAudit), officialCreditAuditRevision: auditRevision, mypuCookies: savedMypuCookies } : {};
+      // Saved grades belong to this student, not to one cookie jar; keep them if
+      // they were read during the completed session.
+      const savedGrades = completed ? cleanPuHistoricalGrades(completed.data.historicalGrades,
+        completed.data.historicalGradesFetchedAt, now(), SESSION_TTL_MS) : null;
+      const retainedGrades = completed && savedGrades && savedGrades.historicalGradesFetchedAt < completed.expiresAt ? {
+        ...savedGrades,
+        ...(!('officialCreditAudit' in retainedAudit) && savedMypuCookies ? { mypuCookies: savedMypuCookies } : {}),
+      } : {};
       // A failed newer attempt may restore a completed session, never an older
       // attempt's pending marker (which would revive a superseded password POST).
       // Keep its verified audit too; only a successful replacement changes scope.
@@ -446,6 +453,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         timetableRevision: completed.revision, expiresAt: new Date(completed.expiresAt),
         ...(completed.data.createdAt ? { createdAt: completed.data.createdAt } : {}),
         ...retainedAudit,
+        ...retainedGrades,
       } : null;
       stopped(signal);
       let pendingData: Data = {
@@ -453,6 +461,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         pendingTimetableRevision: revision,
         expiresAt: previous?.expiresAt ?? new Date(now() + CONNECT_PENDING_TTL_MS),
       };
+      if (!fitsPuSchoolDocument(ref.path, pendingData)) pendingData = withoutHistoricalGrades(pendingData);
       if (!fitsPuSchoolDocument(ref.path, pendingData)) pendingData = withoutOptionalSchoolAudit(pendingData);
       if (!fitsPuSchoolDocument(ref.path, pendingData)) unavailable();
       tx.set(ref, pendingData);
@@ -472,10 +481,28 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
         if (currentOwner !== studentId || !current.exists || pending?.ownerUid !== uid ||
             pending.pendingTimetableRevision !== revision) expired();
         stopped(signal);
-        const sessionData = {
+        // Keep the verified audit and grades the pending marker carried over from
+        // the completed session; the marker itself is never written back.
+        const marker: Data = pending ?? {};
+        const keptAudit = decodePuOfficialCreditAuditStorage(marker.officialCreditAudit);
+        const keptMypu = schoolSessionCookies(marker.mypuCookies);
+        const audit = keptAudit && keptMypu && keptAudit.studentId === studentId &&
+          typeof marker.timetableRevision === 'string' &&
+          marker.officialCreditAuditRevision === digest(JSON.stringify([marker.timetableRevision, auditScope])).slice(0, 32)
+          ? keptAudit : null;
+        const keptGrades = cleanPuHistoricalGrades(marker.historicalGrades, marker.historicalGradesFetchedAt,
+          fetchedAt, SESSION_TTL_MS);
+        let sessionData: Data = {
           ownerUid: uid, studentId, purpose: 'timetable', cookies,
           timetableRevision: revision, createdAt: new Date(fetchedAt), expiresAt: new Date(expiresAt),
+          ...(audit && keptMypu ? {
+            officialCreditAudit: encodePuOfficialCreditAuditStorage(audit), mypuCookies: keptMypu,
+            officialCreditAuditRevision: digest(JSON.stringify([revision, auditScope])).slice(0, 32),
+          } : {}),
+          ...(keptGrades ? { ...keptGrades, ...(!audit && keptMypu ? { mypuCookies: keptMypu } : {}) } : {}),
         };
+        if (!fitsPuSchoolDocument(ref.path, sessionData)) sessionData = withoutHistoricalGrades(sessionData);
+        if (!fitsPuSchoolDocument(ref.path, sessionData)) sessionData = withoutOptionalSchoolAudit(sessionData);
         if (!fitsPuSchoolDocument(ref.path, sessionData)) unavailable();
         tx.set(ref, sessionData);
       });

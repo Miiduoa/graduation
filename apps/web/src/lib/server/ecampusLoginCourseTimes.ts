@@ -1,5 +1,8 @@
 import 'server-only';
-import { isPuEcampusLoginCourseReadEnabled } from '@campus/shared/src/puEcampusDataPolicy';
+import {
+  isPuEcampusHistoricalGradesFetchEnabled,
+  isPuEcampusLoginCourseReadEnabled,
+} from '@campus/shared/src/puEcampusDataPolicy';
 import { createPuCampusGateway, type PuTimetableCampusGateway } from './puCampusClient';
 import { canonicalizePuStudentId } from './puIdentity';
 import type { PuOfficialCreditAudit } from '@campus/shared/src/puOfficialCreditAudit';
@@ -30,16 +33,18 @@ export type EcampusLoginGradesRead = (
   options: { signal: AbortSignal; mypuCookies: Record<string, string> | null },
 ) => Promise<unknown>;
 
+/** Defense in depth: none of these ever belong in a saved public grades result. */
+const PRIVATE_GRADE_FIELDS = ['cookies', 'mypuCookies', 'error', 'stack', 'html', 'rawHtml'];
+
 function publicHistoricalGrades(value: unknown): {
   historicalGrades: Record<string, unknown>; mypuCookies: Record<string, string> | null;
 } | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const source = value as Record<string, unknown>;
   if (source.success !== true || !Array.isArray(source.grades)) return null;
-  return {
-    historicalGrades: publicCampusDataResult('grades', source) as Record<string, unknown>,
-    mypuCookies: schoolSessionCookies(source.mypuCookies),
-  };
+  const historicalGrades = { ...(publicCampusDataResult('grades', source) as Record<string, unknown>) };
+  for (const key of PRIVATE_GRADE_FIELDS) delete historicalGrades[key];
+  return { historicalGrades, mypuCookies: schoolSessionCookies(source.mypuCookies) };
 }
 
 export type EcampusLoginCourseRead = (input: {
@@ -94,30 +99,36 @@ export function createEcampusLoginCourseRead(dependencies: {
         let current: EcampusLoginCourseResult = { studentId: expected, cookies: result.cookies,
           timetable: result.timetable, fetchedAt: clock() };
         captured = current;
-        if (dependencies.readCreditAudit) {
+        // The audit and grades start together on the same verified alcat cookie jar,
+        // so the shared deadline keeps whichever already finished. Neither posts credentials.
+        const readAudit = dependencies.readCreditAudit;
+        const audit = readAudit ? (async () => {
           try {
-            const audit = await dependencies.readCreditAudit(result.cookies, expected, { signal: stop });
-            if (!stop.aborted && audit.report.studentId === expected) {
-              current = { ...current, officialCreditAudit: audit.report, mypuCookies: audit.mypuCookies };
+            const value = await readAudit(result.cookies, expected, { signal: stop });
+            if (!stop.aborted && value.report.studentId === expected) {
+              // The audit's MYPU session is preferred over the one from the grades read.
+              current = { ...current, officialCreditAudit: value.report, mypuCookies: value.mypuCookies };
               captured = current;
             }
           } catch { /* A slow or unavailable audit never discards the verified timetable. */ }
-        }
-        if (dependencies.readHistoricalGrades && !stop.aborted) {
+        })() : null;
+        const readGrades = isPuEcampusHistoricalGradesFetchEnabled() ? dependencies.readHistoricalGrades : undefined;
+        const grades = readGrades ? (async () => {
           try {
-            // Same verified cookie jar; reuse the audit's MYPU session to avoid a second SSO bridge.
-            const grades = publicHistoricalGrades(await dependencies.readHistoricalGrades(result.cookies, expected, {
-              signal: stop, mypuCookies: current.mypuCookies ?? null,
+            // No MYPU session is passed: the reader walks its own SSO bridge from the alcat session.
+            const value = publicHistoricalGrades(await readGrades(result.cookies, expected, {
+              signal: stop, mypuCookies: null,
             }));
-            if (grades && !stop.aborted) {
+            if (value && !stop.aborted) {
               current = {
-                ...current, historicalGrades: grades.historicalGrades, historicalGradesFetchedAt: clock(),
-                ...(!current.mypuCookies && grades.mypuCookies ? { mypuCookies: grades.mypuCookies } : {}),
+                ...current, historicalGrades: value.historicalGrades, historicalGradesFetchedAt: clock(),
+                ...(!current.officialCreditAudit && value.mypuCookies ? { mypuCookies: value.mypuCookies } : {}),
               };
               captured = current;
             }
           } catch { /* Grades are optional; a failure never discards the timetable or audit. */ }
-        }
+        })() : null;
+        await Promise.all([audit, grades]);
         return signal.aborted ? null : current;
       }).catch(() => null);
       return await Promise.race([read, cancelled]);

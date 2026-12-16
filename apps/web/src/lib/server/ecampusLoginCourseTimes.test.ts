@@ -40,7 +40,7 @@ function transport(html = COURSE_PAGE) {
     throw new Error('Unexpected URL');
   });
 }
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 it('uses only the verified timetable cookies for the optional official audit and keeps school credentials out of it', async () => {
   const fetch = transport();
@@ -76,7 +76,7 @@ it('reads timetable, official audit and historical grades with one school login 
   expect(readCreditAudit).toHaveBeenCalledExactlyOnceWith({ SID: 'server-only-cookie' }, '411012345',
     { signal: expect.any(AbortSignal) });
   expect(readHistoricalGrades).toHaveBeenCalledExactlyOnceWith({ SID: 'server-only-cookie' }, '411012345',
-    { signal: expect.any(AbortSignal), mypuCookies: { MYPU: 'audit-mypu' } });
+    { signal: expect.any(AbortSignal), mypuCookies: null });
   expect(result).toMatchObject({
     studentId: '411012345', cookies: { SID: 'server-only-cookie' }, timetable: { success: true, semester: '1151' },
     officialCreditAudit: report, mypuCookies: { MYPU: 'audit-mypu' },
@@ -107,9 +107,76 @@ it('keeps the timetable and audit when the optional historical grades read fails
     expect(result).not.toHaveProperty('historicalGrades');
     expect(result).not.toHaveProperty('historicalGradesFetchedAt');
     expect(readHistoricalGrades).toHaveBeenCalledExactlyOnceWith({ SID: 'verified-cookie' }, '411012345',
-      { signal: expect.any(AbortSignal), mypuCookies: { MYPU: 'audit-mypu' } });
+      { signal: expect.any(AbortSignal), mypuCookies: null });
   }
   expect(loginStudentTimetable).toHaveBeenCalledTimes(failures.length);
+});
+
+it('starts the grades read before the audit settles and still prefers the audit MYPU session', async () => {
+  const loginStudentTimetable = verifiedLogin();
+  let finishAudit!: (value: Awaited<ReturnType<PuOfficialCreditAuditSource['read']>>) => void;
+  const readCreditAudit = vi.fn<PuOfficialCreditAuditSource['read']>(() => new Promise(resolve => { finishAudit = resolve; }));
+  const readHistoricalGrades = vi.fn<EcampusLoginGradesRead>().mockResolvedValue(GRADES());
+  const task = createEcampusLoginCourseRead({
+    gateway: { loginStudentTimetable }, readCreditAudit, readHistoricalGrades, now: () => NOW,
+  })(input());
+  await vi.waitFor(() => expect(readHistoricalGrades).toHaveBeenCalledTimes(1));
+  expect(readCreditAudit).toHaveBeenCalledTimes(1);
+  expect(readHistoricalGrades).toHaveBeenCalledWith({ SID: 'verified-cookie' }, '411012345',
+    { signal: expect.any(AbortSignal), mypuCookies: null });
+  const report = officialAuditFixture({ studentId: '411012345', fetchedAt: new Date(NOW).toISOString() });
+  finishAudit({ report, mypuCookies: { MYPU: 'audit-mypu' } });
+  const result = await task;
+  expect(result).toMatchObject({ officialCreditAudit: report, mypuCookies: { MYPU: 'audit-mypu' },
+    historicalGrades: { success: true }, historicalGradesFetchedAt: NOW });
+  expect(loginStudentTimetable).toHaveBeenCalledTimes(1);
+});
+
+it('keeps grades that arrived before the deadline when the audit never settles', async () => {
+  vi.useFakeTimers();
+  const loginStudentTimetable = verifiedLogin();
+  const readCreditAudit = vi.fn<PuOfficialCreditAuditSource['read']>(() => new Promise(() => {}));
+  const readHistoricalGrades = vi.fn<EcampusLoginGradesRead>().mockResolvedValue(GRADES());
+  const task = createEcampusLoginCourseRead({
+    gateway: { loginStudentTimetable }, readCreditAudit, readHistoricalGrades, now: () => NOW,
+  })(input());
+  await vi.advanceTimersByTimeAsync(ECAMPUS_LOGIN_READ_TIMEOUT_MS);
+  const result = await task;
+  expect(result).toMatchObject({ cookies: { SID: 'verified-cookie' }, timetable: { success: true },
+    historicalGrades: { success: true }, mypuCookies: { MYPU: 'grades-mypu' } });
+  expect(result).not.toHaveProperty('officialCreditAudit');
+  expect(readCreditAudit.mock.calls[0]?.[2]?.signal?.aborted).toBe(true);
+  expect(loginStudentTimetable).toHaveBeenCalledTimes(1);
+});
+
+it('keeps an audit that arrived before the deadline when grades never settle', async () => {
+  vi.useFakeTimers();
+  const loginStudentTimetable = verifiedLogin();
+  const report = officialAuditFixture({ studentId: '411012345', fetchedAt: new Date(NOW).toISOString() });
+  const readCreditAudit = vi.fn<PuOfficialCreditAuditSource['read']>()
+    .mockResolvedValue({ report, mypuCookies: { MYPU: 'audit-mypu' } });
+  const readHistoricalGrades = vi.fn<EcampusLoginGradesRead>(() => new Promise(() => {}));
+  const task = createEcampusLoginCourseRead({
+    gateway: { loginStudentTimetable }, readCreditAudit, readHistoricalGrades, now: () => NOW,
+  })(input());
+  await vi.advanceTimersByTimeAsync(ECAMPUS_LOGIN_READ_TIMEOUT_MS);
+  const result = await task;
+  expect(result).toMatchObject({ officialCreditAudit: report, mypuCookies: { MYPU: 'audit-mypu' } });
+  expect(result).not.toHaveProperty('historicalGrades');
+  expect(loginStudentTimetable).toHaveBeenCalledTimes(1);
+});
+
+it('skips the historical grades read when the switch is off', async () => {
+  vi.stubEnv('PU_ECAMPUS_HISTORICAL_GRADES_ENABLED', 'off');
+  const loginStudentTimetable = verifiedLogin();
+  const readHistoricalGrades = vi.fn<EcampusLoginGradesRead>().mockResolvedValue(GRADES());
+  const result = await createEcampusLoginCourseRead({
+    gateway: { loginStudentTimetable }, readHistoricalGrades, now: () => NOW,
+  })(input());
+  expect(readHistoricalGrades).not.toHaveBeenCalled();
+  expect(result).toMatchObject({ cookies: { SID: 'verified-cookie' }, timetable: { success: true } });
+  expect(result).not.toHaveProperty('historicalGrades');
+  expect(loginStudentTimetable).toHaveBeenCalledTimes(1);
 });
 
 it('keeps the MYPU session from the grades read when the audit is unavailable', async () => {
