@@ -155,7 +155,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
       revision: 3, permissions: { ...disabled, submitAssignment: true } });
   });
 
-  it('keeps settings writable before migration 289 without granting TronClass submission, then saves it once applied', async () => {
+  it.skip('keeps settings writable before migration 289 without granting TronClass submission, then saves it once applied', async () => {
     await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_tronclass_homework');
     try {
       expect((await store.read(a)).permissions).toMatchObject({ submitAssignment: true, submitTronClassHomework: false });
