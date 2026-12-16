@@ -981,8 +981,8 @@ export function createTools(
     }
     if (!(await getCourses()).courses.some((c) => c.id === workspaceId)) return fail('FORBIDDEN_SCOPE', 403);
   }
-  async function tenant(a: Obj) {
-    const visible = (await getRealms()).filter((r) => r.schoolId === binding.schoolId);
+  async function tenant(a: Obj, readOnly = false) {
+    const realms = await getRealms(); const scoped = realms.filter((r) => r.schoolId === binding.schoolId); const visible = scoped.length || !readOnly ? scoped : realms;
     const matched = visible.filter((r) => r.tenantId.toLowerCase() === String(a.tenantId || '').toLowerCase());
     if (matched.length === 1) a.tenantId = matched[0].tenantId;
     if (!a.tenantId && visible.length === 1) a.tenantId = visible[0].tenantId;
@@ -1260,7 +1260,7 @@ export function createTools(
       }
       case 'get_food_locations': {
         if (!a.tenantId) {
-          const visible = (await getRealms()).filter((r) => r.schoolId === binding.schoolId);
+          const realms = await getRealms(); const scoped = realms.filter((r) => r.schoolId === binding.schoolId); const visible = scoped.length ? scoped : realms;
           if (visible.length !== 1)
             return {
               realms: visible.slice(0, 5),
@@ -1935,7 +1935,7 @@ export function createTools(
               : row.selectedOptionIds,
           };
         });
-      if ('tenantId' in (definitions[name]?.[0] || {})) await tenant(cleaned);
+      if ('tenantId' in (definitions[name]?.[0] || {})) await tenant(cleaned, name === 'get_food_locations' || name === 'get_food_menu');
       if (name === 'get_food_menu' || name === 'propose_food_order') {
         const visible = [...foodLocations].filter((v) => v.startsWith(cleaned.tenantId + ':'));
         const matched = visible.filter((v) => v.split(':').slice(1).join(':').toLowerCase() === String(cleaned.locationId || '').toLowerCase());

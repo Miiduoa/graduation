@@ -654,7 +654,7 @@ export async function runCrossService(input: {
       } else if (operation.kind === 'food-budget') {
         const budget = operation.budget ?? 80;
         const found = unwrap(await call('get_food_locations', {}));
-        const locations = rows(found?.locations).slice(0, 12);
+        const locations = rows(found?.locations).slice(0, 12); if (!locations.length && Array.isArray(found.realms)) { for (const realm of found.realms.slice(0, 5)) { const tenantId = realm && typeof realm === 'object' ? realm.tenantId : undefined; if (typeof tenantId !== 'string') continue; const more = unwrap(await call('get_food_locations', { tenantId })); locations.push(...rows(more.locations)); if (locations.length >= 12) break; } locations.splice(12); }
         const options: string[] = [];
         for (const location of locations) {
           if (typeof location.tenantId !== 'string' || typeof location.id !== 'string') continue;
