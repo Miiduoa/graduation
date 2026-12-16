@@ -43,8 +43,8 @@ test('main push and manual production retain their original shared workflow lock
     vm.runInNewContext(source, { github, format: (value, ...args) =>
       value.replace(/\{(\d+)\}/g, (_, index) => String(args[Number(index)])) }));
   const main = { workflow: 'CI', ref: 'refs/heads/main', event_name: 'workflow_dispatch', run_id: 101, event: {} };
-  assert.equal(renderGroup(main), 'CI-refs/heads/main');
-  assert.equal(renderGroup({ ...main, event_name: 'push', run_id: 102 }), 'CI-refs/heads/main');
+  assert.equal(renderGroup(main), 'CI-v2-refs/heads/main');
+  assert.equal(renderGroup({ ...main, event_name: 'push', run_id: 102 }), 'CI-v2-refs/heads/main');
   assert.equal(job.concurrency, undefined, 'Production must not deadlock on a nested copy of the workflow lock');
   const pr = {
     ...main,
