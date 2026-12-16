@@ -43,8 +43,8 @@ test('main push and manual production retain their original shared workflow lock
     vm.runInNewContext(source, { github, format: (value, ...args) =>
       value.replace(/\{(\d+)\}/g, (_, index) => String(args[Number(index)])) }));
   const main = { workflow: 'CI', ref: 'refs/heads/main', event_name: 'workflow_dispatch', run_id: 101, event: {} };
-  assert.equal(renderGroup(main), 'CI-v2-refs/heads/main');
-  assert.equal(renderGroup({ ...main, event_name: 'push', run_id: 102 }), 'CI-v2-refs/heads/main');
+  assert.equal(renderGroup(main), 'CI-v2-v2-refs/heads/main');
+  assert.equal(renderGroup({ ...main, event_name: 'push', run_id: 102 }), 'CI-v2-v2-refs/heads/main');
   assert.equal(job.concurrency, undefined, 'Production must not deadlock on a nested copy of the workflow lock');
   const pr = {
     ...main,
@@ -52,8 +52,8 @@ test('main push and manual production retain their original shared workflow lock
     event_name: 'pull_request',
     event: { pull_request: { number: 1147 } },
   };
-  assert.equal(renderGroup(pr), 'CI-pr-run-101');
-  assert.equal(renderGroup({ ...pr, run_id: 102 }), 'CI-pr-run-102');
+  assert.equal(renderGroup(pr), 'CI-v2-pr-run-101');
+  assert.equal(renderGroup({ ...pr, run_id: 102 }), 'CI-v2-pr-run-102');
   assert.notEqual(renderGroup(pr), renderGroup({ ...pr, run_id: 102 }));
   assert.notEqual(renderGroup(pr), renderGroup(main));
   assert.equal(job.environment, 'production');
