@@ -111,9 +111,19 @@
   justify-content: center;
   margin-top: 24px;
 }
-@media (max-width: 760px) {
+/* The workspace has its own chrome and padding; six desktop columns are
+   too narrow on portrait tablets, especially with enlarged UI text. */
+@media (max-width: 900px) {
   .workspace {
-    padding: 16px;
+    min-inline-size: 0;
+    padding: clamp(12px, 3vw, 16px);
+  }
+  .header > *,
+  .actions > * {
+    max-inline-size: 100%;
+  }
+  .header h2 {
+    overflow-wrap: anywhere;
   }
   .selects {
     grid-template-columns: minmax(0, 1fr);
