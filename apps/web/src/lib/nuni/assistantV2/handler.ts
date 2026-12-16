@@ -414,8 +414,8 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
     // A conversation is multi-turn by nature: a follow-up or two in the same
     // minute is normal use, not abuse. Structured previews keep their tighter
     // allowance; chat gets room to actually converse. Model quota bounds cost.
-    const hourlyLimit = allowance === planHits ? 60 : 300;
-    const minuteLimit = allowance === planHits ? 10 : 30;
+    const hourlyLimit = allowance === planHits ? 10 : 300;
+    const minuteLimit = allowance === planHits ? 3 : 12;
     if (!foodTransitRead && (recent.length >= hourlyLimit || recent.filter((t) => t > now - 60000).length >= minuteLimit))
       throw new V2Error(429, 'LOCAL_ACCOUNT_LIMIT', 60);
     if (!foodTransitRead) allowance.set(key, [...recent, now]);

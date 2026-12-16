@@ -3,7 +3,7 @@
 [![CI](https://github.com/Miiduoa/graduation/actions/workflows/ci.yml/badge.svg)](https://github.com/Miiduoa/graduation/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Miiduoa/graduation/actions/workflows/codeql.yml/badge.svg)](https://github.com/Miiduoa/graduation/actions/workflows/codeql.yml)
 
-**把課表、課業與校園服務串在一起，讓助理陪你把下一件事做完。**
+**課表、作業、餐廳、公車和宿舍的事，都可以在 nuni 裡接著處理。**
 
 nuni 提供 Web 與手機介面。學生可以請助理整理近期作業與測驗、保存讀書計畫、找準備時間，再確認建立個人行程；也能從同一個入口找到課程、圖書館、公車與校園生活服務。
 
