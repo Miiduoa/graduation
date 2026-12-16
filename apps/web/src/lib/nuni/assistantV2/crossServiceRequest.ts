@@ -22,13 +22,14 @@ export type CrossServiceOperation = {
   id: string;
   label: string;
   serviceId: AssistantServiceId;
-  kind: 'read' | 'study' | 'event' | 'work-session' | 'free-time' | 'materials' | 'clubs' | 'transit' | 'reorder' | 'handoff' | 'public-course' | 'map-location';
+  kind: 'read' | 'study' | 'event' | 'work-session' | 'free-time' | 'materials' | 'clubs' | 'transit' | 'food-budget' | 'reorder' | 'handoff' | 'public-course' | 'map-location';
   tool?: string;
   args: Obj;
   dependsOn: string[];
   directRead?: DirectRead;
   informationRead?: InformationRead;
   question?: string;
+  budget?: number;
   publicCourseIntent?: PublicCourseAssistantIntent;
   mapSource?: { kind: 'event'; index: number } | { kind: 'library' };
   eventIssue?: string;
@@ -120,7 +121,7 @@ function scopeAllowsOperation(scope: ReadScope, operation: CrossServiceOperation
   if (operation.kind === 'map-location') return !(scope.publicOnly || scope.declined.has('account')) ||
     !!operation.mapSource; // A next-class location depends on a private ledger.
   const tool: Record<Exclude<CrossServiceOperation['kind'], 'read' | 'map-location'>, string> = {
-    'public-course': 'get_public_courses', transit: 'get_transit', study: 'propose_study_plan',
+    'public-course': 'get_public_courses', transit: 'get_transit', 'food-budget': 'get_food_menu', study: 'propose_study_plan',
     'work-session': 'propose_personal_event', event: 'propose_personal_event',
     'free-time': 'find_free_time', materials: 'get_materials', clubs: 'list_clubs',
     reorder: 'reorder_last_food_order', handoff: 'propose_open_page',
@@ -167,6 +168,12 @@ function parseCrossServiceRequest(question: string, now: number, schoolId: strin
     const clause = clauses[index].question.replace(/^先(?=查|看|幫我)/, '');
     // Exact work-slot commands also precede public-course classification:
     // "找 ... 備課空檔" requests personal time, not a course catalogue.
+    const foodBudget = clause.match(/(\d{1,4})\s*元\s*(?:以內|內|以下)?/);
+    if (foodBudget && /(?:買|吃|餐|食物|菜單|推薦)/.test(clause) && !/(?:下單|訂購|結帳|付款|幫我點|我要點)/.test(clause)) {
+      const budget = Number(foodBudget[1]);
+      if (budget > 0) { add({ kind: 'food-budget', label: '查 ' + budget + ' 元內餐點', serviceId: 'food', budget, args: {} }); continue; }
+    }
+    if (/^(?:有什麼選擇|有哪些選擇|有什麼推薦|推薦一下)$/.test(clause)) continue;
     const workSession = parseAssistantWorkSessionIntent(clause, now);
     if (workSession) {
       add({ kind: workSession.mode === 'find' ? 'free-time' : 'work-session',
@@ -188,7 +195,7 @@ function parseCrossServiceRequest(question: string, now: number, schoolId: strin
       add({ kind: 'read', ...connected });
       continue;
     }
-    const transit = parseAssistantTransitRequest(clause, schoolId);
+    const transit = parseAssistantTransitRequest(clause.replace(/^(?:吃完|吃飽|用餐後|餐後)(?:再|後|之後)?/, ''), schoolId);
     if (transit) {
       add({ kind: 'transit', label: transit.action === 'direct' ? '查公車路線' : '查公車資訊',
         serviceId: 'bus', args: transit, question: clause });
@@ -396,4 +403,9 @@ function parseCrossServiceRequest(question: string, now: number, schoolId: strin
     operations.push(operation);
   }
   return operations.length <= 16 ? { operations } : null;
+}
+
+export function isReadOnlyFoodTransitRequest(question: string, schoolId?: string): boolean {
+  const request = crossServiceRequest(question, Date.now(), schoolId);
+  return !!request && request.operations.some((operation) => operation.kind === 'food-budget') && request.operations.every((operation) => operation.kind === 'food-budget' || operation.kind === 'transit');
 }

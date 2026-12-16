@@ -651,6 +651,21 @@ export async function runCrossService(input: {
         } else if (operation.args.feed && clubs.length > 1) {
           step.status = 'partial'; step.summary += '。已找到多個社團，請在社團頁選擇要看的動態。';
         }
+      } else if (operation.kind === 'food-budget') {
+        const budget = operation.budget ?? 80;
+        const found = unwrap(await call('get_food_locations', {}));
+        const locations = rows(found?.locations).slice(0, 12);
+        const options: string[] = [];
+        for (const location of locations) {
+          if (typeof location.tenantId !== 'string' || typeof location.id !== 'string') continue;
+          const menu = unwrap(await call('get_food_menu', { tenantId: location.tenantId, locationId: location.id, maxPrice: budget }));
+          for (const item of rows(menu?.items).slice(0, 3)) {
+            if (typeof item.name === 'string' && typeof item.amountMinor === 'number') options.push('- ' + String(location.name ?? '餐廳') + '：' + item.name + ' ' + Math.round(item.amountMinor / 100) + ' 元');
+          }
+          if (options.length >= 8) break;
+        }
+        step.summary = options.length ? budget + ' 元內餐點選擇：' + '\n' + options.slice(0, 8).join('\n') : '目前查不到 ' + budget + ' 元內的餐點。';
+        step.status = options.length ? 'completed' : 'partial';
       } else if (operation.kind === 'transit') {
         const stopsOnly = /站牌|站點|站名|公車站/.test(operation.question || '');
         const value = await readAssistantTransit(operation.args,
