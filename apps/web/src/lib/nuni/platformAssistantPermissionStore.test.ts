@@ -28,6 +28,8 @@ const row = (
   prepare_food_order: food,
   submit_assignment: assignment,
   submit_tronclass_homework: tronClass,
+  assignment_available: true,
+  tronclass_available: true,
 });
 
 afterEach(() => resetAssignmentFileStores());
@@ -275,4 +277,21 @@ it('tells the client an enabled assignment grant is not available before migrati
   const outage = vi.fn().mockRejectedValue({ code: 'ECONNRESET' });
   await expect(createSqlPlatformAssistantPermissionStore(outage).save(accountId, 1, { ...v2Enabled, submitAssignment: true }))
     .rejects.toMatchObject({ status: 503, code: 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE' });
+});
+
+it.each([
+  [false, false, false, false],
+  [true, false, true, false],
+  [false, true, false, false],
+  [true, true, true, true],
+])('only offers new-account submission defaults for installed columns (%s, %s)', async (
+  assignment_available, tronclass_available, submitAssignment, submitTronClassHomework,
+) => {
+  const store = createSqlPlatformAssistantPermissionStore(vi.fn().mockResolvedValue([
+    { ...row(null, null, null), assignment_available, tronclass_available },
+  ]));
+  expect(await store.read(accountId)).toMatchObject({
+    revision: 0,
+    permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment, submitTronClassHomework },
+  });
 });
