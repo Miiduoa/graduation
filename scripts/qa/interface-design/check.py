@@ -552,6 +552,19 @@ async def scenario(browser, origin, config, report):
 
     try:
         params = {key: value for key, value in config.items() if key in ('theme', 'role', 'text', 'motion', 'font')}
+        if config['width'] <= 480:
+            await page.goto(origin + '/interface-page-heading?' + urlencode(params))
+            heading = page.get_by_role('heading', name='校園與教學工作台', exact=True)
+            action = page.get_by_role('button', name='確認教學工作台變更並查看處理進度與待辦詳情', exact=True)
+            await expect(heading).to_be_visible()
+            await expect(action).to_be_visible()
+            heading_rect = await heading.bounding_box()
+            action_rect = await action.bounding_box()
+            assert heading_rect and action_rect, (heading_rect, action_rect)
+            assert action_rect['y'] >= heading_rect['y'] + heading_rect['height'], (heading_rect, action_rect)
+            assert action_rect['x'] >= 0 and action_rect['x'] + action_rect['width'] <= config['width'] + 1, action_rect
+            assert await action.evaluate('node => node.scrollWidth <= node.clientWidth + 1')
+            await layout('page heading actions')
         await page.goto(origin + '/?' + urlencode(params))
         await expect(page.get_by_role('heading', name='今天', exact=True)).to_be_visible()
         report['browserScreen'] = await page.evaluate('''() => ({
