@@ -25,7 +25,7 @@ jobs:
           fetch-depth: 0
       - uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: ${{ inputs.prompt || '讀 docs/claude-development-brief.md，依照留言逐項實作，開 PR 並回報。' }}
           show_full_output: true
-          claude_args: --max-turns 80 --model sonnet
+          claude_args: --max-turns 80
