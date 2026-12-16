@@ -98,6 +98,9 @@ function localStatus() {
 async function verify({ seeded = false } = {}) {
   const status = localStatus();
   runSqlAssertions(status.databaseUrl);
+  for (const suite of ['food_counter_ordering.test.sql', 'food_counter_cash_pickup.test.sql']) {
+    sql(status.databaseUrl, { file: join(repo, 'supabase', 'tests', suite), display: true });
+  }
   if (!seeded) seedFixtures(status.databaseUrl);
   sql(status.databaseUrl, { text: "notify pgrst, 'reload schema';" });
   await delay(500);
