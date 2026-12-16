@@ -565,21 +565,21 @@ export function AssistantThread({
     observer.observe(node);
     return () => observer.disconnect();
   }, [question, fullWorkspace]);
-  const navigation = taskProfile === 'student' && !!tronClassExplicitNavigationQuestion(question);
-  const tronClass = taskProfile === 'student' && canAnswerTronClassQuestion(question);
+  const navigation = !!tronClassExplicitNavigationQuestion(question);
+  const tronClass = canAnswerTronClassQuestion(question);
   const publicCompound = !tronClass && publicCourseCompoundRequest(question, schoolId);
   const publicCourseIntent =
     !tronClass && !publicCompound && resolvePublicCourseAssistantIntent(question, schoolId);
   const profile = getAssistantRoleProfile(taskProfile)!;
   const foodPickup =
-    !tronClass && taskProfile === 'student' && parseAssistantFoodPickupIntent(question) !== null;
+    !tronClass && parseAssistantFoodPickupIntent(question) !== null;
   const readRoute = assistantQuestionReadRoute(
     taskProfile,
     localScheduleFollowup(question, turns.at(-1)?.reply.local),
   );
   const useProfileExamples =
     taskProfile !== 'student' && workContext === assistantWorkContextForTaskProfile(taskProfile);
-  const studentWork = taskProfile === 'student' && workContext === 'student';
+  const studentWork = workContext === 'student';
   const suggestions = useProfileExamples
     ? profile.examples.map((example) => example.prompt)
     : [
@@ -600,7 +600,7 @@ export function AssistantThread({
   const composable = !pending && !onStop && !!question.trim();
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
-  const creditsQuestion = taskProfile === 'student' && /(?:學分|畢業門檻|credits)/iu.test(question);
+  const creditsQuestion = /(?:學分|畢業門檻|credits|作業|課表|TronClass|玩課雲|下一堂課|成績|我的課程)/iu.test(question);
   const foodOrderQuestion = /(?:點一|點餐|訂餐|下單|幫我點|我要點)/u.test(question);
   const directRoute = creditsQuestion || foodOrderQuestion ||
     isPersonalProfileQuestion(question) ||
@@ -610,7 +610,7 @@ export function AssistantThread({
     (!!onAssignmentSubmission && parseAssistantAssignmentIntent(question) !== null) ||
     parseAgentAwarenessIntent(question) !== null ||
     deviceAnswerable?.(question) === true ||
-    (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
+    (isAssistantFollowthroughQuestion(question)) ||
     (!!demoScope && !!accountDemoAssistantIntent(question)) ||
     !!readRoute.roleGuide ||
     !!readRoute.roleBriefing ||
@@ -1090,7 +1090,7 @@ export function AssistantThread({
                     },
                     fieldId,
                   })}
-                  {onAssignmentSubmission && turn.reply.assignmentDraft && taskProfile === 'student' && (
+                  {onAssignmentSubmission && turn.reply.assignmentDraft && (
                     <AssistantAssignmentComposer targets={turn.reply.assignmentDraft.targets}
                       initialBody={turn.reply.assignmentDraft.body} selector={turn.reply.assignmentDraft.selector}
                       expanded pending={pending || !!onStop}
