@@ -1296,3 +1296,33 @@ it.each([true, false])('invalidates a full-ID lookup across roster refresh (look
   expect(screen.queryByText('***456 查詢學生 A 304')).toBeNull();
   expect((screen.getByText('登錄包裹') as HTMLButtonElement).disabled).toBe(true);
 });
+
+it('distinguishes student announcement loading, failed read, empty state and published updates', async () => {
+  let finishInitial!: (value: unknown) => void;
+  let nextRead: 'initial' | 'empty' | 'published' = 'initial';
+  api.call.mockImplementation((data) => {
+    if (data.action === 'config') return api.config;
+    if (data.action !== 'mine') throw new Error('unexpected action');
+    if (nextRead === 'initial') return new Promise((resolve) => { finishInitial = resolve; });
+    return {
+      ...api.rows,
+      announcements: nextRead === 'published'
+        ? [{ id: 'notice', building: 'A', title: '水塔清洗', body: '週六早上暫停供水', publishedAt: 1786000000000 }]
+        : [],
+    };
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('alice')} />);
+  expect(await screen.findByText('正在讀取宿舍公告…')).toBeTruthy();
+  expect(screen.queryByText('目前沒有可顯示的宿舍公告。')).toBeNull();
+  await waitFor(() => expect(finishInitial).toBeTypeOf('function'));
+  await act(async () => finishInitial(Promise.reject(new Error('temporary network error'))));
+  expect(await screen.findByText('宿舍公告讀取失敗。請用上方「重新整理」再試。')).toBeTruthy();
+  expect(screen.queryByText('目前沒有可顯示的宿舍公告。')).toBeNull();
+  nextRead = 'empty';
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  expect(await screen.findByText('目前沒有可顯示的宿舍公告。')).toBeTruthy();
+  nextRead = 'published';
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  expect(await screen.findByText('水塔清洗 · A')).toBeTruthy();
+  expect(screen.queryByText('目前沒有可顯示的宿舍公告。')).toBeNull();
+});
