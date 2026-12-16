@@ -601,7 +601,8 @@ export function AssistantThread({
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
   const creditsQuestion = taskProfile === 'student' && /(?:學分|畢業門檻|credits)/iu.test(question);
-  const directRoute = creditsQuestion ||
+  const foodOrderQuestion = /(?:點一|點餐|訂餐|下單|幫我點|我要點)/u.test(question);
+  const directRoute = creditsQuestion || foodOrderQuestion ||
     isPersonalProfileQuestion(question) ||
     isSiteKnowledgeQuestion(question) ||
     isFoodBudgetTransitQuestion(question) || parseAssistantTransitRequest(question, schoolId) !== null ||
