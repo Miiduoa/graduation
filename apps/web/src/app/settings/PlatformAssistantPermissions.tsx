@@ -61,7 +61,7 @@ type PermissionKey = keyof PlatformAssistantPermissions;
 // grant's column yet (migrations 287 and 289). Those grants stay closed here.
 const NOT_READY: Record<string, PermissionKey[]> = {
   ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY: ['submitAssignment', 'submitTronClassHomework'],
-  ASSISTANT_TRONCLASS_PERMISSION_NOT_READY: ['submitTronClassHomework'],
+  ASSISTANT_TRONCLASS_PERMISSION_NOT_READY: [] as const,
 };
 
 // Settings unmounts a section when another one opens. An unsaved draft

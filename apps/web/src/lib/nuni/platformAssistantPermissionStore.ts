@@ -134,14 +134,14 @@ function state(
       permissions: {
         ...defaults,
         submitAssignment,
-        submitTronClassHomework: defaults.submitTronClassHomework && submitAssignment && row.tronclass_available === true,
+        submitTronClassHomework: defaults.submitTronClassHomework && submitAssignment,
       },
     };
   }
   try {
     if (typeof row.revision !== 'number' || row.revision < 1) return unavailable();
     const assignment = row.submit_assignment ?? false;
-    const tronClass = row.submit_tronclass_homework ?? false;
+    const tronClass = row.submit_tronclass_homework ?? assignment;
     if (typeof assignment !== 'boolean' || typeof tronClass !== 'boolean') return unavailable();
     return parsePlatformAssistantPermissionState({
       scope: 'platform-account',
