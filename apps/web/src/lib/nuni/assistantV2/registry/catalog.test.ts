@@ -68,9 +68,18 @@ describe('action catalog', () => {
     expect([...never].sort()).toEqual([...NEVER_IDS].sort());
   });
 
-  it('does not let the assistant perform R2/R3 actions today', () => {
+  it('only lets the assistant perform R2/R3 actions that ship with a vetted handler domain', () => {
+    const DELEGATED_WRITES = ['lost_found_create', 'lost_found_resolve', 'lost_found_withdraw'];
     for (const action of ACTION_CATALOG)
-      if (action.status === 'agent') expect(['R0', 'R1'], action.id).toContain(action.risk);
+      if (action.status === 'agent' && !DELEGATED_WRITES.includes(action.id))
+        expect(['R0', 'R1'], action.id).toContain(action.risk);
+    for (const id of DELEGATED_WRITES) {
+      const action = must(id);
+      expect(action.status, id).toBe('agent');
+      expect(action.risk, id).toBe('R2');
+      expect(action.requiresConfirmation, id).toBe(true);
+      expect(action.flag, id).toBe('CAMPUS_ASSISTANT_AGENT_LOST_FOUND_WRITES_ENABLED');
+    }
   });
 
   it('declares a flag on every delegable action, and every flag defaults to off', () => {
@@ -134,7 +143,7 @@ describe('isActionFlagOn', () => {
 describe('validateCatalog', () => {
   const read = must('student_today_context');
   const write = must('add_personal_event');
-  const flagged = must('lost_found_report');
+  const flagged = must('lost_found_update');
 
   it('rejects duplicate ids and tool names', () => {
     expect(validateCatalog([read, read]).some((p) => p.includes('duplicate id'))).toBe(true);

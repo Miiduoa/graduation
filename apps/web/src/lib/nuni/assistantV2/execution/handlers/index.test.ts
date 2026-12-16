@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ActionDefinition } from '../../registry';
 import type { ActionHandler } from '../types';
 import { createHandlerRegistry, DOMAIN_HANDLER_FACTORIES } from './index';
+import { lostFoundHandlerFactory } from './lostFound';
 import { PERSONAL_WRITES_FLAG, personalHandlerFactory } from './personal';
 
 const base = {
@@ -69,7 +70,7 @@ function handler(actionId: string, extra: Partial<ActionHandler> = {}): ActionHa
 
 describe('createHandlerRegistry', () => {
   it('registers only the personal factory by default, and it is inert while its flag is off', () => {
-    expect(DOMAIN_HANDLER_FACTORIES).toEqual([personalHandlerFactory]);
+    expect(DOMAIN_HANDLER_FACTORIES).toEqual([personalHandlerFactory, lostFoundHandlerFactory]);
     expect(createHandlerRegistry({}).size).toBe(0);
     expect(createHandlerRegistry({ [PERSONAL_WRITES_FLAG]: 'TRUE' }).size).toBe(0);
   });
