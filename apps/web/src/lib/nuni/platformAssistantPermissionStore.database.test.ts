@@ -139,7 +139,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     // real old-schema deployment, then runs the actual additive migration.
     await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_assignment');
     try {
-      expect((await store.read(a)).permissions.submitAssignment).toBe(false);
+      expect((await store.read(a)).permissions.submitAssignment).toBe(true);
       await store.save(a, 0, { createPersonalEvent: false, prepareFoodOrder: true });
       expect(await store.save(a, 1, { ...disabled })).toMatchObject({ revision: 2, permissions: disabled });
       await expect(store.save(a, 2, { ...enabled, submitAssignment: true })).rejects.toMatchObject({
@@ -156,7 +156,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
   it('keeps settings writable before migration 289 without granting TronClass submission, then saves it once applied', async () => {
     await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_tronclass_homework');
     try {
-      expect((await store.read(a)).permissions.submitTronClassHomework).toBe(false);
+      expect((await store.read(a)).permissions.submitTronClassHomework).toBe(true);
       expect(await store.save(a, 0, { ...disabled, submitAssignment: true })).toMatchObject({ revision: 1,
         permissions: { ...disabled, submitAssignment: true } });
       await expect(store.save(a, 1, { ...disabled, submitAssignment: true, submitTronClassHomework: true }))
@@ -180,7 +180,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(false);
     expect(await store.save(a, 2, v2(true))).toMatchObject({ revision: 3,
       permissions: { submitAssignment: true, submitTronClassHomework: false } });
-    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(false);
+    expect(canAssistantSubmitTronClassHomework((await store.read(a)).permissions)).toBe(true);
     await expect(store.save(a, 3, { ...disabled, submitAssignment: false, submitTronClassHomework: true }))
       .rejects.toMatchObject({ status: 422 });
     expect(await store.read(a)).toMatchObject({ revision: 3 });

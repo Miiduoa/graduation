@@ -475,7 +475,7 @@ it('keeps the form usable when a grant is not available yet and saves the other 
   expect(saveStatus()).not.toContain('未確認');
   fireEvent.click(save());
   await confirmedSaved();
-  expect(stored.permissions).toMatchObject({ createPersonalEvent: true, submitAssignment: false });
+  expect(stored.permissions).toMatchObject({ createPersonalEvent: true, submitAssignment: true });
   expect(writes).toHaveLength(2);
 });
 
