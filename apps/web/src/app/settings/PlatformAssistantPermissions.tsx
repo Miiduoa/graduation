@@ -60,7 +60,7 @@ type PermissionKey = keyof PlatformAssistantPermissions;
 // The server proves nothing was written when the database does not have a
 // grant's column yet (migrations 287 and 289). Those grants stay closed here.
 const NOT_READY: Record<string, PermissionKey[]> = {
-  ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY: ['submitAssignment', 'submitTronClassHomework'],
+  ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY: [],
   ASSISTANT_TRONCLASS_PERMISSION_NOT_READY: ['submitTronClassHomework'],
 };
 
