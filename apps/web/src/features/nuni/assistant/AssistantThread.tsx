@@ -2,6 +2,7 @@ import { AssistantReplyLink } from '@/components/AssistantReplyLink';
 import { isPersonalProfileQuestion } from '@/lib/nuni/assistantV2/personalProfile';
 import { isSiteKnowledgeQuestion } from '@/lib/nuni/assistantV2/siteKnowledge';
 import { parseAssistantTransitRequest } from '@/lib/nuni/assistantV2/transitRequest';
+import { isFoodBudgetTransitQuestion } from '@/lib/nuni/assistantV2/foodTransitRequest';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 
 import {
@@ -602,7 +603,7 @@ export function AssistantThread({
   const directRoute =
     isPersonalProfileQuestion(question) ||
     isSiteKnowledgeQuestion(question) ||
-    parseAssistantTransitRequest(question, schoolId) !== null ||
+    isFoodBudgetTransitQuestion(question) || parseAssistantTransitRequest(question, schoolId) !== null ||
     parseAssistantExecutionFollowup(question) !== null ||
     (!!onAssignmentSubmission && parseAssistantAssignmentIntent(question) !== null) ||
     parseAgentAwarenessIntent(question) !== null ||
