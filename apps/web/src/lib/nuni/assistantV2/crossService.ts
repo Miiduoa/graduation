@@ -305,6 +305,20 @@ function readPlanCourseworkTargets(
 /** Execute a bounded dependency plan using the same scoped dispatcher as chat.
  * There is no direct writer here: every mutation remains a signed proposal.
  */
+
+async function publicFoodBudgetSummary(schoolId: string, budget: number): Promise<string | null> {
+  try {
+    const response = await fetch(`https://nuni.tw/api/cafeterias?schoolId=${encodeURIComponent(schoolId || 'pu')}`);
+    if (!response.ok) return null;
+    const data = await response.json() as { cafeterias?: Array<{ name?: string; menus?: Array<{ name?: string; price?: number; cafeteria?: string; soldOut?: boolean }> }>; menus?: Array<{ name?: string; price?: number; cafeteria?: string; soldOut?: boolean }> };
+    const items = [...(data.menus ?? []), ...(data.cafeterias ?? []).flatMap((c) => (c.menus ?? []).map((m) => ({ ...m, cafeteria: m.cafeteria ?? c.name })))];
+    const within = items.filter((m) => typeof m.price === 'number' && m.price <= budget && !m.soldOut).sort((a,b)=>(a.price??0)-(b.price??0)).slice(0,8);
+    if (!within.length) return null;
+    return `${budget} 元內可以選：
+` + within.map((m)=>`- ${m.cafeteria ?? '校園餐廳'}：${m.name} ${m.price} 元`).join('
+');
+  } catch { return null; }
+}
 export async function runCrossService(input: {
   request: CrossServiceRequest;
   tools: Tools;
@@ -665,7 +679,7 @@ export async function runCrossService(input: {
           if (options.length >= 8) break;
         }
         step.summary = options.length ? budget + ' 元內餐點選擇：' + '\n' + options.slice(0, 8).join('\n') : '目前查不到 ' + budget + ' 元內的餐點。';
-        step.status = options.length ? 'completed' : 'partial';
+        if (!options.length) { const pub = await publicFoodBudgetSummary(binding.schoolId || 'pu', budget); if (pub) { step.summary = pub; step.status = 'completed'; } else step.status = 'partial'; } else step.status = 'completed';
       } else if (operation.kind === 'transit') {
         const stopsOnly = /站牌|站點|站名|公車站/.test(operation.question || '');
         const value = await readAssistantTransit(operation.args,
