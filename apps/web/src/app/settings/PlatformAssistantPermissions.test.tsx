@@ -495,3 +495,39 @@ it('closes only the TronClass grant when its column is not available yet', async
   expect(tronClass().disabled).toBe(true);
   expect(save().disabled).toBe(false);
 });
+
+it('does not display product defaults as confirmed when reading settings fails', async () => {
+  state.request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(record());
+  render(<PlatformAssistantPermissions />);
+  await screen.findByRole('alert');
+  expect(calendar().disabled).toBe(true);
+  expect(calendar().getAttribute('aria-checked')).toBe('false');
+  expect(assignment().getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取權限' }));
+  await ready();
+  expect(calendar().getAttribute('aria-checked')).toBe('false');
+});
+
+it('lets independent changes save when both submission grants lack their database columns', async () => {
+  const initial = record(A, 0);
+  initial.permissions.submitAssignment = true;
+  initial.permissions.submitTronClassHomework = true;
+  state.request.mockImplementation(async (_path: string, _context: string,
+    input?: { expectedRevision: number; permissions: PlatformAssistantPermissionState['permissions'] }) => {
+    if (!input) return initial;
+    if (input.permissions.submitAssignment)
+      throw new NuniError(503, 'ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY');
+    return { ...initial, revision: 1, permissions: input.permissions };
+  });
+  render(<PlatformAssistantPermissions />);
+  await ready();
+  fireEvent.click(calendar());
+  fireEvent.click(save());
+  await screen.findByRole('alert');
+  expect(assignment().disabled).toBe(true);
+  expect(tronClass().disabled).toBe(true);
+  expect(assignment().getAttribute('aria-checked')).toBe('false');
+  expect(calendar().disabled).toBe(false);
+  fireEvent.click(save());
+  await confirmedSaved();
+});

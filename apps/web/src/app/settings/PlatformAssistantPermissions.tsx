@@ -60,7 +60,7 @@ type PermissionKey = keyof PlatformAssistantPermissions;
 // The server proves nothing was written when the database does not have a
 // grant's column yet (migrations 287 and 289). Those grants stay closed here.
 const NOT_READY: Record<string, PermissionKey[]> = {
-  ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY: [],
+  ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY: ['submitAssignment', 'submitTronClassHomework'],
   ASSISTANT_TRONCLASS_PERMISSION_NOT_READY: ['submitTronClassHomework'],
 };
 
@@ -215,6 +215,7 @@ function PlatformAssistantPermissionsEditor({
         pending?.revision === next.revision &&
         !samePermissions(pending.permissions, next.permissions);
       setSnapshot(next);
+      setNotReady([]);
       setDraft(restore ? pending.permissions : next.permissions);
       if (!restore) setPendingDraft(draftKey, null);
       setNeedsReload(false);
@@ -272,10 +273,10 @@ function PlatformAssistantPermissionsEditor({
     setSaved(false);
     try {
       const next = checked(
-        await browserRequest('assistant-permissions/v3', context, {
+        await withPermissionTimeout(browserRequest('assistant-permissions/v3', context, {
           expectedRevision: snapshot.revision,
           permissions: expected,
-        }),
+        })),
       );
       if (!current() || run !== generation.current) return;
       if (next.revision !== snapshot.revision + 1 || !samePermissions(next.permissions, expected))
@@ -295,7 +296,7 @@ function PlatformAssistantPermissionsEditor({
       if (closed) {
         // Nothing was saved. Keep the other changes so they can be saved again.
         const next = { ...expected };
-        for (const key of closed) next[key] = snapshot.permissions[key];
+        for (const key of closed) next[key] = false;
         const keys = [...new Set([...notReady, ...closed])];
         setNotReady(keys);
         setDraft(next);
@@ -347,7 +348,7 @@ function PlatformAssistantPermissionsEditor({
               role="switch"
               aria-label={actionLabel(row)}
               aria-describedby={`platform-permission-${row.key}`}
-              aria-checked={draft[row.key]}
+              aria-checked={snapshot !== null && draft[row.key]}
               disabled={disabled || notReady.includes(row.key)}
               onClick={() => {
                 if (!snapshot) return;
