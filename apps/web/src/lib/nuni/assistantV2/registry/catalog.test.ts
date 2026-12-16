@@ -90,6 +90,20 @@ describe('action catalog', () => {
     }
   });
 
+  it('delegates the personal schedule writes behind the personal flag', () => {
+    for (const id of ['add_personal_event', 'plan_study_blocks', 'remove_personal_event']) {
+      const action = must(id);
+      expect(action.status, id).toBe('agent');
+      expect(action.risk, id).toBe('R1');
+      expect(action.requiresConfirmation, id).toBe(true);
+      expect(action.flag, id).toBe('CAMPUS_ASSISTANT_AGENT_PERSONAL_WRITES_ENABLED');
+      expect(action.idempotency, id).not.toBe('none');
+    }
+    expect(must('add_personal_event').undo).toMatchObject({ kind: 'inverse', windowMinutes: 10 });
+    expect(must('plan_study_blocks').undo).toMatchObject({ kind: 'inverse', windowMinutes: 10 });
+    expect(must('remove_personal_event').undo.kind).toBe('none');
+  });
+
   it('summarizes counts that add up', () => {
     const summary = summarizeCatalog();
     expect(summary.total).toBe(ACTION_CATALOG.length);

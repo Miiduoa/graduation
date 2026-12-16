@@ -37,7 +37,7 @@ export async function probeCareerRuntime(mode, options = {}) {
           }
         } else throw new Error();
       })(),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error()), options.timeoutMs ?? (mode === 'settings' ? 5000 : 20000)); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error()), options.timeoutMs ?? (20000)); }),
     ]);
     return { ready: true };
   } catch {
@@ -47,7 +47,9 @@ export async function probeCareerRuntime(mode, options = {}) {
   }
 }
 
-export function checkCareerMachines(rows, mode, execute = execFileSync) {
+export function checkCareerMachines(rows, mode, execute = execFileSync, options = {}) {
+  const attempts = options.attempts ?? 3;
+  const delayMs = options.delayMs ?? 5000;
   if (!['settings', 'feed'].includes(mode) || !Array.isArray(rows) || rows.length !== EXPECTED_MACHINES.length ||
       new Set(rows.map((row) => row?.id)).size !== EXPECTED_MACHINES.length ||
       !rows.every((row) => EXPECTED_MACHINES.includes(row?.id) && row.state === 'started')) {
@@ -55,7 +57,7 @@ export function checkCareerMachines(rows, mode, execute = execFileSync) {
   }
   const program = `(${probeCareerRuntime.toString()})(${JSON.stringify(mode)}).then(r=>{console.log('CAREER_RELEASE:'+JSON.stringify(r));process.exit(r.ready?0:1)})`;
   const command = `node -e '${program.replaceAll("'", "'\\''")}'`;
-  return rows.map(({ id }) => {
+  return rows.map(({ id }) => {    for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const result = JSON.parse(execute('flyctl', ['machine', 'exec', id, '--app', APP,
         '--timeout', '30', '--json', command], {
@@ -67,7 +69,18 @@ export function checkCareerMachines(rows, mode, execute = execFileSync) {
       return { machineId: id, ready: true };
     } catch {
       // Never surface raw CLI/SDK output, credentials, or settings in logs/artifacts.
-      throw new Error('Career release probe failed; verify Web runtime credentials and settings access before release.');
+      if (attempt === attempts) {
+        throw new Error('Career release probe failed; verify Web runtime credentials and settings access before release.');
+      }
+      // A single Fly exec or cold-start Firestore read can time out even when
+      // credentials are healthy (Web release #278 failed this gate on both
+      // the rolled-out and rolled-back images after passing it minutes
+      // earlier). Retry the same fail-closed probe before blocking release.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
+    }
+    }
+    throw new Error('Career release probe failed; verify Web runtime credentials and settings access before release.');
+    if (attempt < 0) {
     }
   });
 }

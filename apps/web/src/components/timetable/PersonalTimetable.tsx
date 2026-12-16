@@ -11,6 +11,9 @@ import { useRouter } from 'next/navigation';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import { useSchoolTimetable } from '@/lib/useSchoolTimetable';
+import { writeSchoolTimetableToPersonal } from '@/lib/puTimetableAutoWrite';
+import type { PuLoginImportSummary } from '@/lib/puTimetable';
+import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { automaticSchoolCourseId, isAutomaticSchoolTimetableRecord, mergeSchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
@@ -62,6 +65,7 @@ import { TimetableAgenda } from './TimetableAgenda';
 import { TimetableGrid, UnscheduledCourses } from './TimetableGrid';
 import { validateCourseDraft } from './courseEditorModel';
 import { resolveTimetableCourseWorkExit } from './timetableCourseWorkHref';
+import { leaveFromClassHref } from './leaveFromClassHref';
 import { planningReadiness } from './timetableMovement';
 import movement from './timetableMovement.module.css';
 
@@ -86,6 +90,8 @@ function compactLayout() {
 }
 
 const serverLayout = () => false;
+// Stable fallback, so the auto-write effect does not rerun for an absent E campus source.
+const NO_SCHOOL_RECORDS: PersonalImportRecord[] = [];
 
 function ShareNeedsSchoolAccountNotice({ schoolId }: { schoolId: string }) {
   const options = useSignInOptions(schoolId, true, 'school');
@@ -187,6 +193,39 @@ function actualClockLabel(
   return `${startTime}–${endTime}`;
 }
 
+/** Taipei date (YYYY-MM-DD) of the next occurrence of a weekday (1=Mon … 7=Sun), today included. */
+function nextClassDate(day: number): string | undefined {
+  if (!Number.isInteger(day) || day < 1 || day > 7) return undefined;
+  const taipeiNow = new Date(Date.now() + 28_800_000);
+  const ahead = ((day % 7) - taipeiNow.getUTCDay() + 7) % 7;
+  return new Date(taipeiNow.getTime() + ahead * 86_400_000).toISOString().slice(0, 10);
+}
+
+function joinWithAnd(items: string[]): string {
+  return items.length > 1
+    ? `${items.slice(0, -1).join('、')}和${items[items.length - 1]}`
+    : items[0] ?? '';
+}
+
+/** Empty when nothing came in; the existing error and reconnect copy covers that case. */
+function loginImportStatusCopy(summary: PuLoginImportSummary): string {
+  const saved: string[] = [];
+  if (summary.timetable === 'saved') saved.push(`${summary.courseCount} 門課`);
+  if (summary.creditAudit === 'saved') saved.push('學分試算');
+  if (summary.gradeHistory === 'saved') saved.push('歷年成績');
+  if (!saved.length) return '';
+  const missing: string[] = [];
+  if (summary.timetable !== 'saved')
+    missing.push('課表這次沒讀到，按「重新讀取校方課表」就能再試一次，不用重新登入。');
+  if (summary.gradeHistory !== 'saved')
+    missing.push('歷年成績這次沒讀到，到成績頁按「更新資料」就能再讀一次，不用重新登入。');
+  if (summary.creditAudit !== 'saved')
+    missing.push('學分試算這次沒讀到，到學分試算頁按更新就能再讀一次，不用重新登入。');
+  // Only the course count is spaced; Chinese items follow 已帶入 directly.
+  const intro = `已帶入${summary.timetable === 'saved' ? ' ' : ''}${joinWithAnd(saved)}`;
+  return missing.length ? `${intro}。${missing.join('')}` : intro;
+}
+
 export function PersonalTimetable() {
   const context = usePersonalImportScope();
   const { user } = useAuth();
@@ -204,6 +243,9 @@ export function PersonalTimetable() {
 function TimetableWorkspace({ schoolId }: { schoolId: string }) {
   const hasTronClass = useTronClassConnectEnabled();
   const schoolTimetable = useSchoolTimetable(schoolId);
+  // Older-shaped mocks may omit the E campus details and the login summary.
+  const school: Omit<typeof schoolTimetable, 'ecampus' | 'loginImport'> &
+    Partial<Pick<typeof schoolTimetable, 'ecampus' | 'loginImport'>> = schoolTimetable;
   const emptyTitle = hasTronClass ? '新增個人課表' : '還沒有課表';
   const periodProfile = periodProfileForSchool(schoolId);
   const periodTotal = periodProfile ? periodCount(periodProfile) : 0;
@@ -285,6 +327,48 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
   const importScope = usePersonalImportScope();
   const imported = usePersonalImports(importScope.scope, !importScope.loading);
   const timetableRecords = mergeSchoolTimetableRecords(imported.records, schoolTimetable.records);
+  const ecampusRecords = school.ecampus?.records ?? NO_SCHOOL_RECORDS;
+  const ecampusRevision = school.ecampus?.revision;
+  const ecampusFetchedAt = school.ecampus?.fetchedAt;
+  const ecampusRecordsRef = useRef(ecampusRecords);
+  useEffect(() => {
+    ecampusRecordsRef.current = ecampusRecords;
+  }, [ecampusRecords]);
+  const importOwner = importScope.scope.owner;
+  const importSchoolId = importScope.scope.schoolId;
+  const autoWriteReady =
+    schoolId === 'pu' &&
+    importSchoolId === schoolId &&
+    !importScope.loading &&
+    importOwner !== 'guest' &&
+    imported.ready &&
+    !!ecampusRevision &&
+    ecampusRecords.length > 0;
+  const [autoWrite, setAutoWrite] = useState<{ revision: string; added: number } | null>(null);
+  const autoWrittenRevision = useRef<string | null>(null);
+  // Each school revision is written once. The writer also remembers it per scope,
+  // so a course the user deleted is not added back until the school revision changes.
+  // A failed write leaves the revision open, so the next update tries again.
+  useEffect(() => {
+    if (!autoWriteReady || !ecampusRevision || autoWrittenRevision.current === ecampusRevision) return;
+    const controller = new AbortController();
+    void writeSchoolTimetableToPersonal(
+      { owner: importOwner, schoolId: importSchoolId },
+      ecampusRecordsRef.current,
+      { revision: ecampusRevision, signal: controller.signal },
+    ).then((result) => {
+      if (controller.signal.aborted || !activeRef.current || !result) return;
+      autoWrittenRevision.current = ecampusRevision;
+      setAutoWrite({ revision: ecampusRevision, added: result.added });
+    });
+    return () => controller.abort();
+  }, [autoWriteReady, ecampusRevision, ecampusFetchedAt, importOwner, importSchoolId]);
+  const loginImport = schoolId === 'pu' ? school.loginImport ?? null : null;
+  const loginImportStatus = loginImport ? loginImportStatusCopy(loginImport.summary) : '';
+  const autoWriteStatus =
+    autoWrite && autoWrite.revision === ecampusRevision && autoWrite.added > 0
+      ? `已把 ${autoWrite.added} 門課加進你的課表，之後可以自己修改。`
+      : '';
   const [importTerm, setImportTerm] = useState(() =>
     typeof window === 'undefined'
       ? ''
@@ -409,6 +493,18 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       linkedCourseId: importedRow?.linkedCourseId,
       courseName: course.name,
       courseCode: importedRow?.courseCode,
+    });
+  };
+  const leaveHrefFor = (course: PersonalCourse) => {
+    const importId = course.id.startsWith('import:') ? course.id.slice('import:'.length) : '';
+    const importedRow = importId
+      ? timetableRecords.find((row) => row.id === importId)
+      : undefined;
+    return leaveFromClassHref({
+      courseId: course.id,
+      courseName: course.name,
+      courseCode: importedRow?.courseCode,
+      date: nextClassDate(course.day),
     });
   };
   const savedEditingCourse = editing
@@ -977,6 +1073,16 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       {schoolTimetable.fetchedAt && <time dateTime={schoolTimetable.fetchedAt}>
         最後更新：{formatTaipeiDateTime(schoolTimetable.fetchedAt)}
       </time>}
+      {loginImportStatus && (
+        <p role="status" className={styles.notice}>
+          {loginImportStatus}
+        </p>
+      )}
+      {autoWriteStatus && (
+        <p role="status" className={styles.notice}>
+          {autoWriteStatus}
+        </p>
+      )}
       {schoolTimetable.window && activeTerm !== 'manual' && (
         <p aria-label="校方課表查詢期間">
           <time dateTime={schoolTimetable.window.startDate}>{schoolTimetable.window.startDate}</time>
@@ -1148,6 +1254,13 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
               onClick={() => setCourseAction(null)}
             >
               {TIMETABLE_COURSE_WORK_LABEL}
+            </Link>
+            <Link
+              className="btn"
+              href={leaveHrefFor(visibleCourseAction)}
+              onClick={() => setCourseAction(null)}
+            >
+              請假
             </Link>
           </div>
         </Modal>

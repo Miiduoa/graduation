@@ -86,7 +86,8 @@ describe('rankHomeRecommendations', () => {
     const cards = rankHomeRecommendations(input({ school: { linked: false, schoolId: null } }));
     expect(cards).toHaveLength(1);
     expect(cards[0].kind).toBe('link-school');
-    expect(cards[0].detail).toBe('課表、學分、作業會自動帶進來');
+    expect(cards[0].detail).toBe('');
+    expect(cards[0].reason).toBe('你的帳號還沒連結學校');
     expect(cards[0].href).toBe('/login?reconnect=school&returnUrl=%2F');
   });
 
@@ -193,12 +194,16 @@ describe('rankHomeRecommendations', () => {
   it('turns official credit-audit gaps into cards sourced from the school review', () => {
     const cards = rankHomeRecommendations(input({ creditAudit: audit(), creditAuditStatus: 'ready' }));
     const byKind = Object.fromEntries(cards.map((card) => [card.kind, card]));
-    expect(byKind['credit-required'].detail).toBe('共 1 門：資料結構');
+    expect(byKind['credit-required'].detail).toBe('1 門');
     expect(byKind['credit-total'].title).toBe('還差 28 學分');
-    expect(byKind['graduation-condition'].detail).toBe('英文能力');
-    expect(byKind['credit-required'].reason).toBe('學校的成績審查顯示還有 1 門必修沒修');
+    expect(byKind['credit-total'].detail).toBe('100 / 128 學分');
+    expect(byKind['graduation-condition'].detail).toBe('1 項');
+    expect(byKind['credit-required'].reason).toBe('學校的成績審查顯示還有 1 門必修沒修：資料結構');
     expect(byKind['credit-total'].reason).toBe('學校的成績審查：已修 100，畢業要 128 學分');
-    expect(byKind['graduation-condition'].reason).toBe('學校的成績審查有 1 項畢業條件未完成');
+    expect(byKind['graduation-condition'].reason).toBe('學校的成績審查有 1 項畢業條件未完成：英文能力');
+    // Names reach assistive technology through the reason, never the visible detail.
+    expect(byKind['credit-required'].detail).not.toContain('資料結構');
+    expect(byKind['graduation-condition'].detail).not.toContain('英文能力');
     for (const card of cards) {
       expect(card.reason).toContain('學校的成績審查');
       expect(card.href).toBe('/credit-planner');
@@ -214,8 +219,9 @@ describe('rankHomeRecommendations', () => {
     }));
     const required = cards.find((card) => card.kind === 'credit-required')!;
     expect(required.priority).toBe(80);
-    expect(required.reason).toBe('你這個年級該修的必修還有 1 門沒修');
+    expect(required.reason).toBe('你這個年級該修的必修還有 1 門沒修：資料結構');
     expect(required.detail).toContain('（部分資料）');
+    expect(required.detail).toBe('1 門（部分資料）');
     expect(cards[0].id).toBe('credit-required');
   });
 
@@ -237,7 +243,12 @@ describe('rankHomeRecommendations', () => {
       creditAuditStatus: 'ready',
     }));
     expect(cards.map((card) => card.kind)).toEqual(['teaching']);
-    expect(cards[0]).toMatchObject({ title: '批改與成績', detail: '2 門授課課程', href: '/teacher/course/c1' });
+    expect(cards[0]).toMatchObject({
+      title: '批改與成績',
+      detail: '',
+      reason: '你在 2 門課是授課老師',
+      href: '/teacher/course/c1',
+    });
   });
 
   it('only offers school work that schoolWorkLinks already grants', () => {
@@ -246,7 +257,7 @@ describe('rankHomeRecommendations', () => {
     }));
     expect(admin[0]).toMatchObject({
       kind: 'school-work',
-      detail: '課務申訴審核、校園公告管理',
+      detail: '',
       actionLabel: '開啟課務申訴審核',
       href: '/school-admin',
     });
@@ -257,7 +268,7 @@ describe('rankHomeRecommendations', () => {
   it('shows the operator workbench only with an operator href', () => {
     expect(rankHomeRecommendations(input({
       roles: { ...input().roles, isPlatformOperator: true, operatorHref: '/admin' },
-    }))[0]).toMatchObject({ kind: 'operator', href: '/admin' });
+    }))[0]).toMatchObject({ kind: 'operator', href: '/admin', detail: '' });
     expect(ids(input({ roles: { ...input().roles, isPlatformOperator: true } }))).toEqual([]);
   });
 
@@ -353,6 +364,31 @@ describe('rankHomeRecommendations', () => {
       for (const banned of [...todos.flatMap((t) => [t.title, t.courseName]), '411234567', '英文能力', '大三']) {
         expect(card.assistantPrompt).not.toContain(banned);
       }
+    }
+  });
+
+  it('keeps visible details to times, places, counts and amounts', () => {
+    const cards = [
+      ...rankHomeRecommendations(input({ signedIn: false })),
+      ...rankHomeRecommendations(input({ school: { linked: false, schoolId: null } })),
+      ...rankHomeRecommendations(input({
+        roles: {
+          ...input().roles,
+          teachingCourseCount: 2,
+          studyingCourseCount: 0,
+          isPlatformOperator: true,
+          operatorHref: '/admin',
+          schoolRole: 'admin',
+          schoolWorkHref: '/school-admin',
+        },
+      })),
+    ];
+    expect(cards.map((card) => card.kind).sort()).toEqual(
+      ['link-school', 'operator', 'school-work', 'sign-in', 'teaching'],
+    );
+    for (const card of cards) {
+      expect(card.detail).toBe('');
+      expect(card.reason).not.toBe('');
     }
   });
 

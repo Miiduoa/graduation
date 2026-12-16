@@ -71,7 +71,12 @@ describe('PU session continuity and bounded requests', () => {
 
   test('resolves relative redirects against the actual current page', async () => {
     const requests = mockRequests((options, index) => {
-      if (index === 0) return { status: 303, headers: { location: 'next.php', 'set-cookie': ['SID=next; Path=/'] } };
+      if (index === 0) {
+        return {
+          status: 303,
+          headers: { location: 'index_ToNewPlt.php?sysID=score_query', 'set-cookie': ['SID=next; Path=/'] },
+        };
+      }
       if (index === 1) {
         return {
           html: `<form method="post" action="https://mypu.pu.edu.tw/index_redirect_mypu.php">
@@ -84,8 +89,19 @@ describe('PU session continuity and bounded requests', () => {
     });
     const result = await puFetchGrades({ SID: 'original' });
     expect(result.success).toBe(true);
-    expect(requests[1]).toMatchObject({ hostname: 'alcat.pu.edu.tw', path: '/next.php' });
+    expect(requests[1]).toMatchObject({
+      hostname: 'alcat.pu.edu.tw', path: '/index_ToNewPlt.php?sysID=score_query',
+    });
     expect(requests[1].headers.Cookie).toBe('SID=next');
+  });
+
+  test('stops before following a relative redirect outside the allowlisted grade pages', async () => {
+    const requests = mockRequests((_options, index) => index === 0
+      ? { status: 303, headers: { location: 'next.php', 'set-cookie': ['SID=next; Path=/'] } }
+      : { html: gradePage });
+    const result = await puFetchGrades({ SID: 'original' });
+    expect(requests).toHaveLength(1);
+    expect(result.success).toBe(false);
   });
 
   test.each([

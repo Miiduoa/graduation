@@ -95,13 +95,13 @@ const publicCampusReading = capability('public-campus-reading', '公開校園公
   ['announcements', 'events', 'public-social', 'school-info', 'library'],
   ['get_campus_announcements', 'get_campus_events', 'get_public_social', 'get_school_info', 'get_library_catalog']);
 const teachingServices = capability('teaching-services', '授課、批改與請假核閱工作區', 'service',
-  ['classroom', 'leave-review', 'teacher'], ['propose_open_page']);
+  ['classroom', 'leave-review', 'teacher-appeals'], ['propose_open_page']);
 const merchantServices = capability('merchant-services', '門市訂單、菜單與營運工作區', 'service',
   ['merchant'], ['propose_open_page']);
 const clubServices = capability('club-services', '社團管理、活動發布與聯絡', 'service',
   ['clubs', 'events', 'messages'], ['propose_open_page']);
 const schoolServices = capability('school-services', '校務核閱與各服務工作區', 'service',
-  ['school-account', 'leave-review', 'teacher', 'dormitory', 'announcements'], ['propose_open_page']);
+  ['school-account', 'leave-review', 'teacher-appeals', 'dormitory', 'announcements'], ['propose_open_page']);
 const platformServices = capability('platform-services', '平台帳號、資格與營運管理', 'service',
   ['admin', 'merchant', 'school-account'], ['propose_open_page']);
 
@@ -177,7 +177,7 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
       { label: '開啟請假核閱', prompt: '打開請假核閱', capabilityId: 'teaching-services' },
     ],
     capabilities: [dailyBriefing('目前待批、今日課表與個人行程', 'classroom', ['get_teaching_overview']), teachingOverview, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, teachingServices, directory],
-    guidance: '以授課概況、備課和授課工作入口為重點。get_teaching_overview 只讀已核對授權的授課概況，查待批改作業時使用專屬彙總的首次待批與重繳待複閱份數。已交數不等於待批數。學生修課 reader 不能作為授課來源；授課名單、批改、成績發布或學生請假請提供 classroom、leave-review 或 teacher 正式服務入口。個人行程不代表已替課程排課或通知學生。',
+    guidance: '以授課概況、備課和授課工作入口為重點。get_teaching_overview 只讀已核對授權的授課概況，查待批改作業時使用專屬彙總的首次待批與重繳待複閱份數。已交數不等於待批數。學生修課 reader 不能作為授課來源；授課名單、批改與成績發布請提供 classroom 或 teacher 正式服務入口；學生請假與課務申訴分別使用 leave-review、teacher-appeals。個人行程不代表已替課程排課或通知學生。',
   }),
   profile({
     id: 'merchant', label: '店家', title: '接續門市工作',

@@ -192,6 +192,63 @@ it('reserves the longest UTF-8 claim owner before accepting a near-boundary logi
   expect(f.docs.get(puTimetableLoginHandoffPath(tooLarge.token)!)).toHaveProperty('result', null);
 });
 
+function historicalGrades(rows = 2, courseName = '資料庫') {
+  return {
+    success: true, allSemesters: ['1151'],
+    grades: Array.from({ length: rows }, (_, index) => ({ semester: '1151', courseName, credits: 3, score: 80 + (index % 10) })),
+    cookies: { portal: 'grade-private-cookie' }, error: 'private internal response',
+  };
+}
+
+it('carries the login-time historical grades privately without school response secrets', async () => {
+  const f = fixture();
+  Object.assign(f.input.result, {
+    historicalGrades: historicalGrades(), historicalGradesFetchedAt: NOW - 12_000,
+    mypuCookies: { MYPU: 'grades-private-mypu' },
+  });
+  const receipt = await f.write();
+  expect(decodePuTimetableLoginReceipt(receipt)).toEqual(receipt);
+  const stored = f.docs.get(puTimetableLoginHandoffPath(receipt.token)!)?.result;
+  expect(stored).toMatchObject({
+    timetable: { success: true, semester: '1151' }, mypuCookies: { MYPU: 'grades-private-mypu' },
+    historicalGrades: { success: true, allSemesters: ['1151'], grades: [{ courseName: '資料庫' }, { courseName: '資料庫' }] },
+    historicalGradesFetchedAt: NOW - 12_000,
+  });
+  expect(JSON.stringify(stored)).not.toMatch(/grade-private-cookie|private internal response/);
+  expect(JSON.stringify(receipt)).not.toContain('grades-private-mypu');
+});
+
+it.each([NOW - PU_TIMETABLE_LOGIN_TTL_MS, NOW + 60_001, undefined])('omits historical grades fetched at %s', async fetchedAt => {
+  const f = fixture();
+  Object.assign(f.input.result, { historicalGrades: historicalGrades(), historicalGradesFetchedAt: fetchedAt,
+    mypuCookies: { MYPU: 'stale-private-mypu' } });
+  const receipt = await f.write();
+  const stored = f.docs.get(puTimetableLoginHandoffPath(receipt.token)!)?.result;
+  expect(stored).toMatchObject({ timetable: { success: true, semester: '1151' } });
+  expect(stored).not.toHaveProperty('historicalGrades');
+  expect(stored).not.toHaveProperty('mypuCookies');
+});
+
+it('drops historical grades before the official audit when the login document exceeds its budget', async () => {
+  const f = fixture();
+  const officialCreditAudit = officialAuditFixture({ studentId: STUDENT, fetchedAt: new Date(NOW - 10_000).toISOString() });
+  Object.assign(f.input.result, {
+    officialCreditAudit, mypuCookies: { MYPU: 'audit-private-mypu' },
+    historicalGrades: historicalGrades(300, '學'.repeat(2_000)), historicalGradesFetchedAt: NOW - 12_000,
+  });
+  const receipt = await f.write();
+  const path = puTimetableLoginHandoffPath(receipt.token)!;
+  const record = f.docs.get(path)!;
+  const stored = record.result as Record<string, unknown>;
+  expect(stored).toMatchObject({
+    cookies: { portal: 'synthetic-school-cookie' }, timetable: { success: true, semester: '1151' },
+    officialCreditAudit: encodePuOfficialCreditAuditStorage(officialCreditAudit), mypuCookies: { MYPU: 'audit-private-mypu' },
+  });
+  expect(stored).not.toHaveProperty('historicalGrades');
+  expect(stored).not.toHaveProperty('historicalGradesFetchedAt');
+  expect(fitsPuSchoolDocument(path, { ...record, claimedUid: 'u'.repeat(128) })).toBe(true);
+});
+
 it('omits another student audit and its MYPU cookie while retaining the verified timetable', async () => {
   const f = fixture();
   Object.assign(f.input.result, {

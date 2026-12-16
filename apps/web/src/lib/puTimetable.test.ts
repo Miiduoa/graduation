@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { decodePuTimetableConnection, decodePuTimetableRecords, decodePuTimetableSnapshot, puTimetableToRecords,
-  decodePuTimetableLoginReceipt, decodePuTimetableLoginClaimResult, type PuTimetableSnapshot } from './puTimetable';
+  decodePuTimetableLoginReceipt, decodePuTimetableLoginClaimResult, decodePuLoginImportSummary,
+  type PuTimetableSnapshot } from './puTimetable';
 
 const value: PuTimetableSnapshot = {
   kind: 'pu-timetable', ownerUid: 'student-a', schoolId: 'pu', revision: 'a'.repeat(32),
@@ -78,4 +79,38 @@ it('accepts only opaque account-bound login receipts and owner-consistent claim 
   expect(decodePuTimetableLoginClaimResult({ ...result, ownerUid: 'different-owner' })).toBeNull();
   expect(decodePuTimetableLoginClaimResult({ ...result, connection: { ...connection, revision: 'b'.repeat(32) } })).toBeNull();
   expect(decodePuTimetableLoginClaimResult({ ...result, cookies: 'private' })).toBeNull();
+});
+
+describe('login import summary', () => {
+  const connection = {
+    kind: 'pu-timetable-connection', ownerUid: value.ownerUid, schoolId: 'pu', connected: true,
+    revision: value.revision, expiresAt: value.expiresAt,
+  };
+  const result = { kind: 'pu-timetable-login-result', ownerUid: value.ownerUid, schoolId: 'pu', connection, snapshot: value };
+  const imported = { timetable: 'saved', courseCount: 1, creditAudit: 'saved', gradeHistory: 'saved', gradeCount: 24 };
+
+  it('accepts a summary that matches the response and keeps older responses without one', () => {
+    expect(decodePuTimetableLoginClaimResult({ ...result, imported })).toEqual({ ...result, imported });
+    expect(decodePuTimetableLoginClaimResult(result)).not.toHaveProperty('imported');
+    const missing = { timetable: 'missing', courseCount: 0, creditAudit: 'missing', gradeHistory: 'missing', gradeCount: 0 };
+    expect(decodePuTimetableLoginClaimResult({ ...result, snapshot: null, imported: missing }))
+      .toMatchObject({ snapshot: null, imported: missing });
+  });
+
+  it.each([
+    null, 'saved', [], { ...imported, extra: true }, { ...imported, timetable: 'yes' },
+    { ...imported, creditAudit: undefined }, { ...imported, gradeCount: -1 }, { ...imported, gradeCount: 1.5 },
+    { ...imported, courseCount: 501 }, { ...imported, gradeHistory: 'missing' },
+    { ...imported, gradeHistory: undefined, historicalGrades: 'saved' },
+    { ...imported, courseCount: '1' },
+  ])('rejects a malformed summary %j', summary => {
+    expect(decodePuLoginImportSummary(summary)).toBeNull();
+    expect(decodePuTimetableLoginClaimResult({ ...result, imported: summary })).toBeNull();
+  });
+
+  it('rejects a summary that disagrees with the returned timetable', () => {
+    expect(decodePuTimetableLoginClaimResult({ ...result, imported: { ...imported, courseCount: 2 } })).toBeNull();
+    expect(decodePuTimetableLoginClaimResult({ ...result, imported: { ...imported, timetable: 'missing', courseCount: 0 } })).toBeNull();
+    expect(decodePuTimetableLoginClaimResult({ ...result, snapshot: null, imported })).toBeNull();
+  });
 });

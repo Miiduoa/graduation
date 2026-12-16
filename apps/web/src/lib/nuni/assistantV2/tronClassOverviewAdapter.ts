@@ -30,7 +30,8 @@ export async function readTronClassOverview(input: Input, service?: Service): Pr
   } });
   input.signal.throwIfAborted();
   try {
-    const reply = await agent.ask(ownerKey, { question: tronClassAgentQuestion(args) });
+    const reply = await agent.ask(ownerKey, { question: tronClassAgentQuestion(args),
+      ...(args.courseId !== undefined ? { courseId: args.courseId, revision: args.revision } : {}) });
     input.signal.throwIfAborted();
     return compactTronClassReply(reply, args);
   } catch (error) {

@@ -96,7 +96,6 @@ it.each([
 });
 
 it.each([
-  ['GET', 'https://mypu.pu.edu.tw/score_query/score_all.php'],
   ['GET', 'https://alcat.pu.edu.tw/index_ToNewPlt.php'],
   ['POST', 'https://alcat.pu.edu.tw/stu_query/query_course.html'],
   ['HEAD', 'https://alcat.pu.edu.tw/stu_query/query_course.html'],
@@ -171,6 +170,38 @@ it.each([
   ['GET', 'https://mypu.pu.edu.tw/Framework/Academic/grade_review/grade/tab/7?stno=410000111&year=113'],
   ['GET', 'https://alcat.pu.edu.tw/index_ToNewPlt.php?sysID=unrelated'],
 ])('keeps grade writes and unrelated school reads blocked: %s %s', async (method, target) => {
+  const upstream = vi.fn(async () => new Response('must not forward'));
+  vi.stubGlobal('fetch', upstream);
+  const response = await handleRelayRequest(await signedRelayRequest(target, { method }),
+    { RELAY_SECRET: SECRET }, Date.now(), createMemoryNonceStore());
+  expect(response.status).toBe(404);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it('forwards the signed historical grades page without following redirects', async () => {
+  const target = 'https://mypu.pu.edu.tw/score_query/score_all.php';
+  const upstream = vi.fn(async (_url: string, _init?: RequestInit) => {
+    void _url; void _init;
+    return new Response('grades', { status: 200 });
+  });
+  vi.stubGlobal('fetch', upstream);
+  const request = await signedRelayRequest(target, { headers: { Cookie: 'PHPSESSID=synthetic-mypu' } });
+  const response = await handleRelayRequest(request, { RELAY_SECRET: SECRET }, Date.now(), createMemoryNonceStore());
+  expect(response.status).toBe(200);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  expect(upstream.mock.calls[0]?.[0]).toBe(target);
+  expect(upstream.mock.calls[0]?.[1]?.redirect).toBe('manual');
+});
+
+it.each([
+  ['POST', 'https://mypu.pu.edu.tw/score_query/score_all.php'],
+  ['HEAD', 'https://mypu.pu.edu.tw/score_query/score_all.php'],
+  ['GET', 'https://mypu.pu.edu.tw/score_query/score_all.php?year=113'],
+  ['GET', 'https://mypu.pu.edu.tw/score_query/score_detail.php'],
+  ['GET', 'https://mypu.pu.edu.tw/score_query/'],
+  ['GET', 'https://mypu.pu.edu.tw/index_redirect_mypu.php'],
+  ['GET', 'https://alcat.pu.edu.tw/score_query/score_all.php'],
+])('keeps other historical grade paths blocked: %s %s', async (method, target) => {
   const upstream = vi.fn(async () => new Response('must not forward'));
   vi.stubGlobal('fetch', upstream);
   const response = await handleRelayRequest(await signedRelayRequest(target, { method }),

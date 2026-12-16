@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { decodePuOfficialCreditAuditStorage, encodePuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 import { assertTronClassSchoolSessionGrant, readTronClassSchoolSessionClaims } from '@campus/shared/src/tronClassSchoolSessionGrant';
-import { decodePuTimetableSnapshot, type PuTimetableConnection, type PuTimetableLoginClaimResult, type PuTimetableSnapshot } from '../puTimetable';
+import { decodePuTimetableSnapshot, PU_LOGIN_IMPORT_MAX_GRADES, type PuLoginImportSummary, type PuTimetableConnection,
+  type PuTimetableLoginClaimResult, type PuTimetableSnapshot } from '../puTimetable';
 import type { CallableRequest } from './groupInviteHandlers';
 import { HttpsError } from './httpsError';
 import { canonicalizePuStudentId } from './puIdentity';
 import { schoolSessionCookies, schoolSessionExpiry } from './academicRecordsHandlers';
-import { PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath } from './puTimetableLoginScope';
+import { cleanPuHistoricalGrades, PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath } from './puTimetableLoginScope';
 import { fitsPuSchoolDocument } from './puSchoolDocumentBudget';
 
 type Data = Record<string, unknown>;
@@ -49,6 +50,14 @@ function withoutOptionalSchoolAudit(data: Data): Data {
   delete next.officialCreditAudit;
   delete next.officialCreditAuditRevision;
   delete next.mypuCookies;
+  return next;
+}
+/** Historical grades are the first optional field dropped when a document is too large. */
+function withoutHistoricalGrades(data: Data): Data {
+  const next = { ...data };
+  delete next.historicalGrades;
+  delete next.historicalGradesFetchedAt;
+  if (!next.officialCreditAudit) delete next.mypuCookies;
   return next;
 }
 const stopped = (signal?: AbortSignal) => {
@@ -173,6 +182,23 @@ function creditResponse(snapshot: PuTimetableSnapshot, version: unknown): PuTime
   }) };
 }
 
+function nothingImported(): PuLoginImportSummary {
+  return { timetable: 'missing', courseCount: 0, creditAudit: 'missing', gradeHistory: 'missing', gradeCount: 0 };
+}
+
+/** Describes what the canonical session now holds, after every budget fallback. */
+function importedSummary(session: Data, snapshot: PuTimetableSnapshot): PuLoginImportSummary {
+  const audit = !!decodePuOfficialCreditAuditStorage(session.officialCreditAudit) && !!schoolSessionCookies(session.mypuCookies);
+  const stored = session.historicalGrades;
+  const grades = object(stored) && Array.isArray(stored.grades) ? stored.grades : null;
+  return {
+    timetable: 'saved', courseCount: snapshot.courses.length,
+    creditAudit: audit ? 'saved' : 'missing',
+    gradeHistory: grades ? 'saved' : 'missing',
+    gradeCount: grades ? Math.min(grades.length, PU_LOGIN_IMPORT_MAX_GRADES) : 0,
+  };
+}
+
 /** No profile, membership, grades or LMS grants are created by this connection. */
 export function createPuTimetableHandler({ db, source, now = Date.now, signal }: {
   db: PuTimetableFirestore;
@@ -248,9 +274,10 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
           const currentData = canonical.exists ? canonical.data() : undefined;
           if (currentData && currentData.ownerUid !== uid) mismatch();
           const current = ownedSession(ref, currentData, uid, studentId, claimedAt);
-          const response = (session: OwnedSession | null, snapshot: PuTimetableSnapshot | null): PuTimetableLoginClaimResult => ({
+          const response = (session: OwnedSession | null, snapshot: PuTimetableSnapshot | null,
+            imported: PuLoginImportSummary): PuTimetableLoginClaimResult => ({
             kind: 'pu-timetable-login-result', ownerUid: uid, schoolId: 'pu',
-            connection: publicConnection(uid, session), snapshot,
+            connection: publicConnection(uid, session), snapshot, imported,
           });
           const retained = () => canonical.exists ? current : selected && legacy?.exists
             ? ownedSession(selected.ref, legacy.data(), uid, studentId, claimedAt) : null;
@@ -260,7 +287,7 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
               if (!fitsPuSchoolDocument(pendingRef.path, claimedPending)) unavailable();
               tx.set(pendingRef, claimedPending);
             }
-            return response(retained(), null);
+            return response(retained(), null, nothingImported());
           }
           // A later explicit connect, including one still awaiting the school,
           // wins over this older login receipt. Transaction retries recheck it.
@@ -280,12 +307,14 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
           const officialCreditAudit = audit && mypuCookies && audit.studentId === studentId &&
             audit.summaryAvailability === 'available' && Date.parse(audit.fetchedAt) <= claimedAt + 60_000 &&
             Date.parse(audit.fetchedAt) > claimedAt - PU_TIMETABLE_LOGIN_TTL_MS ? audit : null;
+          const historical = cleanPuHistoricalGrades(capture.historicalGrades, capture.historicalGradesFetchedAt,
+            claimedAt, PU_TIMETABLE_LOGIN_TTL_MS);
           if (pending.claimedUid) {
             // A lost response can be retried, but a deleted/replaced canonical
             // session is never resurrected by replaying its receipt.
             if (!current || current.revision !== pending.timetableRevision || current.expiresAt !== expiresAt ||
                 digest(JSON.stringify(Object.entries(current.cookies).sort())) !== digest(JSON.stringify(Object.entries(cookies).sort()))) expired();
-            return response(current, snapshot);
+            return response(current, snapshot, importedSummary(current.data, snapshot));
           }
           let sessionData: Data = {
             ownerUid: uid, studentId, purpose: 'timetable', cookies,
@@ -295,6 +324,10 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
               officialCreditAuditRevision: digest(JSON.stringify([
                 pending.timetableRevision, claims.bindingRevision,
               ])).slice(0, 32) } : {}),
+            ...(historical ? {
+              ...historical,
+              ...(!officialCreditAudit && mypuCookies ? { mypuCookies } : {}),
+            } : {}),
           };
           if (!sessionData.officialCreditAudit && currentData) {
             const savedAudit = decodePuOfficialCreditAuditStorage(currentData.officialCreditAudit);
@@ -320,9 +353,15 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
           // Older receipts may predate the writer's complete-document budget.
           // Apply the same audit-first fallback to both transaction writes.
           if (!fitsPuSchoolDocument(ref.path, sessionData) || !fitsPuSchoolDocument(pendingRef.path, claimedPending)) {
+            claimedPending = { ...claimedPending, result: withoutHistoricalGrades(capture) };
+            sessionData = withoutHistoricalGrades(sessionData);
+          }
+          if (!fitsPuSchoolDocument(ref.path, sessionData) || !fitsPuSchoolDocument(pendingRef.path, claimedPending)) {
             const timetableOnly = { ...capture };
             delete timetableOnly.officialCreditAudit;
             delete timetableOnly.mypuCookies;
+            delete timetableOnly.historicalGrades;
+            delete timetableOnly.historicalGradesFetchedAt;
             claimedPending = { ...claimedPending, result: timetableOnly };
             sessionData = withoutOptionalSchoolAudit(sessionData);
           }
@@ -332,12 +371,13 @@ export function createPuTimetableHandler({ db, source, now = Date.now, signal }:
             claimedPending = { ...claimedPending, result: null };
             if (!fitsPuSchoolDocument(pendingRef.path, claimedPending)) unavailable();
             tx.set(pendingRef, claimedPending);
-            return response(retained(), null);
+            return response(retained(), null, nothingImported());
           }
           stopped(signal);
           tx.set(ref, sessionData);
           tx.set(pendingRef, claimedPending);
-          return response(ownedSession(ref, sessionData, uid, studentId, claimedAt), snapshot);
+          return response(ownedSession(ref, sessionData, uid, studentId, claimedAt), snapshot,
+            importedSummary(sessionData, snapshot));
         });
         stopped(signal);
         return { ...result, snapshot: result.snapshot ? creditResponse(result.snapshot, data.creditContextVersion) : null };

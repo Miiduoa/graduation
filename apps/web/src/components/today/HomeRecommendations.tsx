@@ -2,15 +2,19 @@
 
 import Link from 'next/link';
 import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
-import {
-  HOME_RECOMMENDATION_LABELS,
-  type HomeRecommendation,
-} from '@campus/shared/src/homeRecommendations';
+import type { HomeRecommendation } from '@campus/shared/src/homeRecommendations';
 import styles from './HomeRecommendations.module.css';
 
 const SPRING_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
+/** The OS setting or the account setting (`data-reduced-motion` on the root). */
 function prefersReducedMotion() {
+  if (
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.reducedMotion === 'true'
+  ) {
+    return true;
+  }
   return (
     typeof window === 'undefined' ||
     typeof window.matchMedia !== 'function' ||
@@ -76,7 +80,6 @@ export function HomeRecommendations({
         <ul ref={listRef} className={styles.list}>
           {recommendations.map((item, index) => {
             const titleId = `${baseId}-${index}-title`;
-            const detailId = `${baseId}-${index}-detail`;
             const reasonId = `${baseId}-${index}-reason`;
             return (
               <li
@@ -90,26 +93,15 @@ export function HomeRecommendations({
                 <Link
                   href={item.href}
                   className={styles.card}
-                  aria-label={item.actionLabel}
-                  aria-describedby={[titleId, item.detail ? detailId : null, reasonId]
-                    .filter(Boolean)
-                    .join(' ')}
+                  aria-describedby={reasonId}
                 >
-                  <span className={styles.kind} aria-hidden="true">
-                    {HOME_RECOMMENDATION_LABELS[item.kind]}
-                  </span>
                   <span className={styles.body}>
                     <span id={titleId} className={styles.title}>
                       {item.title}
                     </span>
                     {item.detail ? (
-                      <span id={detailId} className={styles.cardDetail}>
-                        {item.detail}
-                      </span>
+                      <span className={styles.cardDetail}>{item.detail}</span>
                     ) : null}
-                    <span id={reasonId} className={styles.why}>
-                      為什麼推薦：{item.reason}
-                    </span>
                   </span>
                   <span className={styles.action} aria-hidden="true">
                     {item.actionLabel}
@@ -124,6 +116,11 @@ export function HomeRecommendations({
                     請 nuni 處理
                   </Link>
                 ) : null}
+                {/* The reason is for assistive technology only (the main link's description),
+                    kept outside the links so it is not part of any link's name. */}
+                <span id={reasonId} className={styles.srOnly}>
+                  {item.reason}
+                </span>
               </li>
             );
           })}
@@ -139,18 +136,12 @@ export function HomeRecommendations({
         <div className={styles.list} aria-hidden="true">
           {[0, 1].map((index) => (
             <div key={index} className={styles.skeleton} style={{ '--i': index } as CSSProperties}>
-              <span className={styles.skeletonKind}>
-                <span className={styles.skeletonBar} data-size="kind" />
-              </span>
               <span className={styles.body}>
                 <span className={styles.skeletonLine} data-line="title">
                   <span className={styles.skeletonBar} data-size="title" />
                 </span>
                 <span className={styles.skeletonLine} data-line="small">
                   <span className={styles.skeletonBar} data-size="detail" />
-                </span>
-                <span className={styles.skeletonLine} data-line="small">
-                  <span className={styles.skeletonBar} data-size="reason" />
                 </span>
               </span>
             </div>

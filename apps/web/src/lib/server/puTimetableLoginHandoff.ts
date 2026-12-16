@@ -8,7 +8,7 @@ import { canonicalizePuStudentId } from './puIdentity';
 import { encodePuOfficialCreditAuditStorage, type PuOfficialCreditAuditStorage } from './puOfficialCreditAuditStorage';
 import { fitsPuSchoolDocument, PU_SCHOOL_DOCUMENT_RESERVE_BYTES } from './puSchoolDocumentBudget';
 import type { PuTimetableFirestore } from './puTimetableHandler';
-import { PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath,
+import { cleanPuHistoricalGrades, PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath,
   type PuTimetableLoginCapture, type PuTimetableStoredLoginCapture, type PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
 export { PU_TIMETABLE_LOGIN_TTL_MS, puTimetableLoginHandoffPath } from './puTimetableLoginScope';
 export type { PuTimetableLoginCapture, PuTimetableLoginHandoffRecord } from './puTimetableLoginScope';
@@ -45,10 +45,14 @@ function cleanCapture(value: PuTimetableLoginCapture | null, revision: string, s
     try { officialCreditAudit = encodePuOfficialCreditAuditStorage(validAudit); }
     catch { /* An oversized optional audit must not discard the verified timetable. */ }
   }
+  const grades = cleanPuHistoricalGrades(value.historicalGrades, value.historicalGradesFetchedAt,
+    now, PU_TIMETABLE_LOGIN_TTL_MS);
   return {
     cookies, fetchedAt: value.fetchedAt,
     timetable: { success: true, semester: parsed.semester, courses: parsed.courses, partial: parsed.partial },
-    ...(officialCreditAudit && mypuCookies ? { officialCreditAudit, mypuCookies } : {}),
+    ...(officialCreditAudit && mypuCookies ? { officialCreditAudit } : {}),
+    ...((officialCreditAudit || grades) && mypuCookies ? { mypuCookies } : {}),
+    ...(grades ?? {}),
   };
 }
 
@@ -100,10 +104,20 @@ export async function createPuTimetableLoginHandoff(input: {
       // Budget the complete Firestore document, including cookies, timetable,
       // metadata and the later claimedUid. The audit is optional at login;
       // retaining it must never make an otherwise usable timetable disappear.
+      // Historical grades are dropped first, then the audit, never the timetable.
+      if (!fitsClaimable() && record.result && record.result.historicalGrades !== undefined) {
+        const withoutGrades = { ...record.result };
+        delete withoutGrades.historicalGrades;
+        delete withoutGrades.historicalGradesFetchedAt;
+        if (!withoutGrades.officialCreditAudit) delete withoutGrades.mypuCookies;
+        record = { ...record, result: withoutGrades };
+      }
       if (!fitsClaimable() && record.result) {
         const timetableOnly = { ...record.result };
         delete timetableOnly.officialCreditAudit;
         delete timetableOnly.mypuCookies;
+        delete timetableOnly.historicalGrades;
+        delete timetableOnly.historicalGradesFetchedAt;
         record = { ...record, result: timetableOnly };
       }
       if (!fitsClaimable()) record = { ...record, result: null };

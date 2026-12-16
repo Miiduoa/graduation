@@ -103,6 +103,9 @@ import {
 } from '@campus/shared/src/accountWork';
 import styles from './AssistantReply.module.css';
 import draftStyles from './AssistantDraft.module.css';
+import gestureStyles from './AssistantGestures.module.css';
+import { AssistantSwipeReply, followUpDraft } from './AssistantSwipeReply';
+import { useComposerExpand, usePullReveal } from './useAssistantGestures';
 import {
   EMPTY_COMPOSER_DRAFT,
   chooseComposerSuggestion,
@@ -383,6 +386,15 @@ export function AssistantThread({
           : null,
     [fullWorkspace, inline],
   );
+  // Gestures: pull down at the top for suggestions (touch only) and the composer grabber.
+  const getPullAnchor = useCallback(() => log.current, []);
+  const pull = usePullReveal<HTMLElement>({
+    elementRef: shell,
+    getScroller: scrollContainer,
+    getAnchor: getPullAnchor,
+    enabled: turns.length > 0,
+  });
+  const composerGrab = useComposerExpand<HTMLButtonElement>();
   const [chosenWorkContext, setWorkContext] = useState<AssistantWorkContext | null>(null);
   // 「更多用法」 starts closed; choosing another work context reveals all of its uses.
   const [usesOpen, setUsesOpen] = useState(false);
@@ -943,12 +955,14 @@ export function AssistantThread({
   const thread = (
     <section
       ref={shell}
-      className={
+      className={[
         inline
           ? [styles.inlineShell, fullWorkspace && styles.workspaceThread].filter(Boolean).join(' ')
-          : styles.shell
-      }
+          : styles.shell,
+        gestureStyles.thread,
+      ].join(' ')}
       aria-label="任務對話"
+      {...pull.bind}
       onFocusCapture={(event) => {
         const target = event.target;
         // Keep this intent if pending disables the editor and the browser blurs it.
@@ -978,6 +992,36 @@ export function AssistantThread({
       {!inline && availabilityNotice}
       {!inline && consentControl}
       {fullWorkspace && inlinePreferences}
+      {turns.length > 0 && (
+        <button
+          type="button"
+          className={gestureStyles.revealOnFocus}
+          aria-expanded={pull.open}
+          onClick={pull.toggle}
+        >
+          建議問法
+        </button>
+      )}
+      {pull.revealed && (
+        <div className={gestureStyles.pullSheet} role="group" aria-label="快速提問">
+          <div className={gestureStyles.pullChips}>
+            {suggestions.map((phrase) => (
+              <button
+                key={phrase}
+                type="button"
+                className={styles.chip}
+                disabled={suggestionsLocked}
+                onClick={() => {
+                  applyChip(phrase);
+                  pull.close();
+                }}
+              >
+                {phrase}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div
         ref={log}
         className={styles.log}
@@ -1017,7 +1061,12 @@ export function AssistantThread({
                   <p>{turn.question}</p>
                 </div>
               </div>
-              <div className={`${styles.row} ${styles.rowAssistant}`} data-turn-reply="">
+              <AssistantSwipeReply
+                className={`${styles.row} ${styles.rowAssistant}`}
+                text={turn.reply.answer}
+                followUpDisabled={pending || !!onStop}
+                onFollowUp={() => applyChip(followUpDraft(turn.reply.answer))}
+              >
                 <div className={`${styles.bubble} ${styles.bubbleAssistant}`}>
                   {turn.publicCourse?.read ? (
                     <PublicCourseAssistantResult read={turn.publicCourse.read} />
@@ -1121,7 +1170,7 @@ export function AssistantThread({
                     </details>
                   ) : null}
                 </div>
-              </div>
+              </AssistantSwipeReply>
               {renderPlanComparison?.(turn)}
               <AssistantCardStack
                 cards={turn.reply.cards}
@@ -1178,7 +1227,7 @@ export function AssistantThread({
         {showJump ? (
           <button
             type="button"
-            className={styles.jumpLatest}
+            className={`${styles.jumpLatest} ${gestureStyles.jumpSpring}`}
             onClick={() => {
               revisionFocus.current = false;
               followLatest.current = true;
@@ -1232,7 +1281,7 @@ export function AssistantThread({
         ) : null}
         {consentAbove && consentStep}
         <form
-          className={styles.composer}
+          className={`${styles.composer} ${gestureStyles.composerHost}`}
           aria-label="傳送問題"
           onSubmit={(e) => {
             e.preventDefault();
@@ -1301,6 +1350,18 @@ export function AssistantThread({
               <span className={styles.srOnly}>送出</span>
             </button>
           )}
+          <button
+            type="button"
+            {...composerGrab.bind}
+            className={gestureStyles.grabber}
+            aria-label={composerGrab.expanded ? '收合輸入框' : '展開輸入框'}
+            aria-expanded={composerGrab.expanded}
+            aria-controls={fieldId}
+            onClick={composerGrab.toggle}
+            onKeyDown={composerGrab.onKeyDown}
+          >
+            <span className={gestureStyles.grabberBar} aria-hidden="true" />
+          </button>
         </form>
         {!consentAbove && consentStep}
         {showHint && (

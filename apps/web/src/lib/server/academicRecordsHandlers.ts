@@ -6,9 +6,14 @@ import {
 } from '@campus/shared/src/puEcampusDataPolicy';
 import {
   deleteOwnedPuSessions,
-  persistOwnedMypuCookies,
+  mergeOwnedPuSessionFields,
   publicCampusDataResult,
 } from '../../../../../backend/functions/lib/puSessionStore.js';
+import { cleanPuHistoricalGrades } from './puTimetableLoginScope';
+import { fitsPuSchoolDocument } from './puSchoolDocumentBudget';
+
+/** Saved grades live no longer than the longest school session. */
+const SAVED_GRADES_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 
 type RecordData = Record<string, unknown>;
 export type SchoolDataSnapshot = {
@@ -49,6 +54,7 @@ export type AcademicFirestore = {
 };
 export type AcademicGradeOptions = {
   mypuCookies?: Record<string, string> | null;
+  signal?: AbortSignal;
 };
 
 export type AcademicFetchers = {
@@ -131,8 +137,10 @@ export function createAcademicRecordsHandler({
     }
     const data = record(request.data);
     const kind = data.dataType;
+    const refresh = data.refresh;
     if (typeof kind !== 'string' || !['courses', 'grades'].includes(kind) ||
-      Object.keys(data).some((key) => key !== 'dataType')) {
+      Object.keys(data).some((key) => key !== 'dataType' && !(key === 'refresh' && kind === 'grades')) ||
+      (refresh !== undefined && typeof refresh !== 'boolean')) {
       throw new HttpsError('invalid-argument', '請選擇課表或成績資料。');
     }
     const dataType = kind as keyof AcademicFetchers;
@@ -150,6 +158,23 @@ export function createAcademicRecordsHandler({
       if (!selected || !session || session.ownerUid !== uid || !cookies ||
         !(schoolSessionExpiry(session.expiresAt) > now())) reconnect();
 
+      if (dataType === 'grades' && refresh !== true) {
+        // 登入時已讀過的歷年成績直接回傳，不再連線學校。
+        const saved = cleanPuHistoricalGrades(session.historicalGrades, session.historicalGradesFetchedAt,
+          now(), SAVED_GRADES_MAX_AGE_MS);
+        if (saved) {
+          return {
+            success: true,
+            ownerUid: uid,
+            schoolId: 'pu',
+            source: 'pu-campus',
+            dataType,
+            fetchedAt: new Date(saved.historicalGradesFetchedAt).toISOString(),
+            result: publicResult('grades', saved.historicalGrades),
+          };
+        }
+      }
+
       const storedMypu = schoolSessionCookies(session.mypuCookies);
       const result = record(
         dataType === 'grades'
@@ -164,9 +189,6 @@ export function createAcademicRecordsHandler({
       if (result.code === 'session-expired') reconnect();
       if (result.success !== true || !Array.isArray(result[dataType])) unavailable();
       const nextMypu = dataType === 'grades' ? schoolSessionCookies(result.mypuCookies) : null;
-      if (nextMypu) {
-        await persistOwnedMypuCookies(db, selected.ref, uid, nextMypu);
-      }
 
       // 學校回應較慢時，重新確認帳號、校籍與 session，避免撤銷後仍回傳資料。
       await requireAcademicAccount(db, uid);
@@ -175,13 +197,29 @@ export function createAcademicRecordsHandler({
       if (!latest.exists || current?.ownerUid !== uid ||
         !schoolSessionCookies(current.cookies) || !(schoolSessionExpiry(current.expiresAt) > now())) reconnect();
 
+      const fetchedAt = now();
+      if (dataType === 'grades') {
+        // 手動更新的公開成績結果寫回本人 session；文件過大時只保留 MYPU 連線。
+        const savedGrades = cleanPuHistoricalGrades(publicResult('grades', result), fetchedAt,
+          fetchedAt, SAVED_GRADES_MAX_AGE_MS);
+        const fields: RecordData = {
+          ...(nextMypu ? { mypuCookies: nextMypu } : {}),
+          ...(savedGrades ?? {}),
+        };
+        const path = selected.ref.path;
+        const tooLarge = !!savedGrades && !!path && !fitsPuSchoolDocument(path, { ...(current ?? {}), ...fields });
+        const write = tooLarge ? (nextMypu ? { mypuCookies: nextMypu } : null)
+          : Object.keys(fields).length ? fields : null;
+        if (write) await mergeOwnedPuSessionFields(db, selected.ref, uid, write).catch(() => false);
+      }
+
       return {
         success: true,
         ownerUid: uid,
         schoolId: 'pu',
         source: 'pu-campus',
         dataType,
-        fetchedAt: new Date(now()).toISOString(),
+        fetchedAt: new Date(fetchedAt).toISOString(),
         result: publicResult(dataType, result),
       };
     } catch (error) {

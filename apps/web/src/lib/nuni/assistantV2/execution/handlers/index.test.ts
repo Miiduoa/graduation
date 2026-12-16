@@ -4,6 +4,7 @@ import type { ActionDefinition } from '../../registry';
 import type { ActionHandler } from '../types';
 import { createHandlerRegistry, DOMAIN_HANDLER_FACTORIES } from './index';
 import { lostFoundHandlerFactory } from './lostFound';
+import { PERSONAL_WRITES_FLAG, personalHandlerFactory } from './personal';
 
 const base = {
   roles: ['student'],
@@ -68,9 +69,19 @@ function handler(actionId: string, extra: Partial<ActionHandler> = {}): ActionHa
 }
 
 describe('createHandlerRegistry', () => {
-  it('registers one factory per domain and stays empty while every flag is off', () => {
-    expect(DOMAIN_HANDLER_FACTORIES).toEqual([lostFoundHandlerFactory]);
+  it('registers only the personal factory by default, and it is inert while its flag is off', () => {
+    expect(DOMAIN_HANDLER_FACTORIES).toEqual([personalHandlerFactory, lostFoundHandlerFactory]);
     expect(createHandlerRegistry({}).size).toBe(0);
+    expect(createHandlerRegistry({ [PERSONAL_WRITES_FLAG]: 'TRUE' }).size).toBe(0);
+  });
+
+  it('registers the personal handlers against the real catalog when its flag is true', () => {
+    const registry = createHandlerRegistry({ [PERSONAL_WRITES_FLAG]: 'true' });
+    expect([...registry.keys()].sort()).toEqual([
+      'add_personal_event',
+      'plan_study_blocks',
+      'remove_personal_event',
+    ]);
   });
 
   it('registers handlers and passes env to each factory', () => {

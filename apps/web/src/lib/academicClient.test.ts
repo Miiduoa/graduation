@@ -57,6 +57,28 @@ it('reads the hosted endpoint with the current Firebase token and only the recor
   expect(result.schoolId).toBe('pu');
 });
 
+it('sends refresh: true only for an explicit grade update', async () => {
+  const result = await loadAcademicRecords('grades', 'student-a', 'pu', { refresh: true });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+    data: { dataType: 'grades', refresh: true },
+  });
+  expect(result.records.grades[0].score).toBe('Pass');
+});
+
+it('never sends a refresh flag for course reads', async () => {
+  await loadAcademicRecords('courses', 'student-a', 'pu', { refresh: true }).catch(() => undefined);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ data: { dataType: 'courses' } });
+});
+
+it('reports an expired school session on a manual grade update as a reconnect', async () => {
+  fetchMock.mockImplementationOnce(async () => failure(400, 'FAILED_PRECONDITION'));
+  await expect(loadAcademicRecords('grades', 'student-a', 'pu', { refresh: true }))
+    .rejects.toMatchObject({ reason: 'reconnect' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it('uses the same-origin school reader when no paid Cloud Functions base URL is set', async () => {
   vi.stubEnv('NEXT_PUBLIC_FUNCTIONS_BASE_URL', '');
   const result = await loadAcademicRecords('grades', 'student-a', 'pu');

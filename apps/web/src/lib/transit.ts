@@ -24,7 +24,7 @@ export type TransitArrival = {
 };
 export type TransitQuery =
   | { action: 'campus'; schoolId: string }
-  | { action: 'campus-next'; schoolId: string }
+  | { action: 'campus-next'; schoolId: string; route?: string }
   | { action: 'direct'; schoolId: string; destination: string; lat?: number; lon?: number }
   | { action: 'search'; city: TransitCity; text: string }
   | { action: 'nearby'; city: TransitCity; lat: number; lon: number; radius: number }
@@ -348,6 +348,12 @@ export const isPosition = (value: unknown): value is Position & Record<string, u
   typeof value.lon === 'number' && Number.isFinite(value.lon) && Math.abs(value.lon) <= 180;
 export const isStopId = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value);
+/** A displayed route name, never an upstream expression or a RouteUID. */
+export function normalizeTransitRouteName(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 24 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)) return null;
+  const name = value.normalize('NFKC').trim().toUpperCase();
+  return /^[A-Z\p{Script=Han}]{0,4}\d{1,4}(?:[A-Z\p{Script=Han}]{1,6}\d{0,2})?$/u.test(name) ? name : null;
+}
 export function distanceMetres(a: Position, b: Position): number {
   const rad = Math.PI / 180;
   const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2 +

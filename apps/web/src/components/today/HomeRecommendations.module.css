@@ -45,15 +45,9 @@
   }
 }
 
-@keyframes recommendation-fade {
-  from {
-    opacity: 0;
-  }
-}
-
 .card {
   display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 4px 16px;
   min-width: 0;
@@ -91,16 +85,6 @@
   pointer-events: none;
 }
 
-.kind {
-  color: var(--muted);
-  font-size: var(--font-label-sm-size);
-  font-weight: 600;
-  line-height: var(--font-body-line-height);
-  letter-spacing: 0.12em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .body {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -121,13 +105,6 @@
   line-height: var(--font-body-sm-line-height);
 }
 
-.why {
-  display: block;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: var(--font-body-sm-line-height);
-}
 
 /* The action reads as a quiet text cue; the whole row is the link. */
 .action {
@@ -183,7 +160,7 @@
 /* Skeleton rows share the real row's grid, padding and line boxes. */
 .skeleton {
   display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: baseline;
   gap: 4px 16px;
   padding: 18px 12px;
@@ -200,14 +177,9 @@
   }
 }
 
-.skeletonKind,
 .skeletonLine {
   display: flex;
   align-items: center;
-}
-
-.skeletonKind {
-  height: calc(var(--font-label-sm-size) * var(--font-body-line-height));
 }
 
 .skeletonLine[data-line='title'] {
@@ -226,10 +198,6 @@
   background: var(--panel);
 }
 
-.skeletonBar[data-size='kind'] {
-  width: 2.4em;
-}
-
 .skeletonBar[data-size='title'] {
   width: 55%;
   height: 0.85em;
@@ -239,9 +207,6 @@
   width: 75%;
 }
 
-.skeletonBar[data-size='reason'] {
-  width: 40%;
-}
 
 .srOnly {
   position: absolute;
@@ -272,21 +237,35 @@
   }
 }
 
+/* Reduced motion (OS setting or account setting): nothing animates, nothing
+   fades, rows and skeletons sit at their final state. */
 @media (prefers-reduced-motion: reduce) {
-  .item {
-    animation-name: recommendation-fade;
-    animation-duration: 200ms;
-    animation-delay: 0ms;
-  }
+  .item,
   .skeleton {
-    animation: recommendation-fade 200ms ease backwards;
-  }
-  .card,
-  .ask {
-    transition: background-color var(--motion-fast, 150ms) ease;
-  }
-  .card:active,
-  .ask:active {
+    animation: none;
+    opacity: 1;
     transform: none;
   }
+  .card,
+  .ask,
+  .card:active,
+  .ask:active {
+    transition: none;
+    transform: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .item,
+:global(:root[data-reduced-motion='true']) .skeleton {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+:global(:root[data-reduced-motion='true']) .card,
+:global(:root[data-reduced-motion='true']) .ask,
+:global(:root[data-reduced-motion='true']) .card:active,
+:global(:root[data-reduced-motion='true']) .ask:active {
+  transition: none;
+  transform: none;
 }

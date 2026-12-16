@@ -388,7 +388,7 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'leave-review': ['請假核閱', '請假審核', '教師請假核閱', 'leave review'],
   requests: ['申請進度', '我的申請進度', '申請狀態', 'application status', 'my requests'],
   appeals: ['課程申訴', '我的申訴', '課務申訴', 'appeals', 'course appeals'],
-  teacher: ['授課工作台', '老師工作台', '教師工作台', 'teacher workspace'],
+  teacher: ['授課工作台', '老師工作台', '教師工作台', 'teaching workspace', 'teacher workspace'],
   'teacher-appeals': ['課務申訴審核', '申訴審核', '教師申訴審核', 'teacher review'],
   'lost-found': ['失物招領', '遺失物', 'lost and found', 'lost-found'],
   'public-social': ['跨校公開交流', '公開交流', '跨校交流', '公開看板', 'public social', 'public exchange'],
