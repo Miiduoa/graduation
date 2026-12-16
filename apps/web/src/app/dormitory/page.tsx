@@ -1,5 +1,6 @@
 'use client';
 import type { DormCloudRepair } from '@campus/shared/src/dormitoryCloud';
+import { DormScenarioGuide } from '@/components/dorm/DormScenarioGuide';
 
 import { useEffect, useRef, useState } from 'react';
 import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
@@ -553,6 +554,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
               <button className={styles.primary} type="button" onClick={() => save({ ...data, ...infoDraft })}>儲存住宿備忘</button>
             </section>
             <div className={styles.side}>
+            <DormScenarioGuide />
               <section className={styles.panel}>
                 <div className={styles.sectionTitle}><div><p className={styles.eyebrow}>下一步</p><h3>{nextMilestone?.title || nextChecklistItem?.title || '住宿安排已整理好'}</h3></div></div>
                 <p>{nextMilestone
