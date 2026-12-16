@@ -190,3 +190,32 @@ it('checks saved data again after the existing login handoff establishes its ses
   expect(state.api.saved).toHaveBeenCalledTimes(2);
   expect(state.api.refresh).not.toHaveBeenCalled();
 });
+
+it('rechecks the saved connection after a login handoff completes during an old refresh', async () => {
+  const session = { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', context: 'context-a', courseworkRevision: REVISION };
+  state.nuni = { session, loading: false, error: '', pendingLogout: false };
+  const receipt = { kind: 'pu-timetable-login' as const, token: 't'.repeat(43), accountId: session.platformAccountId,
+    bindingRevision: REVISION, expiresAt: new Date(NOW + 600_000).toISOString() };
+  stashPuTimetableLogin(receipt);
+  let failRefresh!: (error: unknown) => void;
+  state.api.refresh.mockImplementation(() => new Promise((_resolve, reject) => { failRefresh = reject; }));
+  const hook = renderHook(() => usePuOfficialCreditAudit('pu'));
+  await waitFor(() => expect(hook.result.current.snapshot?.earnedCreditsSubtotal).toBe(100));
+
+  let pending!: Promise<boolean>;
+  await act(async () => { pending = hook.result.current.refresh(); });
+  state.api.saved.mockResolvedValue(updated());
+  await act(async () => {
+    consumePuTimetableLogin(receipt, JSON.stringify(['platform', session.platformAccountId, session.context]));
+  });
+  expect(state.api.saved).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    failRefresh(new PuOfficialCreditAuditError('PU_CREDIT_AUDIT_REVISION_MISMATCH'));
+    await pending;
+  });
+
+  await waitFor(() => expect(hook.result.current.snapshot?.earnedCreditsSubtotal).toBe(103));
+  expect(hook.result.current.needsLogin).toBe(false);
+  expect(state.api.saved).toHaveBeenCalledTimes(2);
+  expect(state.api.refresh).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), REVISION);
+});
