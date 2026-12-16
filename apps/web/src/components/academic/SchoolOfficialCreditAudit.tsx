@@ -66,6 +66,7 @@ function Report({ report }: { report: PuOfficialCreditAudit }) {
       <p>校方資料讀取時間：<time dateTime={report.fetchedAt}>{date(report.fetchedAt)}</time></p>
       <p>適用學年度：{report.cohortYear ?? '校方未提供'}</p>
     </div>
+    <p className={styles.schoolText}>這是校方學分試算，不是逐學期修課清單；目前無法確認歷年各學期的學分是否完整。</p>
     {report.partial && <p className={styles.statusMessage} role="status">部分校方欄位尚未取得，請更新學分試算。</p>}
     <dl className={styles.summary} aria-label="校方列示學分">
       <div><dt>已取得學分小計</dt><dd>{credits(report.earnedCreditsSubtotal)}</dd></div>

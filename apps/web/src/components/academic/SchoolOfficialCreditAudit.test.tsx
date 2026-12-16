@@ -148,3 +148,12 @@ it('shows a saved-data loading state and disables duplicate school updates', () 
   expect((screen.getByRole('button', { name: '更新中…' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText('100 學分')).toBeTruthy();
 });
+
+it.each([false, true])('does not present an audit as a complete semester history (partial=%s)', (partial) => {
+  state.snapshot = officialAuditFixture({ partial });
+  render(page());
+  expect(screen.getByText('這是校方學分試算，不是逐學期修課清單；目前無法確認歷年各學期的學分是否完整。')).toBeTruthy();
+  expect(Boolean(screen.queryByText('部分校方欄位尚未取得，請更新學分試算。'))).toBe(partial);
+  expect(screen.getByText('100 學分')).toBeTruthy();
+  expect(state.refresh).not.toHaveBeenCalled();
+});
