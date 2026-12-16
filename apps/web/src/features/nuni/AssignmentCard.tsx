@@ -610,7 +610,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
             {fileSubmit && (
               <div role="status" aria-atomic="true">
                 {progress && (
-                  <p className={styles.note}>
+                  <p>
                     {progress.completed === progress.total
                       ? '附件已上傳，正在等候確認繳交。請先不要離開。'
                       : `正在準備或上傳附件（已上傳 ${progress.completed}／${progress.total}）。尚未完成繳交。`}
