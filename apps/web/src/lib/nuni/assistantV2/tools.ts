@@ -982,13 +982,11 @@ export function createTools(
     if (!(await getCourses()).courses.some((c) => c.id === workspaceId)) return fail('FORBIDDEN_SCOPE', 403);
   }
   async function tenant(a: Obj, readOnly = false) {
-    const realms = await getRealms(); const scoped = realms.filter((r) => r.schoolId === binding.schoolId); const visible = scoped.length || !readOnly ? scoped : realms;
+    const realms = await getRealms(); const scoped = realms.filter((r) => r.schoolId === binding.schoolId); const visible = readOnly ? realms : scoped;
     const matched = visible.filter((r) => r.tenantId.toLowerCase() === String(a.tenantId || '').toLowerCase());
     if (matched.length === 1) a.tenantId = matched[0].tenantId;
     if (!a.tenantId && visible.length === 1) a.tenantId = visible[0].tenantId;
-    if (
-      !(await getRealms()).some((r) => r.tenantId === a.tenantId && r.schoolId === binding.schoolId)
-    )
+    if (!visible.some((r) => r.tenantId === a.tenantId))
       return fail('FORBIDDEN_SCOPE', 403);
   }
   async function work(courseId: string) {
@@ -1260,7 +1258,7 @@ export function createTools(
       }
       case 'get_food_locations': {
         if (!a.tenantId) {
-          const realms = await getRealms(); const scoped = realms.filter((r) => r.schoolId === binding.schoolId); const visible = scoped.length ? scoped : realms;
+          const realms = await getRealms(); const scoped = realms.filter((r) => r.schoolId === binding.schoolId); const visible = realms; void scoped;
           if (visible.length !== 1)
             return {
               realms: visible.slice(0, 5),
@@ -1268,7 +1266,7 @@ export function createTools(
                 '使用上述 tenantId 呼叫 get_food_locations；沒有 realm 表示目前 scope 未連接',
             };
         }
-        await tenant(a);
+        await tenant(a, true);
         if (!adapter.food) return { unavailable: 'NOT_CONNECTED' };
         const data = object(await adapter.food.locations(String(a.tenantId)));
         if (Array.isArray(data.locations))
@@ -1285,7 +1283,7 @@ export function createTools(
         };
       }
       case 'get_food_menu': {
-        await tenant(a);
+        await tenant(a, true);
         if (!a.locationId)
           return {
             ...object(await dispatch('get_food_locations', { tenantId: a.tenantId })),
