@@ -333,7 +333,7 @@ function parseCrossServiceRequest(question: string, now: number, schoolId: strin
     add({ kind: 'handoff', label: '', serviceId: services[0], args: {} });
   }
   const singleSourceRead = requested.length === 1 && (requested[0].kind === 'transit' || requested[0].kind === 'clubs' && !!parseClubMembershipRead(text) ||
-    requested[0].kind === 'read' && ['get_campus_announcements', 'get_campus_events', 'get_lost_found', 'get_campus_map', 'get_public_social', 'get_school_info', 'get_library_catalog', 'get_teaching_overview', 'get_merchant_overview'].includes(requested[0].tool || ''));
+    requested[0].kind === 'read' && ['get_campus_announcements', 'get_campus_events', 'get_lost_found', 'get_campus_map', 'get_public_social', 'get_school_info', 'get_library_catalog', 'get_teaching_overview', 'get_merchant_overview', 'get_imported_academics'].includes(requested[0].tool || ''));
   const singleWorkSession = requested.length === 1 && Boolean(requested[0].workSession);
   if ((!singleSourceRead && !singleWorkSession && requested.length < 2) || requested.length > 12 || (!singleSourceRead && !singleWorkSession &&
       new Set(requested.map(op => op.workSession ? op.kind + ':' + op.workSession.title + ':' + JSON.stringify(op.args)

@@ -187,15 +187,25 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
     },
     food: {
       onlineEnabled: () => isWebOnlineOrderingEnabled(),
-      enabled: () =>
-        isWebOnlineOrderingEnabled() && process.env.CAMPUS_ASSISTANT_V2_ORDERING_ENABLED === 'true',
+      enabled: () => isWebOnlineOrderingEnabled(),
       // Existing createOrder always creates awaiting_payment; never invoke it here.
-      paymentRequired: true,
+      paymentRequired: false,
       locations: (tenant) => food.listLocations(tenant, { limit: 5 }),
       menu: (tenant, location) => food.getMenu(tenant, location),
-      submit: async () => {
-        throw new V2Error(403, 'PAYMENT_REQUIRED');
-      },
+      submit: async (cart, mutationId) => {
+          const quote = await food.createQuote(cart.tenantId, {
+            locationId: cart.locationId,
+            requestedPickupAt: cart.requestedPickupAt,
+            items: cart.items.map((item) => ({
+              menuItemId: item.menuItemId,
+              quantity: item.quantity,
+              ...(item.selectedOptionIds?.length ? { selectedOptionIds: item.selectedOptionIds } : {}),
+              ...(item.customerNote ? { customerNote: item.customerNote } : {}),
+            })),
+          });
+          const order = await food.createOrder(cart.tenantId, { quoteId: quote.id, idempotencyKey: mutationId });
+          return { ...order, quoteId: quote.id, total: quote.total };
+        },
     },
     simulation: false,
     personalProfile: async () => {
