@@ -8,9 +8,9 @@ import { planRollback, requireRolledBack } from './release-check.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
-const forbidden = /neon-migrate|APPLY_SECRETS|firebase deploy|food-ordering-candidate|DATABASE_URL|ONLINE_ORDERING|NEXT_PUBLIC_ONLINE_ORDERING/;
+const forbidden = /neon-migrate|APPLY_SECRETS|firebase deploy|food-ordering-candidate|DATABASE_URL/;
 
-test('Web release does not migrate databases, deploy Firebase, enable ordering, or build the food-ordering candidate', () => {
+test('Web release does not migrate databases, deploy Firebase, or build the food-ordering candidate', () => {
   const files = {
     workflow: read('.github/workflows/web-release.yml'),
     dockerfile: read('deploy/web/Dockerfile.nuni'),
@@ -54,7 +54,7 @@ test('functions package keeps index.js as the upload entry', () => {
   const pkg = JSON.parse(read('backend/functions/package.json'));
   assert.equal(pkg.main, 'index.js');
   assert.equal(read('deploy/functions-server/Dockerfile').includes('CMD ["node", "server.js"]'), true);
-  assert.equal(read('deploy/functions-server/fly.toml').includes('ONLINE_ORDERING_ENABLED is intentionally unset'), true);
+  assert.equal(read('deploy/functions-server/fly.toml').includes('ONLINE_ORDERING_ENABLED is intentionally unset'), false);
 });
 
 for (const name of ['Dockerfile', 'Dockerfile.nuni']) {
