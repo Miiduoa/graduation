@@ -64,7 +64,7 @@ import {
 } from '@/lib/accountDemoAssistant';
 import { AccountDemoAssistantCard } from './AccountDemoAssistantCard';
 import { AssistantServiceLinks, LocalAssistantLinks } from '@/components/AssistantServiceLinks';
-import { localScheduleFollowup } from '@/lib/assistantLocalActions';
+import { isOfficialGraduationCreditQuestion, localScheduleFollowup } from '@/lib/assistantLocalActions';
 import {
   TODAY_CONFLICT_QUESTION,
   UPCOMING_CONFLICT_QUESTION,
@@ -182,11 +182,13 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
   const personal = personalAssistantReadIntent(query);
   const schedule = parseLocalScheduleIntent(query);
   const academic = parseImportedAcademicIntent(query);
+  const officialGraduationCredit = isOfficialGraduationCreditQuestion(query);
   const restricted =
     taskProfile !== 'student' &&
     (personal?.kind === 'coursework' ||
       personal?.kind === 'today-priority' ||
       academic !== null ||
+      officialGraduationCredit ||
       canAnswerTronClassQuestion(query));
   const personalTime =
     schedule !== null || personal?.kind === 'schedule' || personal?.kind === 'calendar';
@@ -203,7 +205,7 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
     local:
       !restricted &&
       !roleGuide &&
-      Boolean(resolveAssistantServiceIntent(query) || schedule || academic),
+      Boolean(resolveAssistantServiceIntent(query) || schedule || academic || officialGraduationCredit),
     personal: !restricted && !roleGuide && personal !== null,
     preferCampusReads: personal?.kind === 'calendar',
   };
@@ -600,9 +602,8 @@ export function AssistantThread({
   const composable = !pending && !onStop && !!question.trim();
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
-  const creditsQuestion = taskProfile === 'student' && /(?:學分|畢業門檻|credits)/iu.test(question);
   const foodOrderQuestion = /(?:點一|點餐|訂餐|下單|幫我點|我要點)/u.test(question);
-  const directRoute = creditsQuestion || foodOrderQuestion ||
+  const directRoute = foodOrderQuestion ||
     isPersonalProfileQuestion(question) ||
     isSiteKnowledgeQuestion(question) ||
     isFoodBudgetTransitQuestion(question) || parseAssistantTransitRequest(question, schoolId) !== null ||
