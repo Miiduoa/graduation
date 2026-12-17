@@ -4,6 +4,7 @@ import { buildPersonalToday, type PersonalTodayEntry } from '@campus/shared/src/
 import { PERSONAL_IMPORT_MAX_ID_LENGTH, type PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { classCalendarQuestionWindow, type ClassCalendarWindow } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { formatClassCalendarOverlapAnswer } from '@campus/shared/src/classCalendarOverlap';
+import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
 import { exclusiveAllDayEnd } from '@campus/shared/src/imports/eventCalendar';
 import {
   classDate,
@@ -106,9 +107,20 @@ function timetableAnswer(
   now: Date,
 ): Pick<LocalScheduleAnswer, 'content' | 'availability'> {
   const date = typeof intent.day === 'string' ? intent.day : addDays(classDate(now), intent.day);
-  const view = buildPersonalToday(records, { schoolId, now: new Date(date + 'T12:00:00+08:00') });
+  let view = buildPersonalToday(records, { schoolId, now: new Date(date + 'T12:00:00+08:00') });
+  const termFor = (at: Date) => `${rocSchoolYear(at)}|${currentSemesterStartUtc(at).getUTCMonth() === 7 ? '1' : '2'}`;
+  const startTerm = termFor(now);
   if (!view.terms.length)
     return { availability: 'missing', content: '還沒讀到這個帳號在此瀏覽器保存的課表，無法判定當天是否有課。匯入或手動保存課表後，就能直接問時間與教室。' };
+  if (intent.kind === 'next-class-gap') {
+    const current = view.terms.filter((candidate) => {
+      const year = Number(candidate.academicYear);
+      return `${year >= 1911 ? year - 1911 : year}|${candidate.semester}` === startTerm;
+    });
+    if (current.length !== 1) return { availability: 'unavailable',
+      content: '未能確認這個帳號儲存的是本學期課表，不能判定是否有課或空檔。請在「我的課表」選對學期並儲存。' };
+    view = buildPersonalToday(records, { schoolId, termKey: current[0].key, now });
+  }
   const term = view.terms.find((item) => item.key === view.termKey)!;
   const termLabel = term.academicYear === '未填' && term.semester === '未填'
     ? '手動課表（未填學期）' : `${term.academicYear} 學年度第 ${term.semester} 學期`;
@@ -117,10 +129,16 @@ function timetableAnswer(
   if (intent.kind === 'next-class' || intent.kind === 'next-class-gap') {
     let next: PersonalTodayEntry | undefined;
     let nextDay = date;
+    let crossedTerm = false;
     for (let offset = 0; offset < 8 && !next; offset++) {
       nextDay = addDays(date, offset);
+      const searchDate = new Date(nextDay + 'T12:00:00+08:00');
+      if (intent.kind === 'next-class-gap' && termFor(searchDate) !== startTerm) {
+        crossedTerm = true;
+        break;
+      }
       next = buildPersonalToday(records, {
-        schoolId, termKey: view.termKey, now: new Date(nextDay + 'T12:00:00+08:00'),
+        schoolId, termKey: view.termKey, now: searchDate,
       }).today.find((entry) => entry.startAt >= now.getTime() && entry.startAt <= now.getTime() + 7 * DAY_MS);
     }
     if (intent.kind === 'next-class-gap') {
@@ -128,6 +146,7 @@ function timetableAnswer(
         availability: 'available' as const, content: summary + '\n\n' + source + incomplete,
       });
       if (view.unplacedCount) return reply('有課程尚未填妥上課時間，無法可靠地確認下一節或空檔。請在我的課表核對。');
+      if (!next && crossedTerm) return reply('接下來會跨到不同學期，這份課表不能核對新學期的下一節課。');
       if (!next) return reply('這份週課表未查到接下來七天的下一節課，沒有可用來計算空檔的上課時間。');
       const nextLine = `週課表中的下一節：${dayLabel(nextDay)}\n${classLine(next)}`;
       if (nextDay !== date) return reply(nextLine + '\n下一節不是今天，不能把跨日時間算成課間空檔。');
