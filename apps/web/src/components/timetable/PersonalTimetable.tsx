@@ -11,9 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import { useSchoolTimetable } from '@/lib/useSchoolTimetable';
-import { writeSchoolTimetableToPersonal } from '@/lib/puTimetableAutoWrite';
 import type { PuLoginImportSummary } from '@/lib/puTimetable';
-import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { automaticSchoolCourseId, isAutomaticSchoolTimetableRecord, mergeSchoolTimetableRecords } from '@/lib/schoolTimetableRecords';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
@@ -90,8 +88,6 @@ function compactLayout() {
 }
 
 const serverLayout = () => false;
-// Stable fallback, so the auto-write effect does not rerun for an absent E campus source.
-const NO_SCHOOL_RECORDS: PersonalImportRecord[] = [];
 
 function ShareNeedsSchoolAccountNotice({ schoolId }: { schoolId: string }) {
   const options = useSignInOptions(schoolId, true, 'school');
@@ -327,48 +323,8 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
   const importScope = usePersonalImportScope();
   const imported = usePersonalImports(importScope.scope, !importScope.loading);
   const timetableRecords = mergeSchoolTimetableRecords(imported.records, schoolTimetable.records);
-  const ecampusRecords = school.ecampus?.records ?? NO_SCHOOL_RECORDS;
-  const ecampusRevision = school.ecampus?.revision;
-  const ecampusFetchedAt = school.ecampus?.fetchedAt;
-  const ecampusRecordsRef = useRef(ecampusRecords);
-  useEffect(() => {
-    ecampusRecordsRef.current = ecampusRecords;
-  }, [ecampusRecords]);
-  const importOwner = importScope.scope.owner;
-  const importSchoolId = importScope.scope.schoolId;
-  const autoWriteReady =
-    schoolId === 'pu' &&
-    importSchoolId === schoolId &&
-    !importScope.loading &&
-    importOwner !== 'guest' &&
-    imported.ready &&
-    !!ecampusRevision &&
-    ecampusRecords.length > 0;
-  const [autoWrite, setAutoWrite] = useState<{ revision: string; added: number } | null>(null);
-  const autoWrittenRevision = useRef<string | null>(null);
-  // Each school revision is written once. The writer also remembers it per scope,
-  // so a course the user deleted is not added back until the school revision changes.
-  // A failed write leaves the revision open, so the next update tries again.
-  useEffect(() => {
-    if (!autoWriteReady || !ecampusRevision || autoWrittenRevision.current === ecampusRevision) return;
-    const controller = new AbortController();
-    void writeSchoolTimetableToPersonal(
-      { owner: importOwner, schoolId: importSchoolId },
-      ecampusRecordsRef.current,
-      { revision: ecampusRevision, signal: controller.signal },
-    ).then((result) => {
-      if (controller.signal.aborted || !activeRef.current || !result) return;
-      autoWrittenRevision.current = ecampusRevision;
-      setAutoWrite({ revision: ecampusRevision, added: result.added });
-    });
-    return () => controller.abort();
-  }, [autoWriteReady, ecampusRevision, ecampusFetchedAt, importOwner, importSchoolId]);
   const loginImport = schoolId === 'pu' ? school.loginImport ?? null : null;
   const loginImportStatus = loginImport ? loginImportStatusCopy(loginImport.summary) : '';
-  const autoWriteStatus =
-    autoWrite && autoWrite.revision === ecampusRevision && autoWrite.added > 0
-      ? `已把 ${autoWrite.added} 門課加進你的課表，之後可以自己修改。`
-      : '';
   const [importTerm, setImportTerm] = useState(() =>
     typeof window === 'undefined'
       ? ''
@@ -1076,11 +1032,6 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       {loginImportStatus && (
         <p role="status" className={styles.notice}>
           {loginImportStatus}
-        </p>
-      )}
-      {autoWriteStatus && (
-        <p role="status" className={styles.notice}>
-          {autoWriteStatus}
         </p>
       )}
       {schoolTimetable.window && activeTerm !== 'manual' && (
