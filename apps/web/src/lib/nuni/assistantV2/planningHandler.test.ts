@@ -176,7 +176,7 @@ it('does not invent free time from a missing synced timetable', async () => {
   const ledger = f.snapshot();
   f.adapter.ledger = async () => ({ ...ledger, records: ledger.records.filter(row => row.kind !== 'timetable') });
   const { result } = await plan();
-  expect(result).toMatchObject({ cards: [], stopReason: 'SCHEDULE_INCOMPLETE' });
+  expect(result).toMatchObject({ cards: [], stopReason: 'SCHEDULE_MISSING' });
   expect(result.answer).toContain('先同步或補齊課表');
   expect(f.writes).toHaveLength(0);
 });
