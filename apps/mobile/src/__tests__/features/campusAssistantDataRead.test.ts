@@ -386,3 +386,30 @@ test.each(['星期五有哪些課？', '本週五的課表'])('%s uses the reque
   expect(result.content).not.toContain('資料庫管理');
   expect(result.content).not.toContain('2026-11-12');
 });
+
+
+const exhibitGapPrompt = '請看我的課表，找出下一節課開始前的空檔，告訴我有多久、可以拿來做什麼。';
+test('uses the next saved class for the exact conversational gap question', async () => {
+  const result = await askCampusAssistant(input(exhibitGapPrompt));
+  expect(result.content).toContain('資料庫管理');
+  expect(result.content).toContain('13:10');
+  expect(result.content).toContain('130 分鐘');
+  expect(result.content).toContain('可以安排一段作業或複習');
+  expect(request).not.toHaveBeenCalled();
+  expect(bffRequest).not.toHaveBeenCalled();
+  expect(mockCallable).not.toHaveBeenCalled();
+});
+test('does not report no classes when the saved timetable is unavailable', async () => {
+  read.mockResolvedValue(null);
+  const result = await askCampusAssistant(input(exhibitGapPrompt));
+  expect(result.content).toContain('尚無可核對的課表');
+  expect(result.route).toBe('/timetable/import');
+  expect(mockCallable).not.toHaveBeenCalled();
+});
+test('distinguishes a verified saved timetable with no next class from missing data', async () => {
+  read.mockResolvedValue(source([]));
+  const result = await askCampusAssistant(input(exhibitGapPrompt));
+  expect(result.content).toContain('從這份手機課表未查到');
+  expect(result.content).not.toContain('尚無可核對的課表');
+  expect(mockCallable).not.toHaveBeenCalled();
+});
