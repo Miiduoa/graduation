@@ -111,6 +111,20 @@ function headerColumns(cells) {
   return fields.title !== undefined && fields.credits !== undefined && fields.score !== undefined ? fields : null;
 }
 
+/** In the school’s five-column history layout each term has its own adjacent paragraph. */
+function precedingParagraphSemester(table) {
+  const siblings = table.parentNode?.childNodes ?? [];
+  const position = siblings.indexOf(table);
+  for (let index = position - 1; index >= 0; index -= 1) {
+    const previous = siblings[index];
+    if (previous.nodeName === '#comment' || (previous.nodeName === '#text' && !cleanText(previous.value))) continue;
+    if (previous.nodeName !== 'p') return '';
+    const match = cleanText(nodeText(previous)).normalize('NFKC').match(/^(\d{2,3})\s*\[\s*([123])\s*\]$/);
+    return match ? match[1] + match[2] : '';
+  }
+  return '';
+}
+
 function isSummaryLabel(label) {
   return /^(?:學期(?:學業)?平均(?:成績|分數)?|平均(?:成績|分數)?|(?:學期)?操行(?:成績)?|系排名|班排名|(?:semester\s+)?average(?:\s+(?:score|grade))?|behavior(?:\s+score)?|(?:department|class)\s+rank(?:ing)?)(?:\s*[（(]|\s*$)/i.test(label);
 }
@@ -139,6 +153,7 @@ function readDocument(html) {
   let semester = '';
   let precedingText = '';
   let recognizedTable = false;
+  let usesPerTableTerms = false;
   let skippedRows = 0;
   function rememberSemester(code) {
     if (code && !allSemesters.includes(code)) allSemesters.push(code);
@@ -152,11 +167,21 @@ function readDocument(html) {
     const headerIndex = rows.findIndex(row => headerColumns(row));
     if (headerIndex < 0) return false;
     recognizedTable = true;
+    const columns = headerColumns(rows[headerIndex]);
+    const fiveColumnLayout = rows[headerIndex].filter(Boolean).length === 5 &&
+      columns.semester === undefined && columns.class !== undefined && columns.courseType !== undefined;
+    // Once this document uses per-table term paragraphs, a missing paragraph
+    // must not silently borrow the previous table’s semester.
+    if (usesPerTableTerms && fiveColumnLayout) semester = '';
     consumeHeadings(precedingText);
+    const paragraphTerm = fiveColumnLayout ? precedingParagraphSemester(table) : '';
+    if (paragraphTerm) {
+      usesPerTableTerms = true;
+      semester = rememberSemester(paragraphTerm);
+    }
     consumeHeadings(rows.slice(0, headerIndex).flat().join(' '));
     const caption = (table.childNodes || []).find(node => node.nodeName === 'caption');
     if (caption) consumeHeadings(nodeText(caption));
-    const columns = headerColumns(rows[headerIndex]);
     for (const cells of rows.slice(headerIndex + 1)) {
       if (headerColumns(cells)) continue;
       const title = cleanText(cells[columns.title]);

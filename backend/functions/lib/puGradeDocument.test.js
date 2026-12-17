@@ -219,3 +219,38 @@ describe('PU grade document parser', () => {
     expect(parsed.coverage).toEqual({ status: 'unknown', skippedRows: 0 });
   });
 });
+
+describe('PU five-column history with per-table semester paragraphs', () => {
+  function table(title) {
+    return '<table><tr><th>科目名稱(Course)</th><th>修課班級(Class)</th><th>修別(Course type)</th><th>學分數(Credits)</th><th>成績(Score)</th></tr>'
+      + '<tr><td>' + title + '</td><td>合成班</td><td>選修</td><td>2</td><td>76</td></tr></table>';
+  }
+
+  test('uses each adjacent paragraph, supports third term, and ignores the year navigation', () => {
+    const parsed = parsePuGradeDocument('<table><tr><td>109學年(Academic Year)</td></tr></table>'
+      + '<p>109 [ 2 ]</p>' + table('合成範例甲')
+      + '<p><b>109</b> [ 3 ]</p><!-- layout -->' + table('合成範例乙')
+      + '<p>110 [ 1 ]</p>' + table('合成範例丙'));
+    expect(parsed.allSemesters).toEqual(['1092', '1093', '1101']);
+    expect(parsed.grades.map(({ semester, courseName }) => [semester, courseName])).toEqual([
+      ['1092', '合成範例甲'], ['1093', '合成範例乙'], ['1101', '合成範例丙'],
+    ]);
+    expect(parsed.coverage).toEqual({ status: 'unknown', skippedRows: 0 });
+  });
+
+  test('does not carry the previous semester over to an unlabelled five-column table', () => {
+    const parsed = parsePuGradeDocument('<p>109 [ 1 ]</p>' + table('已知學期範例')
+      + '<p>標題未提供學期</p>' + table('缺學期範例'));
+    expect(parsed.allSemesters).toEqual(['1091']);
+    expect(parsed.grades.map(({ courseName }) => courseName)).toEqual(['已知學期範例']);
+    expect(parsed.coverage).toEqual({ status: 'partial', skippedRows: 1 });
+  });
+
+  test('does not infer term from year navigation, a non-adjacent paragraph, or an unrelated table', () => {
+    const parsed = parsePuGradeDocument('<p>109 [ 3 ]</p><table><tr><td>109學年(Academic Year)</td></tr></table>'
+      + '<p>僅學年度，不含學期</p>' + table('不應被誤標的範例'));
+    expect(parsed.success).toBe(false);
+    expect(parsed.allSemesters).toEqual([]);
+    expect(parsed.grades).toEqual([]);
+  });
+});
