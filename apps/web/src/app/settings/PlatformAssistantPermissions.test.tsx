@@ -512,12 +512,14 @@ it('lets independent changes save when both submission grants lack their databas
   const initial = record(A, 0);
   initial.permissions.submitAssignment = true;
   initial.permissions.submitTronClassHomework = true;
+  let stored = initial;
   state.request.mockImplementation(async (_path: string, _context: string,
     input?: { expectedRevision: number; permissions: PlatformAssistantPermissionState['permissions'] }) => {
-    if (!input) return initial;
+    if (!input) return stored;
     if (input.permissions.submitAssignment)
       throw new NuniError(503, 'ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY');
-    return { ...initial, revision: 1, permissions: input.permissions };
+    stored = { ...initial, revision: 1, permissions: input.permissions };
+    return stored;
   });
   render(<PlatformAssistantPermissions />);
   await ready();
