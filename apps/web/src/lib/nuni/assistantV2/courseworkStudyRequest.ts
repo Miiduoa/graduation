@@ -1,3 +1,6 @@
+import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
+import { buildPersonalToday } from '@campus/shared/src/imports/today';
+import { parsePersonalImportSnapshot } from '@campus/shared/src/imports/sync';
 import { signCard } from './actions';
 import {
   courseworkStudyTarget,
@@ -40,10 +43,31 @@ export const COURSEWORK_STUDY_MESSAGES: Record<string, string> = {
   STUDY_DATE_OUT_OF_RANGE: '請選擇今天起七天內的日期，再尋找準備時段。',
   STUDY_SLOT_CHANGED:
     '課表或個人行程已變更，或這個時段已開始。請重新尋找並確認時段，這次沒有建立行程。',
+  SCHEDULE_MISSING: '這個帳號尚無已同步的課表，沒有建立準備時段。',
+  SCHEDULE_STALE_TERM: '目前無法核對這個學期的已同步課表，沒有建立準備時段。',
+  SCHEDULE_MISSING_TIMES: '已同步課表有課程缺少上課時間，無法確認空檔，沒有建立準備時段。',
   SCHEDULE_INCOMPLETE:
     '目前沒有完整的已同步課表，無法可靠判斷課間空堂。請先同步或補齊課表，再尋找時段。',
   CALENDAR_INCOMPLETE: '目前無法完整核對已同步的個人行程，請先檢查行事曆，再尋找時段。',
 };
+
+/** Use the exact term that the existing planner would select; never treat an older term as empty. */
+function verifyStudyTimetable(ledger: Awaited<ReturnType<Adapter['ledger']>>, schoolId: string, at: Date) {
+  let checked;
+  try {
+    checked = parsePersonalImportSnapshot(ledger, schoolId);
+  } catch {
+    return fail('SCHEDULE_INCOMPLETE', 409);
+  }
+  const classes = buildPersonalToday(checked.records, { schoolId, now: at });
+  if (!classes.terms.length) return fail('SCHEDULE_MISSING', 409);
+  const term = classes.terms.find(row => row.key === classes.termKey);
+  const year = Number(term?.academicYear);
+  const semester = currentSemesterStartUtc(at).getUTCMonth() === 7 ? '1' : '2';
+  if ((year >= 1911 ? year - 1911 : year) !== rocSchoolYear(at) || term?.semester !== semester)
+    return fail('SCHEDULE_STALE_TERM', 409);
+  if (classes.unplacedCount) return fail('SCHEDULE_MISSING_TIMES', 409);
+}
 
 /** This selected-source operation is deterministic and never forwards coursework to a model. */
 export async function prepareCourseworkStudyRequest(input: {
@@ -72,6 +96,7 @@ export async function prepareCourseworkStudyRequest(input: {
           const ledger = await input.adapter.ledger();
           signal.throwIfAborted();
           if (ledger.schoolId !== input.binding.schoolId) return fail('FORBIDDEN_SCOPE', 403);
+          verifyStudyTimetable(ledger, input.binding.schoolId, new Date(input.now));
           const event = selectCourseworkStudyEvent(
             ledger,
             input.binding,
@@ -79,6 +104,7 @@ export async function prepareCourseworkStudyRequest(input: {
             input.now,
             target.date,
           );
+          if (event) verifyStudyTimetable(ledger, input.binding.schoolId, new Date(event.date + 'T12:00:00+08:00'));
           steps.push({
             name: 'find_coursework_study_time',
             status: 'ok',
