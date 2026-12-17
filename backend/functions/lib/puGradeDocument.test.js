@@ -238,6 +238,14 @@ describe('PU five-column history with per-table semester paragraphs', () => {
     expect(parsed.coverage).toEqual({ status: 'unknown', skippedRows: 0 });
   });
 
+  test('does not carry the previous semester over to an unlabelled five-column table', () => {
+    const parsed = parsePuGradeDocument('<p>109 [ 1 ]</p>' + table('已知學期範例')
+      + '<p>標題未提供學期</p>' + table('缺學期範例'));
+    expect(parsed.allSemesters).toEqual(['1091']);
+    expect(parsed.grades.map(({ courseName }) => courseName)).toEqual(['已知學期範例']);
+    expect(parsed.coverage).toEqual({ status: 'partial', skippedRows: 1 });
+  });
+
   test('does not infer term from year navigation, a non-adjacent paragraph, or an unrelated table', () => {
     const parsed = parsePuGradeDocument('<p>109 [ 3 ]</p><table><tr><td>109學年(Academic Year)</td></tr></table>'
       + '<p>僅學年度，不含學期</p>' + table('不應被誤標的範例'));
