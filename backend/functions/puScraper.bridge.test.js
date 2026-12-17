@@ -275,6 +275,31 @@ describe('PU mypu score SSO bridge', () => {
     expect(requests.every((row) => !row.path.includes('/grade/grade.php'))).toBe(true);
   });
 
+  test.each([false, true])('recognizes the affirmative school interstitial without using the survey button (cached=%s)', async cached => {
+    const blocked = '<p>您尚未完成教學評量作業，請點選按鈕，進行<b>教學評量</b>，再進入成績查詢。</p>' +
+      '<form method="post" action="https://mypu.pu.edu.tw/grade/grade.php"><input type="submit" value="進行教學評量"></form>';
+    const requests = mockRequests((options) => ({
+      html: !cached && options.path === SCORE_BRIDGE_PATH ? toNewPltHtml : blocked,
+    }));
+    expect(await puFetchGrades({ SID: 'alcat-session' }, '', cached ? { mypuCookies: { PHPSESSID: 'cached' } } : {}))
+      .toEqual({ success: false, grades: [], code: 'PU_GRADES_EVALUATION_REQUIRED' });
+    expect(requests.map((row) => row.path)).toEqual(cached
+      ? ['/score_query/score_all.php']
+      : [SCORE_BRIDGE_PATH, '/index_redirect_mypu.php']);
+  });
+
+  test('ignores the interstitial sentence in scripts or hidden content and keeps the actual grades', async () => {
+    const text = '您尚未完成教學評量作業，請點選按鈕，進行教學評量，再進入成績查詢。';
+    const requests = mockRequests(() => ({
+      html: scoreAllHtml.replace('<body>', '<body><script>const d = ' + JSON.stringify(text) + ';</script>' +
+        '<div aria-hidden="true">' + text + '</div><p>教學評量</p>'),
+    }));
+    const result = await puFetchGrades({ SID: 'alcat-session' }, '', { mypuCookies: { PHPSESSID: 'cached' } });
+    expect(result.success).toBe(true);
+    expect(result.allSemesters).toEqual(expect.arrayContaining(['1151', '1142']));
+    expect(requests.map((row) => row.path)).toEqual(['/score_query/score_all.php']);
+  });
+
   test('does not classify an evaluation lookalike on another host as an official blocker', async () => {
     const requests = mockRequests(() => ({
       status: 302, headers: { location: 'https://other.test/grade/grade.php' },

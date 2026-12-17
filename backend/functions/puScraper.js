@@ -326,6 +326,8 @@ async function requestFollowRedirect(hostname, path, cookies, {
     );
     redirects++;
   }
+  if (scope?.grades && res.status === 200 && isPuCourseEvaluationInterstitial(res.data))
+    throw Object.assign(new Error('School requested course evaluation'), { code: EVALUATION_REQUIRED_CODE });
   return { ...res, url: current.toString() };
 }
 
@@ -403,6 +405,14 @@ function isPuEmptyCourseMessage(text) {
 function hasPuEmptyCourseMessage(html) {
   // 只接受頁面上的明確無課文字，不把腳本中的空狀態文案當作校務結果。
   return puVisibleTextParts(parseFragment(html)).some(isPuEmptyCourseMessage);
+}
+
+/** Only affirmative visible copy from an existing read-only grade response. */
+function isPuCourseEvaluationInterstitial(html) {
+  const raw = String(html || '');
+  if (!raw) return false;
+  const visible = puVisibleTextParts(parseFragment(raw)).join('').normalize('NFKC').replace(/[\s,。.!]/gu, '');
+  return visible.includes('您尚未完成教學評量作業請點選按鈕進行教學評量再進入成績查詢');
 }
 
 function looksLikePuLoginPage(html) {
