@@ -406,8 +406,17 @@ test('does not report no classes when the saved timetable is unavailable', async
   expect(result.route).toBe('/timetable/import');
   expect(mockCallable).not.toHaveBeenCalled();
 });
-test('distinguishes a verified saved timetable with no next class from missing data', async () => {
+test('does not call a record-less snapshot a verified timetable', async () => {
   read.mockResolvedValue(source([]));
+  const result = await askCampusAssistant(input(exhibitGapPrompt));
+  expect(result.content).toContain('目前無法從手機課表核對下一節課與空檔');
+  expect(result.content).not.toContain('從這份手機課表未查到');
+  expect(mockCallable).not.toHaveBeenCalled();
+});
+test('distinguishes a verified saved timetable with no next class from missing data', async () => {
+  read.mockResolvedValue(source([{
+    ...record, date: '2026-11-12', startTime: '09:10', endTime: '10:00',
+  }]));
   const result = await askCampusAssistant(input(exhibitGapPrompt));
   expect(result.content).toContain('從這份手機課表未查到');
   expect(result.content).not.toContain('尚無可核對的課表');
