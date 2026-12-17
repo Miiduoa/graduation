@@ -61,7 +61,7 @@ type PermissionKey = keyof PlatformAssistantPermissions;
 // grant's column yet (migrations 287 and 289). Those grants stay closed here.
 const NOT_READY: Record<string, PermissionKey[]> = {
   ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY: ['submitAssignment', 'submitTronClassHomework'],
-  ASSISTANT_TRONCLASS_PERMISSION_NOT_READY: [] as const,
+  ASSISTANT_TRONCLASS_PERMISSION_NOT_READY: ['submitTronClassHomework'],
 };
 
 // Settings unmounts a section when another one opens. An unsaved draft
@@ -215,7 +215,8 @@ function PlatformAssistantPermissionsEditor({
         pending?.revision === next.revision &&
         !samePermissions(pending.permissions, next.permissions);
       setSnapshot(next);
-      setNotReady([]);
+      // A returned OFF value alone does not mean the previously missing field now exists.
+      setNotReady(keys => keys.filter(key => next.permissions[key] !== true));
       setDraft(restore ? pending.permissions : next.permissions);
       if (!restore) setPendingDraft(draftKey, null);
       setNeedsReload(false);
@@ -281,6 +282,12 @@ function PlatformAssistantPermissionsEditor({
       if (!current() || run !== generation.current) return;
       if (next.revision !== snapshot.revision + 1 || !samePermissions(next.permissions, expected))
         throw new Error('Permission save was not confirmed');
+      if (notReady.length) {
+        const readBack = checked(await withPermissionTimeout(browserRequest('assistant-permissions/v3', context)));
+        if (!current() || run !== generation.current) return;
+        if (readBack.revision !== next.revision || !samePermissions(readBack.permissions, next.permissions))
+          throw new Error('Permission save could not be read back');
+      }
       setSnapshot(next);
       setDraft(next.permissions);
       setPendingDraft(draftKey, null);

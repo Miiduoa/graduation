@@ -445,7 +445,7 @@ it('identifies the assignment permission separately from order drafts in English
   }
 });
 
-it.skip('keeps the form usable when a grant is not available yet and saves the other choices', async () => {
+it('keeps the form usable when a grant is not available yet and saves the other choices', async () => {
   let stored = record(A, 2);
   const writes: PlatformAssistantPermissionState['permissions'][] = [];
   state.request.mockImplementation(async (_path: string, _context: string,
@@ -479,7 +479,7 @@ it.skip('keeps the form usable when a grant is not available yet and saves the o
   expect(writes).toHaveLength(2);
 });
 
-it.skip('closes only the TronClass grant when its column is not available yet', async () => {
+it('closes only the TronClass grant when its column is not available yet', async () => {
   state.request.mockImplementation(async (_path: string, _context: string, input?: unknown) => {
     if (input) throw new NuniError(503, 'ASSISTANT_TRONCLASS_PERMISSION_NOT_READY');
     return record(A, 1);
@@ -512,12 +512,14 @@ it('lets independent changes save when both submission grants lack their databas
   const initial = record(A, 0);
   initial.permissions.submitAssignment = true;
   initial.permissions.submitTronClassHomework = true;
+  let stored = initial;
   state.request.mockImplementation(async (_path: string, _context: string,
     input?: { expectedRevision: number; permissions: PlatformAssistantPermissionState['permissions'] }) => {
-    if (!input) return initial;
+    if (!input) return stored;
     if (input.permissions.submitAssignment)
       throw new NuniError(503, 'ASSISTANT_ASSIGNMENT_PERMISSION_NOT_READY');
-    return { ...initial, revision: 1, permissions: input.permissions };
+    stored = { ...initial, revision: 1, permissions: input.permissions };
+    return stored;
   });
   render(<PlatformAssistantPermissions />);
   await ready();
