@@ -816,6 +816,7 @@ async function puFetchTimetable(cookies, { expectedStudentId, signal } = {}) {
  */
 async function puFetchGrades(cookies, semester, options = {}) {
   const deadlineAt = Date.now() + GRADE_FETCH_BUDGET_MS;
+  const canonicalGradeUrl = `https://${MYPU_HOST}${GRADE_PATH}`;
   // 只用既有連線 cookie 走成績 SSO，不送帳密、不重新登入；每一跳都限定在歷年成績範圍內。
   const hopOpts = {
     hopRetries: MAX_TRANSIENT_HOP_RETRIES,
@@ -836,7 +837,8 @@ async function puFetchGrades(cookies, semester, options = {}) {
         const cached = await fetchMypuScoreAll(storedMypu, semester, hopOpts);
         if (!cached.loginPage) {
           const parsed = cached.parsed;
-          if (parsed) return { ...parsed, mypuCookies: cached.cookies };
+          if (parsed?.success) return { ...parsed, mypuCookies: cached.cookies };
+          // A 200 response need not be a grade page; repair the session via the same verified SSO.
         }
       } catch (error) {
         if (isGradeStopError(error)) throw error;
@@ -855,7 +857,7 @@ async function puFetchGrades(cookies, semester, options = {}) {
         const parsedHop = parsePuGradeDocument(hop.data, semester);
         if (parsedHop.success) {
           usableBridge = parsedHop;
-          if (parsedHop.allSemesters.length > 1) return { ...parsedHop, mypuCookies: cookieJar(mypuCookies) };
+          if (hop.url === canonicalGradeUrl) return { ...parsedHop, mypuCookies: cookieJar(mypuCookies) };
         }
       }
       const form = parseCampusAutoPostForm(hop.data, hop.url || `https://${ALCAT_HOST}/`);
@@ -872,7 +874,7 @@ async function puFetchGrades(cookies, semester, options = {}) {
           const parsedPost = parsePuGradeDocument(posted.data, semester);
           if (parsedPost.success) {
             usableBridge = parsedPost;
-            if (parsedPost.allSemesters.length > 1) {
+            if (posted.url === canonicalGradeUrl) {
               return { ...parsedPost, mypuCookies: cookieJar(mypuCookies) };
             }
           }
@@ -884,7 +886,8 @@ async function puFetchGrades(cookies, semester, options = {}) {
       bridgeTransient = isTransientCampusError(e);
     }
 
-    // Keep a valid single-semester bridge result if mypu is unavailable.
+    // A bridge preview may include several semesters, but only the official history page
+    // is the primary source. Keep a recognized preview if that page is unavailable.
     try {
       if (!Object.keys(mypuCookies).length && bridgeTransient) {
         return { success: false, grades: [] };

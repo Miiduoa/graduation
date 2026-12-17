@@ -125,6 +125,45 @@ describe('PU mypu score SSO bridge', () => {
     expect(result.mypuCookies).toEqual({ PHPSESSID: 'mypu-fixture' });
   });
 
+
+  test('does not mistake a multi-semester bridge preview for the complete source', async () => {
+    const extra = '<tr><td>1141</td><td>資訊管理</td><td>資管二A</td><td>必修</td><td>3</td><td>91</td></tr>';
+    const canonical = scoreAllHtml.replace('</table>', extra + '</table>');
+    const requests = mockRequests((options) => {
+      if (options.path.includes('index_chkLogin')) return { html: toNewPltHtml };
+      if (options.path.includes('index_redirect_mypu')) return {
+        html: scoreAllHtml, headers: { 'set-cookie': ['PHPSESSID=mypu-fixture; Path=/'] },
+      };
+      return { html: canonical };
+    });
+    const result = await puFetchGrades({ SID: 'alcat-session' });
+    expect(result.allSemesters).toEqual(expect.arrayContaining(['1151', '1142', '1141']));
+    expect(result.grades).toHaveLength(3);
+    expect(requests.map((row) => `${row.method} ${row.hostname}${row.path}`)).toEqual([
+      `GET alcat.pu.edu.tw${SCORE_BRIDGE_PATH}`,
+      'POST mypu.pu.edu.tw/index_redirect_mypu.php',
+      'GET mypu.pu.edu.tw/score_query/score_all.php',
+    ]);
+  });
+
+  test('repairs a known session once when saved cookies get an unrecognized 200 grade page', async () => {
+    let scoreGets = 0;
+    const requests = mockRequests((options) => {
+      if (options.path.includes('index_chkLogin')) return { html: toNewPltHtml };
+      if (options.path.includes('index_redirect_mypu')) return {
+        status: 302, headers: { location: '/score_query/score_all.php',
+          'set-cookie': ['PHPSESSID=mypu-fresh; Path=/'] },
+      };
+      return { html: ++scoreGets === 1 ? '<p>系統維護中，請稍後再試</p>' : scoreAllHtml };
+    });
+    const result = await puFetchGrades({ SID: 'alcat-session' }, '', { mypuCookies: { PHPSESSID: 'mypu-old' } });
+    expect(result.success).toBe(true);
+    expect(result.allSemesters).toEqual(expect.arrayContaining(['1151', '1142']));
+    expect(scoreGets).toBe(2);
+    expect(requests.filter((row) => row.method === 'POST').map((row) => row.path)).toEqual(['/index_redirect_mypu.php']);
+    expect(requests.every((row) => !row.path.includes('index_check.php'))).toBe(true);
+  });
+
   test('reuses stored mypu cookies so two grade fetches only bridge once', async () => {
     const requests = mockRequests((options) => {
       const hostPath = `${options.hostname}${options.path}`;
