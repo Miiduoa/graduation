@@ -385,7 +385,7 @@ it.each([true, false])('handles the exhibit question on the web inline assistant
     const send = within(screen.getByRole('form', { name: '傳送問題' })).getByRole('button', { name: '送出' });
     expect((send as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(send);
-    await screen.findByText(saved ? /資料庫管理.*130 分鐘/s : /還沒讀到這個帳號在此瀏覽器保存的課表/s);
+    await screen.findByText(saved ? /資料庫管理[\s\S]*130 分鐘/ : /還沒讀到這個帳號在此瀏覽器保存的課表/);
     expect(fetch).not.toHaveBeenCalled();
     expect(answerAssistantPersonalQuestion).not.toHaveBeenCalled();
   } finally {
