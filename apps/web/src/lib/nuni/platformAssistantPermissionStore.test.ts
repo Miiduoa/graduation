@@ -41,7 +41,7 @@ it('returns open defaults only for an existing account without a preference row'
     scope: 'platform-account',
     accountId,
     revision: 0,
-    permissions: createDefaultPlatformAssistantPermissions(),
+    permissions: { ...createDefaultPlatformAssistantPermissions(), submitAssignment: false, submitTronClassHomework: false },
   });
   query.mockResolvedValue([]);
   await expect(store.read(accountId)).rejects.toMatchObject({
@@ -123,7 +123,7 @@ it.skip.each(['production', 'development', 'test'])(
       scope: 'platform-account',
       accountId,
       revision: 0,
-      permissions: createDefaultPlatformAssistantPermissions(),
+      permissions: { ...createDefaultPlatformAssistantPermissions(), submitAssignment: false, submitTronClassHomework: false },
     });
     await expect(store.save(accountId, 0, enabled)).rejects.toMatchObject({ status: 503 });
   },
@@ -244,7 +244,7 @@ it('saves the TronClass homework grant together with the assignment grant', asyn
     [accountId, true, true, true, true, 1]);
 });
 
-it.skip('normalizes a projection without the TronClass column to a disabled grant', async () => {
+it('normalizes a projection without the TronClass column to a disabled grant', async () => {
   const legacy = row(4, true, true, true);
   delete (legacy as { submit_tronclass_homework?: unknown }).submit_tronclass_homework;
   const store = createSqlPlatformAssistantPermissionStore(async () => [legacy]);
@@ -258,7 +258,7 @@ it('does not accept a TronClass save receipt that differs from the explicit choi
     .rejects.toMatchObject({ status: 503 });
 });
 
-it.skip('falls back on the pre-289 schema only when the TronClass grant is explicitly off', async () => {
+it('falls back on the pre-289 schema only when the TronClass grant is explicitly off', async () => {
   const off = vi.fn().mockRejectedValueOnce({ code: '42703' }).mockResolvedValueOnce([row(2, true, true, true, null)]);
   expect((await createSqlPlatformAssistantPermissionStore(off).save(accountId, 1,
     { ...enabled, submitAssignment: true })).permissions.submitTronClassHomework).toBe(false);
@@ -279,19 +279,15 @@ it('tells the client an enabled assignment grant is not available before migrati
     .rejects.toMatchObject({ status: 503, code: 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE' });
 });
 
-it.skip.each([
-  [false, false, false, false],
-  [true, false, true, false],
-  [false, true, false, false],
-  [true, true, true, true],
-])('only offers new-account submission defaults for installed columns (%s, %s)', async (
-  assignment_available, tronclass_available, submitAssignment, submitTronClassHomework,
-) => {
-  const store = createSqlPlatformAssistantPermissionStore(vi.fn().mockResolvedValue([
-    { ...row(null, null, null), assignment_available, tronclass_available },
-  ]));
-  expect(await store.read(accountId)).toMatchObject({
-    revision: 0,
-    permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment, submitTronClassHomework },
-  });
-});
+it.each([[false, false], [true, false], [false, true], [true, true]])(
+  'requires saved submission consent after any migration combination (%s, %s)',
+  async (assignment_available, tronclass_available) => {
+    const store = createSqlPlatformAssistantPermissionStore(vi.fn().mockResolvedValue([
+      { ...row(null, null, null), assignment_available, tronclass_available },
+    ]));
+    expect(await store.read(accountId)).toMatchObject({
+      revision: 0,
+      permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false, submitTronClassHomework: false },
+    });
+  },
+);
