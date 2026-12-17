@@ -22,6 +22,7 @@ export const COURSEWORK_PREVIEW_WINDOW_MS = 7 * 86_400_000;
 export type TodayAgentPanelProps = {
   /** Today already displays the task list; keep its planning picker secondary. */
   compact?: boolean;
+  schoolId?: string;
   tasks: HomeTask[];
   schoolCoursework?: { source: 'tronclass'; tasks: readonly HomeTask[]; loading: boolean; error?: string };
   now: Date | null;
@@ -65,6 +66,13 @@ export function recoverableTodayArrangement(
   return [...tracked].sort((left, right) => (end(right) ?? 0) - (end(left) ?? 0) ||
     right.mutationId.localeCompare(left.mutationId))[0];
 }
+
+const TIMETABLE_RECOVERY: Readonly<Record<string, { title: string; next: string }>> = {
+  SCHEDULE_MISSING: { title: '還沒有已同步的課表', next: '先在我的課表選本學期並同步，或匯入正確的課表，再回來安排。' },
+  SCHEDULE_STALE_TERM: { title: '已同步的課表不是可核對的本學期資料', next: '先在我的課表切換到本學期，確認課程後同步，再回來安排。' },
+  SCHEDULE_MISSING_TIMES: { title: '有課程缺少上課時間', next: '先在我的課表核對本學期，補齊有排課但缺少的星期與時間；不確定時請先核對校方資料。' },
+  SCHEDULE_INCOMPLETE: { title: '目前無法核對已同步的課表', next: '先在我的課表核對學期與同步狀態，再回來安排。' },
+};
 
 const pendingLabels = {
   plan: '正在核對作業期限、已同步課表與個人行程，準備 30 分鐘的安排…',
@@ -253,7 +261,15 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
   const unresolved = Object.values(states).some((state) =>
     ['unknown', 'checking', 'executing', 'conflict', 'absent'].includes(state.status) ||
     (state.status === 'verified' && !isAssistantCalendarActionReady(state)));
-  const blocked = waiting || tracking || !!props.planningBlocked || !!props.pending || activePlan || unresolved;
+  const planningFailure = !cards.length ? props.reply?.steps.find(item =>
+    item.name === 'propose_coursework_study' && item.status === 'error')?.summary : undefined;
+  const timetableRecovery = planningFailure && Object.prototype.hasOwnProperty.call(TIMETABLE_RECOVERY, planningFailure)
+    ? TIMETABLE_RECOVERY[planningFailure] : undefined;
+  const permissionRecovery = planningFailure === 'ASSISTANT_PERMISSION_DENIED'
+    || planningFailure === 'TRONCLASS_AGENT_PERMISSION_REQUIRED';
+  const campusSuffix = props.schoolId ? 'campus=' + encodeURIComponent(props.schoolId) : '';
+  const actionableRecovery = timetableRecovery || permissionRecovery;
+  const blocked = !!actionableRecovery || waiting || tracking || !!props.planningBlocked || !!props.pending || activePlan || unresolved;
   const recoveryTasks = new Map(unique.flatMap(task => {
     const row = clockReady ? recoverableTodayArrangement(task, followups, clock) : null;
     return row ? [[row.mutationId, task] as const] : [];
@@ -305,7 +321,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
               {priorBinding && <p role="status">這份作業有一筆先前連線的安排，請先查看原行程。</p>}
               {tracked.map((row) => arrangement(row))}
             </div>
-            {!tracked.length && <button type="button" className={styles.planButton} disabled={blocked || !!priorBinding}
+            {!tracked.length && !actionableRecovery && <button type="button" className={styles.planButton} disabled={blocked || !!priorBinding}
               aria-label={`替「${task.title}」找 30 分鐘準備時間`}
               onClick={() => props.onPlan(task)}>
               {props.pending === 'plan' && selected ? '正在安排…' : '找 30 分鐘'}
@@ -346,7 +362,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
         <p><time dateTime={brief.dueAt}>{formatTaipeiDateTime(brief.dueAt, { seconds: false })}</time> 截止（台北時間）</p>
         {unresolvedTronClassArrangement(brief.task, followups) && <p role="status">這份作業有一筆先前連線的安排，請先查看原行程。</p>}
         <div className={styles.briefActions}>
-          {!cards.length && <button type="button" className={styles.planButton} disabled={blocked || !!unresolvedTronClassArrangement(brief.task, followups)}
+          {!cards.length && !actionableRecovery && <button type="button" className={styles.planButton} disabled={blocked || !!unresolvedTronClassArrangement(brief.task, followups)}
             onClick={() => props.onPlan(brief.task)}>找準備時段</button>}
           <Link prefetch={false} href={brief.href}>
             查看這份{brief.kind}
@@ -377,7 +393,16 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
       </div>}
 
       {waiting && <p className={styles.message} role="status">正在讀取可安排的課程待辦…</p>}
-      {showReply && props.reply && <div className={styles.result} aria-label="這次代辦結果">
+      {actionableRecovery && <div className={styles.result} role="status" aria-label="安排前要處理的事項">
+        <p><strong>{timetableRecovery?.title ?? '目前沒有安排所需的權限'}</strong></p>
+        <p>{timetableRecovery?.next ?? '請到助理權限確認並儲存，再回來安排。這次沒有建立行程。'}</p>
+        {timetableRecovery ? <div className={styles.briefActions}>
+          <Link prefetch={false} href={'/timetable' + (campusSuffix ? '?' + campusSuffix : '')}>前往本學期課表</Link>
+          <Link prefetch={false} href={'/import?kind=timetable' + (campusSuffix ? '&' + campusSuffix : '')}>匯入課表</Link>
+        </div> : <Link prefetch={false} href={'/settings?section=assistant' +
+          (planningFailure === 'TRONCLASS_AGENT_PERMISSION_REQUIRED' ? '#tronclass-assistant-access' : '')}>開啟助理權限設定</Link>}
+      </div>}
+      {!actionableRecovery && showReply && props.reply && <div className={styles.result} aria-label="這次代辦結果">
         {props.reply.answer && (!props.compact || !cards.length || props.reply.steps.some(item => item.status === 'error')) &&
           <div className={styles.answer}><AssistantMarkdown text={props.reply.answer} /></div>}
         {props.reply.steps.some(item => !props.compact || item.status === 'error') && <ul className={styles.checks} aria-label="本次已執行的檢查">

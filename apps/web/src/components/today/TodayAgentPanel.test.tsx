@@ -832,3 +832,29 @@ it('keeps source verification in operation status without a standing source foot
   expect(screen.queryByText(/來源：目前/)).toBeNull();
   expect(screen.queryByText(/規劃時會重新核對/)).toBeNull();
 });
+
+
+it.each([
+  ['SCHEDULE_MISSING', '還沒有已同步的課表'],
+  ['SCHEDULE_STALE_TERM', '已同步的課表不是可核對的本學期資料'],
+  ['SCHEDULE_MISSING_TIMES', '有課程缺少上課時間'],
+  ['ASSISTANT_PERMISSION_DENIED', '目前沒有安排所需的權限'],
+])('replaces the 30-minute CTA with recovery after %s', (summary, title) => {
+  const initial = props({ schoolId: 'pu' });
+  const view = render(<TodayAgentPanel {...initial} />);
+  const cta = screen.getByRole('button', { name: '替「作業 one」找 30 分鐘準備時間' });
+  fireEvent.click(cta);
+  expect(initial.onPlan).toHaveBeenCalledTimes(1);
+  view.rerender(<TodayAgentPanel {...initial} reply={{ answer: '尚未安排', cards: [],
+    steps: [{ name: 'propose_coursework_study', status: 'error', summary }] }} />);
+  expect(screen.getByText(title)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '替「作業 one」找 30 分鐘準備時間' })).toBeNull();
+  expect(screen.queryByText('這一步尚未完成，請依上方說明處理。')).toBeNull();
+  if (summary === 'ASSISTANT_PERMISSION_DENIED') {
+    expect(screen.getByRole('link', { name: '開啟助理權限設定' }).getAttribute('href')).toBe('/settings?section=assistant');
+  } else {
+    expect(screen.getByRole('link', { name: '前往本學期課表' }).getAttribute('href')).toBe('/timetable?campus=pu');
+    expect(screen.getByRole('link', { name: '匯入課表' }).getAttribute('href')).toBe('/import?kind=timetable&campus=pu');
+  }
+  expect(initial.onConfirm).not.toHaveBeenCalled();
+});

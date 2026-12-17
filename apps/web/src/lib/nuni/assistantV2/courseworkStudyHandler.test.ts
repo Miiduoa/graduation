@@ -144,3 +144,43 @@ it('requires normal model consent when no selected source exists and rejects mal
   expect(f.writes).toHaveLength(0);
   expect(providerCall).not.toHaveBeenCalled();
 });
+
+
+it.each([
+  ['missing', 'SCHEDULE_MISSING'],
+  ['older term', 'SCHEDULE_STALE_TERM'],
+  ['missing times', 'SCHEDULE_MISSING_TIMES'],
+  ['no access', 'ASSISTANT_PERMISSION_DENIED'],
+])('selected 30-minute action never creates a preview with %s', async (mode, stopReason) => {
+  const f = fixtureAdapter();
+  const ledger = await f.adapter.ledger();
+  const adapter = { ...f.adapter, ledger: async () => {
+    if (mode === 'missing') return { ...ledger, records: ledger.records.filter(row => row.kind !== 'timetable') };
+    if (mode === 'older term') return { ...ledger, records: ledger.records.map(row =>
+      row.kind === 'timetable' ? { ...row, academicYear: '114' } : row) };
+    if (mode === 'missing times') return { ...ledger, records: [...ledger.records, {
+      ...ledger.records[0], id: 'fixture-unscheduled', title: '缺時間的課', dayOfWeek: undefined,
+      startTime: undefined, endTime: undefined,
+    }] };
+    return ledger;
+  } };
+  if (mode === 'no access') {
+    vi.mocked(createAdapter).mockReturnValue({
+      adapter: { ...adapter, permissions: async () => ({ createPersonalEvent: false }) as never },
+      principal: async () => ({ platformAccountId: account, isPlatformOperator: false }), apiCalls: () => 0,
+    });
+  } else {
+    vi.mocked(createAdapter).mockReturnValue({
+      adapter, principal: async () => ({ platformAccountId: account, isPlatformOperator: false }), apiCalls: () => 0,
+    });
+  }
+  const binding = { account, session: sessionContext(session), schoolId: ledger.schoolId, conversationId: 'study-coverage' };
+  const response = await handleNuni(request('ask', {
+    schoolId: binding.schoolId, conversationId: binding.conversationId,
+    routeToken: issueRoute(binding, FIXTURE_SECRET), question: '安排這份作業 30 分鐘', history: [],
+    consent: false, studyTarget: target,
+  }), ['assistant', 'ask']);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ stopReason, cards: [], modelCalls: 0 });
+  expect(f.writes).toHaveLength(0);
+});
