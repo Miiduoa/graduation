@@ -34,6 +34,7 @@ const {
 } = require('./generated/shared/puEcampusDataPolicy');
 
 const PU_ECAMPUS_GRADES_SCOPE_CODE = 'PU_ECAMPUS_GRADES_SCOPE';
+const EVALUATION_REQUIRED_CODE = 'PU_GRADES_EVALUATION_REQUIRED';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -66,7 +67,7 @@ const TRANSIENT_NETWORK_CODES = new Set([
 /** Pause, out-of-scope hops and cancellation stop the grade read; they are never retried. */
 function isGradeStopError(error) {
   return error?.code === PU_ECAMPUS_DATA_PAUSED_CODE ||
-    error?.code === PU_ECAMPUS_GRADES_SCOPE_CODE ||
+    error?.code === PU_ECAMPUS_GRADES_SCOPE_CODE || error?.code === EVALUATION_REQUIRED_CODE ||
     error?.name === 'AbortError';
 }
 
@@ -305,6 +306,11 @@ async function requestFollowRedirect(hostname, path, cookies, {
   while ([301, 302, 303, 307, 308].includes(res.status) && res.headers.location) {
     if (redirects >= maxRedirects) throw new Error('Too many campus redirects');
     current = new URL(res.headers.location, current);
+    // A school-owned evaluation redirect is a stop reason, never an allowed grading request.
+    if (scope?.grades && current.protocol === 'https:' && current.hostname === MYPU_HOST &&
+        current.port === '' && !current.username && !current.password && current.pathname === '/grade/grade.php') {
+      throw Object.assign(new Error('School requested course evaluation'), { code: EVALUATION_REQUIRED_CODE });
+    }
     assertCampusUrl(current);
     if (res.status !== 307 && res.status !== 308) {
       currentMethod = 'GET';
@@ -320,6 +326,8 @@ async function requestFollowRedirect(hostname, path, cookies, {
     );
     redirects++;
   }
+  if (scope?.grades && res.status === 200 && isPuCourseEvaluationInterstitial(res.data))
+    throw Object.assign(new Error('School requested course evaluation'), { code: EVALUATION_REQUIRED_CODE });
   return { ...res, url: current.toString() };
 }
 
@@ -397,6 +405,14 @@ function isPuEmptyCourseMessage(text) {
 function hasPuEmptyCourseMessage(html) {
   // 只接受頁面上的明確無課文字，不把腳本中的空狀態文案當作校務結果。
   return puVisibleTextParts(parseFragment(html)).some(isPuEmptyCourseMessage);
+}
+
+/** Only affirmative visible copy from an existing read-only grade response. */
+function isPuCourseEvaluationInterstitial(html) {
+  const raw = String(html || '');
+  if (!raw) return false;
+  const visible = puVisibleTextParts(parseFragment(raw)).join('').normalize('NFKC').replace(/[\s,。.!]/gu, '');
+  return visible.includes('您尚未完成教學評量作業請點選按鈕進行教學評量再進入成績查詢');
 }
 
 function looksLikePuLoginPage(html) {
@@ -912,6 +928,7 @@ async function puFetchGrades(cookies, semester, options = {}) {
       throw error;
     }
   } catch (err) {
+    if (err?.code === EVALUATION_REQUIRED_CODE) return { success: false, grades: [], code: EVALUATION_REQUIRED_CODE };
     const paused = pausedFetchResult(err, { grades: [] });
     if (paused) return paused;
     // Out-of-scope redirects and cancellation map to a plain failure, never session-expired.

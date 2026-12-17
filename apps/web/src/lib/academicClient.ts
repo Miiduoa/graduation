@@ -26,6 +26,7 @@ export class AcademicConnectionError extends Error {
       | 'permission'
       | 'unconfigured'
       | 'connecting'
+      | 'evaluation-required'
       | 'unsaved'
       | 'disabled',
     cause?: unknown,
@@ -78,6 +79,9 @@ async function readAcademicResponse(kind: AcademicKind, uid: string, refresh: bo
       // Checked before status codes: a switched-off reader is never a login problem.
       if (callableDetailCode(details) === 'PU_GRADES_DISABLED') {
         throw new AcademicConnectionError('disabled', cause);
+      }
+      if (kind === 'grades' && callableDetailCode(details) === 'PU_GRADES_EVALUATION_REQUIRED') {
+        throw new AcademicConnectionError('evaluation-required', cause);
       }
       if (callableDetailCode(details) === 'PU_GRADES_NOT_SAVED') {
         throw new AcademicConnectionError('unsaved', cause);

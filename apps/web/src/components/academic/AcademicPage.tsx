@@ -60,6 +60,21 @@ function Records<K extends AcademicKind>(props: RecordsProps<K>) {
   );
 }
 
+function EvaluationRequired({ saved, refresh }: { saved: boolean; refresh: () => Promise<void> }) {
+  return (
+    <section className={styles.status} role="status">
+      <h2>先到 e 校園完成期末課程評量</h2>
+      <p>學校目前未開放這次歷年成績更新。{saved ? '下方仍顯示之前保存的紀錄。' : ''}</p>
+      <div className={styles.actions}>
+        <a className="btn" href={OFFICIAL_ACADEMIC_PORTAL_URL} target="_blank" rel="noopener noreferrer">
+          前往 e 校園<ExternalMark />
+        </a>
+        {!saved && <button className="btn" onClick={() => void refresh()}>完成後更新資料</button>}
+      </div>
+    </section>
+  );
+}
+
 function RecordContent<K extends AcademicKind>({
   kind,
   state,
@@ -82,6 +97,7 @@ function RecordContent<K extends AcademicKind>({
     );
   }
   if (state.status === 'error' || !state.snapshot) {
+    if (state.reason === 'evaluation-required') return <EvaluationRequired saved={false} refresh={refresh} />;
     if (state.reason === 'disabled') {
       return (
         <section className={styles.status} role="status">
@@ -191,6 +207,7 @@ function RecordContent<K extends AcademicKind>({
     : `${formatSemester(records.semester)} · ${count} 筆課程`;
   return (
     <>
+      {state.reason === 'evaluation-required' && <EvaluationRequired saved refresh={refresh} />}
       <section className={styles.source} aria-label="學校資料讀取結果" aria-busy={state.refreshing || undefined}>
         <div className={styles.sourceDetail}>
           <div className={styles.sourceTitle}>
