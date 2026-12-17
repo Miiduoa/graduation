@@ -23,6 +23,7 @@ OUTPUT = ROOT / 'artifacts' / 'ai-workspace'
 SCENARIOS = [
     {'name': 'desktop-light', 'width': 1440, 'height': 1000, 'theme': 'light'},
     {'name': 'desktop-short', 'width': 1440, 'height': 480, 'theme': 'light'},
+    {'name': 'phone-next-class-gap-missing', 'width': 390, 'height': 844, 'theme': 'light', 'nextClassGap': True},
     {'name': 'phone-light', 'width': 390, 'height': 844, 'theme': 'light'},
     {'name': 'small-dark', 'width': 320, 'height': 740, 'theme': 'dark'},
     {'name': 'small-large-text', 'width': 320, 'height': 740, 'theme': 'light', 'text': '200'},
@@ -604,6 +605,23 @@ async def run_scenario(browser, origin, config):
     try:
         query = urlencode({key: config[key] for key in ('theme', 'text', 'motion', 'appMotion', 'coursework') if key in config})
         await page.goto(origin + '/?' + query)
+        if config.get('nextClassGap'):
+            prompt = '請看我的課表，找出下一節課開始前的空檔，告訴我有多久、可以拿來做什麼。'
+            home_input = page.get_by_role('textbox', name='想完成的事', exact=True)
+            await home_input.fill(prompt)
+            await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role('button', name='送出', exact=True).click()
+            panel = page.get_by_role('region', name='nuni 對話', exact=True)
+            await expect(panel.get_by_role('textbox', name='問題', exact=True)).to_have_value(prompt)
+            await expect(panel.get_by_role('checkbox')).not_to_be_checked()
+            await panel.get_by_role('button', name='送出', exact=True).click()
+            await expect(panel.get_by_text(re.compile('還沒讀到這個帳號在此瀏覽器保存的課表'))).to_be_visible()
+            ledger = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+            assert not any(row['path'].endswith('/ask') for row in ledger['requests']), ledger
+            assert not ledger['unexpected'], ledger
+            assert not errors and not console_messages and not external and not unexpected_assets, (errors, console_messages, external, unexpected_assets)
+            report['checks'].append('Exact exhibit prompt states missing timetable without a model call at phone width')
+            report.update({'status': 'passed', 'ledger': ledger})
+            return report
         if config.get('awareness'):
             await check_awareness_settings(page, report)
             ledger = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
