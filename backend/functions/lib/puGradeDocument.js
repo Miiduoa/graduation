@@ -111,6 +111,20 @@ function headerColumns(cells) {
   return fields.title !== undefined && fields.credits !== undefined && fields.score !== undefined ? fields : null;
 }
 
+/** In the school’s five-column history layout each term has its own adjacent paragraph. */
+function precedingParagraphSemester(table) {
+  const siblings = table.parentNode?.childNodes ?? [];
+  const position = siblings.indexOf(table);
+  for (let index = position - 1; index >= 0; index -= 1) {
+    const previous = siblings[index];
+    if (previous.nodeName === '#comment' || (previous.nodeName === '#text' && !cleanText(previous.value))) continue;
+    if (previous.nodeName !== 'p') return '';
+    const match = cleanText(nodeText(previous)).normalize('NFKC').match(/^(\d{2,3})\s*\[\s*([123])\s*\]$/);
+    return match ? match[1] + match[2] : '';
+  }
+  return '';
+}
+
 function isSummaryLabel(label) {
   return /^(?:學期(?:學業)?平均(?:成績|分數)?|平均(?:成績|分數)?|(?:學期)?操行(?:成績)?|系排名|班排名|(?:semester\s+)?average(?:\s+(?:score|grade))?|behavior(?:\s+score)?|(?:department|class)\s+rank(?:ing)?)(?:\s*[（(]|\s*$)/i.test(label);
 }
@@ -153,6 +167,8 @@ function readDocument(html) {
     if (headerIndex < 0) return false;
     recognizedTable = true;
     consumeHeadings(precedingText);
+    const paragraphSemester = precedingParagraphSemester(table);
+    if (paragraphSemester) semester = rememberSemester(paragraphSemester);
     consumeHeadings(rows.slice(0, headerIndex).flat().join(' '));
     const caption = (table.childNodes || []).find(node => node.nodeName === 'caption');
     if (caption) consumeHeadings(nodeText(caption));
