@@ -192,12 +192,15 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     expect(await store.save(a, 3, v2(true))).toMatchObject({ permissions: { submitAssignment: true, submitTronClassHomework: false } });
   });
 
-  it('lets an older client close assignment submission before migration 289', async () => {
+  it('lets older clients retain or close assignment submission without an implicit TronClass grant', async () => {
     await store.save(a, 0, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: true });
     await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_tronclass_homework');
     try {
-      expect(await store.save(a, 1, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false }))
-        .toMatchObject({ revision: 2, permissions: { submitAssignment: false, submitTronClassHomework: false } });
+      expect((await store.read(a)).permissions).toMatchObject({ submitAssignment: true, submitTronClassHomework: false });
+      expect(await store.save(a, 1, { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: true }))
+        .toMatchObject({ revision: 2, permissions: { createPersonalEvent: true, submitAssignment: true, submitTronClassHomework: false } });
+      expect(await store.save(a, 2, { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false }))
+        .toMatchObject({ revision: 3, permissions: { submitAssignment: false, submitTronClassHomework: false } });
     } finally { await db.exec(await readFile(tronClassMigration, 'utf8')); }
   });
 

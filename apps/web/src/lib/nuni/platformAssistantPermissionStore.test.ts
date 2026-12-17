@@ -244,7 +244,7 @@ it('saves the TronClass homework grant together with the assignment grant', asyn
     [accountId, true, true, true, true, 1]);
 });
 
-it.skip('normalizes a projection without the TronClass column to a disabled grant', async () => {
+it('normalizes a projection without the TronClass column to a disabled grant', async () => {
   const legacy = row(4, true, true, true);
   delete (legacy as { submit_tronclass_homework?: unknown }).submit_tronclass_homework;
   const store = createSqlPlatformAssistantPermissionStore(async () => [legacy]);
@@ -258,7 +258,7 @@ it('does not accept a TronClass save receipt that differs from the explicit choi
     .rejects.toMatchObject({ status: 503 });
 });
 
-it.skip('falls back on the pre-289 schema only when the TronClass grant is explicitly off', async () => {
+it('falls back on the pre-289 schema only when the TronClass grant is explicitly off', async () => {
   const off = vi.fn().mockRejectedValueOnce({ code: '42703' }).mockResolvedValueOnce([row(2, true, true, true, null)]);
   expect((await createSqlPlatformAssistantPermissionStore(off).save(accountId, 1,
     { ...enabled, submitAssignment: true })).permissions.submitTronClassHomework).toBe(false);
