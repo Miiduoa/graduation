@@ -738,6 +738,21 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install playwright==1.57.0
+          # This check needs Ubuntu's Chromium dependencies and fonts, not
+          # the runner's Microsoft prod feed. Keep all other APT sources and
+          # normal signature/error handling; restore the source when done.
+          microsoft_source=/etc/apt/sources.list.d/microsoft-prod.list
+          microsoft_backup="$microsoft_source.nuni-disabled"
+          if [[ -f "$microsoft_source" && ! -L "$microsoft_source" ]] && awk '
+            /^[[:space:]]*($|#)/ { next }
+            /^[[:space:]]*deb[[:space:]]+(\[[^]]+\][[:space:]]+)?https:\/\/packages\.microsoft\.com\/ubuntu\/24\.04\/prod\/?[[:space:]]+noble[[:space:]]+main([[:space:]]*(#.*)?)$/ { found = 1; next }
+            { other = 1 }
+            END { exit !(found && !other) }
+          ' "$microsoft_source"; then
+            [[ ! -e "$microsoft_backup" && ! -L "$microsoft_backup" ]]
+            sudo mv -T -- "$microsoft_source" "$microsoft_backup"
+            trap 'sudo mv -T -- "$microsoft_backup" "$microsoft_source"' EXIT
+          fi
           bash scripts/qa/browser/install-playwright.sh --fonts-noto-cjk
 
       - name: Verify built TronClass workspace in Chromium
