@@ -305,7 +305,9 @@ describe('PU mypu score SSO bridge', () => {
       status: 302, headers: { location: 'https://other.test/grade/grade.php' },
     }));
     expect(await puFetchGrades({ SID: 'alcat-session' })).toEqual({ success: false, grades: [] });
-    expect(requests.map((row) => row.path)).toEqual([SCORE_BRIDGE_PATH]);
+    expect(requests.map((row) => `${row.hostname}${row.path}`)).toEqual([
+      `alcat.pu.edu.tw${SCORE_BRIDGE_PATH}`, 'mypu.pu.edu.tw/score_query/score_all.php',
+    ]);
   });
 
   test('stops before requesting a non-allowlisted bridge redirect', async () => {

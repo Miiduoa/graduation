@@ -64,7 +64,7 @@ function EvaluationRequired({ saved, refresh }: { saved: boolean; refresh: () =>
   return (
     <section className={styles.status} role="status">
       <h2>先到 e 校園完成期末課程評量</h2>
-      <p>學校目前未開放這次歷年成績更新。{saved ? '下方仍顯示之前保存的紀錄。' : '這不代表沒有歷年成績。'}</p>
+      <p>學校目前未開放這次歷年成績更新。{saved ? '下方仍顯示之前保存的紀錄。' : ''}</p>
       <div className={styles.actions}>
         <a className="btn" href={OFFICIAL_ACADEMIC_PORTAL_URL} target="_blank" rel="noopener noreferrer">
           前往 e 校園<ExternalMark />
