@@ -27,7 +27,7 @@ import {
   answerSavedClassGapQuery, savedClassGapFollowUp, savedClassGapQuery,
   isSavedClassGapQuestion, isSavedClassGapRefinement, type SavedClassGapQuery,
 } from '../services/savedClassGapQuery';
-import { answerSavedClassQuery, savedClassQuery, type SavedClassRead } from '../services/savedClassQuery';
+import { answerNextSavedClassGap, answerSavedClassQuery, isNextSavedClassGapQuestion, savedClassQuery, type SavedClassRead } from '../services/savedClassQuery';
 import { answerCourseworkReminder, isCourseworkReminderDeclined, isCourseworkReminderQuestion, isListedCourseworkReminder } from './nuniCourseworkReminder';
 import { courseworkSnapshotAnswer } from './nuniCourseworkSnapshot';
 import { answerCourseworkStudyIntent, type CourseworkStudyChoice, type CourseworkStudySelection } from './nuniCourseworkStudyIntent';
@@ -269,7 +269,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.nativeAssignmentDraft || (item.tool === 'native-v2' && !item.nativeReply) || !!item.nativeReply?.dataRead || !!item.nativeReply?.cards.length || !!item.agentReply || !!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'native-v2', 'agent-device'].includes(item.tool ?? ''));
+        (!!item.nativeAssignmentDraft || (item.tool === 'native-v2' && !item.nativeReply) || !!item.nativeReply?.dataRead || !!item.nativeReply?.cards.length || !!item.agentReply || !!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-timetable', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'native-v2', 'agent-device'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -289,6 +289,18 @@ export async function askCampusAssistant(input: {
   if (input.nativeAssistant && (!platform || input.nativeAssistant.scope.accountId !== platform.accountId ||
       input.nativeAssistant.scope.schoolId !== input.scope.schoolId || !input.nativeAssistant.isCurrent()))
     throw new OnDeviceAssistantError('session-changed');
+  if (platform && profile?.id === 'student' && !input.courseworkChoice && !input.courseworkStudyChoice &&
+      isNextSavedClassGapQuestion(original)) {
+    const { collectOnDeviceSchoolContext } =
+      require('../services/onDeviceSchoolContext') as typeof import('../services/onDeviceSchoolContext');
+    const snapshot = await abortableCampusRead(() => collectOnDeviceSchoolContext({
+      uid: '', schoolId: input.scope.schoolId, schoolName: input.schoolName,
+      platformTimetable: platform, includeCurrentClasses: true, includeNextClasses: true,
+    }), input.signal).catch((error: unknown) => { assertNotCancelled(); throw error; });
+    scopeCheck(input, false);
+    assertNotCancelled();
+    return { ...answerNextSavedClassGap(snapshot), source: 'device', hasActions: false };
+  }
   const executionFollowup = platform && input.nativeAssistant && parseAssistantExecutionFollowup(original);
   if (executionFollowup && input.nativeAssistant) {
     if (input.nativeContinuationBlocked) return { source: 'device', tool: 'native-v2', hasActions: false,
