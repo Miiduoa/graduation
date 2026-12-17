@@ -114,6 +114,10 @@ function account(value: string) {
   if (!isPlatformAssistantAccountId(value)) throw new NuniError(401, 'SIGN_IN_REQUIRED');
 }
 
+function defaultsWithoutSavedConsent() {
+  return { ...createDefaultPlatformAssistantPermissions(), submitAssignment: false, submitTronClassHomework: false };
+}
+
 function state(
   accountId: string,
   row: Record<string, unknown>,
@@ -125,18 +129,7 @@ function state(
         (row.submit_assignment !== null && row.submit_assignment !== undefined) ||
         (row.submit_tronclass_homework !== null && row.submit_tronclass_homework !== undefined))
       return unavailable();
-    const defaults = createDefaultPlatformAssistantPermissions();
-    const submitAssignment = defaults.submitAssignment && row.assignment_available === true;
-    return {
-      scope: 'platform-account',
-      accountId,
-      revision: 0,
-      permissions: {
-        ...defaults,
-        submitAssignment,
-        submitTronClassHomework: defaults.submitTronClassHomework && submitAssignment,
-      },
-    };
+    return { scope: 'platform-account', accountId, revision: 0, permissions: defaultsWithoutSavedConsent() };
   }
   try {
     if (typeof row.revision !== 'number' || row.revision < 1) return unavailable();
@@ -273,7 +266,7 @@ export function resolvePlatformAssistantPermissionStore(
           scope: 'platform-account',
           accountId,
           revision: 0,
-          permissions: createDefaultPlatformAssistantPermissions(),
+          permissions: defaultsWithoutSavedConsent(),
         };
       },
       async save() {
