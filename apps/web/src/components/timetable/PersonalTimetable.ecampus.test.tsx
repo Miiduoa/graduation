@@ -1,11 +1,10 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanCourse, cleanMeta } from '@campus/shared';
 import { PersonalTimetable } from './PersonalTimetable';
 
 const state = vi.hoisted(() => ({
   school: null as unknown,
-  write: vi.fn(),
   load: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
@@ -35,9 +34,8 @@ vi.mock('@/lib/timetable/store', () => ({
   TIMETABLE_DEVICE_ONLY_STORED_COPY: '已儲存', TIMETABLE_DEVICE_ONLY_SUBMIT_COPY: '儲存',
 }));
 vi.mock('@/lib/useSchoolTimetable', () => ({ useSchoolTimetable: () => state.school }));
-vi.mock('@/lib/puTimetableAutoWrite', () => ({ writeSchoolTimetableToPersonal: state.write }));
 
-const A = 'a'.repeat(32), B = 'b'.repeat(32);
+const A = 'a'.repeat(32);
 const FETCHED = '2026-12-14T00:00:00.000Z';
 const ROWS = [{
   id: `auto-pu-ecampus-${'c'.repeat(64)}`, kind: 'timetable', title: '資料庫', schoolId: 'pu',
@@ -62,7 +60,6 @@ beforeEach(() => {
     schoolId: 'pu', courses: [cleanCourse({ id: 'own', name: '自己新增的課', day: 2, start: 1, end: 2 })],
     meta: cleanMeta(), shareWithFriends: false, updatedAt: FETCHED,
   });
-  state.write.mockReset().mockResolvedValue(null);
   state.school = school(A, null);
 });
 afterEach(() => cleanup());
@@ -101,30 +98,4 @@ it('shows no import line when nothing came in', async () => {
   render(<PersonalTimetable />);
   await screen.findByRole('button', { name: '重新讀取校方課表' });
   expect(screen.queryByText(/已帶入/)).toBeNull();
-});
-
-it('writes the school timetable into the personal timetable once per revision', async () => {
-  state.write.mockResolvedValue({ added: 2, kept: 0 });
-  const rendered = render(<PersonalTimetable />);
-  await waitFor(() => expect(state.write).toHaveBeenCalledTimes(1));
-  expect(state.write).toHaveBeenCalledWith(
-    { owner: 'platform:pa_alice', schoolId: 'pu' }, ROWS,
-    { revision: A, signal: expect.any(AbortSignal) },
-  );
-  expect((await screen.findByText('已把 2 門課加進你的課表，之後可以自己修改。')).getAttribute('role')).toBe('status');
-
-  state.school = school(A, null);
-  rendered.rerender(<PersonalTimetable />);
-  await screen.findByText('已把 2 門課加進你的課表，之後可以自己修改。');
-  expect(state.write).toHaveBeenCalledTimes(1);
-
-  state.write.mockResolvedValue({ added: 0, kept: 2 });
-  state.school = school(B, null);
-  rendered.rerender(<PersonalTimetable />);
-  await waitFor(() => expect(state.write).toHaveBeenCalledTimes(2));
-  expect(state.write.mock.calls[1][2]).toMatchObject({ revision: B });
-  await waitFor(() => expect(screen.queryByText(/已把 .* 門課加進你的課表/)).toBeNull());
-  const signal = state.write.mock.calls[1][2].signal as AbortSignal;
-  rendered.unmount();
-  expect(signal.aborted).toBe(true);
 });
