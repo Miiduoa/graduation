@@ -1,5 +1,8 @@
 'use client';
 
+import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
+import { isUnscheduledTimetableImport } from '@campus/shared/src/imports/validation';
+import { readPersonalImports } from '@/lib/personalImports';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CourseAccessError } from '@campus/shared/src/courseAccess';
 import { createCourseAccess } from '@campus/shared/src/courseAccessClient';
@@ -462,6 +465,24 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
       } else if (trackedTask(task)) return;
       assertTodayAgentFollowupCapacity(localScope);
       update(run, { selectedTask: task, recoveryMutationId, reply: null, states: {}, previewExpiresAt: null });
+      // A name-only course stays in the device ledger and is intentionally not
+      // uploaded as a scheduled meeting. Do not ask the server to plan around it.
+      const at = new Date(now);
+      const semester = currentSemesterStartUtc(at).getUTCMonth() === 7 ? '1' : '2';
+      let hasLocalMissingTimes = false;
+      try {
+        hasLocalMissingTimes = readPersonalImports(localScope).some(row => {
+          const year = Number(row.academicYear);
+          return isUnscheduledTimetableImport(row) && row.schoolId === scope.schoolId &&
+            row.semester === semester && (year >= 1911 ? year - 1911 : year) === rocSchoolYear(at);
+        });
+      } catch { /* The authenticated planner still verifies its own synced data. */ }
+      if (hasLocalMissingTimes) {
+        update(run, { reply: { answer: '本學期有課程缺少上課時間，沒有建立準備時段。', cards: [],
+          steps: [{ name: 'propose_coursework_study', status: 'error', summary: 'SCHEDULE_MISSING_TIMES' }],
+          dataRead: true } });
+        return;
+      }
       if (task.studyTarget && !validTronClassStudyTask(task)) throw new Error('這份校方作業需要重新讀取。');
       const target = task.studyTarget ?? { workspaceId: task.courseId, taskId: task.id, kind: task.kind ?? 'assignment' };
       let binding = route.current;
@@ -665,7 +686,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
   const reply = hideDraft ? null : !sourceCurrent && state.reply
     ? { ...state.reply, answer: '這筆行事曆操作已送出，可查看原本的處理結果。', steps: [] }
     : state.reply;
-  return <TodayAgentPanel compact={props.compact} tasks={state.ready ? props.tasks : []} now={props.now}
+  return <TodayAgentPanel schoolId={scope.schoolId} compact={props.compact} tasks={state.ready ? props.tasks : []} now={props.now}
     schoolCoursework={props.schoolCoursework}
     loading={props.loading || (!state.ready && !state.error)} error={[props.error, props.partialError, !hideDraft && state.error, state.trackingError].filter(Boolean).join(' ')}
     selectedTaskId={sourceCurrent && selected ? todayAgentTaskKey(selected) : undefined}
