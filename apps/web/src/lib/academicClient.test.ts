@@ -207,3 +207,11 @@ it('expires a stalled token request without sending it after the deadline', asyn
   expect(fetchMock).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('maps a school evaluation gate to an explicit stop rather than re-login', async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+    error: { status: 'FAILED_PRECONDITION', details: { code: 'PU_GRADES_EVALUATION_REQUIRED' } },
+  }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+  await expect(loadAcademicRecords('grades', 'student-a', 'pu', { refresh: true }))
+    .rejects.toMatchObject({ reason: 'evaluation-required' });
+});

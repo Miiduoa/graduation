@@ -666,3 +666,16 @@ it.each(['loading', 'error'] as const)('hides semester grades while the campus c
   expect(screen.getByRole('heading', { name: status === 'loading' ? '正在確認所選校園…' : '暫時無法確認所選校園' })).toBeTruthy();
   expect(loadAcademicRecords).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the last saved grades when the school requires a course evaluation on refresh', async () => {
+  navigation.search += '&tab=semester';
+  vi.mocked(loadAcademicRecords)
+    .mockResolvedValueOnce(grades())
+    .mockRejectedValueOnce(new AcademicConnectionError('evaluation-required'));
+  render(<GradesPage />);
+  expect(await screen.findByText('真實來源科目')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '更新資料' }));
+  expect(await screen.findByText('先到 e 校園完成期末課程評量')).toBeTruthy();
+  expect(screen.getByText('真實來源科目')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '連線 TronClass' })).toBeNull();
+});

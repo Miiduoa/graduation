@@ -264,6 +264,25 @@ describe('PU mypu score SSO bridge', () => {
       .toEqual(['mypu.pu.edu.tw/index_redirect_mypu.php']);
   });
 
+  test('recognizes the official MYPU course evaluation redirect without opening the survey', async () => {
+    const requests = mockRequests((options) => options.path.includes('index_chkLogin')
+      ? { html: toNewPltHtml }
+      : { status: 302, headers: { location: 'https://mypu.pu.edu.tw/grade/grade.php?view=student' } });
+    expect(await puFetchGrades({ SID: 'alcat-session' })).toEqual({
+      success: false, grades: [], code: 'PU_GRADES_EVALUATION_REQUIRED',
+    });
+    expect(requests.map((row) => row.path)).toEqual([SCORE_BRIDGE_PATH, '/index_redirect_mypu.php']);
+    expect(requests.every((row) => !row.path.includes('/grade/grade.php'))).toBe(true);
+  });
+
+  test('does not classify an evaluation lookalike on another host as an official blocker', async () => {
+    const requests = mockRequests(() => ({
+      status: 302, headers: { location: 'https://other.test/grade/grade.php' },
+    }));
+    expect(await puFetchGrades({ SID: 'alcat-session' })).toEqual({ success: false, grades: [] });
+    expect(requests.map((row) => row.path)).toEqual([SCORE_BRIDGE_PATH]);
+  });
+
   test('stops before requesting a non-allowlisted bridge redirect', async () => {
     const requests = mockRequests(() => ({
       status: 302, headers: { location: '/stu_query/query_absence.html' },

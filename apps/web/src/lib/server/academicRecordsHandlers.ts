@@ -196,6 +196,11 @@ export function createAcademicRecordsHandler({
           code: PU_ECAMPUS_DATA_PAUSED_CODE,
         });
       }
+      if (dataType === 'grades' && result.code === 'PU_GRADES_EVALUATION_REQUIRED') {
+        throw new HttpsError('failed-precondition', '學校要求先完成期末課程評量，才能更新歷年成績。', {
+          code: 'PU_GRADES_EVALUATION_REQUIRED',
+        });
+      }
       if (result.code === 'session-expired') reconnect();
       if (result.success !== true || !Array.isArray(result[dataType])) unavailable();
       const nextMypu = dataType === 'grades' ? schoolSessionCookies(result.mypuCookies) : null;

@@ -27,6 +27,7 @@ export type AcademicRecordState<K extends AcademicKind> = {
     | 'permission'
     | 'unconfigured'
     | 'connecting'
+    | 'evaluation-required'
     | 'unsaved'
     | 'disabled';
   error?: unknown;
@@ -84,10 +85,14 @@ export function useAcademicRecords<K extends AcademicKind>(
           const reason = error instanceof AcademicConnectionError ? error.reason : 'unavailable';
           // 更新失敗時不推進時間戳，也不把舊資料當成新的成功結果。
           // 終止性錯誤會停止輪詢。
-          if (current) setState({ scope, status: 'error', reason, error });
+          if (current) setState((previous) =>
+            reason === 'evaluation-required' && previous?.scope === scope && previous.snapshot
+              ? { ...previous, refreshing: false, reason, error }
+              : { scope, status: 'error', reason, error },
+          );
           // Nothing saved yet, or the reader switched off, cannot change by polling:
           // report a terminal outcome so automatic reads stop. A manual refresh unblocks.
-          return reason === 'unsaved' || reason === 'disabled' ? 'unconfigured' : reason;
+          return reason === 'unsaved' || reason === 'disabled' || reason === 'evaluation-required' ? 'unconfigured' : reason;
         }
       },
     });
