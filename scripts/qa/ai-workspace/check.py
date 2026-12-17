@@ -611,10 +611,15 @@ async def run_scenario(browser, origin, config):
             await home_input.fill(prompt)
             await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role('button', name='送出', exact=True).click()
             panel = page.get_by_role('region', name='nuni 對話', exact=True)
-            await expect(panel.get_by_role('textbox', name='問題', exact=True)).to_have_value(prompt)
+            field = panel.get_by_role('textbox', name='問題', exact=True)
+            answer = panel.get_by_text(re.compile('還沒讀到這個帳號在此瀏覽器保存的課表'))
+            await expect(field).to_be_visible()
+            # A local, read-only intent may be dispatched from the home composer.
+            # Only submit again if the assistant is still showing that exact draft.
+            if await field.input_value() == prompt:
+                await panel.get_by_role('button', name='送出', exact=True).click()
+            await expect(answer).to_be_visible()
             await expect(panel.get_by_role('checkbox')).not_to_be_checked()
-            await panel.get_by_role('button', name='送出', exact=True).click()
-            await expect(panel.get_by_text(re.compile('還沒讀到這個帳號在此瀏覽器保存的課表'))).to_be_visible()
             ledger = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
             assert not any(row['path'].endswith('/ask') for row in ledger['requests']), ledger
             assert not ledger['unexpected'], ledger
