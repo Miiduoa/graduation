@@ -226,6 +226,10 @@ describe('local schedule questions', () => {
     localStorage.setItem(deviceKey(), JSON.stringify(saved));
     expect(answer('今天有什麼課').content).not.toContain('資料庫管理');
     expect(answer('明天有什麼課').content).toContain('10:10–11:00　資料庫管理；教室：主顧 999');
+    const gap = answer(nextGapPrompt);
+    expect(gap.content).toContain('主顧 999');
+    expect(gap.content).toContain('不能把跨日時間算成課間空檔');
+    expect(gap.content).not.toContain('08:10');
   });
 
   it('combines manual and imported class records without duplicating an identical meeting', () => {
@@ -261,5 +265,27 @@ describe('local schedule questions', () => {
     expect(afternoon.content).toContain('當天全天活動');
     expect(afternoon.content).not.toContain('跨日讀書');
     expect(afternoon.content).not.toContain('晚上聚會');
+  });
+});
+
+
+const nextGapPrompt = '請看我的課表，找出下一節課開始前的空檔，告訴我有多久、可以拿來做什麼。';
+describe('next class gap evidence', () => {
+  it('uses manual credit-term timetable and Taipei midnight, not the browser timezone', () => {
+    localStorage.setItem(deviceKey(), JSON.stringify(timetable()));
+    expect(answer(nextGapPrompt).content).toContain('460 分鐘');
+  });
+  it('does not reuse a prior-term timetable or infer no classes at the rollover', () => {
+    localStorage.setItem(deviceKey(), JSON.stringify(timetable()));
+    const result = answer(nextGapPrompt, new Date('2027-01-31T16:01:00Z'));
+    expect(result.availability).toBe('unavailable');
+    expect(result.content).toContain('未能確認這個帳號儲存的是本學期課表');
+    expect(result.content).not.toContain('沒有排課');
+  });
+  it('does not treat a later day as a single usable gap', () => {
+    localStorage.setItem(deviceKey(), JSON.stringify(timetable()));
+    const result = answer(nextGapPrompt, new Date('2026-11-12T12:00:00Z'));
+    expect(result.content).toContain('不能把跨日時間算成課間空檔');
+    expect(result.content).not.toMatch(/約有 \d+ 分鐘/);
   });
 });

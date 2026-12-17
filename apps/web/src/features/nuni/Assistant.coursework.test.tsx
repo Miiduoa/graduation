@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useState, type ReactNode } from 'react';
+import { personalImportsStorageKey } from '@/lib/personalImports';
 import { Assistant, Conversation } from './Assistant';
 import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
 import { invalidateTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
@@ -366,4 +367,28 @@ it.each([
   await screen.findByText(expected);
   expect(fetch).not.toHaveBeenCalled();
   expect(answerAssistantPersonalQuestion).not.toHaveBeenCalled();
+});
+
+
+it.each([true, false])('handles the exhibit question on the web inline assistant with timetable saved=%s', async saved => {
+  vi.setSystemTime(new Date('2026-11-12T03:00:00Z'));
+  try {
+    if (saved) localStorage.setItem(personalImportsStorageKey({ owner: 'platform:alice', schoolId: 'pu' }),
+      JSON.stringify({ version: 1, records: [{
+        id: 'expo-gap-class', kind: 'timetable', title: '資料庫管理', schoolId: 'pu',
+        academicYear: '115', semester: '1', dayOfWeek: 4, startTime: '13:10', endTime: '15:00',
+        importedAt: '2026-11-12T03:00:00Z', batchId: 'expo-gap', source: { type: 'paste', line: 1, rawText: '資料庫管理 13:10–15:00' },
+      }] }));
+    render(<InlineAssistant />);
+    fireEvent.change(await screen.findByLabelText('問題'), { target: { value:
+      '請看我的課表，找出下一節課開始前的空檔，告訴我有多久、可以拿來做什麼。' } });
+    const send = within(screen.getByRole('form', { name: '傳送問題' })).getByRole('button', { name: '送出' });
+    expect((send as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(send);
+    await screen.findByText(saved ? /資料庫管理[\s\S]*130 分鐘/ : /還沒讀到這個帳號在此瀏覽器保存的課表/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(answerAssistantPersonalQuestion).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

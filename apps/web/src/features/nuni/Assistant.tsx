@@ -141,6 +141,7 @@ import {
   accountDemoAssistantIntent,
   prepareAccountDemoAssistant,
 } from '@/lib/accountDemoAssistant';
+import { isNextSavedClassGapQuestion } from '@/lib/assistantLocalSchedule';
 import { answerAssistantLocally, localScheduleFollowup } from '@/lib/assistantLocalActions';
 import { answerAssistantPersonalQuestion, personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
@@ -1551,6 +1552,16 @@ function V2Conversation({
       ((selection || tronClassSelection) && taskProfile !== 'student')
     )
       return;
+    if (taskProfile === 'student' && !selection && !tronClassSelection && isNextSavedClassGapQuestion(current)) {
+      const local = answerAssistantLocally(current, localScope);
+      if (local) {
+        setTurns(previous => [...previous, { question: current, taskProfile,
+          reply: { answer: local.content, steps: [], cards: [], local } }]);
+        setQuestion('');
+        setError('');
+        return;
+      }
+    }
     const personalProfileRead = !selection && !tronClassSelection && isPersonalProfileQuestion(current);
     const profileSourceRequested = !selection && !tronClassSelection && hasPersonalProfileRequest(current);
     const transitRead = !selection && !tronClassSelection && parseAssistantTransitRequest(current, schoolId) !== null;

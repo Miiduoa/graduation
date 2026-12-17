@@ -187,6 +187,7 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
     taskProfile !== 'student' &&
     (personal?.kind === 'coursework' ||
       personal?.kind === 'today-priority' ||
+      schedule?.kind === 'next-class-gap' ||
       academic !== null ||
       officialGraduationCredit ||
       canAnswerTronClassQuestion(query));
