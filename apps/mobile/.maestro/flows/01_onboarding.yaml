@@ -93,8 +93,28 @@ tags:
     id: tab-Today
 - takeScreenshot: guest_school_connection
 # 切回「今天」確認分頁切換保留公開內容，再到「我的」使用登入與帳號卡片。
-- tapOn:
-    id: public-tab-Today
+# CI artifact 17355176420 step 038: the tap completed but 課務 remained selected.
+# Retry only while that source screen remains; still require 今天 before entering 我的.
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: public-learn
+            notVisible:
+              id: public-today
+          commands:
+            - tapOn:
+                id: public-tab-Today
+                enabled: true
+                retryTapIfNoChange: true
+            - waitForAnimationToEnd:
+                timeout: 3000
+      - extendedWaitUntil:
+          visible:
+            id: public-today
+          timeout: 20000
 - runFlow: ../helpers/open-public-me.yaml
 - assertVisible:
     id: platform-workspace-start

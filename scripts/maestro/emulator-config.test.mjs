@@ -265,3 +265,23 @@ test('cafeteria flow submits the native search key and still checks filtering an
   assert.match(flow, /assertNotVisible: 'maestro-no-match'\n- assertVisible:\n\s+id: restaurant-segments-all/);
   assert.match(screen, /testID="cafeteria-search"[\s\S]*?returnKeyType="search"[\s\S]*?blurOnSubmit[\s\S]*?onSubmitEditing=\{Keyboard\.dismiss\}/);
 });
+
+test('guest return to Today retries only from the learning tab and requires the actual destination', () => {
+  const flow = readFileSync('apps/mobile/.maestro/flows/01_onboarding.yaml', 'utf8');
+  const segment = flow.slice(flow.indexOf('guest_school_connection'), flow.indexOf('guest_startup'));
+  assert.match(segment, /- retry:\n\s+maxRetries: 2/);
+  assert.match(segment, /visible:\n\s+id: public-learn\n\s+notVisible:\n\s+id: public-today/);
+  assert.match(segment, /id: public-tab-Today\n\s+enabled: true\n\s+retryTapIfNoChange: true/);
+  assert.match(segment, /extendedWaitUntil:\n\s+visible:\n\s+id: public-today\n\s+timeout: 20000\n- runFlow: \.\.\/helpers\/open-public-me\.yaml/);
+});
+
+test('sign-out anchors scrolling above the button and preserves the confirmation boundary', () => {
+  const flow = readFileSync('apps/mobile/.maestro/flows/02_authentication.yaml', 'utf8');
+  const segment = flow.slice(flow.indexOf('authenticated_seeded_profile'), flow.indexOf('signed_out_before_private_link'));
+  assert.match(segment, /id: settings-support\n\s+direction: DOWN\n\s+visibilityPercentage: 100\n\s+centerElement: true/);
+  assert.match(segment, /id: settings-sign-out\n\s+direction: DOWN\n\s+visibilityPercentage: 100\n\s+timeout: 20000/);
+  assert.match(segment, /takeScreenshot: settings_sign_out_before_confirmation[\s\S]+tapOn:\n\s+id: settings-sign-out\n\s+enabled: true/);
+  assert.match(segment, /visible: '確定要登出 TronClass 帳號嗎？不會登出 Google 帳號。'\n\s+timeout: 10000\n- tapOn:\n\s+text: '\^確定登出\$'/);
+  assert.match(segment, /assertNotVisible:\n\s+id: tab-Today[\s\S]+assertNotVisible:\n\s+id: student-today/);
+  assert.doesNotMatch(segment, /optional: true/);
+});
