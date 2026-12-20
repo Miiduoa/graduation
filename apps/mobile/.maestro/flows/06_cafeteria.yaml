@@ -25,7 +25,9 @@ tags: [smoke, cafeteria]
 - tapOn:
     id: cafeteria-search
 - inputText: 'maestro-no-match'
-- hideKeyboard
+# Submit through the native Search/Return key (FieldInput onSubmitEditing).
+# Maestro's swipe-based hideKeyboard can fail on iOS even for a valid input.
+- pressKey: Enter
 # 找不到結果時，空狀態提供「清除篩選」，按下後回到完整清單。
 - extendedWaitUntil:
     visible: '沒有符合的餐廳|尚無餐廳'
@@ -42,7 +44,7 @@ tags: [smoke, cafeteria]
       - tapOn:
           id: cafeteria-search
       - eraseText: 40
-      - hideKeyboard
+      - pressKey: Enter
 - assertNotVisible: 'maestro-no-match'
 - assertVisible:
     id: restaurant-segments-all

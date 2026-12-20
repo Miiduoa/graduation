@@ -63,9 +63,39 @@ function isLegacySeedPlace(
   );
 }
 
-function getPosition(value: Record<string, unknown>): { lat: number; lng: number } | null {
-  const lat = value.lat ?? value.latitude;
-  const lng = value.lng ?? value.longitude;
+const COORDINATE_FIELDS = ['lat', 'lng', 'latitude', 'longitude'] as const;
+type CoordinateField = (typeof COORDINATE_FIELDS)[number];
+
+function hasCoordinateField(
+  value: Record<string, unknown>, key: CoordinateField, allowPrototypeGetters: boolean,
+): boolean {
+  if (Object.prototype.hasOwnProperty.call(value, key)) return true;
+  if (!allowPrototypeGetters) return false;
+  // Firestore GeoPoint exposes latitude/longitude as prototype getters. Do not
+  // accept inherited data properties or fields from Object.prototype.
+  for (let proto = Object.getPrototypeOf(value); proto && proto !== Object.prototype;
+    proto = Object.getPrototypeOf(proto)) {
+    const descriptor = Object.getOwnPropertyDescriptor(proto, key);
+    if (descriptor) return typeof descriptor.get === 'function';
+  }
+  return false;
+}
+
+function getPosition(
+  value: Record<string, unknown>, allowPrototypeGetters: boolean,
+): { lat: number; lng: number } | null {
+  const read = (key: CoordinateField) =>
+    hasCoordinateField(value, key, allowPrototypeGetters) ? value[key] : undefined;
+  const shortLat = read('lat');
+  const longLat = read('latitude');
+  const shortLng = read('lng');
+  const longLng = read('longitude');
+  // Conflicting non-null aliases cannot establish a trustworthy location.
+  // Null legacy fields still permit the alternate spelling to supply a value.
+  if ((shortLat != null && longLat != null && shortLat !== longLat) ||
+      (shortLng != null && longLng != null && shortLng !== longLng)) return null;
+  const lat = shortLat ?? longLat;
+  const lng = shortLng ?? longLng;
   if (
     typeof lat !== 'number' ||
     typeof lng !== 'number' ||
@@ -78,6 +108,12 @@ function getPosition(value: Record<string, unknown>): { lat: number; lng: number
   return { lat, lng };
 }
 
+// Match the Web route identity boundary. Reject malformed IDs; never normalize them.
+function validMapIdentity(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.trim() === value &&
+    value !== '.' && value !== '..' && !value.includes('/');
+}
+
 /** Parse locations published for one school without supplementing missing details. */
 export function parseCampusMapRecord(
   id: string,
@@ -85,21 +121,29 @@ export function parseCampusMapRecord(
   schoolId: string,
 ): CampusMapRecord | null {
   const data = asObject(raw);
-  if (!data || !id || id.includes('/') || !schoolId || schoolId.includes('/')) return null;
+  if (!data || !validMapIdentity(id) || !validMapIdentity(schoolId)) return null;
   if (data.schoolId != null && data.schoolId !== schoolId)
     throw new Error('Invalid map school');
 
   const name = trimmedText(data.name);
   if (!name) return null;
 
-  const hasTopLevelCoordinates = ['lat', 'lng', 'latitude', 'longitude'].some(
-    (key) => Object.prototype.hasOwnProperty.call(data, key),
-  );
-  const source = hasTopLevelCoordinates
-    ? data
-    : asObject(data.location) ?? asObject(data.coordinates);
-  const position = source ? getPosition(source) : null;
+  const location = asObject(data.location);
+  const coordinates = asObject(data.coordinates);
+  // Top-level fields must be own properties; nested SDK values may use getters.
+  // Metadata alone is not a coordinate claim, but incomplete claims are invalid.
+  const claims = [data, location, coordinates].flatMap((value, index) => {
+    const allowPrototypeGetters = index !== 0;
+    if (!value || !COORDINATE_FIELDS.some((key) =>
+      hasCoordinateField(value, key, allowPrototypeGetters))) return [];
+    return [getPosition(value, allowPrototypeGetters)];
+  });
+  const [position, ...alternates] = claims;
   if (!position) return null;
+  // All explicit claims must agree; never fill a partial claim from another.
+  for (const other of alternates) {
+    if (!other || other.lat !== position.lat || other.lng !== position.lng) return null;
+  }
   if (data.isDemo === true || isLegacySeedPlace(schoolId, id, name, position)) return null;
 
   const category = trimmedText(data.category);

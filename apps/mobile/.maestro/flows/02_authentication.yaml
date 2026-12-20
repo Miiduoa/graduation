@@ -107,11 +107,24 @@ tags: [smoke, auth]
       id: settings-current-account
     direction: UP
     timeout: 20000
+# CI artifact 17355176420 step 104: the sign-out row was clipped by the top
+# header (bounds y136–188; settings viewport starts at y174). Center the
+# preceding support row instead, then require the whole sign-out row without
+# a second automatic centering gesture that could scroll past it.
+- scrollUntilVisible:
+    element:
+      id: settings-support
+    direction: DOWN
+    visibilityPercentage: 100
+    centerElement: true
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 2500
 - scrollUntilVisible:
     element:
       id: settings-sign-out
     direction: DOWN
-    centerElement: true
+    visibilityPercentage: 100
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 2500
@@ -120,6 +133,7 @@ tags: [smoke, auth]
 - assertVisible:
     id: settings-sign-out
     enabled: true
+- takeScreenshot: settings_sign_out_before_confirmation
 # Target the accessible pressable itself, not its nested text node.
 - tapOn:
     id: settings-sign-out
