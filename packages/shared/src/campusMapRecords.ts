@@ -64,6 +64,10 @@ function isLegacySeedPlace(
 }
 
 function getPosition(value: Record<string, unknown>): { lat: number; lng: number } | null {
+  // Conflicting non-null aliases cannot establish a trustworthy location.
+  // Null legacy fields still permit the alternate spelling to supply a value.
+  if ((value.lat != null && value.latitude != null && value.lat !== value.latitude) ||
+      (value.lng != null && value.longitude != null && value.lng !== value.longitude)) return null;
   const lat = value.lat ?? value.latitude;
   const lng = value.lng ?? value.longitude;
   if (
@@ -78,6 +82,12 @@ function getPosition(value: Record<string, unknown>): { lat: number; lng: number
   return { lat, lng };
 }
 
+// Match the Web route identity boundary. Reject malformed IDs; never normalize them.
+function validMapIdentity(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.trim() === value &&
+    value !== '.' && value !== '..' && !value.includes('/');
+}
+
 /** Parse locations published for one school without supplementing missing details. */
 export function parseCampusMapRecord(
   id: string,
@@ -85,21 +95,32 @@ export function parseCampusMapRecord(
   schoolId: string,
 ): CampusMapRecord | null {
   const data = asObject(raw);
-  if (!data || !id || id.includes('/') || !schoolId || schoolId.includes('/')) return null;
+  if (!data || !validMapIdentity(id) || !validMapIdentity(schoolId)) return null;
   if (data.schoolId != null && data.schoolId !== schoolId)
     throw new Error('Invalid map school');
 
   const name = trimmedText(data.name);
   if (!name) return null;
 
-  const hasTopLevelCoordinates = ['lat', 'lng', 'latitude', 'longitude'].some(
-    (key) => Object.prototype.hasOwnProperty.call(data, key),
+  const hasCoordinateFields = (value: Record<string, unknown>) =>
+    ['lat', 'lng', 'latitude', 'longitude'].some((key) =>
+      Object.prototype.hasOwnProperty.call(value, key),
+    );
+  const location = asObject(data.location);
+  const coordinates = asObject(data.coordinates);
+  // Only containers that actually declare coordinates participate. Metadata in
+  // a location object must not hide a complete coordinates object.
+  const claims = [data, location, coordinates].filter(
+    (value): value is Record<string, unknown> => value !== null && hasCoordinateFields(value),
   );
-  const source = hasTopLevelCoordinates
-    ? data
-    : asObject(data.location) ?? asObject(data.coordinates);
+  const [source, ...alternates] = claims;
   const position = source ? getPosition(source) : null;
   if (!position) return null;
+  // All explicit claims must agree; never fill a partial claim from another.
+  for (const alternate of alternates) {
+    const other = getPosition(alternate);
+    if (!other || other.lat !== position.lat || other.lng !== position.lng) return null;
+  }
   if (data.isDemo === true || isLegacySeedPlace(schoolId, id, name, position)) return null;
 
   const category = trimmedText(data.category);
