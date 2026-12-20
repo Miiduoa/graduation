@@ -253,3 +253,15 @@ test('PU school picker is lifted out of the tab-bar and home-indicator band befo
   assert.doesNotMatch(helper, /start: 50%, 8\d%/);
   assert.match(helper, /id: school-picker-search/);
 });
+
+test('cafeteria flow submits the native search key and still checks filtering and reset', () => {
+  const flow = readFileSync('apps/mobile/.maestro/flows/06_cafeteria.yaml', 'utf8');
+  const screen = readFileSync('apps/mobile/src/screens/CafeteriaAiFirstScreen.tsx', 'utf8');
+  assert.doesNotMatch(flow, /^\s*- hideKeyboard\s*$/m);
+  assert.match(flow, /inputText: 'maestro-no-match'\n(?:#.*\n)*- pressKey: Enter/);
+  assert.match(flow, /eraseText: 40\n\s+- pressKey: Enter/);
+  assert.match(flow, /visible: '沒有符合的餐廳\|尚無餐廳'/);
+  assert.match(flow, /tapOn: '清除篩選'/);
+  assert.match(flow, /assertNotVisible: 'maestro-no-match'\n- assertVisible:\n\s+id: restaurant-segments-all/);
+  assert.match(screen, /testID="cafeteria-search"[\s\S]*?returnKeyType="search"[\s\S]*?blurOnSubmit[\s\S]*?onSubmitEditing=\{Keyboard\.dismiss\}/);
+});
