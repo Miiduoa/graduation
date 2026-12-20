@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GeoPoint } from 'firebase/firestore';
 import { parseCampusMapRecord } from '@campus/shared/src/campusMapRecords';
 
 // Synthetic data, not a real campus location.
@@ -75,5 +76,38 @@ describe('campus map coordinate containers', () => {
   ])('preserves matching claims and existing formats (%j)', raw => {
     expect(parseCampusMapRecord('library', { name: 'Fixture', ...raw }, 'fixture'))
       .toMatchObject(point);
+  });
+});
+
+describe('Firestore GeoPoint coordinate claims', () => {
+  const point = { lat: 10, lng: 20 };
+  const geo = new GeoPoint(10, 20);
+  it.each([
+    { coordinates: geo },
+    { location: geo },
+    { ...point, coordinates: geo },
+    { location: { label: 'Fixture' }, coordinates: geo },
+    { location: geo, coordinates: new GeoPoint(10, 20) },
+  ])('preserves valid SDK getter claims (%j)', raw => {
+    expect(parseCampusMapRecord('library', { name: 'Fixture', ...raw }, 'fixture'))
+      .toMatchObject(point);
+  });
+  it.each([
+    { ...point, coordinates: new GeoPoint(11, 20) },
+    { ...point, location: new GeoPoint(10, 21) },
+    { location: geo, coordinates: new GeoPoint(10, 21) },
+    { lat: 10, coordinates: geo },
+    { ...point, coordinates: new class { get latitude() { return 10; } }() },
+  ])('rejects conflicting or incomplete SDK getter claims (%j)', raw => {
+    expect(parseCampusMapRecord('library', { name: 'Fixture', ...raw }, 'fixture')).toBeNull();
+  });
+  it('does not count inherited data properties as nested coordinate claims', () => {
+    const coordinates = Object.create({ latitude: 11, longitude: 21 });
+    expect(parseCampusMapRecord('library', { name: 'Fixture', ...point, coordinates }, 'fixture'))
+      .toMatchObject(point);
+  });
+  it('does not complete a top-level claim with inherited coordinates', () => {
+    const data = Object.assign(Object.create({ longitude: 20 }), { name: 'Fixture', lat: 10 });
+    expect(parseCampusMapRecord('library', data, 'fixture')).toBeNull();
   });
 });
