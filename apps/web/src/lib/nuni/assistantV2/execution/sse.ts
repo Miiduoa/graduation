@@ -46,7 +46,7 @@ export function streamRun(
   return new ReadableStream<Uint8Array>({
     start(controller) {
       handles.timer = setInterval(() => {
-        if (finished) return;
+        if (finished || (controller.desiredSize ?? 0) <= 0) return;
         try {
           controller.enqueue(encoder.encode(': heartbeat\n\n'));
         } catch {

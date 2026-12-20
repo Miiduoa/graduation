@@ -81,6 +81,23 @@ describe('streamRun', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('does not queue repeated heartbeats behind a paused reader', async () => {
+    vi.useFakeTimers();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    async function* slow(): AsyncGenerator<ProgressEvent, void, undefined> {
+      await gate;
+      yield { type: 'run_finished', runId: 'r', completed: 0 };
+    }
+    const stream = streamRun(slow(), { heartbeatMs: 15_000 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    release();
+    const text = await readAll(stream);
+    expect(text.match(/: heartbeat\n\n/g)).toHaveLength(1);
+    expect(text).toContain('event: run_finished');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('closes when the abort signal fires', async () => {
     const controller = new AbortController();
     async function* hanging(): AsyncGenerator<ProgressEvent, void, undefined> {
