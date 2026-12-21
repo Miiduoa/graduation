@@ -381,13 +381,19 @@ const fullJobs = () => [...FULL_RELEASE_CI_JOBS.map((name) => job(name)),
   job('Deploy Firebase backend', 'completed', 'skipped')];
 const releaseTarget = { ...target, GH_TOKEN: 'test-token' };
 
-function releaseRequest({ first = mainRun(), second = first, jobs = fullJobs(), finalSha = sha } = {}) {
+function releaseRequest({ first = mainRun(), second = first, jobs = fullJobs(), finalSha = sha,
+  codeqlFirst = mainRun({ id: 19 }), codeqlSecond = codeqlFirst,
+  codeqlJobs = [job('Analyze (javascript-typescript)')], codeqlStatus = 200, codeqlJobsStatus = 200,
+  codeqlTotal = codeqlJobs.length } = {}) {
   let runReads = 0;
+  let codeqlReads = 0;
   let mainReads = 0;
   return async (url) => {
     if (url.endsWith('/branches/main')) return { status: 200, body: { commit: { sha: mainReads++ ? finalSha : sha } } };
     if (url.includes('/actions/workflows/ci.yml/runs?')) return { status: 200, body: { workflow_runs: [runReads++ ? second : first] } };
+    if (url.includes('/actions/workflows/codeql.yml/runs?')) return { status: codeqlStatus, body: { workflow_runs: codeqlFirst ? [codeqlReads++ ? codeqlSecond : codeqlFirst] : [] } };
     if (url.includes('/actions/runs/9/jobs?')) return { status: 200, body: jobsBody(jobs) };
+    if (url.includes('/actions/runs/19/jobs?')) return { status: codeqlJobsStatus, body: { total_count: codeqlTotal, jobs: codeqlJobs } };
     throw new Error('Unexpected release gate request');
   };
 }
@@ -422,6 +428,34 @@ test('production gate refuses a changed run, rerun attempt, or advanced main dur
     await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ second })));
   }
   await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ finalSha: 'b'.repeat(40) })));
+});
+
+
+test('production gate refuses absent, unsuccessful or unrelated CodeQL evidence', async () => {
+  for (const codeqlFirst of [null, ...[
+    { conclusion: 'failure' }, { conclusion: 'cancelled' }, { conclusion: 'skipped' },
+    { status: 'in_progress', conclusion: null }, { run_attempt: undefined },
+    { head_sha: 'b'.repeat(40) }, { head_branch: 'feature' }, { event: 'schedule' },
+  ].map(patch => mainRun({ id: 19, ...patch }))]) {
+    await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ codeqlFirst })), /CodeQL/);
+  }
+  await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ codeqlStatus: 403 })), /CodeQL/);
+});
+
+test('production gate checks all CodeQL analysis jobs and fails closed on unreadable evidence', async () => {
+  const analyze = 'Analyze (javascript-typescript)';
+  for (const codeqlJobs of [[], [job(analyze, 'completed', 'failure')],
+    [job(analyze, 'completed', 'skipped')], [job(analyze), job(analyze)]]) {
+    await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ codeqlJobs })));
+  }
+  await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ codeqlTotal: 2 })));
+  await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ codeqlJobsStatus: 403 })), /CodeQL/);
+});
+
+test('production gate refuses changed CodeQL run or attempt during validation', async () => {
+  for (const codeqlSecond of [mainRun({ id: 20 }), mainRun({ id: 19, run_attempt: 2 })]) {
+    await assert.rejects(() => requireMainAndCi(releaseTarget, releaseRequest({ codeqlSecond })), /CodeQL attempt changed/);
+  }
 });
 
 test('every ci.yml job is classified and all validation jobs gate production', () => {

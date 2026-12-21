@@ -263,29 +263,41 @@ export async function requireMainAndCi(env, request = getJson) {
     const main = await request(`${base}/branches/main`, { headers });
     if (main.status !== 200 || main.body?.commit?.sha !== expected) fail('The main branch advanced; rerun against the new revision after its CI passes.');
   };
-  const verifyRun = async () => {
-    const runs = await request(`${base}/actions/workflows/ci.yml/runs?head_sha=${expected}&event=push&per_page=100`, { headers });
+  const verifyRun = async (workflow, label) => {
+    const runs = await request(`${base}/actions/workflows/${workflow}/runs?head_sha=${expected}&event=push&per_page=100`, { headers });
     const latest = runs.status === 200 ? latestPushRun(runs.body, expected) : null;
     if (!latest || !Number.isSafeInteger(latest.id) || !Number.isSafeInteger(latest.run_attempt) || latest.run_attempt < 1) {
-      fail('No identifiable push CI attempt exists for this exact main revision.');
+      fail(`No identifiable push ${label} attempt exists for this exact main revision.`);
     }
     if (latest.status !== 'completed' || latest.conclusion !== 'success') {
-      fail('The latest main push CI workflow must be completed successfully before Web release.');
+      fail(`The latest main push ${label} workflow must be completed successfully before Web release.`);
     }
     return latest;
   };
+  const workflows = [
+    { file: 'ci.yml', label: 'CI', required: FULL_RELEASE_CI_JOBS },
+    { file: 'codeql.yml', label: 'CodeQL', required: ['Analyze (javascript-typescript)'] },
+  ];
   await verifyMain();
-  const latest = await verifyRun();
-  const jobs = await request(`${base}/actions/runs/${latest.id}/jobs?filter=latest&per_page=100`, { headers });
-  if (jobs.status !== 200) fail('Could not read every job of the latest CI run for this main revision.');
-  const count = requireWebJobs(jobs.body, FULL_RELEASE_CI_JOBS);
-  // A rerun may replace the attempt during job retrieval. Never mix attempts.
-  const confirmed = await verifyRun();
-  if (confirmed.id !== latest.id || confirmed.run_attempt !== latest.run_attempt) {
-    fail('The latest main push CI attempt changed during release validation.');
+  const evidence = [];
+  for (const workflow of workflows) {
+    const latest = await verifyRun(workflow.file, workflow.label);
+    const jobs = await request(`${base}/actions/runs/${latest.id}/jobs?filter=latest&per_page=100`, { headers });
+    if (jobs.status !== 200) fail(`Could not read every job of the latest ${workflow.label} run for this main revision.`);
+    const count = requireWebJobs(jobs.body, workflow.required);
+    evidence.push({ ...workflow, latest, count });
+  }
+  // A rerun may replace either attempt during evidence retrieval. Never mix attempts.
+  for (const { file, label, latest } of evidence) {
+    const confirmed = await verifyRun(file, label);
+    if (confirmed.id !== latest.id || confirmed.run_attempt !== latest.run_attempt) {
+      fail(`The latest main push ${label} attempt changed during release validation.`);
+    }
   }
   await verifyMain();
-  console.log(`Verified full main push CI run ${latest.id} attempt ${latest.run_attempt} and ${count} passing required jobs for ${expected}.`);
+  for (const { label, latest, count } of evidence) {
+    console.log(`Verified full main push ${label} run ${latest.id} attempt ${latest.run_attempt} and ${count} passing required jobs for ${expected}.`);
+  }
 }
 
 async function main() {
