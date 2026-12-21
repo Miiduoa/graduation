@@ -9,8 +9,8 @@
     "jose": "^5.9.6"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261019.1",
+    "@cloudflare/workers-types": "^5.20261216.1",
     "typescript": "^5.7.3",
-    "wrangler": "4.152.0"
+    "wrangler": "4.176.0"
   }
 }
