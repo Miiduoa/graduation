@@ -32,6 +32,8 @@ updates:
           - "@react-native-*/*"
           - "@react-navigation/*"
           - "jest-expo"
+          - "jest"
+          - "@types/jest"
           - "@testing-library/react-native"
           - "@testing-library/jest-native"
           - "llama.rn"

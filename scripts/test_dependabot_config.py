@@ -35,7 +35,7 @@ class DependabotConfigTest(unittest.TestCase):
                  '@react-native-firebase/app', '@react-native-community/netinfo',
                  '@react-navigation/native', '@types/react', '@types/react-dom',
                  'react-test-renderer', '@testing-library/react-native', 'llama.rn',
-                 'metro', 'metro-config']
+                 'metro', 'metro-config', 'jest', '@types/jest']
         for name in names:
             for level in ('major', 'minor', 'patch'):
                 with self.subTest(name=name, level=level):
