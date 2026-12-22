@@ -13,6 +13,37 @@ updates:
     # 此目錄使用 pnpm；Dependabot 會依 lockfile 處理。
     versioning-strategy: increase
     groups:
+      # SDK-coupled version updates must be reviewed together, including majors.
+      # This is grouping, not a compatibility check or permission to merge.
+      native-sdk:
+        applies-to: version-updates
+        patterns:
+          - "expo"
+          - "expo-*"
+          - "@expo/*"
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+          - "react-test-renderer"
+          - "react-native"
+          - "react-native-*"
+          - "@react-native/*"
+          - "@react-native-*/*"
+          - "@react-navigation/*"
+          - "jest-expo"
+          - "jest"
+          - "@types/jest"
+          - "@testing-library/react-native"
+          - "@testing-library/jest-native"
+          - "llama.rn"
+          - "metro"
+          - "metro-*"
+          - "@react-native-community/*"
+        update-types:
+          - major
+          - minor
+          - patch
       pnpm-patch-minor:
         patterns:
           - "*"
