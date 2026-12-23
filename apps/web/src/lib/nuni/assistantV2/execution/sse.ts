@@ -26,8 +26,11 @@ export function streamRun(
   const iterator = source[Symbol.asyncIterator]();
   const handles: { timer?: ReturnType<typeof setInterval>; onAbort?: () => void } = {};
   let finished = false;
+  let sourceClosing = false;
 
   const closeSource = () => {
+    if (sourceClosing) return;
+    sourceClosing = true;
     try {
       void Promise.resolve(iterator.return?.()).catch(() => undefined);
     } catch {

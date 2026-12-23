@@ -148,6 +148,35 @@ describe('streamRun', () => {
     },
   );
 
+  it.each(['abort-then-cancel', 'cancel-then-abort'] as const)(
+    'returns the source only once with a queued heartbeat (%s)',
+    async (operation) => {
+      vi.useFakeTimers();
+      const controller = new AbortController();
+      const close = vi.fn(async () => ({ done: true as const, value: undefined }));
+      const source: AsyncIterable<ProgressEvent> = {
+        [Symbol.asyncIterator]() {
+          return {
+            next: () => new Promise<IteratorResult<ProgressEvent>>(() => undefined),
+            return: close,
+          };
+        },
+      };
+      const reader = streamRun(source, { signal: controller.signal, heartbeatMs: 15_000 }).getReader();
+      await vi.advanceTimersByTimeAsync(15_000);
+      if (operation === 'abort-then-cancel') {
+        controller.abort();
+        expect(close).toHaveBeenCalledTimes(1);
+        await reader.cancel();
+      } else {
+        await reader.cancel();
+        controller.abort();
+      }
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it('reports source errors as a generic error event', async () => {
     async function* broken(): AsyncGenerator<ProgressEvent, void, undefined> {
       yield { type: 'run_started', runId: 'r', totalSteps: 1, resumed: false };
