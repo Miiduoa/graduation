@@ -26,9 +26,16 @@ export function streamRun(
   const iterator = source[Symbol.asyncIterator]();
   const handles: { timer?: ReturnType<typeof setInterval>; onAbort?: () => void } = {};
   let finished = false;
+  let sourceClosing = false;
 
   const closeSource = () => {
-    void Promise.resolve(iterator.return?.()).catch(() => undefined);
+    if (sourceClosing) return;
+    sourceClosing = true;
+    try {
+      void Promise.resolve(iterator.return?.()).catch(() => undefined);
+    } catch {
+      // A custom iterator may throw before returning a promise.
+    }
   };
 
   const finish = (controller?: ReadableStreamDefaultController<Uint8Array>) => {
@@ -46,7 +53,7 @@ export function streamRun(
   return new ReadableStream<Uint8Array>({
     start(controller) {
       handles.timer = setInterval(() => {
-        if (finished) return;
+        if (finished || (controller.desiredSize ?? 0) <= 0) return;
         try {
           controller.enqueue(encoder.encode(': heartbeat\n\n'));
         } catch {

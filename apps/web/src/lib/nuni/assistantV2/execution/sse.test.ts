@@ -81,6 +81,23 @@ describe('streamRun', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('does not queue repeated heartbeats behind a paused reader', async () => {
+    vi.useFakeTimers();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    async function* slow(): AsyncGenerator<ProgressEvent, void, undefined> {
+      await gate;
+      yield { type: 'run_finished', runId: 'r', completed: 0 };
+    }
+    const stream = streamRun(slow(), { heartbeatMs: 15_000 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    release();
+    const text = await readAll(stream);
+    expect(text.match(/: heartbeat\n\n/g)).toHaveLength(1);
+    expect(text).toContain('event: run_finished');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('closes when the abort signal fires', async () => {
     const controller = new AbortController();
     async function* hanging(): AsyncGenerator<ProgressEvent, void, undefined> {
@@ -102,6 +119,63 @@ describe('streamRun', () => {
     );
     expect(text).toBe('');
   });
+
+  it.each(['pre-abort', 'live-abort', 'cancel'] as const)(
+    'releases resources when iterator.return throws synchronously (%s)',
+    async (operation) => {
+      vi.useFakeTimers();
+      const controller = new AbortController();
+      const close = vi.fn(() => { throw new Error('source cleanup failed'); });
+      const source: AsyncIterable<ProgressEvent> = {
+        [Symbol.asyncIterator]() {
+          return {
+            next: () => new Promise<IteratorResult<ProgressEvent>>(() => undefined),
+            return: close,
+          };
+        },
+      };
+      if (operation === 'pre-abort') controller.abort();
+      const reader = streamRun(source, { signal: controller.signal }).getReader();
+      if (operation === 'cancel') {
+        await reader.cancel();
+      } else {
+        const pending = reader.read();
+        if (operation === 'live-abort') controller.abort();
+        expect((await pending).done).toBe(true);
+      }
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it.each(['abort-then-cancel', 'cancel-then-abort'] as const)(
+    'returns the source only once with a queued heartbeat (%s)',
+    async (operation) => {
+      vi.useFakeTimers();
+      const controller = new AbortController();
+      const close = vi.fn(async () => ({ done: true as const, value: undefined }));
+      const source: AsyncIterable<ProgressEvent> = {
+        [Symbol.asyncIterator]() {
+          return {
+            next: () => new Promise<IteratorResult<ProgressEvent>>(() => undefined),
+            return: close,
+          };
+        },
+      };
+      const reader = streamRun(source, { signal: controller.signal, heartbeatMs: 15_000 }).getReader();
+      await vi.advanceTimersByTimeAsync(15_000);
+      if (operation === 'abort-then-cancel') {
+        controller.abort();
+        expect(close).toHaveBeenCalledTimes(1);
+        await reader.cancel();
+      } else {
+        await reader.cancel();
+        controller.abort();
+      }
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
 
   it('reports source errors as a generic error event', async () => {
     async function* broken(): AsyncGenerator<ProgressEvent, void, undefined> {
