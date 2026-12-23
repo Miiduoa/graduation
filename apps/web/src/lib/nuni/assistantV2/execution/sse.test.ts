@@ -120,6 +120,34 @@ describe('streamRun', () => {
     expect(text).toBe('');
   });
 
+  it.each(['pre-abort', 'live-abort', 'cancel'] as const)(
+    'releases resources when iterator.return throws synchronously (%s)',
+    async (operation) => {
+      vi.useFakeTimers();
+      const controller = new AbortController();
+      const close = vi.fn(() => { throw new Error('source cleanup failed'); });
+      const source: AsyncIterable<ProgressEvent> = {
+        [Symbol.asyncIterator]() {
+          return {
+            next: () => new Promise<IteratorResult<ProgressEvent>>(() => undefined),
+            return: close,
+          };
+        },
+      };
+      if (operation === 'pre-abort') controller.abort();
+      const reader = streamRun(source, { signal: controller.signal }).getReader();
+      if (operation === 'cancel') {
+        await reader.cancel();
+      } else {
+        const pending = reader.read();
+        if (operation === 'live-abort') controller.abort();
+        expect((await pending).done).toBe(true);
+      }
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it('reports source errors as a generic error event', async () => {
     async function* broken(): AsyncGenerator<ProgressEvent, void, undefined> {
       yield { type: 'run_started', runId: 'r', totalSteps: 1, resumed: false };

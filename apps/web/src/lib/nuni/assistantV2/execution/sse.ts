@@ -28,7 +28,11 @@ export function streamRun(
   let finished = false;
 
   const closeSource = () => {
-    void Promise.resolve(iterator.return?.()).catch(() => undefined);
+    try {
+      void Promise.resolve(iterator.return?.()).catch(() => undefined);
+    } catch {
+      // A custom iterator may throw before returning a promise.
+    }
   };
 
   const finish = (controller?: ReadableStreamDefaultController<Uint8Array>) => {
