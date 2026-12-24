@@ -46,3 +46,20 @@ export function assertConfiguredRuntimeUser(imageUser, rootfs) {
   }
   assert.equal(gid, '1000', 'Configured runtime primary GID must be 1000');
 }
+
+// Only the final image config declares the default runtime identity.
+export function loadImageUser(path) {
+  const raw = JSON.parse(readFileSync(path, 'utf8'));
+  if (Array.isArray(raw)) {
+    assert.equal(raw.length, 1, 'Expected exactly one image inspection record');
+  }
+  const record = Array.isArray(raw) ? raw[0] : raw;
+  assert.ok(record && typeof record === 'object' && !Array.isArray(record), 'Invalid image config');
+  const keys = ['config', 'Config'].filter(key => Object.hasOwn(record, key));
+  assert.equal(keys.length, 1, 'Expected exactly one final image config (config or Config)');
+  const config = record[keys[0]];
+  assert.ok(config && typeof config === 'object' && !Array.isArray(config), 'Invalid final image config');
+  const user = Object.hasOwn(config, 'User') ? config.User : undefined;
+  assert.ok(typeof user === 'string' && user.trim() !== '' && user === user.trim(), 'Missing or invalid final image User');
+  return user;
+}

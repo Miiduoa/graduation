@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertConfiguredRuntimeUser, passwdEntries } from './runtime-user-contract.mjs';
+import { assertConfiguredRuntimeUser, loadImageUser, passwdEntries } from './runtime-user-contract.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(here, 'source.json'), 'utf8'));
@@ -87,16 +87,6 @@ function report(fs) {
       ].map((n) => [n, versions(fs, n)]),
     ),
   };
-}
-
-function loadImageUser(path) {
-  const raw = JSON.parse(readFileSync(path, 'utf8'));
-  const first = Array.isArray(raw) ? raw[0] : raw;
-  const user = first?.config?.User ?? first?.Config?.User ?? first?.container_config?.User;
-  if (user == null || String(user).trim() === '') {
-    throw new Error(`${path} 沒有映像設定的 User`);
-  }
-  return String(user);
 }
 
 function walkEntries(dir, prefix = '') {

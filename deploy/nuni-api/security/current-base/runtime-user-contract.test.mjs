@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assertConfiguredRuntimeUser } from './runtime-user-contract.mjs';
+import { assertConfiguredRuntimeUser, loadImageUser } from './runtime-user-contract.mjs';
 
 const passwd = 'root:x:0:0:root:/root:/bin/sh\nnode:x:1000:1000:node:/home/node:/bin/sh\n';
 const group = 'root:x:0:\nnode:x:1000:\napp:x:1000:\n';
@@ -46,4 +46,32 @@ test('reject duplicate passwd names', t => {
 });
 for (const user of ['node:', 'node:1000:0', ':1000']) {
   test(`reject malformed ${user}`, t => assert.throws(() => run(t, user), /Invalid/));
+}
+
+function loadFixture(t, value) {
+  const root = mkdtempSync(join(tmpdir(), 'nuni-image-config-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, 'config.json');
+  writeFileSync(file, JSON.stringify(value));
+  return loadImageUser(file);
+}
+for (const [label, input] of [
+  ['crane image config', { config: { User: 'node' } }],
+  ['docker inspect', [{ Config: { User: 'node' } }]],
+  ['legacy builder fields ignored', { Config: { User: 'node' }, container_config: { User: 'root' } }],
+]) {
+  test(`read final user from ${label}`, t => assert.equal(loadFixture(t, input), 'node'));
+}
+for (const [label, input] of [
+  ['builder-only user', { container_config: { User: 'node' } }],
+  ['missing final user', { config: {}, container_config: { User: 'node' } }],
+  ['conflicting final config keys', { config: { User: 'node' }, Config: { User: 'root' } }],
+  ['multiple image records', [{ Config: { User: 'node' } }, { Config: { User: 'root' } }]],
+  ['empty image records', []],
+  ['blank final user', { config: { User: '' } }],
+  ['non-string final user', { config: { User: 1000 } }],
+  ['padded final user', { config: { User: ' node ' } }],
+  ['null record', null],
+]) {
+  test(`reject ${label}`, t => assert.throws(() => loadFixture(t, input)));
 }
