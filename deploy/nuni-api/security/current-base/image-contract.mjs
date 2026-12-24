@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertConfiguredRuntimeUser, loadImageUser, passwdEntries } from './runtime-user-contract.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(here, 'source.json'), 'utf8'));
@@ -54,16 +55,6 @@ function versions(fs, name) {
   return [...out].sort();
 }
 
-function passwdEntries(fs) {
-  const map = new Map();
-  for (const line of readFileSync(join(fs, 'etc/passwd'), 'utf8').split('\n')) {
-    if (!line || line.startsWith('#')) continue;
-    const [name, , uid, gid] = line.split(':');
-    if (name) map.set(name, { uid, gid });
-  }
-  return map;
-}
-
 function report(fs) {
   const users = passwdEntries(fs);
   const nodeUser = users.get('node');
@@ -96,40 +87,6 @@ function report(fs) {
       ].map((n) => [n, versions(fs, n)]),
     ),
   };
-}
-
-function loadImageUser(path) {
-  const raw = JSON.parse(readFileSync(path, 'utf8'));
-  const first = Array.isArray(raw) ? raw[0] : raw;
-  const user = first?.config?.User ?? first?.Config?.User ?? first?.container_config?.User;
-  if (user == null || String(user).trim() === '') {
-    throw new Error(`${path} 沒有映像設定的 User`);
-  }
-  return String(user);
-}
-
-function assertConfiguredRuntimeUser(imageUser, fs) {
-  const [nameOrUid, group] = imageUser.split(':');
-  const users = passwdEntries(fs);
-  let uid;
-  if (/^\d+$/.test(nameOrUid)) {
-    uid = nameOrUid;
-  } else {
-    const ent = users.get(nameOrUid);
-    assert.ok(ent, `映像設定的 User ${imageUser} 在 /etc/passwd 找不到`);
-    uid = ent.uid;
-  }
-  assert.equal(nameOrUid === 'node' || uid === '1000' ? '1000' : uid, '1000', `映像設定的 User 必須是 node 或 uid 1000，實際是 ${imageUser}`);
-  assert.equal(uid, '1000', `映像設定的 User ${imageUser} 對應 uid 必須是 1000`);
-  if (group !== undefined && group !== '') {
-    if (/^\d+$/.test(group)) {
-      assert.equal(group, '1000', `映像設定的群組必須是 1000，實際是 ${imageUser}`);
-    } else {
-      const ent = users.get(group);
-      assert.ok(ent, `映像設定的群組 ${group} 在 /etc/passwd 找不到`);
-      assert.equal(ent.gid, '1000', `映像設定的群組 ${group} 對應 gid 必須是 1000`);
-    }
-  }
 }
 
 function walkEntries(dir, prefix = '') {
