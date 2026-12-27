@@ -10,9 +10,10 @@ export function usePrivateMedia(value: string | null | undefined, scope?: string
 
   useEffect(() => {
     if (!isPrivateFileObjectPath(request.value)) return;
+    const controller = new AbortController();
     let active = true;
     let objectUrl: string | undefined;
-    void resolvePrivateMedia(request.value)
+    void resolvePrivateMedia(request.value, controller.signal)
       .then((media) => {
         if (!active) return;
         const url = media instanceof Blob ? (objectUrl = URL.createObjectURL(media)) : media;
@@ -23,6 +24,7 @@ export function usePrivateMedia(value: string | null | undefined, scope?: string
       });
     return () => {
       active = false;
+      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [request]);

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { render, waitFor } from '@testing-library/react-native';
+import { act, render, waitFor } from '@testing-library/react-native';
 import { usePrivateMedia } from '../../services/usePrivateMedia';
 import { resolvePrivateMedia } from '../../services/privateFiles';
 import { cachePrivateBlob } from '../../services/privateFileCache';
@@ -34,4 +34,31 @@ test('unavailable private files show a placeholder', async () => {
   const view = render(<Media value="schools/pu/stories/s/image" />);
   await waitFor(() => expect(resolvePrivateMedia).toHaveBeenCalled());
   expect(view.getByText('佔位')).toBeTruthy();
+});
+
+
+test('does not reuse a disposed cache URI when switching A to B to A', async () => {
+  const a = 'groups/a/cover.png';
+  const b = 'groups/b/cover.png';
+  const dispose = jest.fn(async () => {});
+  let finishB!: (media: Blob) => void;
+  let finishA!: (media: null) => void;
+  jest.mocked(resolvePrivateMedia)
+    .mockResolvedValueOnce(new Blob(['A'], { type: 'image/png' }))
+    .mockReturnValueOnce(new Promise(resolve => { finishB = resolve; }))
+    .mockReturnValueOnce(new Promise(resolve => { finishA = resolve; }));
+  jest.mocked(cachePrivateBlob).mockResolvedValueOnce({ uri: 'file:///cache/old-a.png', dispose });
+  const view = render(<Media value={a} />);
+  await waitFor(() => expect(view.getByText('file:///cache/old-a.png')).toBeTruthy());
+  view.rerender(<Media value={b} />);
+  expect(dispose).toHaveBeenCalledTimes(1);
+  view.rerender(<Media value={a} />);
+  expect(view.getByText('佔位')).toBeTruthy();
+  await act(async () => { finishB(new Blob(['B'])); });
+  expect(cachePrivateBlob).toHaveBeenCalledTimes(1);
+  expect(view.getByText('佔位')).toBeTruthy();
+  await act(async () => { finishA(null); });
+  expect(view.getByText('佔位')).toBeTruthy();
+  view.unmount();
+  expect(dispose).toHaveBeenCalledTimes(1);
 });

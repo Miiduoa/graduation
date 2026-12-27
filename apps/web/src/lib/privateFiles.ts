@@ -42,9 +42,12 @@ async function requestPrivateFile(
   action: 'upload' | 'download' | 'finalize' | 'claim',
   path: string,
   extra: Record<string, unknown> = {},
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
+  signal?.throwIfAborted();
   if (!privateFilesEnabled()) unavailable();
   const token = await idToken();
+  signal?.throwIfAborted();
   const response = await fetch(privateFileApiPath(), {
     method: 'POST',
     headers: {
@@ -53,8 +56,10 @@ async function requestPrivateFile(
     },
     body: JSON.stringify({ action, path, ...extra }),
     cache: 'no-store',
+    ...(signal ? { signal } : {}),
   });
   const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  signal?.throwIfAborted();
   if (response.status === 503) unavailable(503);
   if (!response.ok) {
     if (response.status === 429) throw Object.assign(new Error(PRIVATE_FILE_UPLOAD_RATE_MESSAGE), { statusCode: 429, source: 'api' });
@@ -68,8 +73,9 @@ async function issueTicket(
   action: 'upload' | 'download',
   path: string,
   extra: Record<string, unknown> = {},
+  signal?: AbortSignal,
 ): Promise<PrivateFileTicket> {
-  const payload = await requestPrivateFile(action, path, extra);
+  const payload = await requestPrivateFile(action, path, extra, signal);
   if (
     typeof payload.path !== 'string' ||
     typeof payload.url !== 'string' ||
@@ -124,12 +130,14 @@ export async function uploadPrivateFile(input: {
   return { path: ticket.path };
 }
 
-export async function downloadPrivateFile(path: string): Promise<Blob> {
-  const ticket = await issueTicket('download', path);
+export async function downloadPrivateFile(path: string, signal?: AbortSignal): Promise<Blob> {
+  const ticket = await issueTicket('download', path, {}, signal);
+  signal?.throwIfAborted();
   const response = await fetch(ticket.url, {
     method: ticket.method,
     headers: ticket.headers,
     cache: 'no-store',
+    ...(signal ? { signal } : {}),
   });
   if (!response.ok) throw Object.assign(new Error('File request failed'), { statusCode: response.status, source: 'object' });
   return response.blob();
@@ -139,8 +147,8 @@ import { isPrivateFileObjectPath } from '@campus/shared/src/privateFileMedia';
 export { isPrivateFileObjectPath } from '@campus/shared/src/privateFileMedia';
 import { resolvePrivateFileMedia } from '@campus/shared/src/privateFileMedia';
 
-export async function resolvePrivateMedia(value: string | null | undefined): Promise<string | Blob | null> {
-  return resolvePrivateFileMedia(value, privateFilesEnabled(), downloadPrivateFile);
+export async function resolvePrivateMedia(value: string | null | undefined, signal?: AbortSignal): Promise<string | Blob | null> {
+  return resolvePrivateFileMedia(value, privateFilesEnabled(), downloadPrivateFile, signal);
 }
 
 export { assertPrivateFileNamespace } from '@campus/shared/src/privateFileMedia';

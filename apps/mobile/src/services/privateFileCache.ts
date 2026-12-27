@@ -13,6 +13,13 @@ export async function cachePrivateBlob(
   if (!FileSystem.cacheDirectory) throw new Error('暫時無法儲存檔案');
   const safe = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
   const uri = `${FileSystem.cacheDirectory}private-${Date.now()}-${Math.random().toString(36).slice(2)}-${safe}`;
-  await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
-  return { uri, dispose: () => FileSystem.deleteAsync(uri, { idempotent: true }) };
+  const dispose = () => FileSystem.deleteAsync(uri, { idempotent: true });
+  try {
+    await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
+  } catch (error) {
+    // A native write can fail after creating a partial private file.
+    try { await dispose(); } catch { /* Preserve the original write error. */ }
+    throw error;
+  }
+  return { uri, dispose };
 }

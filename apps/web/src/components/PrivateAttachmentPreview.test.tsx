@@ -51,7 +51,7 @@ describe('M71 private attachment preview', () => {
     render(<PrivateAttachment path={path} />);
     expect(api.resolve).not.toHaveBeenCalled();
     await press(/預覽/);
-    expect(api.resolve).toHaveBeenCalledWith(path);
+    expect(api.resolve).toHaveBeenCalledWith(path, expect.any(AbortSignal));
     expect(screen.getByRole('dialog', { name: '附件預覽' })).toBeTruthy();
     expect(screen.getByText('第 1 頁，共 2 頁')).toBeTruthy();
     expect(screen.getByRole('button', { name: '上一頁' }).hasAttribute('disabled')).toBe(true);
@@ -67,6 +67,7 @@ describe('M71 private attachment preview', () => {
     expect(api.resolve).toHaveBeenCalledTimes(1);
     expect(document.querySelector('iframe, object, embed, a')).toBeNull();
     await press('關閉視窗');
+    expect(api.resolve.mock.calls[0][1].aborted).toBe(true);
     expect(api.unsubscribe).toHaveBeenCalledOnce();
     expect(api.openPdf.mock.calls[0][1].aborted).toBe(true);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -114,7 +115,10 @@ describe('M71 private attachment preview', () => {
     api.resolve.mockReturnValue(pending.promise);
     const view = render(<PrivateAttachment path={path} />);
     await press(/預覽/);
+    const signal = api.resolve.mock.calls[0][1] as AbortSignal;
+    expect(signal.aborted).toBe(false);
     view.rerender(<PrivateAttachment path={path.replace('report', 'other')} />);
+    expect(signal.aborted).toBe(true);
     await act(async () => pending.resolve(pdf()));
     expect(api.openPdf).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();

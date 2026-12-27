@@ -39,7 +39,7 @@ it.each(['groups/g/cover.png', 'groups/g/cover.12345678-1234-1234-1234-123456789
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   const view = render(<Media value={path} />);
   await waitFor(() => expect(screen.getByText('blob:cover')).toBeTruthy());
-  expect(state.resolve).toHaveBeenCalledWith(path);
+  expect(state.resolve).toHaveBeenCalledWith(path, expect.any(AbortSignal));
   view.unmount();
 });
 
@@ -85,4 +85,17 @@ it('shows a meaningful preview as loading, then handles a decode failure without
   expect(screen.getByRole('status').textContent).toBe('照片暫時無法顯示');
   view.rerender(<PrivateImage {...props} alt="" />);
   expect(screen.queryByRole('status')).toBeNull();
+});
+
+it('aborts the previous download when switching files and the current one on unmount', () => {
+  state.resolve.mockReturnValueOnce(new Promise(() => {})).mockReturnValueOnce(new Promise(() => {}));
+  const view = render(<Media value="groups/a/cover.png" />);
+  const first = state.resolve.mock.calls.at(-1)![1] as AbortSignal;
+  expect(first.aborted).toBe(false);
+  view.rerender(<Media value="groups/b/cover.png" />);
+  const second = state.resolve.mock.calls.at(-1)![1] as AbortSignal;
+  expect(first.aborted).toBe(true);
+  expect(second.aborted).toBe(false);
+  view.unmount();
+  expect(second.aborted).toBe(true);
 });

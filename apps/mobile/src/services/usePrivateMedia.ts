@@ -1,17 +1,16 @@
 import { cachePrivateBlob } from './privateFileCache';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { isPrivateFileObjectPath, resolvePrivateMedia } from './privateFiles';
 
 export function usePrivateMedia(value: string | null | undefined) {
-  const [result, setResult] = useState<{ value: typeof value; url: string | null }>({
-    value: null,
-    url: null,
-  });
+  // A previous request can refer to a cache file already removed by cleanup.
+  const request = useMemo(() => ({ value }), [value]);
+  const [result, setResult] = useState<{ request: typeof request; url: string | null } | null>(null);
   useEffect(() => {
-    if (!isPrivateFileObjectPath(value)) return;
+    if (!isPrivateFileObjectPath(request.value)) return;
     let active = true;
     let cached: Awaited<ReturnType<typeof cachePrivateBlob>> | undefined;
-    void resolvePrivateMedia(value)
+    void resolvePrivateMedia(request.value)
       .then(async (media) => {
         if (!active) return;
         if (media instanceof Blob) {
@@ -23,19 +22,19 @@ export function usePrivateMedia(value: string | null | undefined) {
           }
         }
         const url = cached?.uri ?? (typeof media === 'string' ? media : null);
-        if (active) setResult({ value, url });
+        if (active) setResult({ request, url });
       })
       .catch(() => {
-        if (active) setResult({ value, url: null });
+        if (active) setResult({ request, url: null });
       });
     return () => {
       active = false;
       void cached?.dispose().catch(() => {});
     };
-  }, [value]);
+  }, [request]);
   return value && !isPrivateFileObjectPath(value)
     ? value
-    : result.value === value
+    : result?.request === request
       ? result.url
       : null;
 }
