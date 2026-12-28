@@ -9,21 +9,26 @@ export function isPrivateFileObjectPath(value: unknown): value is string {
 export async function resolvePrivateFileMedia<T>(
   value: string | null | undefined,
   enabled: boolean,
-  download: (path: string) => Promise<T>,
+  download: (path: string, signal?: AbortSignal) => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<string | T | null> {
-  if (!value) return null;
+  if (!value || signal?.aborted) return null;
   if (!isPrivateFileObjectPath(value)) return value;
   if (!enabled) return null;
+  const load = () => signal ? download(value, signal) : download(value);
   try {
-    return await download(value);
+    const media = await load();
+    return signal?.aborted ? null : media;
   } catch (error) {
+    if (signal?.aborted) return null;
     const failure = error as { statusCode?: number; source?: string };
     const status = failure?.statusCode;
     const transient = error instanceof TypeError || (status !== undefined && status >= 500 && status <= 599) ||
       (failure?.source === 'object' && status === 403);
     if (!transient) return null;
     try {
-      return await download(value);
+      const media = await load();
+      return signal?.aborted ? null : media;
     } catch {
       return null;
     }

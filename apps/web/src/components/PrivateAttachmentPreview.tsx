@@ -13,7 +13,7 @@ const ACTIVE_PDF = /\/(?:JavaScript|JS|Launch|AA|XFA|RichMedia|EmbeddedFile|Subm
 
 async function loadPreview(path: string, name: string, signal: AbortSignal): Promise<Preview> {
   if (!isPrivateFileObjectPath(path)) throw new Error('Invalid source');
-  const media = await resolvePrivateMedia(path);
+  const media = await resolvePrivateMedia(path, signal);
   signal.throwIfAborted();
   if (!(media instanceof Blob) || !media.size) throw new Error('Unavailable');
   const mime = media.type.split(';')[0].trim().toLowerCase();
