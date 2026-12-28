@@ -8,6 +8,22 @@ function checkCacheAbort(signal?: AbortSignal): void {
   if (signal?.aborted) throw cacheAbortError();
 }
 
+// FileReader produces standard, padded Base64. Check the encoded size and
+// alphabet without allocating a second decoded copy of the private file.
+function matchesBlobSize(encoded: string, size: number): boolean {
+  if (encoded.length !== Math.ceil(size / 3) * 4) return false;
+  const padding = (3 - size % 3) % 3;
+  const dataLength = encoded.length - padding;
+  if (padding && encoded.slice(dataLength) !== '='.repeat(padding)) return false;
+  if (/[^A-Za-z0-9+/]/.test(encoded.slice(0, dataLength))) return false;
+  if (padding) {
+    // RFC 4648: unused bits in the final sextet must be zero.
+    const last = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.indexOf(encoded[dataLength - 1]);
+    if ((last & (padding === 2 ? 15 : 3)) !== 0) return false;
+  }
+  return true;
+}
+
 export async function cachePrivateBlob(
   blob: Blob,
   filename: string,
@@ -36,12 +52,16 @@ export async function cachePrivateBlob(
       const result = reader.result;
       const separator = typeof result === 'string' ? result.indexOf(',') : -1;
       if (typeof result !== 'string' || separator < 0 ||
-          !/^data:[^,]*;base64$/i.test(result.slice(0, separator)) ||
-          (blob.size > 0 && separator === result.length - 1)) {
+          !/^data:[^,]*;base64$/i.test(result.slice(0, separator))) {
         reject(new Error('無法讀取檔案'));
         return;
       }
-      resolve(result.slice(separator + 1));
+      const encoded = result.slice(separator + 1);
+      if (!matchesBlobSize(encoded, blob.size)) {
+        reject(new Error('無法讀取檔案'));
+        return;
+      }
+      resolve(encoded);
     });
     reader.onerror = () => finish(() => reject(new Error('無法讀取檔案')));
     reader.onabort = () => finish(() => reject(cacheAbortError()));

@@ -77,7 +77,19 @@ test('cancels encoding even when native abort never emits an event', async () =>
   } finally { global.FileReader = original; }
 });
 
-test.each([null, 'not-a-data-url', 'data:text/plain,private', 'data:text/plain;base64,'])('rejects invalid native data URL %s before writing', async (result) => {
+test.each([
+  null,
+  'not-a-data-url',
+  'data:text/plain,private',
+  'data:text/plain;base64,',
+  'data:text/plain;base64,!!!!!!!!!!==',
+  'data:text/plain;base64,cHJpdmF0',
+  'data:text/plain;base64,cHJpdmF0ZWFh',
+  'data:text/plain;base64,cHJp=mF0ZQ==',
+  'data:text/plain;base64,cHJpdmF0ZXE=',
+  'data:text/plain;base64,cHJpdmF0ZR==',
+  'data:text/plain;base64,cHJpdmF0ZQ',
+])('rejects invalid native data URL %s before writing', async (result) => {
   const original = global.FileReader;
   const reader = { result, onload: null as (() => void) | null, onerror: null, onabort: null,
     readAsDataURL: () => reader.onload?.(), abort: jest.fn() };
@@ -99,5 +111,31 @@ test('allows an explicitly empty data URL for an empty blob', async () => {
     const cached = await cachePrivateBlob(new Blob([]), 'empty.txt');
     expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(cached.uri, '', { encoding: 'base64' });
     await cached.dispose();
+  } finally { global.FileReader = original; }
+});
+
+// Same-length data with nonzero unused pad bits must not reach native storage.
+test.each([
+  { data: 'a', encoded: 'YQ==', valid: true },
+  { data: 'a', encoded: 'YR==', valid: false },
+  { data: 'ab', encoded: 'YWI=', valid: true },
+  { data: 'ab', encoded: 'YWJ=', valid: false },
+])('checks canonical padding for $encoded', async ({ data, encoded, valid }) => {
+  const original = global.FileReader;
+  const reader = { result: `data:text/plain;base64,${encoded}`, onload: null as (() => void) | null,
+    onerror: null, onabort: null, readAsDataURL: () => reader.onload?.(), abort: jest.fn() };
+  global.FileReader = jest.fn(() => reader) as unknown as typeof FileReader;
+  try {
+    const pending = cachePrivateBlob(new Blob([data]), 'media.txt');
+    if (!valid) {
+      await expect(pending).rejects.toThrow('無法讀取檔案');
+      expect(FileSystem.writeAsStringAsync).not.toHaveBeenCalled();
+      expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
+      return;
+    }
+    const cached = await pending;
+    expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(cached.uri, encoded, { encoding: 'base64' });
+    await cached.dispose();
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith(cached.uri, { idempotent: true });
   } finally { global.FileReader = original; }
 });
