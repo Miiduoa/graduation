@@ -8,14 +8,15 @@ export function usePrivateMedia(value: string | null | undefined) {
   const [result, setResult] = useState<{ request: typeof request; url: string | null } | null>(null);
   useEffect(() => {
     if (!isPrivateFileObjectPath(request.value)) return;
+    const controller = new AbortController();
     let active = true;
     let cached: Awaited<ReturnType<typeof cachePrivateBlob>> | undefined;
-    void resolvePrivateMedia(request.value)
+    void resolvePrivateMedia(request.value, controller.signal)
       .then(async (media) => {
         if (!active) return;
         if (media instanceof Blob) {
           const extension = media.type.split('/')[1]?.replace(/[^a-zA-Z0-9]/g, '') || 'bin';
-          cached = await cachePrivateBlob(media, `media.${extension}`);
+          cached = await cachePrivateBlob(media, `media.${extension}`, controller.signal);
           if (!active) {
             await cached.dispose().catch(() => {});
             return;
@@ -29,6 +30,7 @@ export function usePrivateMedia(value: string | null | undefined) {
       });
     return () => {
       active = false;
+      controller.abort();
       void cached?.dispose().catch(() => {});
     };
   }, [request]);

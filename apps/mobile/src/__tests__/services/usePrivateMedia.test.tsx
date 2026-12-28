@@ -62,3 +62,51 @@ test('does not reuse a disposed cache URI when switching A to B to A', async () 
   view.unmount();
   expect(dispose).toHaveBeenCalledTimes(1);
 });
+
+test('aborts only stale requests during A to B to A and on unmount', async () => {
+  const a = 'groups/a/cover.png';
+  const b = 'groups/b/cover.png';
+  const requests: { signal: AbortSignal | undefined; finish: (media: Blob | null) => void }[] = [];
+  jest.mocked(resolvePrivateMedia).mockImplementation((_path, signal) =>
+    new Promise(resolve => { requests.push({ signal, finish: resolve }); }));
+  const view = render(<Media value={a} />);
+  await waitFor(() => expect(requests).toHaveLength(1));
+  expect(requests[0].signal?.aborted).toBe(false);
+  view.rerender(<Media value={b} />);
+  await waitFor(() => expect(requests).toHaveLength(2));
+  expect(requests[0].signal?.aborted).toBe(true);
+  expect(requests[1].signal?.aborted).toBe(false);
+  view.rerender(<Media value={a} />);
+  await waitFor(() => expect(requests).toHaveLength(3));
+  expect(requests[1].signal?.aborted).toBe(true);
+  expect(requests[2].signal?.aborted).toBe(false);
+  expect(new Set(requests.map(r => r.signal)).size).toBe(3);
+  await act(async () => { requests[0].finish(new Blob(['stale A'])); requests[1].finish(new Blob(['stale B'])); });
+  expect(cachePrivateBlob).not.toHaveBeenCalled();
+  expect(view.getByText('佔位')).toBeTruthy();
+  view.unmount();
+  expect(requests[2].signal?.aborted).toBe(true);
+  await act(async () => { requests[2].finish(new Blob(['late A'])); });
+  expect(cachePrivateBlob).not.toHaveBeenCalled();
+});
+
+test('same value keeps the active request; switching to an HTTPS URL aborts it', async () => {
+  const a = 'groups/a/cover.png';
+  const url = 'https://example.com/image';
+  let finish!: (media: Blob) => void;
+  jest.mocked(resolvePrivateMedia).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const view = render(<Media value={a} />);
+  await waitFor(() => expect(resolvePrivateMedia).toHaveBeenCalledTimes(1));
+  const signal = jest.mocked(resolvePrivateMedia).mock.calls[0][1];
+  expect(signal?.aborted).toBe(false);
+  view.rerender(<Media value={a} />);
+  expect(resolvePrivateMedia).toHaveBeenCalledTimes(1);
+  expect(signal?.aborted).toBe(false);
+  view.rerender(<Media value={url} />);
+  expect(signal?.aborted).toBe(true);
+  expect(view.getByText(url)).toBeTruthy();
+  await act(async () => { finish(new Blob(['stale'])); });
+  expect(cachePrivateBlob).not.toHaveBeenCalled();
+  expect(view.getByText(url)).toBeTruthy();
+  view.unmount();
+});

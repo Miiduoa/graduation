@@ -36,3 +36,68 @@ test('keeps a successful cache entry until the caller disposes it', async () => 
   await cached.dispose();
   expect(FileSystem.deleteAsync).toHaveBeenCalledWith(cached.uri, { idempotent: true });
 });
+
+test('does not write or delete a file when already cancelled', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await expect(cachePrivateBlob(new Blob(['private']), 'media.txt', controller.signal))
+    .rejects.toMatchObject({ name: 'AbortError' });
+  expect(FileSystem.writeAsStringAsync).not.toHaveBeenCalled();
+  expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
+});
+
+test('removes a file if cancellation occurs during the native write', async () => {
+  const controller = new AbortController();
+  jest.mocked(FileSystem.writeAsStringAsync).mockImplementationOnce(async () => {
+    controller.abort();
+  });
+  await expect(cachePrivateBlob(new Blob(['private']), 'media.txt', controller.signal))
+    .rejects.toMatchObject({ name: 'AbortError' });
+  const [uri] = jest.mocked(FileSystem.writeAsStringAsync).mock.calls[0];
+  expect(FileSystem.deleteAsync).toHaveBeenCalledTimes(1);
+  expect(FileSystem.deleteAsync).toHaveBeenCalledWith(uri, { idempotent: true });
+});
+
+
+test('cancels encoding even when native abort never emits an event', async () => {
+  const original = global.FileReader;
+  const controller = new AbortController();
+  const reader = { onload: null, onerror: null, onabort: null,
+    readAsDataURL: jest.fn(), abort: jest.fn() };
+  global.FileReader = jest.fn(() => reader) as unknown as typeof FileReader;
+  try {
+    const pending = cachePrivateBlob(new Blob(['private']), 'media.txt', controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(reader.abort).toHaveBeenCalledTimes(1);
+    expect(reader.onload).toBeNull();
+    expect(reader.onerror).toBeNull();
+    expect(reader.onabort).toBeNull();
+    expect(FileSystem.writeAsStringAsync).not.toHaveBeenCalled();
+  } finally { global.FileReader = original; }
+});
+
+test.each([null, 'not-a-data-url', 'data:text/plain,private', 'data:text/plain;base64,'])('rejects invalid native data URL %s before writing', async (result) => {
+  const original = global.FileReader;
+  const reader = { result, onload: null as (() => void) | null, onerror: null, onabort: null,
+    readAsDataURL: () => reader.onload?.(), abort: jest.fn() };
+  global.FileReader = jest.fn(() => reader) as unknown as typeof FileReader;
+  try {
+    await expect(cachePrivateBlob(new Blob(['private']), 'media.txt')).rejects.toThrow('無法讀取檔案');
+    expect(FileSystem.writeAsStringAsync).not.toHaveBeenCalled();
+    expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
+    expect(reader.onload).toBeNull();
+  } finally { global.FileReader = original; }
+});
+
+test('allows an explicitly empty data URL for an empty blob', async () => {
+  const original = global.FileReader;
+  const reader = { result: 'data:;base64,', onload: null as (() => void) | null, onerror: null, onabort: null,
+    readAsDataURL: () => reader.onload?.(), abort: jest.fn() };
+  global.FileReader = jest.fn(() => reader) as unknown as typeof FileReader;
+  try {
+    const cached = await cachePrivateBlob(new Blob([]), 'empty.txt');
+    expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(cached.uri, '', { encoding: 'base64' });
+    await cached.dispose();
+  } finally { global.FileReader = original; }
+});

@@ -54,13 +54,21 @@ async function idToken(): Promise<string> {
   return user.getIdToken();
 }
 
+// React Native's AbortSignal may not expose throwIfAborted().
+function checkDownloadAbort(signal?: AbortSignal): void {
+  if (signal?.aborted) throw Object.assign(new Error('Download aborted'), { name: 'AbortError' });
+}
+
 async function requestPrivateFile(
   action: 'upload' | 'download' | 'finalize' | 'claim',
   path: string,
   extra: Record<string, unknown> = {},
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
+  checkDownloadAbort(signal);
   if (!isSupabaseFileStorageEnabled()) unavailable();
   const token = await idToken();
+  checkDownloadAbort(signal);
   const response = await fetch(privateFileApiUrl(), {
     method: 'POST',
     headers: {
@@ -68,6 +76,7 @@ async function requestPrivateFile(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ action, path, ...extra }),
+    ...(signal ? { signal } : {}),
   });
   const payload = (await response.json().catch(() => ({}))) as {
     error?: unknown;
@@ -79,6 +88,7 @@ async function requestPrivateFile(
     maxBytes?: unknown;
     requiresFinalize?: unknown;
   };
+  checkDownloadAbort(signal);
   if (response.status === 503) unavailable(503);
   if (!response.ok) {
     if (response.status === 429) throw Object.assign(new Error(PRIVATE_FILE_UPLOAD_RATE_MESSAGE), { statusCode: 429, source: 'api' });
@@ -92,8 +102,9 @@ async function issueTicket(
   action: 'upload' | 'download',
   path: string,
   extra: Record<string, unknown> = {},
+  signal?: AbortSignal,
 ): Promise<PrivateFileTicket> {
-  const payload = await requestPrivateFile(action, path, extra);
+  const payload = await requestPrivateFile(action, path, extra, signal);
   if (
     typeof payload.path !== 'string' ||
     typeof payload.url !== 'string' ||
@@ -148,22 +159,27 @@ export async function uploadPrivateFile(input: {
   return { path: ticket.path };
 }
 
-export async function downloadPrivateFile(path: string): Promise<Blob> {
-  const ticket = await issueTicket('download', path);
+export async function downloadPrivateFile(path: string, signal?: AbortSignal): Promise<Blob> {
+  const ticket = await issueTicket('download', path, {}, signal);
+  checkDownloadAbort(signal);
   const response = await fetch(ticket.url, {
     method: ticket.method,
     headers: ticket.headers,
+    ...(signal ? { signal } : {}),
   });
+  checkDownloadAbort(signal);
   if (!response.ok) throw Object.assign(new Error('File request failed'), { statusCode: response.status, source: 'object' });
-  return response.blob();
+  const blob = await response.blob();
+  checkDownloadAbort(signal);
+  return blob;
 }
 
 import { isPrivateFileObjectPath } from '@campus/shared/src/privateFileMedia';
 export { isPrivateFileObjectPath } from '@campus/shared/src/privateFileMedia';
 import { resolvePrivateFileMedia } from '@campus/shared/src/privateFileMedia';
 
-export async function resolvePrivateMedia(value: string | null | undefined): Promise<string | Blob | null> {
-  return resolvePrivateFileMedia(value, isSupabaseFileStorageEnabled(), downloadPrivateFile);
+export async function resolvePrivateMedia(value: string | null | undefined, signal?: AbortSignal): Promise<string | Blob | null> {
+  return resolvePrivateFileMedia(value, isSupabaseFileStorageEnabled(), downloadPrivateFile, signal);
 }
 
 export { assertPrivateFileNamespace } from '@campus/shared/src/privateFileMedia';
