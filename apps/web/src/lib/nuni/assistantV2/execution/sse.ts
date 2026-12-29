@@ -85,8 +85,12 @@ export function streamRun(
       } catch {
         if (finished) return;
         // Never forward raw error text to the client.
-        controller.enqueue(encoder.encode(encodeSse({ type: 'error', code: 'stream_error' })));
-        finish(controller);
+        try {
+          controller.enqueue(encoder.encode(encodeSse({ type: 'error', code: 'stream_error' })));
+        } finally {
+          finish(controller);
+          closeSource();
+        }
       }
     },
     cancel() {
