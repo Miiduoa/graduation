@@ -38,7 +38,7 @@ export const PAGE_LABELS: Record<string, string> = {
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 export function pageKey(href: string): string {
-  const path = href.split('?')[0].replace(/^\//, '').split('/')[0];
+  const path = href.split(/[?#]/, 1)[0].replace(/^\//, '').split('/')[0];
   return path || '';
 }
 
@@ -56,9 +56,13 @@ export function pathButtonLabel(href: string): string {
 }
 
 export function isInternalPath(href: string): boolean {
-  return /^\/[a-z][a-z0-9-]*(?:\/[A-Za-z0-9._~-]*)*(?:\?[A-Za-z0-9._~+=&%/\-]*)?(?:#[A-Za-z0-9._~-]*)?$/.test(
+  if (href.trim() !== href || !/^\/[a-z][a-z0-9-]*(?:\/[A-Za-z0-9._~-]*)*(?:\?[A-Za-z0-9._~+=&%/\-]*)?(?:#[A-Za-z0-9._~-]*)?$/.test(
     href,
-  );
+  )) return false;
+  // Route labels and the router must interpret the same path. Do not accept
+  // empty interior segments or dot segments from assistant-generated links.
+  const path = href.split(/[?#]/, 1)[0];
+  return !path.includes('//') && !path.split('/').some(segment => segment === '.' || segment === '..');
 }
 
 export function isSafeHref(href: string): boolean {
