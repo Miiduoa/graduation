@@ -50,6 +50,16 @@ test('Metro parses image buffers and scaled files after removing image-size', as
   }
 });
 
+test('Expo signing resolves the patched node-forge override', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const signingRequire = createRequire(mobileRequire.resolve('@expo/code-signing-certificates'));
+  const { version } = signingRequire('node-forge/package.json');
+  assert.equal(version, manifest.pnpm.overrides['node-forge']);
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  const [major, minor] = version.split('.').map(Number);
+  assert.ok(major > 1 || (major === 1 && minor >= 5), 'node-forge must include the 1.5.0 security fixes');
+});
+
 test('Expo signing supports certificate and PEM round trips with upgraded node-forge', () => {
   // Ephemeral test material stays in memory and never uses an existing credential.
   const keys = signing.generateKeyPair();
