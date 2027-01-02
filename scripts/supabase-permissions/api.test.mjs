@@ -72,7 +72,7 @@ test('anonymous readers see only the explicit public catalogue projection', asyn
   assert.deepEqual(values(catalogue, 'id'), [ids.courseA]);
   assert.equal(catalogue[0].title, 'Permissions course A');
   for (const key of ['owner_id', 'enrollment_code', 'created_at']) assert.equal(key in catalogue[0], false);
-  for (const table of ['courses', 'profiles', 'course_members', 'submissions', 'grade_scores', 'notifications', 'push_tokens', 'course_grade_rollups']) {
+  for (const table of ['courses', 'profiles', 'course_members', 'submissions', 'grade_scores', 'notifications', 'push_tokens', 'course_grade_rollups', 'course_search_index']) {
     await t.test(`${table} remains inaccessible`, async () => denied(await request('anon', `${table}?select=*&limit=1`)));
   }
   const anonymousStart = await rpc('anon', 'start_quiz_attempt', { p_quiz_id: ids.quizA });
@@ -527,6 +527,7 @@ test('Data API validates uploaded attachment ownership and preserves teacher gra
 test('course search and playback respect unpublished and scheduled material', async () => {
   const title = 'Release boundary fixture';
   const search = (who) => rpc(who, 'search_course', { p_course_id: ids.courseA, p_query: title });
+  const directSearch = (who, id) => request(who, `course_search_index?record_id=eq.${id}&select=record_id`);
   for (const visibility of [{ is_published: false }, { publish_at: '2100-01-01T00:00:00Z' }]) {
     const id = succeeds(await request('teacher', 'course_materials?select=id', {
       method: 'POST', body: { course_id: ids.courseA, title, created_by: ids.teacher, ...visibility },
@@ -535,6 +536,9 @@ test('course search and playback respect unpublished and scheduled material', as
     assert.deepEqual(succeeds(await request('a', `course_materials?id=eq.${id}&select=id`)), []);
     assert.deepEqual(succeeds(await search('a')), []);
     assert.deepEqual(values(succeeds(await search('teacher')), 'record_id'), [id]);
+    assert.deepEqual(succeeds(await directSearch('a', id)), []);
+    assert.deepEqual(succeeds(await directSearch('outsider', id)), []);
+    assert.deepEqual(values(succeeds(await directSearch('teacher', id)), 'record_id'), [id]);
     const issue = () => rpc('a', 'issue_media_play_token', { p_material_id: id });
     denied(await issue());
     succeeds(await request('teacher', `course_materials?id=eq.${id}`, {
@@ -542,9 +546,12 @@ test('course search and playback respect unpublished and scheduled material', as
     }));
     assert.deepEqual(values(succeeds(await search('a')), 'record_id'), [id]);
     assert.deepEqual(succeeds(await search('outsider')), []);
+    assert.deepEqual(values(succeeds(await directSearch('a', id)), 'record_id'), [id]);
+    assert.deepEqual(succeeds(await directSearch('outsider', id)), []);
     const token = succeeds(await issue())[0].token;
     succeeds(await request('teacher', `course_materials?id=eq.${id}`, { method: 'PATCH', body: { is_published: false } }));
     assert.equal(succeeds(await rpc('a', 'consume_media_play_token', { p_token: token })), false);
+    assert.deepEqual(succeeds(await directSearch('a', id)), []);
     succeeds(await request('teacher', `course_materials?id=eq.${id}`, { method: 'DELETE' }));
   }
 });
