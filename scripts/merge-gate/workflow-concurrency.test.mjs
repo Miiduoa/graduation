@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 const definitions = [
   { file: 'ci.yml', jobs: ['security-gates', 'lint-and-typecheck', 'test-mobile', 'test-web',
     'test-nuni-assistant', 'test-functions', 'test-rules', 'build-mobile', 'build-web'], result: 'summary',
-    originalGroup: github => `${github.workflow}-${github.ref}`, originalCancel: github => github.ref !== 'refs/heads/main' },
+    originalGroup: github => `${github.workflow}-v2-${github.ref}`, originalCancel: github => github.ref !== 'refs/heads/main' },
   { file: 'maestro-e2e.yml', jobs: ['scope', 'e2e-tests'], result: 'pr-result',
     originalGroup: github => `e2e-${github.ref}`, originalCancel: () => true },
   { file: 'mobile-agent-regression.yml', jobs: ['scope', 'mobile-agent-checks'], result: 'pr-result',
@@ -164,8 +164,8 @@ test('the main workflow still owns production serialization without a nested dep
   const workflow = workflows.find(item => item.file === 'ci.yml');
   const manual = context(workflow.workflow, { event_name: 'workflow_dispatch', ref: 'refs/heads/main', event: { pull_request: {} } });
   const laterPush = { ...manual, event_name: 'push', run_id: 104, sha: 'd'.repeat(40) };
-  assert.equal(group(workflow.top, manual), 'ci-refs/heads/main');
-  assert.equal(group(workflow.top, laterPush), 'ci-refs/heads/main');
+  assert.equal(group(workflow.top, manual), 'ci-v2-refs/heads/main');
+  assert.equal(group(workflow.top, laterPush), 'ci-v2-refs/heads/main');
   assert.equal(cancels(workflow.top, manual), false);
   assert.equal(cancels(workflow.top, laterPush), false);
   const deployment = workflow.job('deploy-functions');

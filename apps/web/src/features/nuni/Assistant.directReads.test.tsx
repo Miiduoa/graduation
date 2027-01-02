@@ -75,8 +75,12 @@ it('keeps a transit source reply out of a later consented model history even if 
   expect(bodies[0].consent).toBe(false);
   expect(bodies[1].consent).toBe(true);
   expect(bodies[1].history).toEqual([]);
-  expect(JSON.stringify(bodies[1])).not.toContain('301');
-  expect(JSON.stringify(bodies[1])).not.toContain('台中車站');
+  // A random UUID can legitimately contain the route number. Validate its shape
+  // separately, then check every other field for leaked transit content.
+  expect(bodies[1].conversationId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  const modelPayload = JSON.stringify({ ...bodies[1], conversationId: undefined });
+  expect(modelPayload).not.toContain('301');
+  expect(modelPayload).not.toContain('台中車站');
 });
 
 it('keeps a compound transit request out of the no-model direct reader', async () => {
